@@ -59,8 +59,8 @@ def main(folder, *words):
         if step == 'wrist': shutil.copyfile(i, o)
         t = time.time(); r = subprocess.run(command(i, o), cwd=ENGINE if step == 'moves' else HERE if step != 'build' else said['repo'], capture_output=True, text=True); text = (r.stdout + r.stderr).strip(); open(os.path.join(steps, step + '.txt'), 'w').write(text + '\n')
         if step == 'build' and r.returncode == 0:
-            made = os.path.join(said['repo'], 'studio', 'creatures', name, name + '.glb')
-            if not os.path.exists(made): raise Stop(f'The build ended well, but {made} is not there. Say model= with the right file')
+            made = next((m for m in (os.path.join(said['repo'], 'out', kind, name, name + '.glb') for kind in ('figure', 'beast', 'prop')) if os.path.exists(m) and os.path.getmtime(m) > t), '')
+            if not os.path.exists(made): raise Stop(f'The build ended well, but there is no new {name}.glb in out/figure, out/beast or out/prop. Say model= with the right file')
             shutil.copyfile(made, o)
         if r.returncode: note('WRONG', step, f'{time.time() - t:.0f} s'); raise Stop('\n'.join(text.splitlines()[-16:]) + f'\n\nMend it, then go on with from={step}. All it said: {os.path.join(steps, step + ".txt")}')
         if o and not os.path.exists(o): raise Stop(f'{step} ended well but wrote no {o}')
