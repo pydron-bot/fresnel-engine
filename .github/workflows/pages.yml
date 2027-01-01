@@ -400,13 +400,13 @@ jobs:
           - name: webgl-phone
             args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
           - name: webgpu-high-city
-            args: --query=map=city --backend=webgpu --load-builds=500 --load-pipelines=335 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=city --backend=webgpu --load-builds=300 --load-pipelines=335 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           - name: webgpu-high-northridge
-            args: --query=map=northridge --backend=webgpu --load-builds=455 --load-pipelines=300 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=northridge --backend=webgpu --load-builds=255 --load-pipelines=300 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           - name: webgl-high-city
-            args: --query=map=city --backend=webgl --load-builds=545 --load-pipelines=345 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=city --backend=webgl --load-builds=315 --load-pipelines=345 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           - name: webgl-high-northridge
-            args: --query=map=northridge --backend=webgl --load-builds=530 --load-pipelines=330 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=northridge --backend=webgl --load-builds=265 --load-pipelines=330 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           # The City without power, its cars' headlights on.
           - name: webgl-phone-blackout
             args: --query=mission=lightsout --backend=webgl --tiers=phone --scenarios=night --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
