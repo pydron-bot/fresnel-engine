@@ -152,6 +152,7 @@ export default defineConfig({
         },
       },
       input: {
+        stormTrials: resolve(__dirname, 'examples/storm-trials/index.html'),
         bay: resolve(__dirname, "examples/bay/index.html"),
         firstGame: resolve(__dirname, 'examples/first-game/index.html'),
         frameLab: resolve(__dirname, 'examples/frame-lab/index.html'),

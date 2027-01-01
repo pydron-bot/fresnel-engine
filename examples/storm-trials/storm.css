@@ -1,0 +1,149 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #101d25;
+  color: #edf3fa;
+  font:
+    15px/1.4 system-ui,
+    sans-serif;
+}
+main {
+  display: grid;
+  grid-template-columns: 1fr 338px;
+  height: 100dvh;
+}
+section {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+aside {
+  padding: 24px 18px;
+  overflow: auto;
+}
+header,
+.row,
+label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  justify-content: space-between;
+  color: #ffc486;
+  font: bold 14px monospace;
+  letter-spacing: 0.11em;
+}
+h1 {
+  font-size: 28px;
+  margin: 20px 0 0;
+}
+p {
+  margin: 8px 0 16px;
+  color: #b7cdd8;
+  font-size: 14px;
+}
+.row {
+  margin-bottom: 12px;
+}
+.row > * {
+  flex: 1;
+}
+button,
+select,
+label {
+  border: 1px solid #495d6b;
+  border-radius: 8px;
+  color: inherit;
+  background: #1b303c;
+  min-height: 44px;
+  padding: 8px;
+  font: bold 14px system-ui;
+  cursor: pointer;
+}
+#play {
+  background: #ffb569;
+  color: #0b1b20;
+  flex: 1.6;
+}
+label {
+  margin: 8px 0;
+}
+input {
+  width: 20px;
+  height: 20px;
+  accent-color: #ffa358;
+  cursor: pointer;
+}
+#seek {
+  width: 100%;
+  height: 34px;
+  margin: 0 0 6px;
+}
+output {
+  display: block;
+  margin-top: 16px;
+  padding: 12px;
+  border-left: 2px solid #ffa358;
+  font: 13px/1.5 monospace;
+  background: #0b151c;
+  white-space: pre-line;
+}
+#state {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  background: #0a1722bd;
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: bold 14px monospace;
+}
+@media (orientation: portrait) {
+  main {
+    display: block;
+    height: auto;
+  }
+  section {
+    position: sticky;
+    top: 0;
+    height: 46dvh;
+    z-index: 1;
+    background: #0b151c;
+  }
+  aside {
+    padding: 15px 16px 36px;
+  }
+  h1 {
+    font-size: 21px;
+    margin-top: 6px;
+  }
+  p {
+    margin: 4px 0 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 570px) {
+  main {
+    grid-template-columns: 1fr 300px;
+  }
+  aside {
+    padding: 12px max(12px, env(safe-area-inset-right)) 14px 12px;
+  }
+  h1 {
+    font-size: 20px;
+    margin: 5px 0;
+  }
+  p {
+    font-size: 12px;
+    margin: 4px 0 8px;
+  }
+  .row {
+    margin-bottom: 6px;
+  }
+}
