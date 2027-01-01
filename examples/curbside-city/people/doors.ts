@@ -8,6 +8,7 @@ import * as THREE from 'three/webgpu';
 import { clipOfPoses, type AnimCharacter, type AnimPose, type AnimSkeleton, type AnimSpot, type AnimTarget } from '../../../src/animation/index';
 import { humanoidDims, HumanoidPoser, type HumanoidBone, type PoseKey } from '../../../src/assets/humanoid/index';
 import { CarDoor, doorOf, type DoorPlace, type Side } from './carDoor';
+import FILM from './boardFromVideo.json';
 
 /** Nobody runs to a door faster than this, m/s, or longer than this, s. */
 const RUN = 5;
@@ -52,6 +53,31 @@ export interface Car {
   /** The car as it is drawn: +Z ahead, +X its left, on the ground at y 0. */
   readonly root: THREE.Object3D;
   readonly mesh: THREE.Mesh;
+}
+
+/**
+ * A trial, off in the game: into the seat as somebody does it in a clip (`?board=0.9`: in this many seconds), facing
+ * ahead and sideways over the sill.
+ */
+const FILMED = typeof location === 'undefined' ? 0 : Math.max(0, Math.min(3, Number(new URLSearchParams(location.search).get('board')) || 0));
+const filmPath = (u: number): number => {
+  const at = Math.max(0, Math.min(1, u)) * (FILM.path.length - 1), i = Math.min(FILM.path.length - 2, Math.floor(at));
+  return FILM.path[i] + (FILM.path[i + 1] - FILM.path[i]) * (at - i);
+};
+export function filmClips(skeleton: AnimSkeleton): THREE.AnimationClip[] {
+  if (!FILMED) return [];
+  const poser = new HumanoidPoser(humanoidDims()), turns = FILM.turns as Record<string, number[]>, n = FILM.path.length;
+  poser.apply({});
+  const rest = skeleton.read(skeleton.names.map((b) => poser.bone(b as HumanoidBone)));
+  const keys = FILM.path.map((_, f) => {
+    const pose = rest.slice();
+    skeleton.names.forEach((b, i) => {
+      if (turns[b]) pose.set(turns[b].slice(f * 4, f * 4 + 4), i * 7 + 3);
+      if (b === 'hips') pose.set([0, ...FILM.hips[f]], i * 7);
+    });
+    return { at: (f / (n - 1)) * FILMED, pose, straight: true };
+  });
+  return [clipOfPoses(skeleton, 'FilmLeft', keys, 60), clipOfPoses(skeleton, 'FilmRight', keys.map((k) => ({ ...k, pose: mirrored(skeleton, k.pose) })), 60)];
 }
 
 const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), WAS = new THREE.Vector3(), ONE = new THREE.Vector3();
@@ -174,7 +200,7 @@ export function groundIn(m: THREE.Matrix4, ground: number, x: number, z: number)
 interface Body {
   readonly character: AnimCharacter;
   /** Into the seat or up out of it through the left door or the right; or on its feet. */
-  board(side: Side, up: boolean): void;
+  board(side: Side, up: boolean, film?: boolean): void;
   feet(speed: number): void;
   /** How high it stands at a place, smoothly, and how high that place is. */
   height(x: number, z: number, dt: number): number;
@@ -364,10 +390,11 @@ export class InAndOut {
       return true;
     }
     const t = this.time;
-    if (t > PULL && this.hurry < 0) this.wants = t < SITS ? OPEN : 0;
+    const sits = FILMED ? STEP_IN + FILMED * 0.85 : SITS;
+    if (t > PULL && this.hurry < 0) this.wants = t < sits ? OPEN : 0;
     if (t < STEP_IN && this.hurry < 0) {
       this.stand(p);
-      s.yaw = this.facing(-side * (Math.PI / 2 - 0.2));
+      s.yaw = this.facing(-side * (FILMED ? 0.25 : Math.PI / 2 - 0.2));
       this.world(s);
       s.y = body.height(s.x, s.z, dt);
       s.yaw = c.yaw + turned(wrap(s.yaw - c.yaw), dt);
@@ -380,7 +407,7 @@ export class InAndOut {
       this.boards = true;
       c.feet = false;
       c.ride(this.frame, 0.12);
-      body.board(side, false);
+      body.board(side, false, FILMED > 0);
       // From here it is measured in the car: it may roll, lean or be hit.
       this.begins(c);
     }
@@ -389,6 +416,18 @@ export class InAndOut {
     s.y = f.y + (seat.y! - f.y) * ease(k * 1.4 - 0.2);
     s.z = f.z + (seat.z - f.z) * ease(k * 1.5);
     s.yaw = f.yaw * (1 - ease(k * 1.2 - 0.2));
+    if (FILMED && this.hurry < 0) {
+      const u = (t - STEP_IN) / FILMED, far = filmPath(u);
+      s.x = seat.x + (f.x - seat.x) * far;
+      s.y = f.y + (seat.y! - f.y) * (1 - far);
+      s.z = f.z + (seat.z - f.z) * ease((u - 0.1) * 1.6);
+      s.yaw = f.yaw * (1 - ease(u * 3));
+      c.carry(s);
+      // Seen until the door is as good as shut.
+      if (u < 1 || this.door.angle > 0.12) return true;
+      this.stop(null);
+      return false;
+    }
     c.carry(s);
     if (k < 1) return true;
     // In the seat, behind the glass, and still carried by the car for this last frame.

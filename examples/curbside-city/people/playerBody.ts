@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
 import { CarDoor } from './carDoor';
-import { AT_REST, boardClips, InAndOut, smooth, type Car } from './doors';
+import { AT_REST, boardClips, filmClips, InAndOut, smooth, type Car } from './doors';
 import { Shove } from './shove';
 import { BODY, bodySkeleton } from './skeleton';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
@@ -56,6 +56,7 @@ const RESTS: readonly { readonly bone: string; readonly points: readonly (readon
 
 type Params = { speed: number; pace: number; board: number };
 const GAIT = { by: 'speed', at: [[0, 'Idle'], [PEOPLE_WALK_SPEED, 'Walk'], [PEOPLE_RUN_SPEED, 'Run']], follow: 0.05 } as const;
+const filmed = typeof location !== 'undefined' && Number(new URLSearchParams(location.search).get('board')) > 0;
 const GRAPH: AnimGraph<Params> = {
   params: { speed: 0, pace: 1, board: 1 },
   layers: [
@@ -69,6 +70,7 @@ const GRAPH: AnimGraph<Params> = {
         kneel: { motion: 'Arrested' },
         boardleft: { motion: { play: 'BoardLeft', rate: 'board' } },
         boardright: { motion: { play: 'BoardRight', rate: 'board' } },
+        ...(filmed ? { filmleft: { motion: 'FilmLeft' }, filmright: { motion: 'FilmRight' } } : {}),
         rise: { motion: { play: 'GetUpFast', rate: 0.75 }, next: 'ground', fade: 0.2 },
       },
     },
@@ -164,8 +166,9 @@ const limit = (v: number, most: number): number => Math.max(-most, Math.min(most
 export function playerLibrary(model: THREE.Object3D, clips: readonly THREE.AnimationClip[]): AnimLibrary {
   const skeleton = bodySkeleton(model);
   const once = { loop: false } as const;
-  return new AnimLibrary(skeleton, [...clips, ...boardClips(skeleton)], {
+  return new AnimLibrary(skeleton, [...clips, ...boardClips(skeleton), ...filmClips(skeleton)], {
     Walk: { speed: PEOPLE_WALK_SPEED }, Run: { speed: PEOPLE_RUN_SPEED }, GetUpFast: once, BoardLeft: once, BoardRight: once,
+    ...(filmed ? { FilmLeft: once, FilmRight: once } : {}),
     ...Object.fromEntries(Object.values(ACTS).map((name) => [name, once])),
   });
 }
@@ -280,7 +283,8 @@ export class PlayerBody {
   }
 
   /** In a car's seat or up from it. */
-  board(side: 1 | -1, up: boolean): void {
+  board(side: 1 | -1, up: boolean, film = false): void {
+    if (film) return void this.animator.go(side > 0 ? 'filmleft' : 'filmright', { fade: 0.12 });
     this.animator.set('board', up ? -1 : 1);
     this.animator.go(side > 0 ? 'boardleft' : 'boardright', { fade: up ? 0 : 0.08, at: up ? 1 : 0 });
   }
