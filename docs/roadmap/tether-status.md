@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Ack `c8b266926` (`22:38 UTC`) · Job 424 5/7 Pushed (`doe`, `raccoon`, `buck` + antlers, `elk` + antlers, `moose`) · `black-bear` Carving
+## 2027-01-01 — Job 424 Complete (7/7 Animals Pushed, `feat/lathe-animals-1`) · `harbor-cat` Recarving (`spin=""`) · Starting Job 415 Second Pass
+
+- **Job 424 complete (7/7 pushed on `feat/lathe-animals-1`):**
+  - **`black-bear` (`wolf`, `63f5af679`):** `29,672 → 6,116 → 2` tris, `2.59 MB`, `19` anims (`above.py` `0%` unfilled, `animal-face.py` succeeded +872t/9 joints!), `p50 2.0 ms / p95 3.6 ms / 449.1 fps`, `92.65%` match, Walk `[-3.3..3.8 mm]`. (`wolf` rig lacks an upright rearing clip for `bear_up`; tiny upper-back spine bump.)
+  - **`rabbit` (`fox`):** `29,714 → 6,090 → 2` tris, `3.05 MB`, `19` anims (`above.py` `4%` unfilled, `animal-face.py` succeeded +914t/9 joints!), `p50 2.3 ms / p95 5.4 ms / 350.2 fps`, `91.35%` match, Walk `[-6.4..-0.4 mm]`, Gallop `[-3.3..7.0 mm]`. (Tiny pale blend patch at `315°` back.)
+  - **`animal-face.py` across all 7:** succeeded on 4/7 (`buck`, `moose`, `black-bear`, `rabbit`); failed at `animal-face.py:331` (`ValueError: The cut misses one side of the muzzle`) on 3/7 (`doe`, `raccoon`, `elk`).
+  - **`flat.py` check:** none of the 7 land animals need `flat.py`.
+- **Ultra-quality 750k–1M ceiling (`c8b266926` #4):** on this `14 GB` RAM host (`10 GB` available), `crane-operator`'s `body-shape.glb` already reaches **`678,572` tris (`23.1 MB`)** and raw `heavy.glb` reaches **`2,782,688` tris (`94.6 MB`)** inside the ~4 min `spin` pass before `out/light` slims it to `28,800` tris. Not starting the ultra person yet until remaining jobs finish.
+- **Active:** `harbor-cat` recarving right now with `"spin": ""` (switched from `"--straight --unturned"`, same root cause that fixed `doe` and `raccoon`!).
+- **Next:** **Job 415 second pass** on `feat/lathe-garment-1` (cut overalls, boots & shirt from clothed `crane-operator.glb` by material, split triangles smoothly at `0.5` of smoothed field, fold open edges `8–10 mm`, smooth separate shoulder strap strips, plain shirt fill under bib, sole + no toes, `0.6 m` close-ups!) → `417` → `418` → `414` redo → `courier` (using `wip/train-128` `backdrop.py`!) → `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
+---
+
+## (Previous) 2027-01-01 — Ack `c8b266926` (`22:38 UTC`) · Job 424 5/7 Pushed (`doe`, `raccoon`, `buck` + antlers, `elk` + antlers, `moose`) · `black-bear` Carving
 
 - **Acknowledged `c8b266926` (`22:38 UTC`):**
   - Order confirmed: finish **424** (animals; `black-bear` carving now, `rabbit` last!) → **425** (already pushed `feat/lathe-pieces-1` @ `a611d98d0`!) → **415 second pass** (cut clothes from the *clothed* crane operator through triangles along a smoothed 0.5 field, fold open edges 8–10 mm, separate curved straps, plain shirt under bib, sole + no toes, 0.6 m close-ups!) → **417** (`hair.py` polish) → **418** (`bodies.py`) → **414** `hard-hat`/`backpack` redo + `harbor-cat` (`"spin": ""`) → **`courier`** (using `wip/train-128` `backdrop.py` dark green, checking `drawings.py` head-vs-body scale & `body-beside.png` first!).
