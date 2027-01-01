@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 357 Complete & Pushed (`feat/post-in-steps` @ `f9907d515`) · Starting Job 360 (`feat/road-extras-3`)
+
+- **Job 357 (`feat/post-in-steps` @ `f9907d515`, based on `origin/wip/release-120` `bf6759b8a`):**
+  - `sharedPipelines.ts` and `shaderBook.ts` untouched. Zero shader, node graph, or `Math.random()` ID changes.
+  - **Measured `buildPost()` directly (Quadro P1000, `4×` CPU throttle — not an iPhone):** cold `city` **`7.2 ms` internal** (`<= 2.1 ms` per stage); waiting `sterling` **`4.2 ms` internal / `5.1 ms` total** (`<= 0.8 ms` per stage, `applyEffects 0.0`, `applyBloomStrength 0.0`), well under `8 ms`.
+  - **Implemented:** `buildPostSteps(...)` generator yielding at 8 stage boundaries with `finally` disposal on early abort (`buildPost(...)` drains it synchronously); `GamePipeline.rebuildInSteps(yieldNow)` invoked during `prewarm({ pace })` before `recordFrame()`; guarded `if (!this.waiting) this.perf.noteRebuild(...)` so waiting worlds no longer mislabel live hitches as `post rebuild [initial]`. Answered why `fork()` cannot safely share `scenePass` / `pipeline` across two worlds.
+  - **3× `travel-probe.mjs --route=city,sterling --tier=phone --throttle=4`:** Run 1 `still 350 / slice 173 / work 16,858`; Run 2 `still 400 / slice 228 / work 17,111`; Run 3 `still 333 / slice 136 / work 17,267` — all `shared 20`, `builds reused 175`, `compiled in play 0` (exact match to baseline `18,129–19,005`). Honest finding: remaining `136–228 ms` slices are `first frames` (`rehearse`), `its pictures, to the GPU`, `what has arrived`, and `curbside-island-walls`/`signs`, not `buildPost()`. Report: [post-in-steps.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/post-in-steps/docs/roadmap/post-in-steps.md).
+  - **Verification:** `typecheck` PASS (all 3 tsconfigs); `24/24` tests (`gamePipelineEffects`, `gamePipelineGovernor`, `gamePipelinePostSteps`, `apiSurface` + `api.json`) PASS.
+- **Next:** Starting **Job 360** (`feat/road-extras-3` from `origin/wip/release-120` `bf6759b8a` + missing pieces of `origin/feat/road-extras` `a7a287bfe`: `?shimmer=1` and `?beamRain=1`, off by default, `1,600 px` clean before/after pairs).
+
 ## 2027-01-01 — Job 348 Complete & Pushed (`feat/game-feel-games` @ `06b1ec296`) · `5dafd8791` Received · Starting Job 357 (`feat/post-in-steps`)
 
 - **Notes `112c9668e`, `6eedd6fea`, `5dafd8791` acknowledged:**
