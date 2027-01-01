@@ -20,6 +20,11 @@
 - While shaders are made on a loading screen, the engine goes on as soon as one is ready instead of looking every few milliseconds.
 - Clear coats can take a fine normal map (`coatNormal` in `finishCars`), off by default.
 
+**Curbside 0.121.0**
+- Getting into a low car looks like it does in life, after a video clip, and its door opens onto a real cabin.
+- The door button works a moment early.
+- No more pauses on an iPhone while knocked out or picking a perk.
+
 ## 9.0.0-rc.118
 
 ### three.js r188, eight pages to try, and quality levels side by side
