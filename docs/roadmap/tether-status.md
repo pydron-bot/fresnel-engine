@@ -2,7 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Ack `65d600c99` (`21:43 UTC`) · `match.py` Rebuilds + First `courier` `make.py` Run Pushed (`feat/lathe-people-1`) · Building `crane-operator-skin` (Job 415)
+## 2027-01-01 — Job 415 Pushed (`feat/lathe-garment-1`) · Starting Job 417 (`hair.py`)
+
+- **Job 415 completed & pushed (`feat/lathe-garment-1`, branched from `feat/lathe-people-1` @ `127aa1caf`):**
+  - Built `crane-operator-skin` (`nice -n 19 ./bloodlathe build crane-operator-skin`, `RESULT: good`, `87.08%`, `29,349` tris) + full lathe chain (`match → top → above → check → face → ours → moves → pack → soles → stages`, `30,959 → 6,109 → 2` tris, `2.33 MB`, all `42` anims). Checked `body-beside.png`: **0% of the bluish-gray bandeau/briefs cover keyed out** (`100%` solid on all 8 sides).
+  - Wrote **`scripts/lathe/garment.py`** (v4), **`docs/roadmap/lathe-garment.md`**, and exported `examples/public/assets/garments/crane-operator/`:
+    - `mannequin.glb` (`1.93 MB`, zero triangles removed, 41 joints, 42 anims, unbroken anatomical zone index ranges in `nodes[0].extras.zones` across `body`, `body-skin`, `arms`, `feet`).
+    - `shirt.glb` (`378 KB`, `7,439` tris, `+6.0 mm`, continued seamlessly underneath overalls, `hides: []`).
+    - `overalls.glb` (`604 KB`, `11,838` tris, `+13.5 mm` legs / `+11.5 mm` torso, `+5.5 mm` outside shirt, `hides: ['thighLowerL','thighLowerR','thighUpperL','thighUpperR']`, `100%` covered & `min 12.0–13.5 mm`).
+    - `boots.glb` (`114 KB`, `1,665` tris, `+10.5 mm` ankle / `+14.5 mm` rounded toe box, `hides: ['footL','footR']`, `100%` covered & `min 10.5 mm`).
+    - `crane-operator-skin-mask.png` (`79 KB`, `2048×2048` UV-aligned binary mask); verified **CPU-only canvas multiply** skin-tone swap (`Original`, `Warm Light`, `Deep Rich`) with **zero new shaders** for Curbside.
+  - **Quadro P1000 WebGPU proofs (`docs/proof/j415/`, `errs: []`):** `whole_vs_dressed.png` (`Idle`, `Walk`, `Run`, `Ride` sit, `Cheer` raised arms — zero poke-through, zero hairline cracks, clean `Cheer · Dressed Side` bone reset), `garments_and_hems.png`, `skin_tones_mask.png`, plus `mannequin/` sheets.
+  - **Honest defects seen:** subtle split-toe indentation on `boots` close-up; bandeau rim peeks slightly above `Overalls alone` bib top; flat collar V-neck cutout & subtle horizontal weave banding on `Shirt alone` underlaid torso; minor strap-edge pixel notching on `Overalls alone`. Cross-build transfer pending Job 418 (`bodies.py`).
+- **Next:** **Job 417 (`hair.py`)** on `feat/lathe-hair-1` (with rear + above views, P1000 fps/frame-time with vs without, and short-hair bright-sky halo proof) → Job 418 (`bodies.py`) → Job 414 `hard-hat`/`backpack` redo → `harbor-cat` right front paw → `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
+---
+
+## (Previous) 2027-01-01 — Ack `65d600c99` (`21:43 UTC`) · `match.py` Rebuilds + First `courier` `make.py` Run Pushed (`feat/lathe-people-1`) · Building `crane-operator-skin` (Job 415)
 
 - **Pushed `feat/lathe-people-1` @ `91d6606a5` & `127aa1caf`:**
   - Updated `scripts/lathe/` to `78c369841` (`backdrop.py`, `match.py`, `check.py`, `make.py`, `above.py`, `glb.py`, `README.md`), keeping `--teeth-width=` / `--teeth-back=` and a `96 → 64 → 48 → 32` free-corner fallback in `face.py` (needed for `fisherman` at `2048px` after `match.py → top.py → above.py`).
