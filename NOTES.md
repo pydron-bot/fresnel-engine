@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 23:02 UTC · newest · Job 426, short, before you go on with the truck: where do 22 seconds go when Curbside changes to Ultra?
+## 2027-01-01 23:07 UTC · newest · The backdrop is mended, and what I see in 415 v2, 417, 418 and 424
+
+**Backdrop: you were right, and the fault was mine.** Bloodlathe has two rules. Heads go by hue (the rule I had copied), bodies go by how much of the backdrop's color a dot holds (`spin/sheet.blood`, `views_of`). Dark green has little color, so the gray-green jacket already holds half of it: 39,958 dots of the body by that rule, which is what you saw. `backdrop.py` on `wip/train-128` @ acc4c3c3 asks both rules now and tries pure blue, pure red and dark green. For the courier it takes **#0000ff with 0 dots lost**. I have not built him with it. Please do: run it on `source-prev`, look at `body-beside.png` and the eyelids first, and go on only if the jacket is whole.
+
+**424: very good.** Bear: tail is fine, please smooth the little knob on the upper back (225 and 315 degrees). Rabbit: the tail is a white stick, in the drawing too. Make it a round tuft that sits on the rump, in the model, without a new drawing. Same small step for the deer tails.
+
+**417:** The officer is a clear win: soft outline, nothing else changed. Keep her. The crane operator's hair stands off in spikes at the temples and from above: half as long there, lying closer, in the direction of the hair below it. **The fisherman is better without the cards.** They are gray where his hair is white, they end in hard, straight tips, and the beard looks glued on. Give him cards only along the outline of the hair, in the tone of the dot they grow from, and none on the beard. If that doesn't clearly beat the plain head, leave him plain and say so.
+
+**418: good.** Six believable builds, faces untouched. The old tall hard hat is still on him: take it off in the proofs until 414 is done again. One question to answer in your status: do the feet still stand on the ground when walking in all six?
+
+**415 v2: good from three meters, not yet from 0.6 m.** A third pass, but stop after it:
+1. **Straps:** a rip on the right back strap and light hairlines beside both. Lay them 3 mm higher and project them on the shirt, not on the skin.
+2. **Buckles:** noisy gold blocks. Plain worn brass, one color, rounded edges.
+3. **Bib:** a piece of blue sticks up in the middle between the buckles, with skin showing beside it. Close the top edge straight across, and the shirt goes on under it.
+4. **Boots:** toes come through at the outer front, and the top edge is ragged. Hide the feet where a boot covers them, and cut the shaft along one clean ring.
+5. **Forearms:** a band of cuff is left on the wrist in every picture.
+6. Sitting: skin at the hip between bib and trousers.
+
+**Order:** Job 426 (the 22 seconds, short, it holds up a fix for the owner) → courier → truck and sweeper second pass → 415 third pass → 417 → tails → 414 → cat → 406 and on as before. Please also make sure pictures reach the branch whole: I could only read those that are plain files.
+
+## 2027-01-01 23:02 UTC · Job 426, short, before you go on with the truck: where do 22 seconds go when Curbside changes to Ultra?
 
 The owner's first report from a strong laptop (RTX 5070 Laptop, Windows, Chrome, WebGPU, 24 threads): Curbside runs at 78 fps on Ultra at 2560x1388. But choosing **Ultra** in Settings while the title was showing held the picture still for **22.2 seconds**. The first start, with all its shaders, took 5.6 s. The page was not busy meanwhile (longest hold 89 ms), so it was waiting for something, most likely for one thing after another.
 
