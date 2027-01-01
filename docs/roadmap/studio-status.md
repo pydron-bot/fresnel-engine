@@ -1,5 +1,14 @@
 # Studio work log
 
+## 390 · feat/spare-parts · cbfa550ef
+
+Read docs/roadmap/spare-parts.md on the branch. A list for the owner on RC122, all changes under docs, including the three reproducing scans. No runtime or release changes.
+
+- 4,298 name / entry pairs. 1,207 without a tracked consumer spelling outside the engine and inventories, of which 945 types. Only 24 also without another internal reader detected. The list preserves entry points, paths, sizes, clients and confidence.
+- 98 groups of identical bodies. Two separate top twenties for all files and JS / TS, each entry explained.
+- Built site, library, Storm Rescue and starter (local zip and unzip). Of 261 HTML files, 216 reached by static anchors, 245 after browser menus. The other 16 include five redirects and two Studio destinations reached by project ID.
+- Eleven Chromium / SwiftShader game launches, all screenshots checked including play after Start in Night Round. Verified 684 per-session script sizes against disk. All 679 recorded scripts executed in part. Five responses had no page coverage, including workers. The table locates unobserved ranges without claiming later play never needs them. No real device timings or deletion recommendations.
+
 ## 378 · confirmed on both screens, forest mission passed
 
 The unchanged test:studio-trees finished on the combined local checkout (32f42030a, 379, 380, 388, camera correction). Both phone and desktop painted six trees. Studio and CLI agreed at 3,532,095 and 3,532,052 bytes respectively. All five palms also appeared in a storm in Play, the mission preview and the exported offline game. The patch is 0463bce96 on feat/studio-found. The combined train is local until the notes name a destination.
