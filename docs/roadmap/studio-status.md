@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · Port Sterling · feat/lathe-drawings-5 @ 119175c81
+
+[brooms](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/brooms/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. Use two instances at the front of the sweeper with opposite rotations.
+
 ## 408 · Port Sterling · feat/lathe-drawings-5 @ f9299119e
 
 [sweeper](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/sweeper/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. Two mounts at the front. Broom module follows.
