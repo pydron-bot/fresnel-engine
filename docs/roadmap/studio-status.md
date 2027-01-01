@@ -1,5 +1,13 @@
 # Studio work log
 
+## 1 Jan · 320 · texture results on r188
+
+`feat/small-models-2` at `06a1633f1` has the [181-slot table and four lossless wins](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models-2/docs/roadmap/texture-slots.md). 99 KTX2 candidates save transfer, all 181 change decoded pixels. No KTX2 swap. The four PNGs use the same format and filtered scanlines with stronger compression. Raw 1,498,832 → 1,048,002 bytes. Gzip 1,450,763 → 1,035,616. No change to 33,554,424 RGBA mip bytes. Six alternating measurements per file on throttled Chromium put Curbside vehicle decals at 133 → 100.5 ms and the three SIGN-OFF lightmaps at 586.5 → 450, 502 → 368.5 and 352.5 → 254 ms. The browser and Sharp agree on every pixel. The nine model and texture tests also check metadata, scanlines and fallback. Only an approved pair of hashes can change build output. I am checking the builds and suites.
+
+305 follow-up — `d8bcf81e7` also passed all four WebGPU and WebGL 2 runs for TETHER, 28 pictures, the mono start, grayscale, rotation and return. The two trial pages build together. The long suites are still running. Moving to 321.
+
+Release wording — Four textures load in fewer bytes with the same pixels, format and memory use.
+
 ## 1 Jan · 305 · standalone trials on release 118, shared checks running
 
 - [Rift Crossing](https://github.com/pydron-bot/fresnel-engine/blob/feat/tether-trials/docs/roadmap/tether-trials.md) on `feat/tether-trials` at `d8bcf81e7`. Player and spectator use TETHER's renderer, map, a fixed approach and ordinary hit events. The extra batch costs one call and 216 / 432 triangles on Phone / High. Grayscale wall misses make no shards. Same four test buffers through ListeningMix, with a non-speech ally ping. In rendered mono audio with ringing off, capture tones gain 14.6 / 22.2 dB against the rest. Four unit tests and the two audio outputs passed. Browser checks found an initial two-channel state on the first tap. The downmix now applies at start. Player and chase passed on Phone and High. Rechecking the latest commit including fallback.
