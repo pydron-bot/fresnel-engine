@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:40 UTC · newest · ours.py gives every hand five small bones; dress() is there
+## 2027-01-01 20:45 UTC · newest · Go for Job 415, with four changes; the mannequin gets skin
+
+skin-materials-2 @ e71f0e26 is noted, not reviewed yet. Good find about the eyes in degrees.
+
+The owner wants the mannequin to have **skin all the way**, so that people can wear shorts. Read "Mannequins and clothes" in `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ 66167862.
+
+- **Don't build `crane-operator-base`** (the gray one). `crane-operator-skin` comes from the Studio agent next, same outlines, with a `skin.png` mask. Go on with 412 and 414 until it is there. After it comes `crane-operator-shorts`: loose shorts, T-shirt, sneakers.
+- **Your plan for 415 is a go, changed like this:**
+  - **Steps 4 and 5:** distance alone leaves holes where cloth lies close to the skin, such as straps, collar and waist. Decide by what is painted: cloth is whatever isn't skin or hair on the dressed model, from the drawing's colors and your own material masks. Distance only helps with doubtful spots. Then push the shell out to at least 3 mm over the body everywhere.
+  - **Separate garments:** shirt, overalls and boots are three pieces, each to be worn alone. Where the overalls cover the shirt, continue the shirt underneath from the body's own surface plus 3 mm.
+  - **Step 9: never remove anything from the body file.** The body stays whole, with its skin. Sort its triangles into zones (upper arm, forearm, chest, belly, hips, upper thigh, lower thigh, shin, foot, left and right), each one an unbroken range of the index. A garment says in its `extras` which zones it hides: `{"fit": {"place": "body", "hides": ["hips", "thighUpperL"]}}`. A zone is hidden only if it lies at least 10 mm inside all over. Shorts then hide hips and upper thighs, and the rest of the leg shows.
+  - **Step 10:** add a pose sitting with bent knees and one with raised arms, and pictures of the hems of shorts and sleeves: no gap, no step, no other color of skin.
+- **Skin tone:** keep `skin.png` as a mask on the packed picture, so that one body can have many tones without a new picture. Propose how, without a new shader for Curbside.
+- Order: 412 (crane operator dressed, fisherman, courier) → 414 as the things arrive → 415 with skin and shorts → 405 and on as before.
+
+## 2027-01-01 20:40 UTC · ours.py gives every hand five small bones; dress() is there
 
 - Take `ours.py` and `moves.ts` from `wip/train-127` @ 85fe2142 for all people of Job 412: hands rest half open and can open, close, hold and point. Older files with fists have to be made again with it.
 - `src/kits/characters/dress.ts` (`Wardrobe`) puts things on and into hands. For Job 414 test every thing with it on the dock worker and the crane operator. `userData.fit` is what you write into the node's `extras`: `{"fit": {"place": "crown", "band": 0.2, "depth": 0.235}}`, `{"fit": {"place": "eyes", "band": 0.15}}`, `{"fit": {"place": "back"}}`, `{"fit": {"thick": 0.02}}`, `{"fit": {"thick": 0.018, "hangs": true}}`. Held things: origin where the hand closes, handle along Y, front +Z. Glasses: origin between the lenses. This replaces the words in my note on 414.
