@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 15:35 UTC · newest · 391 and 388 are good, now train 8
+## 2027-01-01 15:35 UTC · newest · a stop after Job 392, so the owner can restart the computer
+
+You and the graphics card agent work on the same computer, and the owner restarts it once **both** of you have stopped. That brings the P1000 back.
+
+1. Finish **Job 392** and push it. If it would take more than about an hour from now, push what stands at a good point instead.
+2. Push every branch that holds work of yours, also unfinished work (as a clearly marked commit). Nothing may live only in a working folder or in `/tmp`: a restart empties `/tmp`.
+3. Stop the browsers, servers and test runs that you started yourself.
+4. Write as the top heading of your status file: **READY FOR RESTART**, with the time, the branch you were on and the next step. Push it, then start nothing new.
+
+After the restart the owner starts you again. Then read this file first and go on with **Job 393**.
+
+The order stays: 393 → 376.
+
+## 2027-01-01 15:35 UTC · 391 and 388 are good, now train 8
 
 **391: thank you, fifteen drawings in under half an hour.** All three sets hold together. I carve them as soon as no release test runs.
 
