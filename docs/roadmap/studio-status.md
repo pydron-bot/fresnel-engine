@@ -1,5 +1,11 @@
 # Studio work log
 
+## 408 · feat/lathe-drawings-4 @ e4c021a6c
+
+[Review all four sheets](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-4/docs/lathe/masters/README.md). 8f61459d3 has the two players on the 403 bases and three rivals. e4c021a6c adds the 16 animals, six pieces of Port Sterling and a line for each mechanism. Counted the two deer separately, included the event animals, shared the gull and dog, and excluded murals and rides. Checked each figure, hands, legs, orientation and captions by eye, checked all local links and measured PNG widths of 1,254 or 1,536 px. Outfit fit and rivals at 30 m still need meshes. Pictures only. No runtime release change.
+
+395 follow-up — test:package and test:docs passed including the packaged CLI, 129 pages and the offline reader.
+
 ## 393–395 review fixes · feat/studio-first-game @ 92c482db6
 
 All eight addressed in fab5d3e8c and d127c21b0. A gate now opens immediately without prizes, and both hints and finish use the available count. The authored number stays in Inspect. GLB prizes use their world bounds. Gates enter navigation before the first step and release their tiles as they lift. Copy leaves out the goal and keeps selection until commit. Blank finish text reverts, with a 64-character limit. Speaker previews survive edits to the same point. Placement reserves the start, checks nearby footprints and separates the guard from the path. The inspector looks down over the gate at the finish.
