@@ -40,7 +40,7 @@ import { gpuLagOf, type GpuLag } from '../core/gpuLag';
 import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { GpuTimer } from '../core/timing';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
-import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
+import { buildPost, buildPostSteps, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import {
   configureHdrCanvas,
   HDR_PEAK_DAY_DEFAULT,
@@ -1526,6 +1526,8 @@ export class GamePipeline {
         }
         if (opts.pace) await yieldNow('its pictures, to the GPU');
         else await this.graphicsCaughtUp();
+        // Build the waiting world's post chain in small steps between live frames before `recordFrame` walks it.
+        if (opts.pace && (this.dirty || !this.post)) await this.rebuildInSteps(yieldNow);
         // Nobody draws during `prewarm` (`inPrewarm` guards `render()`), so with one batch show everything once
         // across all slices and update world matrices once instead of re-traversing the scene on every slice.
         const shown = (opts.pace && this.waiting) || batches === 1 ? this.forcePrewarmState(!!opts.includeHidden) : null;
@@ -2198,11 +2200,8 @@ export class GamePipeline {
       const t0 = performanceNow();
       const reasons = this.post ? this.dirtyReasons.slice() : ['initial'];
       this.rebuild();
-      // (Until 6.5.0 the scene was drawn once directly here, to the canvas, so live shadow maps existed before the
-      // shadow-holding pre-pass bound them. The chain's first pre-pass now draws the shadow maps itself (post.ts
-      // `shadowsPrimed`), and that direct draw compiled a canvas-format pipeline for every visible object — in
-      // `prewarm`, every object — that play never uses: ~40% of the high tier's warm-up pipelines.)
-      this.perf.noteRebuild(reasons, performanceNow() - t0);
+      // A waiting world's initial post build runs behind the live one; don't attribute it as a live hitch.
+      if (!this.waiting) this.perf.noteRebuild(reasons, performanceNow() - t0);
     }
     this.time += dt;
     const f = this.frame;
@@ -2317,6 +2316,41 @@ export class GamePipeline {
     this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps, this.output, this.lateLayer);
     this.applyEffects(this.post);
     this.applyBloomStrength();
+    this.dirty = false;
+  }
+
+  /** Step-by-step post-chain rebuild for a paced waiting world (`prewarm({ pace })`). */
+  private async rebuildInSteps(yieldNow: (done?: string) => Promise<void>): Promise<void> {
+    this.dirtyReasons.length = 0;
+    this.disposeEffects();
+    this.post?.dispose();
+    this.post = null;
+    const hide = [...(this.sky?.volHide ?? []), ...this.volHideExtra];
+    const gen = this.inWorld(() => buildPostSteps(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps, this.output, this.lateLayer));
+    let step = this.inWorld(() => gen.next());
+    while (!step.done) {
+      if (this.disposed) {
+        gen.return(undefined as never);
+        return;
+      }
+      await yieldNow(step.value);
+      if (this.disposed) {
+        gen.return(undefined as never);
+        return;
+      }
+      step = this.inWorld(() => gen.next());
+    }
+    this.post = step.value;
+    await yieldNow('post: effects');
+    if (this.disposed) {
+      this.post.dispose();
+      this.post = null;
+      return;
+    }
+    this.inWorld(() => {
+      this.applyEffects(this.post!);
+      this.applyBloomStrength();
+    });
     this.dirty = false;
   }
 
