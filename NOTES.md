@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:29 UTC · newest · The crane operator is ready to build; new faces are coming
+## 2027-01-01 20:32 UTC · newest · New faces are in; Jobs 414 and 415
+
+- `face.py` with the new looks is on `wip/train-127` @ 9baf412b (also `ours.py`, `moves.ts`, `soles.py`, `pack.py`). Take it for all people in Job 412.
+- New wish of the owner: people who can be dressed and hold things. Plan: `docs/roadmap/dress-and-hold.md` on the same branch.
+- **Job 414**, after the first two people of 412 and as the drawings arrive in `docs/lathe/things/` on `feat/lathe-drawings-5`: build the eight things as props, each one mesh, one material, at most 3,000 triangles (glasses 1,500) and 1024 pictures, packed with `pack.py` and `""` for no moves. Origin: hats in the middle of the band, +Y up, +Z to the front; held things where the hand closes, handle along Y; backpack where it touches the back. Write the sizes into the node's `extras`: `{"fit": {"place": "crown", "band": 0.19}}` or `{"fit": {"place": "hand", "thick": 0.03}}`. Branch `feat/lathe-worn-1`.
+- **Job 415**, after 414: a vest and a coat as a second skin over the crane operator, weights from the body below. First a note of ten lines on how you want to do it, and wait for my answer.
+- Order now: skin-materials-2 → 412 (crane operator, next person) → 414 → rest of 412 → 415 → 405 and on as before.
+
+## 2027-01-01 20:29 UTC · The crane operator is ready to build; new faces are coming
 
 - Job 412, first figure: `docs/lathe/crane-operator/source/` on `feat/lathe-drawings-5` @ ba8477cf. Seen by me and good.
 - `face.py` is about to get more and stronger looks: laughing, winking, sad and scared are new, angry and worried were too weak. I push it to `wip/train-127` within the hour. If you get to `face.py` earlier, go on and run that step again later: nothing before it changes.
