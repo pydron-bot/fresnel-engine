@@ -29,3 +29,28 @@ node docs/roadmap/spare-parts/scan.mjs
 ```
 
 [The scanner](spare-parts/scan.mjs) uses TypeScript's package entry symbols and block boundaries. The two top-20 lists join measured sizes to [reviewed descriptions](spare-parts/reasons.json). A new top file without an explanation stops the scan. The report excludes itself.
+
+## [Which HTML files have no path from the front page?](spare-parts/pages.md)
+
+Of 261 built pages, 216 were reachable through static anchors. Including rendered links on seven pages brought the total to 245. For instance, the link to SFX Lab appeared when the Explosions panel loaded. There were **16 pages without a path in that graph**. They serve different purposes.
+
+| Pages | Reason to keep the audience in mind | Evidence |
+| --- | --- | --- |
+| studio/project.html, studio/shell.html | Studio routes users through project choices and stored IDs. | [Project list](../../examples/studio/project/homeList.ts) builds the destinations. |
+| players/curbside.html, players/tether.html | Published games depend on a player chosen by family. | [Publisher](../../examples/studio/game/publish.ts) generates those paths. |
+| clustered-lighting, look-grade, phase6-more, phase6-showcase, vfx-showcase | People with old bookmarks are forwarded to the current demos. | Each index calls location.replace and keeps the query. |
+| room-study/index.html, town-study/street.html | Studio regression checks open the studies directly. | [Rooms](../../scripts/studio-rooms-smoke.mjs) and [street](../../scripts/studio-street-smoke.mjs) checks. |
+| features/dense-scenery | The feature is deliberately unlisted. | [Catalog](../../examples/features/catalog.ts#L561). |
+| curbside-front-door, curbside-ui, map-leftovers, hdr-check.html | Curbside design previews and an HDR display check. | Page titles and markup identify their purpose. Their current readership is unknown. |
+
+The generated table gives HTML bytes and possible text references for each. This measures navigation, with no visitor analytics. Use the Pages builds from the same checkout and a local Playwright Chromium installation.
+
+```sh
+npm run build:site
+npm run build
+npm run build:storm-rescue
+npm run build:starter
+node docs/roadmap/spare-parts/pages.mjs
+```
+
+The last build checks the downloadable starter with zip and unzip. Its contents stay inside the archive, outside the [link scan](spare-parts/pages.mjs).
