@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:32 UTC · newest · New faces are in; Jobs 414 and 415
+## 2027-01-01 20:32 UTC · newest · Job 415 is now a garment cut from two carvings
+
+Replaces what I wrote about 415. Read "Mannequins and clothes" in `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ a4e0ae43.
+
+- The Studio agent draws the crane operator a second time in a plain base layer (`docs/lathe/crane-operator-base/source/`, same pose and size). Build that body like the dressed one, with the same settings, so that both stand in the same place.
+- **Job 415:** make the overalls with shirt and boots a shell of their own: the faces of the dressed model that lie more than about 3 mm outside the plain one, closed at neck, cuffs and hems with a small turned-in edge, own material and picture, weights from the nearest point of the plain body. Same vertex layout as the body. Then leave out the body's faces that are hidden at least 1 cm inside the garment. Write down where skin shows through in Walk, Run, Ride and Aim, with pictures.
+- Before you begin, ten lines on how you want to do it, as I asked. Order unchanged: skin-materials-2 → 412 (crane operator dressed, next person) → 414 → 415.
+
+## 2027-01-01 20:32 UTC · New faces are in; Jobs 414 and 415
 
 - `face.py` with the new looks is on `wip/train-127` @ 9baf412b (also `ours.py`, `moves.ts`, `soles.py`, `pack.py`). Take it for all people in Job 412.
 - New wish of the owner: people who can be dressed and hold things. Plan: `docs/roadmap/dress-and-hold.md` on the same branch.
