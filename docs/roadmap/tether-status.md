@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 369 Complete & Pushed (`feat/road-extras-4` @ `8ad6a3751`) · `455a0d0b6` Received · Starting Job 381 (`feat/arrive-in-steps-2`)
+
+- **Notes `455a0d0b6` acknowledged:** **Job 368 (`feat/arrive-in-steps` @ `79147e756`) taken** for Release 122! **Job 358 (`feat/strand-hair-3` @ `49895f9f3`) hair trial ended** — old hair wins on all views; branch stays, not merged. Added **Job 381** (`feat/arrive-in-steps-2`). Updated order: **`381`** → `361` → `359` → `362` → `363` → `364` → `365` → `356` → `366` → `367` → `377` → `378` → `379`.
+- **Job 369 (`feat/road-extras-4` @ `8ad6a3751`, from `origin/feat/road-extras-3` `0be3edf7f`):**
+  - Keeps **`?shimmer=1`** intact; **`?beamRain=1` stays strictly OFF by default**, and is **omitted on Phone** for zero shader/pipeline-layout change.
+  - Replaced `BeamLitRain` in Curbside with opt-in `WeatherSystem(..., { headlightCones: 2 })` lighting Curbside's own rain streaks via `headlightScatterNode(..., { twinHalfWidth: 0.72 })` (warm halogen white, distance + angular falloff, fog clamp).
+  - First `1,600×900` capture confirmed existing `560` drops across `44×44×26 m` (`0.011 drops/m³`) were too sparse inside the cones, so added `beamDropsPerCone: 110` inside the **same `rainMesh` `InstancedMesh`, sharing the exact same `rainMat` shader, `uRainStreak` wind slant, `driftX/Z`, `rainFall`, length, and width** (`head.w = -1` fades cleanly to `0` outside cones; **0 extra draw calls, 0 extra shaders**).
+  - Fixed `car.x`/`z` typo caught by `typecheck` → `car.position.x`/`z` so both player and **nearest** active other car light up (`rainCount: 560 → 780`). Dialed back from `240`/cone (`0.95` alpha) to `110`/cone (`0.62` alpha, `1.05` glow) after full-size review so overlapping beams look natural. **Dust** left out on purpose (no dust puffs inside the rainy-night beams).
+  - **Clock/RNG-locked pairs (`scripts/visual/still.mjs`, `nvidia / pascal`, Quadro P1000, Chrome 153, `1600×900`, WebGPU — not an iPhone):**
+    - `high` (front): `draws 346 → 346`, `tris +440`, `rainCount 560 → 780`, `meanDiff 1.258`, `pxWarm18 17,741`, `40.0/51.9 → 43.4/60.6 ms`, `0` errors.
+    - `high_chase` (behind): `draws 352 → 352`, `tris +440`, `rainCount 560 → 780`, `meanDiff 1.103`, `pxWarm18 15,374`, `35.5/61.6 → 38.0/128.7 ms`, `0` errors.
+    - `phone` (front): **`draws 101 → 101`, `tris 176,586 → 176,586`, `meanDiff 0`, `maxDiff 0` (bit-identical!)**, `26.3/41.5 → 24.8/35.4 ms`, `0` errors.
+  - **Checks:** `tests/roadExtras.test.ts` + `tests/beamLitRain.test.ts` + `tests/apiSurface.test.ts` (`22/22` PASS); `typecheck` PASS (prior to 3-constant visual dial-back); `0` `pipeline creation failed`. Full report: [road-extras-4.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/road-extras-4/docs/roadmap/road-extras-4.md).
+- **Next:** Starting **Job 381** (`feat/arrive-in-steps-2`, from `origin/feat/arrive-in-steps` `79147e756`) — splitting `the lake` (`193 ms` at `1×` to Northpass), `grass: mapping lawns & verges` (`385 ms` at `4×` at Test Lake), and `the sea: its coast` (`51–134 ms`) into yielded rows with bit-exact array tests, plus 3 round trips (and checking `curbside-shader-book.mjs --check --one` parity if feasible).
+
 ## 2027-01-01 — Job 358 Complete & Pushed (`feat/strand-hair-3` @ `49895f9f3`) · Starting Job 369 (`feat/road-extras-4`)
 
 - **Job 358 (`feat/strand-hair-3` @ `49895f9f3`, from `origin/feat/strand-hair-2` `20cfee6c0`):**
