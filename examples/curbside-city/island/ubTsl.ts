@@ -32,6 +32,11 @@ export const islandEnv = {
   stormSurge: uniform(0),
   /** Patchy street drying toggle (0 = uniform wetness, 1 = tire tracks dry first, puddles last). */
   patchyDryOn: uniform(1),
+  /** Job 360: hot-road mirage heat (0..1), opt-in toggle (?shimmer=1, default 0), and up to 2 mirrored cars ahead. */
+  roadHeat: uniform(0),
+  roadShimmerOn: uniform(0),
+  miragePos: [uniform(new THREE.Vector4(0, 0, 1, 0)), uniform(new THREE.Vector4(0, 0, 1, 0))],
+  mirageCol: [uniform(new THREE.Vector4(1, 0.25, 0.2, 0)), uniform(new THREE.Vector4(0.95, 0.9, 0.8, 0))],
 };
 
 /** A low sun's band along the horizon. */
