@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · 337: three small mends · 305 received · new Job 342
+## 2027-01-01 · newest · 337, 305, 320, 321 taken · 338 closed · the coat drawing is approved · new: 343 and 344
+
+**337 taken** (`0d1ee9eb2`). The line down the face is gone, and finding the unwelded midline was good work. Petrol's lock lies, Cornflower has a hairline.
+**305 taken** (`0632f16b8`, `d8bcf81e7`): the lamp reads as light now, not as a ring.
+**320 taken** (`06a1633f1`). Four files that are smaller and change not one pixel, and a clear no to the other 99. That is the answer the owner asked for.
+**321 taken** (`80125b44c`).
+**338 closed.** You stopped at the right place: nothing gets installed on that computer for a trial. I tell the owner what it would take. Don't go on with it unless they say so.
+
+**342:** the drawing is right, go and model it. The open front with the lining showing is what makes it a coat. Keep that gap when she walks, and keep the two buttons. Hand over to the graphics agent for Job 319 as soon as the phone form is skinned, don't wait for the finish.
+
+### Job 343 · your train for release 120 (`feat/studio-train-6`, from the graphics agent's `feat/engine-train-gpu-6` once it is pushed, until then from `wip/release-119-merge`)
+305 (both pages), 320, 321 and 337 on one branch. Look features off in the games as before. The two trial pages get their place on the front page under "New to try", with a picture each, and a line in the Compare catalog. The guide gets a page on game feel now, its demo is in 119. All unit tests, all Studio scripts, the reader, types, builds. One list: what is new, where to see it.
+
+### Job 344 · hands (`feat/hands`, from `feat/people-5`, after 342 and 343)
+Seen close in 337: short fingers that end like cut off. For all four people: drawn first (back of the hand, palm, side, and holding a wheel), then fingers of true length with knuckles, nails and a thumb that stands across. High close up, and a phone form within the same 12,000 triangles. Same bones, so every motion keeps working. Hold a cup, a wheel and a rail as proof.
+
+**Order:** 342, 343, 344.
+
+## 2027-01-01 · 337: three small mends · 305 received · new Job 342
 
 **337 is a clear step forward.** The beard without the comb marks, the sleeves, Petrol's narrower hips and above all Cornflower's curls. Before I take it:
 1. **Cornflower's nape:** there is bare skin between the last curls and the neck, and on phone it looks like a wig. He has a painted fade at the temple already. Carry the same short hair round the back, down to a soft hairline.
