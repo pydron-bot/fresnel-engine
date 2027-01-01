@@ -192,7 +192,7 @@ async function boot() {
         // origin. Leave room for either frontage after a quarter turn.
         if (!('tiles' in doc) && !doc.spawn && !doc.nodes.length) {
           const {width,depth} = plan.recipe;
-          doc.spawn = [0, Math.min(20, 8 + Math.max(width, depth) / 2)];
+          doc.spawn = [0, Math.min(19, 12 + Math.max(width, depth) / 2)];
         }
         const base = 'tiles' in doc ? footing(doc, n, plan.recipe, uid()) : [];
         setNodes(doc, [...nodes(doc), n, ...base]);
@@ -795,8 +795,9 @@ async function boot() {
   async function draw() {
     await calm();
     const m = p.manifest;
-    manager.textContent = m.name;
-    manager.title = 'Project files · ' + m.name;
+    manager.replaceChildren(make('span', '‹ Files & publish'), make('span', ' · ' + m.name));
+    manager.title = 'Project files and publishing · ' + m.name;
+    manager.setAttribute('aria-label', 'Files & publish · ' + m.name);
     document.title = m.name + ' · Fresnel Studio';
     for (const [id, title] of [
       ['undo', p.undoLabel],
@@ -1269,7 +1270,7 @@ async function boot() {
     }
     if (kind === 'Guard' && layout && !('tiles' in layout)) {
       const [x,z] = layout.spawn ?? [0,5];
-      add(guardAt([x > -16 ? x - 2.5 : x + 2.5, -0.5, z > -13 ? z - 5 : z + 5]));
+      add(guardAt([x > -16 ? x - 1.25 : x + 1.25, -0.5, z > -13 ? z - 5 : z + 5]));
       return;
     }
     if (kind === 'House') {
