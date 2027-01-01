@@ -24,9 +24,10 @@ if (pos.length < 3 || (pos[0] !== 'car' && pos[0] !== 'apple')) {
 }
 
 const raw: MediaPipeClipJSON = JSON.parse(readFileSync(pos[1], 'utf8'));
+const target = flags.target ? (flags.target.split(',').map(Number) as [number, number, number]) : undefined;
 const res = pos[0] === 'car'
   ? convertCarMotion(raw, { seatHipY: flags.seat ? Number(flags.seat) : 0.50, mirror: flags.mirror !== 'false' })
-  : convertAppleMotion(raw);
+  : convertAppleMotion(raw, { grabTarget: target, squatScale: flags.squat ? Number(flags.squat) : undefined });
 
 checkMotion(res.motion);
 

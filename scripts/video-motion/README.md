@@ -26,9 +26,12 @@ Flags:
 ## Usage (`car` and `apple`)
 
 ```bash
-# car: cuts false start (frames 48..192), mirrors RHD -> LHD, holds steady final 1.5 s driving pose
+# car: cuts false start (frames 48..192), mirrors RHD -> LHD, starts outside Curbside sedan door sill
+# (x = +0.90 m, sill at +0.55 m, roof rail at 1.415 m per coachwork.ts:15), holds steady final 1.5 s driving pose
 npx vite-node scripts/video-motion/build-action.ts car <car.json> <out-motion.json> --seat=0.50
 
 # apple: side shot only (frames 71..143 inclusive — never mix shots)
-npx vite-node scripts/video-motion/build-action.ts apple <apple.json> <out-motion.json>
+# optional --target=x,y,z --squat=0..1 leads the picking arm smoothly in/out within 0.2 s
+npx vite-node scripts/video-motion/build-action.ts apple <apple.json> <out-motion.json> --target=-0.18,0.14,0.34
+npx vite-node scripts/video-motion/build-action.ts apple <apple.json> <out-wall-motion.json> --target=-0.18,0.80,0.38 --squat=0.35
 ```

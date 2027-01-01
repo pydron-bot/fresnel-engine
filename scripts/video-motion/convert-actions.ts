@@ -45,6 +45,9 @@ export interface ActionConvertMetrics {
   readonly minHandHeightCm: number;
   readonly drivingHipCm?: number;
   readonly drivingWristSpreadCm?: number;
+  readonly startHipXCm?: number;
+  readonly maxHeadCrownCrossingM?: number;
+  readonly minHandToTargetCm?: number;
 }
 
 export interface ActionConvertResult {
@@ -69,8 +72,44 @@ export interface ConvertCarOptions {
 export interface ConvertAppleOptions {
   /** Strict side-shot window: frames 71..143 inclusive (`[71, 144)`). Never mix shots! */
   frameRange?: readonly [number, number];
+  /** Optional world-space grab target (e.g. ground apple `[−0.18, 0.055, 0.34]` or low-wall apple `[−0.18, 0.72, 0.38]`). */
+  grabTarget?: readonly [number, number, number];
+  /** Which hand reaches to `grabTarget` (default `'R'`). */
+  grabHand?: 'L' | 'R';
+  /** Smooth in/out blend window around the grab peak in seconds (default `0.2`). */
+  grabBlendSec?: number;
+  /** Optional squat scale (e.g. `0.22` when picking from a low wall at hip height, `1` for ground). */
+  squatScale?: number;
   proportions?: HumanoidProportions;
   fps?: number;
+}
+
+/**
+ * Arm-only IK grab target overlay (`Job 336`): smoothly leads the picking hand onto `target`
+ * without altering the legs or hips, keeping bone lengths exact.
+ */
+export function applyGrabTarget(
+  pose: Float64Array,
+  model: AnimModel,
+  armLimb: AnimLimb,
+  side: 'L' | 'R',
+  target: readonly [number, number, number],
+  weight: number,
+): void {
+  if (weight <= 0.001) return;
+  const s = side === 'L' ? 1 : -1;
+  const handIdx = armLimb.end;
+  const curO = handIdx * S;
+  const curX = model.at[curO], curY = model.at[curO + 1], curZ = model.at[curO + 2];
+  const gx = curX + (target[0] - curX) * weight;
+  const gy = curY + (target[1] - curY) * weight;
+  const gz = curZ + (target[2] - curZ) * weight;
+  const goal = new Float64Array(7);
+  const pole = new Float64Array([s * 0.48, -0.25, -0.35]);
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.35 * weight, 0, s * 0.08));
+  goal[0] = gx; goal[1] = gy; goal[2] = gz;
+  goal[3] = q.x; goal[4] = q.y; goal[5] = q.z; goal[6] = q.w;
+  armLimb.solve(pose, model, goal, 0, pole, true);
 }
 
 function filterAndDeLean(
@@ -331,12 +370,18 @@ export function convertCarMotion(clip: MediaPipeClipJSON, options: ConvertCarOpt
   const driveWheelZ = 0.36 * dims.h;
   const driveWheelX = 0.175 * dims.h;
 
-  // Standing starts on driver's left (+X doorway, after mirroring RHD->LHD) and eases onto seat center x=0.
+  // Curbside sedan profile (`coachwork.ts:15`): half-width out=0.95, seat x=0.40 -> outer sill sits at x=+0.55 m,
+  // roof rail at y=1.415 m in seat-centered space (`x=0` at driver seat center).
+  const SILL_X = 0.55;
+  const STAND_OUTSIDE_X = 0.90;
+  const ROOF_RAIL_Y = 1.415;
+  const HEAD_CROWN = 0.145;
   const restHipX = Math.abs(dims.offsets.thighL.x);
-  const entryEnd = Math.min(steadyStart, Math.round(n * 0.60));
+  const entryEnd = Math.min(steadyStart, Math.round(n * 0.62));
   let maxBoneErrMm = 0;
   let minFootBelowFloorMm = 0;
   let minHandHeightCm = Infinity;
+  let maxHeadCrownCrossingM = 0;
   const edgeFrames = Math.max(2, Math.round(fps * 0.25));
   const rawClip = new Array<number>(n);
 
@@ -347,53 +392,76 @@ export function convertCarMotion(clip: MediaPipeClipJSON, options: ConvertCarOpt
   for (let i = 0; i < n; i++) {
     const f = filt[i];
     const drop = dropCurve[i];
-    const settle = smoothstep(entryEnd - 12, steadyStart + 4, i);
-    const stepT = smoothstep(Math.round(fps * 0.2), entryEnd, i);
-    const bodyYaw = (1 - settle) * clamp(hipBaseYaw(f) - driveYawRef, -1.35, 1.35);
+    const settle = smoothstep(entryEnd - 10, steadyStart + 2, i);
+    const stepT = smoothstep(Math.round(fps * 0.18), entryEnd, i);
+    // Lateral entry stays outside until the leading leg clears the sill, then slides hips smoothly into the seat (x=0)
+    // so both legs move together naturally without a wide split across the door frame.
+    const enterLat = smoothstep(0.24, 0.80, stepT);
+    const hipX = STAND_OUTSIDE_X * (1 - enterLat);
+    // Smooth turn from facing sideways into the door (-pi/2) to facing forward along +Z (0).
+    const bodyYaw = (1 - settle) * clamp(hipBaseYaw(f) - driveYawRef, -1.45, 0.35);
     times.push(i / fps);
     pose.set(skeleton.rest);
 
-    const hipY = dims.hipY - (dims.hipY - seatHipY) * drop;
-    // Slide inward cleanly from doorway side (+0.22 m for mirrored LHD) into seat center (0).
-    const hipX = 0.0;
-    const hipZ = -0.06 * Math.sin(drop * Math.PI);
+    // Crouch hips low early while crossing the door opening so head crown stays strictly under the 1.415 m roof rail!
+    const crossDoor = smoothstep(0.06, 0.28, stepT) * (1 - settle);
+    const crouchDrop = Math.max(drop, crossDoor * 0.74);
+    const hipY = dims.hipY - (dims.hipY - seatHipY) * crouchDrop;
+    const hipZ = -0.05 * Math.sin(drop * Math.PI);
     rawClip[i] = bodyYaw;
     pose[hipIndex * S + 0] = hipX;
     pose[hipIndex * S + 1] = hipY;
     pose[hipIndex * S + 2] = hipZ;
 
-    // Duck torso and head under the roof during doorway entry; upright comfortable driving posture once seated.
+    // Duck torso and head deeply under the 1.415 m sedan roof rail from door entry until seated (never worse than BoardLeft!).
     const midHip = vmid(f[MP.L_HI], f[MP.R_HI]);
     const midSh = vmid(f[MP.L_SH], f[MP.R_SH]);
     const trunk = vsub(midSh, midHip);
     const rawPitch = clamp(Math.atan2(trunk[2], Math.max(0.05, trunk[1])), -0.15, 0.85);
-    const duckBonus = Math.sin(clamp(stepT * 1.15, 0, 1) * Math.PI) * 0.34 * (1 - settle);
-    const trunkPitch = rawPitch * (1 - settle) + duckBonus + 0.14 * settle;
-    const headPitch = -0.18 * (duckBonus / 0.34 || 0) - 0.10 * settle;
+    const duckEnv = smoothstep(0.10, 0.30, stepT) * (1 - smoothstep(0.76, 0.98, settle));
+    const trunkPitch = rawPitch * (1 - settle) * 0.45 + duckEnv * 0.92 + 0.12 * settle;
+    const headPitch = -0.22 * duckEnv - 0.08 * settle;
 
     model.update(pose);
-    setLocalFromWorld(skeleton, model, pose, 'hips', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.22, bodyYaw, 0)), tmpQParent, tmpQLocal);
-    setLocalFromWorld(skeleton, model, pose, 'spine', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.56, bodyYaw, 0)), tmpQParent, tmpQLocal);
-    setLocalFromWorld(skeleton, model, pose, 'chest', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.85, bodyYaw, 0)), tmpQParent, tmpQLocal);
-    setLocalFromWorld(skeleton, model, pose, 'neck', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.35 + headPitch * 0.35, bodyYaw, 0)), tmpQParent, tmpQLocal);
+    setLocalFromWorld(skeleton, model, pose, 'hips', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.26, bodyYaw, 0)), tmpQParent, tmpQLocal);
+    setLocalFromWorld(skeleton, model, pose, 'spine', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.62, bodyYaw, 0)), tmpQParent, tmpQLocal);
+    setLocalFromWorld(skeleton, model, pose, 'chest', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.96, bodyYaw, 0)), tmpQParent, tmpQLocal);
+    setLocalFromWorld(skeleton, model, pose, 'neck', tmpQ.setFromEuler(tmpEuler.set(trunkPitch * 0.50 + headPitch * 0.35, bodyYaw, 0)), tmpQParent, tmpQLocal);
     setLocalFromWorld(skeleton, model, pose, 'head', tmpQ.setFromEuler(tmpEuler.set(headPitch, bodyYaw, 0)), tmpQParent, tmpQLocal);
     model.update(pose);
 
-    // Legs: straight when standing at the start, stepping far (right, after mirroring) leg in first, settling onto pedals.
-    legL.soft = legR.soft = 0.001 + 0.024 * smoothstep(0.15, 0.45, drop);
+    // Guarantee exact geometric clearance under Curbside sedan's 1.415 m roof rail while crossing the doorway.
+    const headIdx = boneIndices.head * S;
+    if (hipX < STAND_OUTSIDE_X - 0.05 && hipX > 0.05) {
+      const crown = model.at[headIdx + 1] + HEAD_CROWN;
+      const limit = ROOF_RAIL_Y - 0.04;
+      if (crown > limit) {
+        pose[hipIndex * S + 1] -= crown - limit;
+        model.update(pose);
+      }
+      maxHeadCrownCrossingM = Math.max(maxHeadCrownCrossingM, model.at[headIdx + 1] + HEAD_CROWN);
+    }
+
+    // Legs: stand OUTSIDE at hipX = +0.90 m, lift leading leg (R after mirroring) over the +0.55 m sill first,
+    // follow promptly with trailing leg (L) as hips slide inward (clamped relative to hipX so knees never do a wide split!).
+    legL.soft = legR.soft = 0.001 + 0.024 * smoothstep(0.15, 0.45, crouchDrop);
     const yMin = Math.min(f[MP.L_HL][1], f[MP.R_HL][1]);
     for (const side of ['L', 'R'] as const) {
       const s = side === 'L' ? 1 : -1;
       const limb = side === 'L' ? legL : legR;
       const akIdx = side === 'L' ? MP.L_AK : MP.R_AK;
       const standAkY = side === 'L' ? lStandAkY : rStandAkY;
-      // Mirroring swapped RHD -> LHD so far leg entering first is R (s = -1).
+      // Mirroring swapped RHD -> LHD so far leg entering over the sill first is R (s = -1).
       const leadLift = Math.max(0, (f[akIdx][1] - yMin - standAkY) * legScale);
-      const stepPhase = side === 'R' ? smoothstep(0.08, 0.55, stepT) : smoothstep(0.45, 0.92, stepT);
-      const footLiftY = dims.ankle + 0.002 + clamp(leadLift, 0, 0.44 * dims.h) * (1 - settle);
-      const gx = s * (restHipX + (driveFootX - restHipX) * stepPhase);
+      const stepPhase = side === 'R' ? smoothstep(0.06, 0.56, stepT) : smoothstep(0.28, 0.80, stepT);
+      const sillArc = Math.sin(stepPhase * Math.PI) * (side === 'R' ? 0.30 : 0.28);
+      const footLiftY = Math.max(dims.ankle + 0.002 + clamp(leadLift, 0, 0.42 * dims.h) * (1 - settle), dims.ankle + sillArc * (1 - settle));
+      const startFootX = STAND_OUTSIDE_X + s * restHipX;
+      const endFootX = s * driveFootX;
+      const rawGx = startFootX + (endFootX - startFootX) * stepPhase;
+      const gx = hipX + clamp(rawGx - hipX, -0.34, 0.34);
       const gy = Math.max(dims.ankle, footLiftY * (1 - settle) + driveFootY * settle);
-      const gz = Math.max(0, (side === 'R' ? 0.32 : 0.16) * Math.sin(stepPhase * Math.PI) * (1 - settle)) + driveFootZ * Math.max(settle, smoothstep(0.25, 0.85, stepPhase) * drop);
+      const gz = Math.max(0, (side === 'R' ? 0.26 : 0.16) * Math.sin(stepPhase * Math.PI) * (1 - settle)) + driveFootZ * Math.max(settle, smoothstep(0.25, 0.85, stepPhase) * drop);
 
       tmpPole[0] = s * (0.12 + 0.18 * settle);
       tmpPole[1] = 0.15 * settle;
@@ -408,6 +476,7 @@ export function convertCarMotion(clip: MediaPipeClipJSON, options: ConvertCarOpt
       tmpGoal[6] = tmpQWorld.w;
       limb.solve(pose, model, tmpGoal, 0, tmpPole, true);
     }
+    void SILL_X;
 
     // Arms: follow clip wrists smoothly onto a steady 10-and-2 steering wheel grip!
     for (const side of ['L', 'R'] as const) {
@@ -444,9 +513,9 @@ export function convertCarMotion(clip: MediaPipeClipJSON, options: ConvertCarOpt
       limb.solve(pose, model, tmpGoal, 0, tmpPole, true);
     }
 
-    // Blend first 0.25 s cleanly into straight rest standing pose (no bent-knee pop entering from Idle).
+    // Blend first 0.25 s cleanly into straight rest standing pose OUTSIDE the door sill (+0.90 m)!
     const startW = i < edgeFrames ? smoothstep(0, edgeFrames, i) : 1;
-    blendPoseToRest(pose, hipIndex, [0, dims.hipY, 0], boneIndices, startW, tmpQLocal, tmpQWorld);
+    blendPoseToRest(pose, hipIndex, [STAND_OUTSIDE_X, dims.hipY, 0], boneIndices, startW, tmpQLocal, tmpQWorld);
     model.update(pose);
 
     hipsPos.push(pose[hipIndex * S], pose[hipIndex * S + 1], pose[hipIndex * S + 2]);
@@ -532,6 +601,8 @@ export function convertCarMotion(clip: MediaPipeClipJSON, options: ConvertCarOpt
       minHandHeightCm: round2(minHandHeightCm),
       drivingHipCm,
       drivingWristSpreadCm,
+      startHipXCm: round2(solvedBones[0].hips[0] * 100),
+      maxHeadCrownCrossingM: round2(maxHeadCrownCrossingM),
     },
     rawLandmarks,
     cleanedLandmarks,
@@ -606,12 +677,21 @@ export function convertAppleMotion(clip: MediaPipeClipJSON, options: ConvertAppl
   const tmpQLocal = new THREE.Quaternion();
   const tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  // Crouch deep enough while hinging at the hips so the right hand reaches an apple sitting on the ground (~14–18 cm).
-  const targetLowHipY = Math.max(0.45 * dims.h, dims.hipY * (clipLowHip / Math.max(0.25, clipStandHip)) * 0.74);
+  // Full squat reaches ground apples cleanly (shoulder ~0.68 m -> wrist ~0.14 m, fingertips touch the 0.05 m apple);
+  // scale `squatScale` down for raised surfaces like a low wall.
+  const squatScale = options.squatScale ?? 1;
+  const grabTarget = options.grabTarget ?? null;
+  const grabHand = options.grabHand ?? 'R';
+  const grabBlendFrames = Math.max(2, Math.round(fps * (options.grabBlendSec ?? 0.2)));
+  const lowHip = Math.min(0.50 * dims.h, dims.hipY * (clipLowHip / Math.max(0.25, clipStandHip)) * 0.62);
+  const targetLowHipY = dims.hipY - (dims.hipY - Math.max(0.42 * dims.h, lowHip)) * squatScale;
   const edgeFrames = Math.max(2, Math.round(fps * 0.25));
   let maxBoneErrMm = 0;
   let minFootBelowFloorMm = 0;
   let minHandHeightCm = Infinity;
+  let minHandToTargetCm = grabTarget ? Infinity : undefined;
+  let peakIdx = 0;
+  for (let i = 1; i < n; i++) if (dropCurve[i] > dropCurve[peakIdx]) peakIdx = i;
 
   for (let i = 0; i < n; i++) {
     const f = filt[i];
@@ -629,7 +709,7 @@ export function convertAppleMotion(clip: MediaPipeClipJSON, options: ConvertAppl
     const midSh = vmid(f[MP.L_SH], f[MP.R_SH]);
     const trunk = vsub(midSh, midHip);
     // Allow full natural hip hinge (~82 deg) — clamping at 56 deg kept the right hand floating half a meter above the apple!
-    const trunkPitch = clamp(Math.atan2(trunk[2], Math.max(0.03, trunk[1])), -0.15, 1.44);
+    const trunkPitch = clamp(Math.atan2(trunk[2], Math.max(0.03, trunk[1])), -0.15, 1.44) * squatScale;
     // Keep gaze aimed down toward the apple during the reach (avoid tipping the chin up at the sky).
     const headPitch = clamp(0.18 * drop - trunkPitch * 0.12, -0.15, 0.32);
 
@@ -697,6 +777,15 @@ export function convertAppleMotion(clip: MediaPipeClipJSON, options: ConvertAppl
       limb.solve(pose, model, tmpGoal, 0, tmpPole, true);
     }
 
+    // Optional arm-only grab target blend (0.2 s in and 0.2 s out around the grab peak!).
+    if (grabTarget) {
+      const dist = Math.abs(i - peakIdx);
+      const holdFrames = 3;
+      const grabW = dist <= holdFrames ? 1 : dist < holdFrames + grabBlendFrames ? 1 - smoothstep(holdFrames, holdFrames + grabBlendFrames, dist) : 0;
+      applyGrabTarget(pose, model, grabHand === 'L' ? armL : armR, grabHand, grabTarget, grabW);
+      model.update(pose);
+    }
+
     // Blend first & last 0.25 s cleanly into our straight-legged rest standing pose.
     const edgeW = i < edgeFrames ? smoothstep(0, edgeFrames, i) : i >= n - edgeFrames ? smoothstep(0, edgeFrames, n - 1 - i) : 1;
     blendPoseToRest(pose, hipIndex, [0, dims.hipY, 0], boneIndices, edgeW, tmpQLocal, tmpQWorld);
@@ -723,6 +812,10 @@ export function convertAppleMotion(clip: MediaPipeClipJSON, options: ConvertAppl
     solvedBones.push(snap);
     minFootBelowFloorMm = Math.max(minFootBelowFloorMm, Math.max(0, dims.ankle - snap.footL[1]) * 1000, Math.max(0, dims.ankle - snap.footR[1]) * 1000);
     minHandHeightCm = Math.min(minHandHeightCm, snap.handL[1] * 100, snap.handR[1] * 100);
+    if (grabTarget && minHandToTargetCm !== undefined) {
+      const h = grabHand === 'L' ? snap.handL : snap.handR;
+      minHandToTargetCm = Math.min(minHandToTargetCm, Math.hypot(h[0] - grabTarget[0], h[1] - grabTarget[1], h[2] - grabTarget[2]) * 100);
+    }
   }
 
   const pickClip = buildClip('Pick up (video)', times, hipsPos, tracksByBone, 0, n - 1);
@@ -776,6 +869,7 @@ export function convertAppleMotion(clip: MediaPipeClipJSON, options: ConvertAppl
       startKneeAheadCm: round2((solvedBones[0].shinL[2] - solvedBones[0].thighL[2]) * 100),
       endKneeAheadCm: round2((endSnap.shinL[2] - endSnap.thighL[2]) * 100),
       minHandHeightCm: round2(minHandHeightCm),
+      ...(minHandToTargetCm !== undefined ? { minHandToTargetCm: round2(minHandToTargetCm) } : {}),
     },
     rawLandmarks,
     cleanedLandmarks,
