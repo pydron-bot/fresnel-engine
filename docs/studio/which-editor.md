@@ -103,9 +103,9 @@ Choose **New project** on Studio home, then **Edit in Studio**. The names in bol
 | --- | --- |
 | A place with objects, lights and a car or a walker | **Test track**, **Park walk** or **Blank scene** |
 | A large world to shape, paint and plant | **Trail valley** or **Coastal island** |
-| A town with houses along its roads, to walk and drive through | **Worlds**: **New town**, **Harbour town** or **Dockside**. [Walk, drive and publish a town](../roadmap/studio-town-play.md). It is separate from Curbside's towns |
+| A town with houses along its roads, to walk and drive through | **Worlds**: **New town**, [**Harbour town**](raise-a-ridge.md) or **Dockside**. [Walk, drive and publish a town](../roadmap/studio-town-play.md). It is separate from Curbside's towns |
 | A car, motorcycle or truck | **New** → [Vehicle designer](../roadmap/studio-vehicles.md). Test drive it, save a model or export a GLB |
-| A house, a shop, a tower | **Building designer**. It saves a model you can place |
+| A house, a shop, a tower | [**Building designer**](design-a-cottage.md). Lock a width and vary a cottage |
 | A tree, or a forest | [**Tree designer**](../roadmap/studio-trees.md) |
 | A HUD, a menu | [**HUD & menu**](../roadmap/studio-ui.md) |
 | How a person moves | [**Motion graph**](../roadmap/studio-motion.md) |

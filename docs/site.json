@@ -413,6 +413,21 @@
       "text": "Compare bot matches over the same seeds.",
       "picture": "examples/docs/pictures/tether-pair.jpg",
       "alt": "TETHER comparing two Pulse Carbine settings on Rift Crossing"
+    },
+    "edit-land": {
+      "path": "examples/studio/world.html",
+      "query": "?world=town",
+      "title": "Draw a ridge in Harbour town",
+      "text": "Set the rise and radius of a crest along the north side of town.",
+      "picture": "examples/docs/pictures/edit-land.jpg",
+      "alt": "Harbour town seen from above"
+    },
+    "edit-building": {
+      "path": "examples/studio/home.html",
+      "title": "Make a cottage that keeps its width",
+      "text": "Lock one dimension, vary the design and place it beside a trail.",
+      "picture": "examples/docs/pictures/edit-building.jpg",
+      "alt": "A cottage with shape controls and a Save building button"
     }
   },
   "logs": [
@@ -1844,6 +1859,30 @@
                 "edit-graph"
               ],
               "studio": "edit-graph"
+            },
+            {
+              "file": "docs/studio/raise-a-ridge.md",
+              "name": "raise-a-ridge",
+              "title": "Draw a ridge in Harbour town",
+              "text": "Set the rise and radius of a crest along the north side of town.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-land"
+              ],
+              "studio": "edit-land"
+            },
+            {
+              "file": "docs/studio/design-a-cottage.md",
+              "name": "design-a-cottage",
+              "title": "Make a cottage that keeps its width",
+              "text": "Lock one dimension, vary the design and place it beside a trail.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-building"
+              ],
+              "studio": "edit-building"
             },
             {
               "file": "docs/roadmap/components.md",
