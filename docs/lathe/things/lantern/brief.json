@@ -1,0 +1,24 @@
+{
+  "name": "lantern",
+  "place": "handR",
+  "units": "m",
+  "size": {
+    "width": 0.186,
+    "height": 0.294,
+    "depth": 0.162
+  },
+  "material": "Orange enamelled steel, frosted glass, rubber grip",
+  "grip": {
+    "where": "Across the top of the upright bail",
+    "frame": "Origin at bottom centre of overall bounds. X right in front view, Y up, Z toward viewer.",
+    "center": [
+      0,
+      0.278,
+      0
+    ],
+    "axis": "x",
+    "diameter": 0.031,
+    "length": 0.111,
+    "pose": "hold"
+  }
+}
