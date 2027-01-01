@@ -42,7 +42,7 @@ export function checkGuards(items: Item[]) {
   for (const g of guards) {
     if (g.parent !== null || g.barrier || g.platform) throw Error('Put Guard on a separate top-level object.');
     if (stops(g).some((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > 19.5))
-      throw Error('Keep ' + g.name + ' and all patrol stops within 19.5 m of the centre on each axis.');
+      throw Error('Keep ' + g.name + ' and all patrol stops within 19.5 m of the center on each axis.');
   }
 }
 /** What solid thing stands on this patrol stop, if one does. */

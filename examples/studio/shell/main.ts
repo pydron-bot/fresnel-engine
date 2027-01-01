@@ -606,7 +606,7 @@ async function boot() {
         view.drawPatrol(guard.id, (x, z) => {
           const cover = coverAt(nodes(layout!), x, z);
           if (cover) return warn('“' + (cover.name ?? 'Something solid') + '” stands there. Tap open ground.');
-          if (Math.max(Math.abs(x), Math.abs(z)) > 19.5) return warn('Tap within 19.5 metres of the centre.');
+          if (Math.max(Math.abs(x), Math.abs(z)) > 19.5) return warn('Tap within 19.5 meters of the center.');
           const offset = (v: number) => Math.round(v * 10) / 10;
           const dx = offset(x - guard.position[0]), dz = offset(z - guard.position[2]);
           if (components.active) return components.patrolStop(guard.id, dx, dz);
@@ -619,7 +619,7 @@ async function boot() {
       }, 'Draw patrol', 'primary'));
       if (!components.active) {
         fields.append(choice('Night uniform', [
-          ['boxes', 'Boxes · quickest'], ['harbour', 'Harbour · deck jacket'],
+          ['boxes', 'Boxes · quickest'], ['harbour', 'Harbor · deck jacket'],
           ['station', 'Station · night shift'], ['gatehouse', 'Gatehouse · peaked cap'],
         ], guard.watchStyle ?? 'boxes', value => edit('Change guard uniform', d => {
           const item = nodes(d).find(n => n.id === guard.id)!;

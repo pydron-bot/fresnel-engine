@@ -43,7 +43,7 @@ export async function buildSite({ id, name }: { id: string; name: string }, json
   const pwa = preset.base === 'pwa',
     single = preset.base === 'single';
   const accent = preset.accent ?? '#80eed3';
-  if (!/^#[\da-f]{6}$/i.test(accent)) throw Error('Choose a six-digit accent colour.');
+  if (!/^#[\da-f]{6}$/i.test(accent)) throw Error('Choose a six-digit accent color.');
   const files = new Map<string, ArrayBuffer>();
   const script = single
     ? '<script>' + inline(player.script) + '</script>'

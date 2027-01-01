@@ -154,7 +154,7 @@ async function visit(phone) {
     await add('Sound point');
     await ready();
     await inspect();
-    await time('Choose Harbour bell', () => field('Sound').selectOption('bell'));
+    await time('Choose Harbor bell', () => field('Sound').selectOption('bell'));
     await ready();
     await set('Position X', 2);
     await ready();

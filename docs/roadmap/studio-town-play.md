@@ -1,6 +1,6 @@
 # Walk, drive and publish a town
 
-Open **Worlds** in Studio. Pick **Harbour town** or **Dockside** for a first drive. For your own layout, start with **New town** and [draw streets and buildings](studio-towns-2.md). Put at least one car in **Town → Cars**. A short road or a junction may leave no legal place for traffic to spawn. A driveway with a parked car also works.
+Open **Worlds** in Studio. Pick **Harbor town** or **Dockside** for a first drive. For your own layout, start with **New town** and [draw streets and buildings](studio-towns-2.md). Put at least one car in **Town → Cars**. A short road or a junction may leave no legal place for traffic to spawn. A driveway with a parked car also works.
 
 ## Take control
 

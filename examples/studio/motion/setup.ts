@@ -31,7 +31,7 @@ export async function editSetup(p: GameProject, id: string) {
     mat = materials[0]?.[0];
   const accepted = await sheet<boolean>(
     'Parts and points',
-    m.name + ' · Coordinates in metres from each part’s origin.',
+    m.name + ' · Coordinates in meters from each part’s origin.',
     (box, done) => {
       const fields = make('div', '', 'setupFields'),
         issue = make('p', '', 'warning');
@@ -139,7 +139,7 @@ export async function editSetup(p: GameProject, id: string) {
         if (mat) {
           const colour = make('input');
           colour.type = 'color';
-          colour.setAttribute('aria-label', 'Material colour');
+          colour.setAttribute('aria-label', 'Material color');
           colour.value =
             '#' +
             new Color()
@@ -159,7 +159,7 @@ export async function editSetup(p: GameProject, id: string) {
               },
             ),
             colour,
-            button('Use file colour', () => {
+            button('Use file color', () => {
               data = setMaterial(data, mat, { color: null });
               draw();
             }),

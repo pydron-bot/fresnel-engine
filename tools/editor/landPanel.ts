@@ -22,8 +22,8 @@ const hints: Record<LandTool, string> = {
   ramp: 'Draw from start to finish. Height follows distance along the path.',
   noise: 'Paint rough ground. The same seed always gives the same pattern.',
   erode: 'Brush across a steep slope. Loose soil moves downhill inside the brush.',
-  paint: 'Hand colour always wins over the rules.',
-  erase: 'Brush away hand colour to reveal the current rules or original paint.',
+  paint: 'Hand color always wins over the rules.',
+  erase: 'Brush away hand color to reveal the current rules or original paint.',
 };
 
 export function landPanel(
@@ -226,13 +226,13 @@ export function landPanel(
       <label><span></span><input type="number" id="amountLand" step=".25"></label>
       <label>End (m)<input type="number" id="endLand" min="-12" max="12" step=".25"></label>
       <label>Seed<input type="number" id="seedLand" min="0" step="1"></label>
-      <label>Colour<input type="color" id="paintLand"></label>
+      <label>Color<input type="color" id="paintLand"></label>
       <div id="shapeButtons"><button id="moveLand">Move points</button><button id="redrawLand">Redraw</button><button id="reverseLand">Reverse</button><button id="deleteLand">Delete</button></div>
       </section>
       <section id="ruleForm" hidden>
       <p>Paint matches both ranges. Later rules win. Hand paint stays on top.</p>
       <label>Rule<select id="rule"><option value="-1">+ New rule</option></select></label>
-      <label>Colour<input type="color" id="ruleColour"></label>
+      <label>Color<input type="color" id="ruleColour"></label>
       <label>Min height (m)<input type="number" step=".25" id="low"></label>
       <label>Max height (m)<input type="number" step=".25" id="high"></label>
       <label>Min slope (°)<input type="number" id="gentle"></label>

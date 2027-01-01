@@ -29,7 +29,7 @@ const sixDigits = (hex: string) => '#' + hex.replace('#', '').toLowerCase().repl
 function control(f: Field, label: string, value: Json, manifest: ProjectManifest, write: (next: Next) => void) {
   if (f.kind === 'list' && f.item?.kind === 'vector') {
     const group = make('div'), points = value as number[][];
-    group.append(make('span', label + ' · offsets from home in metres'));
+    group.append(make('span', label + ' · offsets from home in meters'));
     points.forEach((pair, i) => group.append(line(
       ...pair.map((v, axis) => numberField('Stop ' + (i + 1) + ' ' + 'XZ'[axis], v,
         next => write(now => (now as number[][]).map((p, j) => j === i ? p.map((a, k) => k === axis ? next : a) : p)),

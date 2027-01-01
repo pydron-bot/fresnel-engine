@@ -359,7 +359,7 @@ async function editMission(project: GameProject, id: string) {
         pick(
           'Play cues from',
           mix.source,
-          [['', 'Centre'], ...(m.sequence?.actors ?? []).map((a) => [a.name, a.name])],
+          [['', 'Center'], ...(m.sequence?.actors ?? []).map((a) => [a.name, a.name])],
           (v) => change((d) => (d.mix.source = v)),
         ),
       );

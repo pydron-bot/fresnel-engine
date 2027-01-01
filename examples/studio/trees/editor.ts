@@ -65,7 +65,7 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
  <h3>Preview only</h3><label>Season<select aria-label="Season" data-season><option>Spring</option><option selected>Summer</option><option>Autumn</option><option>Winter</option></select></label>
  <label>Sun angle<input type="range" min="0" max="360" value="40" data-sun></label>
  <label>Wind<input type="range" min="0" max="3" step=".1" value="1" data-wind></label>
- <small>${p ? 'Save' : 'Get GLB'} uses the near mesh and summer colours.${p ? '' : ' GLB is a 3D model file for other programs, and for Studio.'} Drag the preview to turn. Pinch to zoom.</small>
+ <small>${p ? 'Save' : 'Get GLB'} uses the near mesh and summer colors.${p ? '' : ' GLB is a 3D model file for other programs, and for Studio.'} Drag the preview to turn. Pinch to zoom.</small>
  </div>
  <footer><div data-stat role="status"></div><button data-save></button></footer>`;
   const get = <E extends HTMLElement = HTMLButtonElement>(key: string) =>

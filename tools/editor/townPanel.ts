@@ -35,12 +35,12 @@ export function townPanel(
  <p>Road length and sidewalk space limit how many can join.</p>
  <details id="front"><summary>Along <span id="frontName"></span></summary>
  <div id="lotPlan"><canvas aria-label="Preview of the selected street and lots"></canvas><output></output></div>
- <label>Street style<select id="streetMix"><option value="custom">Custom</option><option value="homes">Harbour</option><option value="dock">Dockside</option></select></label>
+ <label>Street style<select id="streetMix"><option value="custom">Custom</option><option value="homes">Harbor</option><option value="dock">Dockside</option></select></label>
  <label>Build on<select id="side"><option value="0">Both sides</option><option value="-1">Left</option><option value="1">Right</option></select></label>
  <p>Looking from the first point towards the last. Tap kinds in the order to repeat them. Clear for no houses.</p>
  <div id="kinds"></div>
  <label>Setback (m)<input id="back" type="number" min="0" max="12" step=".5"></label>
- <p>Spacing in metres. Use zero to leave a row out.</p>
+ <p>Spacing in meters. Use zero to leave a row out.</p>
  <label>Lamps<input id="lamps" type="number"></label>
  <label>Signs<input id="signs" type="number"></label>
  <label>Trees<input id="trees" type="number"></label>
@@ -50,7 +50,7 @@ export function townPanel(
  <p>Choose a house, change its kind, colour or position and pin it. It stays put when its road moves. Release to follow the road again.</p>
  <label>House<select id="house"></select></label>
  <label>Kind<select id="kind">${kinds}</select></label>
- <label>Colour<input type="number" id="paint" min="0" max="5"></label>
+ <label>Color<input type="number" id="paint" min="0" max="5"></label>
  <label>East (m)<input type="number" id="east" step=".25"></label>
  <label>South (m)<input type="number" id="south" step=".25"></label>
  <button id="pin">Pin changes</button><button id="release">Release</button>

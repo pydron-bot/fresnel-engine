@@ -137,7 +137,7 @@ export function surfaceTool(editor: Editor) {
     drag = undefined;
     reset(d);
     editor.editing?.([]);
-    message.textContent = 'Cancelled';
+    message.textContent = 'Canceled';
   }
   function preview(ray?: Ray, moving = false) {
     if (!drag) return;

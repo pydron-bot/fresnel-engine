@@ -527,7 +527,7 @@ export async function startWorlds() {
     if (stroke) {
       stroke = undefined;
       refresh(doc.rollback());
-      notify('Stroke cancelled');
+      notify('Stroke canceled');
     }
     if (dragging) {
       dragging = undefined;
@@ -1236,7 +1236,7 @@ export async function startWorlds() {
       const cancelled = ctrl.signal.aborted;
       metrics.importError = cancelled ? 'cancelled' : (e as Error).message;
       notify(
-        (cancelled ? 'Import cancelled.' : 'Import failed: ' + (e as Error).message + '.') +
+        (cancelled ? 'Import canceled.' : 'Import failed: ' + (e as Error).message + '.') +
           ' No world was created or changed.',
       );
     }

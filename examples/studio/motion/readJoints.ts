@@ -208,7 +208,7 @@ export function readJoints(raw: unknown): Take[] {
           f.meters.length !== 33 ||
           !f.meters.every((p: unknown) => numbers(p, 4) && p[3] >= 0 && p[3] <= 1)
         )
-          throw Error('Each frame needs 33 metre landmarks with visibility.');
+          throw Error('Each frame needs 33 landmarks in meters with visibility.');
       return [landmarks({ fps, frames: raw.frames })];
     }
     return [

@@ -1,10 +1,10 @@
 # Shape the ground in Studio
 
-Run `npm run studio` and open **Worlds → Harbour town → Land**. The same toolbar is in **Trail valley · Roads**. These are the nine-tile road trials. The regular Worlds brush editor and its saved projects are unchanged.
+Run `npm run studio` and open **Worlds → Harbor town → Land**. The same toolbar is in **Trail valley · Roads**. These are the nine-tile road trials. The regular Worlds brush editor and its saved projects are unchanged.
 
 ## Try a river under a road
 
-1. In Harbour town choose **Land → + New shape → River**. Keep the 5 m radius and 3 m depth. Tap **Draw**.
+1. In Harbor town choose **Land → + New shape → River**. Keep the 5 m radius and 3 m depth. Tap **Draw**.
 2. Drag from the middle of the block north of Quay southwards, crossing the road and reaching the open water. Release. The road maintains its design height. Where the gap exceeds the road's **Bridge / tunnel** threshold, Studio constructs the deck.
 3. Open **Land**. Choose the river by ID. Adjust **Radius** and tap **Apply**. Use **Move points** and drag a dot to shift a bend, or drag away from the dots to translate the whole line. **Redraw** replaces its path while preserving its ID. **Reverse** swaps the endpoints. **Delete** removes that shape and recomputes the ground from the original tiles.
 4. Tap **↶** to undo one change across every tile. A second finger, **Cancel** or Escape cancels a gesture in progress. Choose **Play** or **Orbit** to inspect the result.
@@ -48,7 +48,7 @@ const water = townWater(design.town);
 
 A missing `land` field follows the original road path. With shapes, the engine processes heights on a single 193 × 193 grid. It grades the roads, computes slope and paint, then fills the dry lots. Each shared edge or corner receives copies of the same values. Elevations are limited to ±12 m. A design can hold 128 shapes, up to 128 points per shape and 2,048 in total, with 16 rules. Placement snaps to 0.25 m. The terrain grid is 0.625 m.
 
-Water is a level surface, −1.3 m at Harbour town. Dry terrain gains a −1 m surface only while a coast or river exists. Other depressions below the surface also fill. River flow and sediment carried by water are outside this model. Erosion redistributes soil locally. Coast chooses the nearest segment, so a self-crossing path can switch banks abruptly. An existing road keeps its original control heights when the land changes.
+Water is a level surface, −1.3 m at Harbor town. Dry terrain gains a −1 m surface only while a coast or river exists. Other depressions below the surface also fill. River flow and sediment carried by water are outside this model. Erosion redistributes soil locally. Coast chooses the nearest segment, so a self-crossing path can switch banks abruptly. An existing road keeps its original control heights when the land changes.
 
 ## Reproduce
 

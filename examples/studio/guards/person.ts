@@ -1,5 +1,7 @@
 import {
   AnimationMixer,
+  Quaternion,
+  Vector3,
   Color,
   CylinderGeometry,
   Float32BufferAttribute,
@@ -129,6 +131,21 @@ export function nightGuard(style: Uniform, parent: Object3D, yaw = 0, phase = 0)
   if (!clips) {
     const library = buildHumanoidClips(humanoidDims(wardrobe[style].clothes), []);
     clips = ['Idle', 'Walk', 'Run'].map((name) => library.find((c) => c.name === name)!);
+    // Bake the narrower stance into the guard's private Idle clip once.
+    // A five degree swing at the shoulder brings each hand in about 5 cm.
+    const pose = new Quaternion();
+    for (const track of clips[0].tracks) {
+      const arm = /^(upper|lower)Arm([LR])\.quaternion$/.exec(track.name);
+      if (!arm) continue;
+      const upper = arm[1] === 'upper';
+      const degrees = upper ? (arm[2] === 'L' ? -5 : 5) : -6;
+      const delta = new Quaternion().setFromAxisAngle(
+        upper ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0),
+        MathUtils.degToRad(degrees),
+      );
+      for (let i = 0; i < track.values.length; i += 4)
+        pose.fromArray(track.values, i).premultiply(delta).normalize().toArray(track.values, i);
+    }
     movements.set(style, clips);
   }
   const [idle, walk, run] = clips.map((clip) => mixer.clipAction(clip).play());

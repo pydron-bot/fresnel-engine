@@ -130,7 +130,7 @@ export function cinemaPanel(
   panel.append(
     tag(
       'p',
-      'Flat preview of streets and buildings. Positions are in world metres. Heights are relative to the ground.',
+      'Flat preview of streets and buildings. Positions are in world meters. Heights are relative to the ground.',
     ),
     button(
       'Remove opening',

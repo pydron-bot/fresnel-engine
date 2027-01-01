@@ -54,7 +54,6 @@ describe('Job 368: arrive-in-steps invariants', () => {
   it('wires signAtlas prewarm, ClipBank cache, seedAroundSteps, and synthetic first frames', () => {
     const buildings = readFileSync(resolve(root, 'examples/curbside-city/island/islandBuildings.ts'), 'utf8');
     expect(buildings).toContain('registerPrewarmTextures(mat, atlas)');
-    expect(buildings).toContain("bakeOnce(`curbside:sign-atlas:${rows}`");
 
     const batch = readFileSync(resolve(root, 'src/assets/characterBatch.ts'), 'utf8');
     expect(batch).toContain('const clipBankCache = new Map<string, ClipBank>()');

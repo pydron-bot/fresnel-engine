@@ -48,7 +48,7 @@ export const bucket = (v: Value) =>
 export const api = [
   ['seesPlayer', 'Does this guard see the player now?'],
   ['standing', 'Are the walking player’s feet on top of this level block?'],
-  ['distance', 'Distance from this object to the player, in metres'],
+  ['distance', 'Distance from this object to the player, in meters'],
   ['dt', 'Seconds since the last step'],
   ['time', 'Seconds since Play started'],
   ['state', 'A number kept on this instance across updates'],

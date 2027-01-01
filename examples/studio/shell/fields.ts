@@ -119,7 +119,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       change('Edit sound point', m => Object.assign(m.soundPoint!, changeTo));
     panel.append(
       make('h3', 'Sound point'),
-      choice('Sound', [['chime', 'Wind chimes'], ['bell', 'Harbour bell'], ['birds', 'Bird calls']],
+      choice('Sound', [['chime', 'Wind chimes'], ['bell', 'Harbor bell'], ['birds', 'Bird calls']],
         n.soundPoint.voice, voice => set({voice: voice as Spot['voice']})),
       numberField('Range (m)', n.soundPoint.radius, radius => set({radius}), 1, 1, 60),
       numberField('Volume (%)', 100 * n.soundPoint.volume, level => set({volume: level / 100}), 1, 0, 100),
@@ -157,7 +157,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
         ? 'Also moves ' + count + ' nested objects.'
         : n.parent
           ? 'Relative to its parent.'
-          : 'World coordinates in metres.',
+          : 'World coordinates in meters.',
     ),
   );
   for (const key of ['position', 'rotation', 'scale'] as const) {
@@ -241,13 +241,13 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
     input.value = (n.light ?? n.surface).color;
     const shared = nodes(doc).filter((m) => n.preset && n.preset === m.preset).length;
     input.onchange = () =>
-      change('Change colour', (m, d) => {
+      change('Change color', (m, d) => {
         if (m.light) m.light.color = input.value;
         else
           for (const other of nodes(d))
             if (m === other || (m.preset && m.preset === other.preset)) other.surface.color = input.value;
       });
-    panel.append(make('h3', n.light ? 'Light' : 'Surface'), field('Colour', input));
+    panel.append(make('h3', n.light ? 'Light' : 'Surface'), field('Color', input));
     if (shared) panel.append(make('p', 'Shared by ' + shared + ' objects using ' + n.preset + '.'));
     if (n.light)
       panel.append(

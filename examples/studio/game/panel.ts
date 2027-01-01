@@ -144,7 +144,7 @@ async function end(project: GameProject, maps: Maps, title: string): Promise<End
 async function position(name: string, x: number, z: number, model = false, action = 'Add job') {
   return sheet<{ x: number; z: number; heading: number; scale: number; solid: boolean }>(
     name,
-    'In metres from the map centre. Negative values go west and north.',
+    'In meters from the map center. Negative values go west and north.',
     (box, done) => {
       const form = make('form');
       function field(title: string, v: number) {

@@ -347,7 +347,7 @@ export class Designer {
     );
     if (type === 'list') {
       next.text.en = 'Chapters';
-      next.rows = ['Harbour', 'Lighthouse', 'Cliff path'];
+      next.rows = ['Harbor', 'Lighthouse', 'Cliff path'];
       next.align = 'start';
       next.box = { ...next.box, width: 256, height: 154 };
     }

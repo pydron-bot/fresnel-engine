@@ -59,7 +59,7 @@ export const storyKind: ProjectDocumentKind = {
         guide.wait < 2 ||
         guide.wait > 15)
     )
-      throw Error('Give the guide a name, a motion graph and a waiting distance of 2–15 metres.');
+      throw Error('Give the guide a name, a motion graph and a waiting distance of 2–15 meters.');
     const order = f.chapters.map((c) => c?.mission);
     if (new Set(order).size !== order.length) throw Error('Use each mission once.');
     const seen = new Set([order[0]]);
