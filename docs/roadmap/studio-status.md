@@ -1,5 +1,12 @@
 # Studio work log
 
+## 355 · Integrated at 678f6016e · verification running
+
+- `feat/studio-train-7` starts at the lead's `wip/train-122` e40802036 (RC120 and RC121 already ancestors, with 351, 352, 354+377 and 370–372). Added 373, 374+385, 375, 383+385, 382 and 378. No train 6 merge, no release file changes, no new defaults in games. Port Sterling still needs `?decals=1`. No new HTML page since RC120. For visitors, try **Studio → Add object** to put a guard outside a cottage, rotate the building in the space above the inspector and find it again in the tree.
+- Resolved the shared document import for sound and oriented bounds. The drawer preserves both row and field reveal. The object menu includes the GLB option with house, sound and guard. Camera fit uses the visible bounds that turn with the model. No conflicts in the other jobs.
+- Library, package (4,298 type names), Learn and Studio builds passed. The merged WebGL 2 dev visits passed in `studio-found.mjs` (390, 1280) and `studio-inspector.mjs` (390 × 844, 844 × 390, 360 × 640). Full unit shards, types, Studio scripts and built visits still in progress. Holding the final result until those finish. Starting 379 on this integrated tree.
+- 378 follow-up on 600b47166 before integration passed final types, 11 shell and find tests, Learn, `studio-shell-smoke.mjs` and `studio-shell-files.mjs`.
+
 ## 378 · Find the thing you just made · feat/studio-found · 600b47166
 
 - In Studio, try **Import GLB here**, duplicate the bench, then Undo. The selection comes back, with the new row marked and scrolled into view when you reopen Tree. A phone drawer closes to leave the canvas clear. Copy and paste work in the same scene or world. Search understands names, lights, people and world decals and repeats an unmatched query back to you.
