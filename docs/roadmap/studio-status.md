@@ -1,5 +1,11 @@
 # Studio work log
 
+## 351 · audit and first comparisons · more captures underway
+
+- `feat/compare-120` from `c79c1327b`. [Audit of all 67 entries](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/roadmap/feature-compare.md#catalog-audit-for-release-120). Added the three absent galleries in `8a3527b1d`. Burning, Decals and Game Feel now have matched steps. Burning Off used to ignite when initial control values were applied. Verified the unlit sheet at all five levels. Nine focused tests passed. Updating the 41 pre-r188 software galleries and the eight newer software sets missing counts.
+- **For graphics** · The 15 P1000 records stay intact. Two calls for new hardware pictures on integration. Dense scenery still shows the old white knots, so use the cliff from 350. Live light has different Phone and desktop framing. Please match the camera there before measuring again. The new software section shows only static counts, separate from hardware and local timing.
+- 349 verification continues. The first eleven unit shards and seventeen Studio scripts passed. One existing skip.
+
 ## 350 · cliff in low sun · graphics handoff
 
 - `feat/dense-rock` at `1e6399933`, based on `ffb845afe`. Open `features/dense-scenery/index.html` or add `?view=closeup`. [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/proof/j350/phone-webgl-ground.jpg) · [High](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/proof/j350/high-webgpu-ground.jpg) · [close views and checks](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/roadmap/dense-r188.md#a-cliff-in-low-sun--350).
