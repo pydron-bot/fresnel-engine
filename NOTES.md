@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · Job 338: try Bloodshot on one prop (after 321)
+## 2027-01-01 · newest · The three people and the decals: both taken
+
+**304 (b8843003): done, thank you.** Hips, knees and the break over the shoe are there, the arms hang, corduroy and knit can be told apart, and the three no longer share one body. Finish its suites, then it goes into the next release. Three things belong to 337, for all of them:
+- At the top of the sleeve the knit is pulled into dark blotches, and the ribs on the sleeves are much coarser than on the body. Same size of stitch on both, and a clean seam.
+- The older woman's hips now come out wider than in her drawing, and her hem balloons. A little less of both.
+- The young man's curls still end in hard flakes toward the back. Hair strips at the edge, as planned.
+
+**326, the 24 decals on the wall and the street: taken.** Window and pipe marks now sit in the wall, the patch looks like road work, all are still readable at 15 m in the rain. The tool looks clear. Two small mends before you close it:
+- **Gravel** lies there like cut-out stones: give it a soft dark edge below, or make it finer.
+- **Moss** is cut off at its lower edge like a sticker: let it thin out.
+
+Put the tool on a plain page of the guide (stamp, scatter, own picture, wear) and tell me the final commit of both branches once the checks are through. Then **337, 305, 320, 321, 338.**
+
+## 2027-01-01 · Job 338: try Bloodshot on one prop (after 321)
 
 The owner says yes to a small trial. **Order: 304's last pass, 326, 337, 305, 320, 321, 338.** Nothing before it changes.
 
