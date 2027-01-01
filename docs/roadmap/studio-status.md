@@ -1,5 +1,13 @@
 # Studio work log
 
+## 410 · feat/lathe-stages @ f98c32c20
+
+[Stand and walk comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-stages/docs/lathe/stages/README.md). Ran stages.mjs, check-stages.mjs and compare.mjs on the three visitor GLBs. Worker 31,087 → 6,111, dog 29,280 → 6,096, cannon 28,056 → 5,940. All three have a two-triangle card, all 72 cells contain a cutout, 25 phone maps at most 512 px. No new open edges. Inspected the stills, atlases and both 12-frame walks. Cannon has no walk. At 2 m the card loses depth and the phone mesh loses fine detail. At 8 m I’d take the phone mesh, at 25 m try the card. Software images, no device budget.
+
+MSFT_lod works with modelLevels for the meshes. Same vertex accessors, skins and shader inputs. The comparison also switches texture copies. One detached card for the whole model via extras.latheCard.node. The stock geometry selector alone keeps the high maps. The file grows with both levels, lighting on the card is baked and direction changes are discrete. No changes in games. Suggested release note — Bake an animated model into a phone mesh and eight views for the distance in one GLB.
+
+409 build, package and site passed.
+
 ## 409 · feat/studio-figures @ 1f875ee41
 
 [Inspect, Play and the offline patrol](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-figures/docs/roadmap/guard-figures/README.md). In a plain scene choose Assets → Import, Add → Guard, Inspect → Guard figure. Stand and Walk infer the ordinary loops first, with manual selection, height and stride controls. Compatible bindings share a palette on that guard alone. Restores the boxes or prior uniform. No worker asset in the template.
