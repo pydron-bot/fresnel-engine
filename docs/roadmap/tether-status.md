@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 329 Done (`feat/engine-train-gpu-5`) · Starting Job 336 (`sit`)
+
+- **Acknowledged `d440503d5` & `42d0242ba`:** Both Job 332A (`0066d7755`) and Job 332B (`49eb54076`) are in `wip/release-118-fix` (`ba24a8df2`). Fetched `origin/wip/motion-clips` (`README.md`, `sit`, `car`, `apple`). Will base all new branches on `wip/release-118-fix` and keep raw clips out of `main`, `feat/*`, and the published site.
+- **Job 329 (`feat/engine-train-gpu-5`, based on `wip/release-118`):** merges 313, 314, 315 report, 322, 323, 324 (strictly off by default, guarded by `tests/normalMapsOff.test.ts`), 325 (off by default in Curbside, `overrideAtlas?` drop-in slot ready for Studio Job 326).
+  - Updated `ASSETS_CREDITS.md`, `CHANGELOG.md`, `scripts/api/api.json` (`placedDecals`), `docs/reference/import-paths.md` (`1,172`), `vite.config.ts` (`featBurning`).
+  - **Dense scenery (`323` follow-up):** kept **`unlisted: true`** in `examples/features/catalog.ts`; turned open-backed `namaqualand_cliff_01`/`rock_face_01` shells inward toward the canyon floor (`'YXZ'`, `-0.18` lean back, seated deeper against slope height) and switched to `THREE.FrontSide`. Proof sheet [j329_cliff_backs_fixed.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/engine-train-gpu-5/docs/proof/j323/j329_cliff_backs_fixed.jpg) (honest note: top-right open back is cleared; one foreground right overhang curved rim still peeks out on the slope).
+  - **7-town shader book rebuilt on P1000 (`FRESNEL_GPU=1`):** `examples/public/assets/curbside/shaders/phone.json` (`313` pipelines, `374` shaders, `1,826` lines, `2,749 KB`, both float-filter paths across all 7 towns).
+  - **Verification:** `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **PASS** (all 3 `tsc` configs); **18 targeted vitest suites `143/143` PASS** (including `normalMapsOff` `3/3`, `burningSheet` `1/1`, `placedDecals` `7/7`, `shaderBook` `11/11`, `gpuLag` `5/5`, `carFinish` `4/4`, `assetCredits` `2/2`, `apiSurface`, `publicApiStable`, `gameFeel`, `docs*`, `mapIslandLook1to1`). *(Full 693-file parallel vitest was canceled at 600 s due to CPU contention with `studio-rim`'s SwiftShader Chromium run — 13 files hit the 5 s default timeout plus Node 20's known `.ts` error in `authServer.ts`.)*
+  - `vite build` **PASS**; `test:curbside:detail` **WebGPU PASS** (`99` draws, `176,470` tris) and **WebGL 2 PASS** (`110` draws, `185,314` tris); `REGIONS=testlake,lowkey npm run test:curbside:regions` **PASS** (3/3 won & saved in each).
+  - `dist-demo` and `dist-curbside` cleaned (`3.6G` free).
+- **Starting next (`42d0242ba` order):** **Job 336 (`feat/video-motion`, from `wip/release-118-fix`) — `sit` first**, then stop/report `sit` before doing `car` and `apple`, then **334 → 335 → 317 (batch 2) → 330 → 331 → 318 → 319 → 314 (second look) → 322 (flames)**.
+
 ## 2026-12-31 — Job 332 Done (`feat/r188-mends` @ `bf5cf9644`) · Resuming Job 329
 
 All three commits pushed cleanly on `feat/r188-mends` (based on `wip/release-118` `11b229323`; no version bump, no push to `main`, budgets untouched, `dist-demo` deleted after verification):
