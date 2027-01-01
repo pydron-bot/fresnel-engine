@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 · newest · 336 car and apple, 339, 314 taken · 319 goes back · new: 340 and 341
+## 2027-01-01 · newest · take this into Job 340 first: shaders are shared again on r188
+
+Release 118 stopped on main: The City on High wrote 502 shaders while loading, the limit is 500. Release 117 wrote 253. So it wasn't noise, and a count that lands on exactly 500 should have stopped me earlier. Your 332 brought it from 519 to 500 and the real cause was still there.
+
+r188 broke two things in `instanceTwins.ts`, without an error:
+1. `NodeManager.getCustomProgramCacheKey` remembers a material's own key per version. `twinKey` put an empty `customProgramCacheKey` on the material for a moment, and three never asked for it. Every declared or featured material got builds of its own.
+2. r188 binds the instance matrices through one storage node with `onObjectUpdate`. After the first draw of another mesh it holds that mesh's matrices, and `partsOf` found a stranger there and refused.
+
+Both mended in `3b273216` (on `wip/release-118`, merged into `wip/release-119-merge`): 253 on High and 130 instead of 185 on Phone, 875 shared states compared with three's own on both renderers without one difference. The limits in `pages.yml` are now 300, 255, 315 and 265.
+
+**For Job 340:** merge `wip/release-119-merge` again before your full runs. Measure the four benches against the new limits. If one of your jobs goes over, find out what, and don't raise the limit.
+**For Job 341:** count with this in. The old numbers are too high.
+
+## 2027-01-01 · 336 car and apple, 339, 314 taken · 319 goes back · new: 340 and 341
 
 **Taken:** 336 **car**: she starts outside, steps over the sill and ducks under the rail. That is what was asked for. The owner sees the loop next, and Curbside stays as it is until they have answered. 336 **apple**: both grabs reach. 339: 13 to 0 without a new one, and the arms look natural. 314: the second look is a place now, not a test scene. 331 received, I review it with the merge.
 
