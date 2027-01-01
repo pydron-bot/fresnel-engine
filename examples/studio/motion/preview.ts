@@ -197,6 +197,11 @@ export function preview(root: HTMLElement) {
   resize.observe(mount);
   raf = requestAnimationFrame(draw);
   return {
+    suspend() {
+      const resume = playing;
+      running(false);
+      return () => running(resume);
+    },
     sample(values: Record<string, number>) {
       audition = values;
       if (actor) {
@@ -235,7 +240,7 @@ export function preview(root: HTMLElement) {
       const fade = edge?.fade ?? s.fade ?? 0.2;
       const begin = edge
         ? 0.5
-        : s.next && typeof s.motion === 'string'
+        : typeof s.motion === 'string' && (s.next || file.clips.some((c) => c.name === s.motion))
           ? motions(file).get(s.motion).duration
           : 0;
       frames = Math.max(180, Math.ceil((begin + Math.min(10, fade) + 1) * 60));

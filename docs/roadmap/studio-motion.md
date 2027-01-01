@@ -51,3 +51,30 @@ node scripts/studio-motion-smoke.mjs --preview
 ```
 
 The browser check uses desktop and touch Chromium, edits and reopens the graph, sits in Play, swaps the bench, compares browser and CLI output byte for byte and plays the standalone game. Set `ROADMAP_SHOTS` to a directory for screenshots. A phone-sized viewport exercises touch and layout. Confirm performance separately on hardware.
+
+## Turn joint measurements into a motion
+
+In **＋ New → Motion graph** give the graph a name. In **States** choose the state to animate. Scroll to **Joint motion**. This tool reads local JSON. No video or joint file is uploaded. Scratch edits stay in this dialog until **Use clip**. Only the resulting poses and clip name go in the project when you **Save** the graph.
+
+1. Press **Open joints…**. To try it from a checkout, choose [the sedan path](../../examples/curbside-city/people/boardFromVideo.json). In **Source clip** choose the low seat. Drag in the picture to orbit and pinch or scroll to zoom. **Frame** recenters on the hips at the current frame.
+2. Scrub to a frame and press **Start here**, then repeat with **End here**. Or type 3 and 55. Frame numbers start at zero and include both ends. At **Speed ×** 1.5 these 53 poses take 1.44 seconds. Try **In** 0.12 and **Out** 0.18 to ease from and to standing. These are seconds in the edited clip.
+3. Choose **Right hand**. Scrub to 31, press **Start pin**, move to 37 and finish the pin. The wrist holds the location and orientation of frame 31. A foot pin holds the ankle. Pins override the blends during contact. The limb keeps its length. If the anchor is out of reach, the tool reports the gap. Shorten the interval or move the start. You can hold more than one limb at once.
+4. Red stripes under the slider mark frames where hand vertices go over 15 mm inside the shirt or trousers. **Next red** jumps there. The red dots draw through the clothing. The check uses the Studio person's posed mesh and the same three ray directions and majority rule as the [clip check](../../scripts/clip-check.mjs). Check the actual costume separately. This diagnostic does not correct the pose.
+5. Name the result and press **Use clip**. This changes the selected state, including replacing a blend. **Undo** in the graph reverses it. **Save** writes the graph. Reopen it and choose **Joint motion → Project clips** to cut a new copy. The input positions, pin settings and discarded frames are not saved separately. Keep the original file to edit from scratch.
+
+### Files you can open
+
+| Input | What to expect |
+| --- | --- |
+| [Video motion](../../scripts/video-motion/README.md) output | Choose a converted part, for example Sit down, Seated or Stand up, in a version 1 motion graph. |
+| Vehicle path | The `way` and `turns` from the boarding and exit scripts. A `low` variant gives a second choice. |
+| [Boarding debug output](../../scripts/motion/board-from-clip.ts) | The script's optional second output has named world-space joints in metres. Joint directions drive fixed-length limbs. Use the vehicle path for exact rotations. |
+| MediaPipe Pose landmarks | Each entry of `frames` needs 33 `meters` points with x, y, z and visibility. Low-confidence samples are bridged and the coordinates smoothed. The hip-relative data gives an in-place motion with the lowest ankle grounded. It cannot recover camera travel, airborne movement or detailed wrist rotation. Use the action converters for a specific seat or pickup target. |
+
+Use a single continuous shot. The reader accepts up to 16 MiB, 3,600 frames per take and two minutes. Input frame sequences default to 24 fps unless `fps` is given. Converted video tracks use the duration and the longest track's key count. Changing the source clip starts a new cut. The preview uses Studio's WebGL 2 character viewer even in a WebGPU workspace.
+
+To repeat the import, edit, hand scan and save checks on a computer and a touch viewport, run `node scripts/studio-takes-smoke.mjs`. Additional local vehicle JSON files can be given as arguments.
+
+![Red marker through the trousers at frame 38. The timeline marks the other frames to inspect.](../proof/j370/computer-red.jpg)
+
+[Right wrist pin on a phone](../proof/j370/phone-pin.jpg) · [Overlap on a phone](../proof/j370/phone-red.jpg) · [Overlap on a computer](../proof/j370/computer-red.jpg). The sedan example puts the left hand into the trousers at frame 38. The red mark identifies it through the leg. Twelve of the 53 frames in this cut have a hand overlap. These are software-rendered Chromium views.

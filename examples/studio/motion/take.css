@@ -1,0 +1,229 @@
+.takeDesk {
+  --sea: #83ebcd;
+  padding: 0;
+  width: min(1024px, 96vw);
+  height: min(740px, 94dvh);
+  max-height: none;
+  max-width: none;
+  border: 1px solid #445563;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #111c27;
+  color: #f4f7fa;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  color-scheme: dark;
+}
+.takeDesk::backdrop {
+  background: #06111bef;
+}
+.takeDesk[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 39%);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.takeDesk [hidden] {
+  display: none !important;
+}
+.takeDesk :is(header, .takeFields, .takeRail) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.takeDesk header {
+  grid-column: 1/-1;
+  padding: 9px 14px;
+  border-bottom: 1px solid #31414e;
+}
+.takeDesk header strong {
+  flex: 1;
+  font-size: 16px;
+}
+.takeDesk :is(button, input, select) {
+  font: inherit;
+  color: inherit;
+  background: #223342;
+  border: 1px solid #405769;
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 6px 9px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
+.takeDesk button {
+  cursor: pointer;
+  touch-action: manipulation;
+  font-weight: 600;
+}
+.takeDesk button:hover {
+  border-color: var(--sea);
+}
+.takeDesk button.primary {
+  background: var(--sea);
+  color: #0c2427;
+}
+.takeDesk button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.takePane {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  background: #142333;
+}
+.takeView canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.takeView {
+  min-height: 0;
+  overflow: hidden;
+}
+.takeIntro {
+  position: absolute;
+  inset: 0;
+  padding: clamp(16px, 4vw, 52px);
+  align-content: center;
+  overflow: auto;
+  font-size: clamp(14px, 1.5vw, 18px);
+  color: #cbdae7;
+}
+.takeIntro strong {
+  font-size: 1.45em;
+  color: var(--sea);
+}
+.takeIntro p {
+  margin: 10px 0;
+}
+.takeDesk .takeRail {
+  padding: 9px;
+  background: #101a24;
+  font-variant-numeric: tabular-nums;
+}
+.takeTrack {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.takeDesk .takeTrack input {
+  display: block;
+  width: 100%;
+  background: transparent;
+  padding: 0;
+  accent-color: var(--sea);
+  touch-action: pan-y;
+}
+.takeScan {
+  position: absolute;
+  inset: auto 7px 1px;
+  height: 5px;
+  pointer-events: none;
+}
+.takeScan canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+.takeRail output {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.takeWarning {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  background: #190b17df;
+  color: #ffadb3;
+  padding: 6px 10px;
+  border-radius: 9px;
+}
+.takeTools {
+  padding: 14px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.takeWork {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 10px;
+}
+.takeTools label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: #c7d9e5;
+}
+.takeFields > * {
+  flex: 1;
+}
+.takeFields {
+  align-items: end !important;
+}
+.takeFields button {
+  font-size: 13px;
+}
+.takeTools h3 {
+  font-size: 14px;
+  color: var(--sea);
+  margin: 5px 0 0;
+  border-top: 1px solid #344552;
+  padding-top: 9px;
+}
+.takeTools small {
+  font-size: 13px;
+  color: #afc5d5;
+}
+.takeTools output {
+  font-variant-numeric: tabular-nums;
+  color: var(--sea);
+}
+.takeFault {
+  overflow-wrap: anywhere;
+  color: #ffb193;
+}
+.takeFault:empty,
+.takePins:empty {
+  display: none;
+}
+.takePins {
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 725px) and (orientation: portrait) {
+  .takeDesk[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 42%) minmax(0, 1fr);
+  }
+  .takeTools :is(input, select) {
+    font-size: 16px;
+  }
+  .takeDesk header {
+    padding: 7px 10px;
+  }
+  .takeDesk header strong {
+    font-size: 14px;
+  }
+  .takeTools {
+    padding: 10px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .takeDesk[open] {
+    grid-template-columns: minmax(0, 1fr) minmax(305px, 44%);
+  }
+  .takeDesk header {
+    padding: 4px 9px;
+  }
+  .takeDesk .takeRail {
+    padding: 4px 8px;
+  }
+}
