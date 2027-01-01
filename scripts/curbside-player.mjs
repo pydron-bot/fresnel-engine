@@ -193,11 +193,18 @@ try {
   });
   assert.ok(near > 0 && near <= { phone: 4, low: 6, medium: 8, high: 12, ultra: 16 }[tier], `${near} people near the camera have a body of their own`);
 
-  // The police, by their doors.
+  // The police, by their doors. Begin at the open spawn road rather than wherever the `near` scene left the player
+  // (a narrow corridor beside a pedestrian leaves neither cruiser door room to swing open, so officers step out beside
+  // the car instead — `hasRoom` in `people/doors.ts`).
   const police = await page.evaluate(() => {
     const d = window.curbsideDemo, P = window.P, was = new Map(), r = { seated: 0, out: 0, open: 0, most: 0, where: '' };
     P.what = 'police';
+    if (!d.onFoot) d.toggleOnFoot();
+    d.player.position.set(d.spawn.x, 0, d.spawn.z);
+    d.player.resetInterpolation();
     P.last = null;
+    d.playerBody.elsewhere();
+    P.run(0.5);
     d.simulateCrossingWanted(2);
     for (let n = 0; n < 60 * 30 && r.out < 2; n++) {
       P.run(1 / 60);
