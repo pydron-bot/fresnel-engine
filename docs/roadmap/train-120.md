@@ -39,3 +39,14 @@ All new visual/rig features stay **off by default** in every game (`tests/train1
   - `curbside-city`, `burning`, `game-feel`, `grass`, `lens-light`, and `open-water` rendered full 3D frames cleanly on **both WebGPU and WebGL 2** (note: `grass` WebGL 2 uses the sparser non-compute fallback; `burning [webgpu]` logged one transient 404 on run 1 and `[]` on direct reload).
   - `night-drive` and `tethered` booted with **`0` console errors** on both WebGPU and WebGL 2 (captured at loading/landing screens inside the dev-server smoke script).
 - **Curbside source diff:** `git diff --name-only origin/wip/release-119-merge..HEAD -- examples/curbside-city/` → empty (`0` files).
+
+## Post-`5a4bb22bd` (`28bbfe37c`, r188 shader-sharing fix) bench results
+
+Merged `origin/wip/release-119-merge` @ `28bbfe37c` cleanly (zero conflicts; `tests/instanceTwins.test.ts` `45/45`, `tests/curbsideShaderBook.test.ts` `8/8`, `tests/train120OffByDefault.test.ts` `3/3` PASS) and ran all four `pages.yml` high-tier benches on SwiftShader (`640×360`, `--quick --ci --budget=0`):
+
+| Bench | Shaders written / Limit | Pipelines / Limit | After warm-up | Result |
+| --- | ---: | ---: | ---: | --- |
+| `webgpu-high-city` (`idle,combat,chase`) | **`255` / `300`** | **`203` / `335`** | `0` pipes, `0` builds | **PASS** (`benchmark clean`) |
+| `webgpu-high-northridge` (`idle`) | **`212` / `255`** | **`171` / `300`** | `0` pipes, `0` builds | **PASS** (`benchmark clean`) |
+| `webgl-high-city` (`idle`) | **`265` / `315`** | **`195` / `345`** | `0` pipes, `0` builds | **PASS** (`benchmark clean`) |
+| `webgl-high-northridge` (`idle`) | **`223` / `265`** | **`165` / `330`** | `0` pipes, `0` builds | **PASS** (`benchmark clean`) |
