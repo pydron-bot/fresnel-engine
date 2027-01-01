@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 317 Complete (`64 / 64` on P1000, `24.01 / 25.00 MiB`) · Running Job 330
+
+- **Job 317 final batch (`feat/quality-compare-p1000`, `9` pages):** `listening-mix`, `living-sound`, `material-sound`, `rewind`, `roadmap`, `room-sound`, `sound-space`, `sound-studio` (Canvas 2D), `street-minds` — **`0` errors**, total gallery **`24.01 / 25.00 MiB`** (**`64 / 64` pages measured on Quadro P1000**).
+- **Same-looking tiers from final batch (listed for reviewer, not mended):**
+  - `material-sound`, `room-sound`, `sound-space`, `sound-studio` (Canvas 2D): `low ≈ phone`, `medium ≈ low`, `high ≈ medium`, `ultra ≈ high`.
+  - `listening-mix`, `living-sound`, `rewind`, `street-minds`: `low ≈ phone`, `high ≈ medium`, `ultra ≈ high`.
+  - `roadmap`: `low ≈ phone`.
+- **Running now:** **Job 330 (`feat/lag-other-games`)** — `scripts/lag-probe.mjs` measuring queued-line GPU waits (`submit` → `onSubmittedWorkDone`) on TETHER, night drive, and the 10 heaviest feature pages (phone tier, WebGPU, Quadro P1000 — not an iPhone). Also updated TETHER's lost-graphics card wording (`"The browser shut the game’s graphics down."`) and wired `recoveryKey: 'tether.gpuRecovered'`.
+
 ## 2027-01-01 — 335 Mend, 336 (`sit` + `car` + `apple`), 334 Two Points, 317 Batch 4 Pushed
 
 All items from `755ff5803:NOTES.md` completed in order; running Job 317 final batch (`9` audio/misc pages, `55 → 64/64`) now, then starting **Job 330 (`feat/lag-other-games`)**.
