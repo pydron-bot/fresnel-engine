@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 362 Complete & Pushed (`feat/storm-engine` @ `6b3e6a3e8`) · Building & Proving Job 363 (`feat/tether-engine`)
+
+- **Job 362 (`feat/storm-engine` @ `6b3e6a3e8`, from `origin/main` `ff3d88782`, `?next=1` strictly OFF by default):**
+  - **Added three engine-driven visual upgrades** (`external/storm-rescue/src/rigging.ts`, `world.ts`, `boat.ts`, `game.ts`, `main.ts`, `src/experimental/cloth/view.ts`):
+    - **Open water:** `KelvinWakeField` (`120 m`, `128×128`) on High/Ultra WebGPU + `ShoreSprayEmitter` (`160` High / `80` Phone) along `SprayBarrier` entries from `L.BREAKWATERS` and `L.STACKS` (keeping `±2.5 cm` clamped `StormSea` + `FftWaveCascades` for exact buoyancy parity).
+    - **Hanging & pulling ropes:** `RopeSim` + `RopeView` with 2 harbour mooring lines (auto-stowed at `>= 10.5 m`), 1 bright-orange `tow` hauling line (`< 20 m`), and 2 jetty festoon light strings.
+    - **Wind-whipped & storm-tearing cloth:** opt-in `tear?: number` on `ClothLook` + `ClothView.setTear(id, tear)` (`HEAD = 5 → 6`, ragged downwind slits/notches via `alphaTest: 0.45`, frayed edge darkening; `tear = 0` keeps default intact) driving Rescue Seven's Nordic-cross mast flag (`0 → 0.82`), jetty storm flag (`0.12 → 0.75`), and Solveig wreck stay-sail (`0.72 → 0.92`).
+    - *Honest note on bodies:* initially wired `createHandGuard` behind `?next=1`, then reverted `external/storm-rescue/src/actors.ts` because `tests/train120OffByDefault.test.ts` explicitly forbids `createHandGuard` anywhere in `external/storm-rescue/src` (and Job 361 helper-joint skinning ended unmerged).
+  - **Real-GPU Results (Quadro P1000, `nvidia / pascal`, Chrome 153, WebGPU, `governor=0`, 0 errors / 0 `pipeline creation failed`):**
+    - High (`1280×720`): `OFF 21.1/44.9 ms (163 draws, 849,285 tris)` → `?next=1 17.5/25.5 ms (173 draws, 880,091 tris)`.
+    - Phone (`844×390`): `OFF 16.7/19.3 ms (87 draws, 243,932 tris)` → `?next=1 16.9/18.5 ms (94 draws, 254,464 tris)`.
+    - `30.017 s` headless pilot parity: identical `stage: 'ida'`, `saved: 0`, `aboard: []`, `hull: 1`, `elapsed: 30.017` (`x/z`: `171.63, 446.39` vs `171.64, 446.40`).
+    - Full-size inspected sheets + four 10 s native H.264 clips (`video/mp4;codecs=avc1.42E01E`) under `docs/proof/j362/`. Full report: [storm-engine.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/storm-engine/docs/roadmap/storm-engine.md).
+  - **Checks:** `tests/stormEngine.test.ts` (`1/1`), `tests/cloth.test.ts` (`39/39`, updated two header-layout assertions for `HEAD = 6`), `tests/stormRescue.test.ts` (`12/12`, documented `SprayBarrier`), `tests/train120OffByDefault.test.ts` (`3/3`), full `vitest run --maxWorkers=4 --testTimeout=15000` (`708/711` files, `7,199/7,204` tests initially; remaining 1 failure is `tests/tethered/landing.test.ts` Node `v20.20.2` `.ts` extension error), full repo `typecheck` (3 tsconfigs), and packed build (`Storm Rescue 1.5.0: 21 files, 6.7 MB`, strict `tsc --noEmit` inside `external/storm-rescue`) **PASS**.
+- **Next:** Typechecking and building **Job 363** (`feat/tether-engine`, `?next=1`, off by default) for real-GPU WebGPU/WebGL 2 proofs + network test (`npm run test:tether:room`).
+
 ## 2027-01-01 — Job 384 Complete & Pushed (`feat/road-extras-5` @ `47491fd1c`) · Finishing Job 362 Full Suite
 
 - **Job 384 (`feat/road-extras-5` @ `47491fd1c`, from `origin/feat/road-extras-4` `8ad6a3751` merged cleanly with `origin/main` `ff3d88782`):**
