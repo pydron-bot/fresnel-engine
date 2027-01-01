@@ -1,5 +1,9 @@
 # Studio work log
 
+## 355 · cause confirmed, the brush is working at the right spacing
+
+On 360 × 740, the actual stroke from x 50 to 310 ran from (1.827, 5.612) to (4.180, 3.898) on the ground. That is 2.91 m across at the new close framing. It can only ever plant one tree at 4 m intervals. I am testing a wider initial view when entering Paint forest while keeping its spacing and the test unchanged, locally over 32f42030a. Train 7 stays closed.
+
 ## 355 · 7,292 tests passed, one skipped. Please check the phone forest stroke before RC123
 
 The full run on 6415cccd0 passed in 16 groups (723 files, two slow groups rerun with the same limits). In the extra Studio browser sweep, test:studio-trees twice produced only five plants on the phone after Drop and Paint forest at 4 m spacing. The test expects at least six. The console recorded a successful stroke. I am checking whether the framing of the new plant leaves too little ground visible. No change to train 7.
