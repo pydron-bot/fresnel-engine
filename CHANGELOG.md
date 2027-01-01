@@ -13,6 +13,9 @@
 - Each hand has five small bones now. Hands rest half open in place of two fists.
 - `make.py`: a person from drawings to a file for the game in one line. It stops at the first mistake and leaves no step out quietly.
 - `backdrop.py`: puts a drawing on a green backdrop, for figures that wear blue, teal or violet. Nothing has to be drawn again.
+- The dock worker on the trial page is made anew with these tools: one beard, whole brows, smooth skin.
+- Studio: **Inspect → Dress** puts hats, glasses, packs and tools on a person, poses the hands, and saves and publishes it all with the game.
+- `animal-face.py`: dogs and cats blink, listen, pant, yawn, sniff and growl, over every way they move.
 - `match.py` bends the drawings of a face until they agree and paints it again: no second end of a brow, no ghost of a hairline, smooth skin without dents.
 - `check.py` lays a carved model over its drawings from all eight sides and marks what differs: ghosts of a hairline, sleeves cut short, a broken crown.
 - `drawings.py` also finds a picture from above that was not drawn from straight above. Such a picture can't be laid on, and the top of the head stays patchy.
