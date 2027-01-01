@@ -188,7 +188,10 @@ function render(
   const wind = Number(windSlider.value) / 100;
   const close = !tailoring && view.selectedIndex >= 9;
   const distance = tailoring || close ? 0 : view.selectedIndex - 5;
-  const hold = !tailoring && view.selectedIndex >= 11 ? (view.value as Hold) : undefined;
+  const thumb = view.selectedIndex >= 14;
+  const hold = !tailoring && view.selectedIndex >= 11
+    ? (view.options[thumb ? view.selectedIndex - 3 : view.selectedIndex].value as Hold)
+    : undefined;
   motion.hidden = distance < 0 || tailoring || !!hold;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
@@ -210,7 +213,13 @@ function render(
     camera.lookAt(0, aim, 0);
     if (hold) {
       const point = visible.handPoint();
-      camera.position.copy(point).add(new T.Vector3(-0.14, 0.076, 0.25));
+      if (thumb) point.add(new T.Vector3(-0.031, 0.024, 0.008));
+      const offset = !thumb
+        ? new T.Vector3(-0.14, 0.076, 0.25)
+        : hold === 'Cup'
+          ? new T.Vector3(-0.078, 0.026, 0.134)
+          : new T.Vector3(-0.161, 0.049, 0.053);
+      camera.position.copy(point).add(offset);
       camera.lookAt(point);
     } else if (close) {
       const shoe = view.selectedIndex === 10;

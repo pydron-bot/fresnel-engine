@@ -34,7 +34,16 @@ try {
     await page.goto(server.resolvedUrls.local[0] + 'studio-person/index.html?person=' + id + (gl ? '&webgl' : ''));
     await page.waitForFunction(() => !!window.portrait);
     for (const phone of [true, false]) {
-      for (const [name, view] of Object.entries({ hand: 4, cup: 6, wheel: 7, rail: 8, walk: 0 })) {
+      for (const [name, view] of Object.entries({
+        hand: 4,
+        cup: 6,
+        wheel: 7,
+        rail: 8,
+        thumbCup: 9,
+        thumbWheel: 10,
+        thumbRail: 11,
+        walk: 0,
+      })) {
         const stats = await page.evaluate(
           ([phone, view]) => window.streetView(phone, view, view === 0 ? 'Walk' : 'Rest', 0.33, 0.4, true),
           [phone, view],
