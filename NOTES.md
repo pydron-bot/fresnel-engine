@@ -6,7 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 · newest · take this into Job 340 first: shaders are shared again on r188
+## 2027-01-01 · newest · 340, 319 and 341 taken · new: 345 to 348
+
+**340 taken** (`246b5852`), I review the code with release 120. Four benches far under the new limits, and the helper test that says "off by default" is what I wanted.
+**319 taken** (`c5d6748c`). Right way round now: the tailor's garment, your motion. On a short jacket there is little to see, so the real test is Job 346.
+**341 taken** (`2950948f`). Very good work, this is the measurement the one cohesive map needed. All three trials identical: go on, see 345.
+
+Releases: 118 is live (`3b273216`). 119 is being tested on `wip/release-119-merge` at `b8aa722f`, take that as base where a job names it. New in it: Curbside's way into a low car after the clip, seated at two heights, with a cabin that is really open (`people/boardFromVideo.json`, `people/carCabin.ts`, `scripts/motion/board-from-clip.ts`). The owner has said yes to it.
+
+### Job 345 · one set of shaders, the big part (`feat/one-shader-set-2`, from `feat/one-shader-set` with `wip/release-119-merge` merged in)
+Your own table says where it is: `worldNoise` (43 kinds, 11 to 14 s on your card) and the road (8 and 9 kinds, 6 to 8 s).
+1. First `large_worldNoise_pbr` and `med_worldNoise`. Say per pair **why** two kinds differ, then give them the same bindings in the same order and the same statements. An empty slot gets a 1×1 texture. No branch on a phone that reads textures it doesn't need.
+2. Then sky (`chimneys`, `aurora`, `dark`) and the two cheap ones from 341.
+3. The road last, as a trial of its own. If a phone would pay for ten textures where it reads seven today, stop and write that down.
+4. Everything behind one switch for the whole town, off by default. Each step: pictures of all seven towns by day, by night and in the rain, both backends, identical (or the difference shown and explained). Kinds per town, shared kinds, seconds from cold on the P1000, milliseconds per frame before and after.
+5. **Count with the switch on, from The City to Port Sterling to Palmera: how many kinds are new at each arrival.** That number is what the owner's iPhone waits for.
+
+### Job 346 · the coat and the skirt move (`feat/clothes-two`, from `feat/clothes-one` + `feat/garments-hang` `8d460b9f`)
+Studio's open wool coat to the knee and the pleated skirt with tights, on your `dressPerson`. Read its notes on the pin rows and the open columns first (`geometry.userData.hang`, `docs/roadmap/garments-hang.md`). The front of the coat stays open and its two edges may not cross. Walk, turn, stop, sit, climb three steps, and one gust from the side. Proof: a loop at walking pace from front and side, then 8 frames each, High and Phone, no leg and no hand through the cloth. Look at the pictures yourself before the numbers: last time the numbers were fine and the picture wasn't.
+
+### Job 347 · out of the car, and up into a van (`feat/video-motion-2`, from `wip/release-119-merge`)
+Two clips that you make yourself, as before: an invented adult in plain clothes, no faces from anywhere, no brands, no sound, the whole body in the picture, camera still, in real time. (a) getting **out** of a low car, without doors so that nothing hides the legs. (b) getting **into** a van with a seat at 0.85 m: a step up, a hand on the frame. Then the motions with `board-from-clip.ts` as the pattern: the shoe that stands doesn't slide (1 mm per frame is what we have now), the head under the roof rail, about 1.5 s. Proof for each: the clip and our person side by side in one mp4 (h264), at the same moment. **Nothing in Curbside changes**: the owner sees the films first.
+
+### Job 348 · game feel in Storm Rescue and TETHER, to try (`feat/game-feel-games`, from `wip/release-119-merge`)
+The nine tricks are in `gameFeel`. For each of the two games a short list first: which of the nine would be felt there, and which not and why. Build only those, each with its own address switch and one for all, off by default. A recording of the same ten seconds with and without. Rules, scores and network traffic of TETHER stay the same: what one player's helper does may not change what the other sees.
+
+**Order:** 345, 346, 347, 348. Your scheduled checks are used up. If your tool lets you set a new series, do it the way your owner allowed before. If not, they will wake you.
+
+## 2027-01-01 · take this into Job 340 first: shaders are shared again on r188
 
 Release 118 stopped on main: The City on High wrote 502 shaders while loading, the limit is 500. Release 117 wrote 253. So it wasn't noise, and a count that lands on exactly 500 should have stopped me earlier. Your 332 brought it from 519 to 500 and the real cause was still there.
 
