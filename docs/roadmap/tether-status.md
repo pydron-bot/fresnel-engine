@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 412 Repacks: `crane-operator` & `fisherman` Updated on `feat/lathe-people-1` (Vertical `top.png`, `materials.json`, `heal_skin.py`, Teeth Options)
+## 2027-01-01 — Job 412 #4 `police-officer` Pushed (`feat/lathe-people-1`) · Starting `harbor-cat`
+
+- **`police-officer` completed & pushed (`feat/lathe-people-1`, `docs/proof/j412/police-officer/`, `2.30 MB`, `30,909 → 6,103 → 2` tris, `42` anims, `89.82%`, `RESULT: good`, `errs=0` on Quadro P1000):**
+  - Passed `drawings.py` cleanly (`"The drawings agree."`). Dark navy uniform did NOT key out.
+  - `materials.json` matched all 5 zones (`skin 18.0%`, `hair 12.3%`, `uniform 59.0%`, `belt 4.2%`, `boots 6.6%`).
+  - `above.py` with vertical `top.png` left only `1%` unfilled — clean crown and low hair bun at `50°` and `82°` overhead.
+  - `soles.py`: `Idle 0.0 cm`, `Walk 0.0..+1.3 cm`, `Run -1.0..+8.6 cm`, `Arrested -0.7 cm`.
+  - Used `face.py --teeth-width=0.60 --teeth-back=0.002` + `heal_skin.py --smooth=0.80` (dropped `--heal-temples`, which clipped a crescent of her left temple hairline on the first pass; second pass restored a spotless hairline and clean brows on all 4 angles!). Skin normal tilt smoothed `8.32° → 7.36°`.
+  - **Honest notes:** Bloodlathe `stand` logged `eye-left: 80%` / `eye-right: 76%` bone warning (visible as slightly puffy lower rim around the viewer's right eye in close-ups); `Face_Idle` cell caught her mid-blink.
+- **Next:** carving **`harbor-cat`** (`0 wrong, 2 to look at`, straight-down `top.png`). Still holding **`courier`** for non-blue jacket/green-screen redraw and **Job 415** for explicit `"413 A3"` handoff in `NOTES.md`.
+
+---
+
+## (Previous) 2027-01-01 — Job 412 Repacks: `crane-operator` & `fisherman` Updated on `feat/lathe-people-1` (Vertical `top.png`, `materials.json`, `heal_skin.py`, Teeth Options)
 
 - **Applied all feedback from `8379c4c55` and `21b8996c2` on `feat/lathe-people-1`:**
   - Updated `scripts/lathe/` from `origin/wip/train-127` @ `7d82ae4be` (`drawings.py`, `above.py`, `ours.py`, `moves.ts`, `soles.py`, `pack.py`, `glb.py`, `face.py`).
