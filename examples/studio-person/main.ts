@@ -179,16 +179,14 @@ function render(
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
   const tailoring = outfit === 'overcoat' || outfit === 'pleats';
   if (tailoring) {
-    view.selectedIndex = 5;
-    motion.value = 'Rest';
     angle = Number(fitting.value);
     inspection = undefined;
   }
   fitting.hidden = !tailoring;
   view.hidden = tailoring;
   const wind = Number(windSlider.value) / 100;
-  const close = view.selectedIndex >= 9;
-  const distance = close ? 0 : view.selectedIndex - 5;
+  const close = !tailoring && view.selectedIndex >= 9;
+  const distance = tailoring || close ? 0 : view.selectedIndex - 5;
   motion.hidden = distance < 0 || tailoring;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
@@ -201,7 +199,7 @@ function render(
       levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit));
     visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
+    visible.play(tailoring ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const height = adult?.height ?? 1;
     const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);

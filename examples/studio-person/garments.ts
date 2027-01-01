@@ -143,14 +143,17 @@ export function tailor(cut: Cut, phone: boolean) {
       for (let i = 0; i < stride; i++) {
         const src = fabric.vertices[j * stride + i].p;
         const turn = i === 0 || i === steps || j === rows.length - 1;
-        const inward = turn ? 0.997 : 0.967;
+        // Keep the self-facing at the armholes well inside the shell,
+        // particularly where the two sleeves meet it at grazing angles.
+        const inward = turn ? 0.997 : j < pin ? 0.94 : 0.967;
         const q = point(
           src.x * 1000 * inward,
           src.y * 1000 + (turn ? 0 : 2),
           src.z * 1000 * inward,
-          0x884832,
+          j < pin && !turn ? teal : 0x884832,
           turn ? 0.66 : 1,
         );
+        q.uv = fabric.vertices[j * stride + i].uv;
         if (i === 0 || i === steps) q.p.x *= 0.89;
         fabric.vertices.push(q);
         const b = lining + j * stride + i,

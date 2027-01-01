@@ -281,7 +281,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   }
   const fixed = (key: HumanoidBone) => (): Weight => [key, key, 0];
   if (near && outfit !== 'pleats') {
-    trousers(g, weights, high, look ? id : undefined, outfit==='overcoat');
+    trousers(g, weights, high, look ? id : undefined, outfit === 'overcoat');
     twill.push(...g.indices.splice(0));
   } else if (!near)
     rings(
@@ -409,7 +409,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
               y * 0.95 - 7 * v + Math.sin(Math.PI * u) * 7,
               (85 + l * (high ? 11.7 : 16.2) + v * 6) * 0.93,
             ).multiplyScalar(0.001),
-            color: new T.Color(look === wardrobe.sienna ? 0x38251d : v === 0 ? 0xa58a67 : 0xfff9e7),
+            color: new T.Color(tailored ? 0x492e1f : look === wardrobe.sienna ? 0x38251d : v === 0 ? 0xa58a67 : 0xfff9e7),
           };
         });
       }
@@ -624,8 +624,8 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   }
   bind(geometry, weights);
   if (outfit === 'pleats' || outfit === 'overcoat') {
-    const garment=tailor(outfit, level!==0);
-    bind(garment.mesh,garment.weights);
+    const garment = tailor(outfit, level !== 0);
+    bind(garment.mesh, garment.weights);
   }
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
