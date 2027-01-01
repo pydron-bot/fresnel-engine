@@ -34,13 +34,15 @@ class Rig:
         self.g = g
         self.doc = g.g
         self.nodes = g.g['nodes']
+        if len(g.g['skins']) != 1 or any(len(m['primitives']) != 1 for m in g.g['meshes']):
+            raise ValueError('Run on the single-stage carving before making LODs')
         self.skin = g.g['skins'][0]
         self.joints = self.skin['joints']
         self.ids = {self.nodes[n]['name'].lower(): i for i, n in enumerate(self.joints)}
         self.bind = list(g.acc(self.skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1))
         self.new = {}
-        if len(self.joints) + 7 > 128 or any(n.startswith('face_') for n in self.ids):
-            raise ValueError('Expected an unmodified carving with room for seven joints')
+        if len(self.joints) + 9 > 128 or any(n.startswith('face_') for n in self.ids):
+            raise ValueError('Expected an unmodified carving with room for nine joints')
         if any(a['name'].startswith('Face_') for a in self.doc.get('animations', [])):
             raise ValueError('This model already has face clips')
 
@@ -60,6 +62,21 @@ class Rig:
             acc['normalized'] = True
         self.doc['accessors'].append(acc)
         return len(self.doc['accessors']) - 1
+
+    def replace(self, old, *args, **kwargs):
+        # A packed animal has a dedicated view for each stream. Reuse it so
+        # the old geometry does not ship alongside the edited geometry.
+        accs = self.doc['accessors']
+        view = accs[old]['bufferView']
+        if sum(a.get('bufferView') == view for a in accs) != 1:
+            return self.put(*args, **kwargs)
+        self.put(*args, **kwargs)
+        accs[old] = accs.pop()
+        accs[old]['bufferView'] = view
+        views = self.doc['bufferViews']
+        self.g.new[view] = self.g.new.pop(len(views)-1)
+        views[view] = views.pop()
+        return old
 
     def bone(self, name, parent, pivot):
         # Orient the child along mesh axes at bind, even for the rotated source jaw.
@@ -101,13 +118,13 @@ class Rig:
         q = np.floor(255*w/w.sum(1, keepdims=True))
         q[:, 0] += 255-q.sum(1)
         a = m.p['attributes']
-        a['JOINTS_0'] = self.put(np.where(q, idx, 0), 'VEC4', 'u1', 34962)
-        a['WEIGHTS_0'] = self.put(q, 'VEC4', 'u1', 34962, normalized=True)
-        a['POSITION'] = self.put(m.P, 'VEC3', 'f4', 34962, limits=True)
+        a['JOINTS_0'] = self.replace(a['JOINTS_0'], np.where(q, idx, 0), 'VEC4', 'u1', 34962)
+        a['WEIGHTS_0'] = self.replace(a['WEIGHTS_0'], q, 'VEC4', 'u1', 34962, normalized=True)
+        a['POSITION'] = self.replace(a['POSITION'], m.P, 'VEC3', 'f4', 34962, limits=True)
         if geometry:
-            a['NORMAL'] = self.put(m.N, 'VEC3', 'f4', 34962)
-            a['TEXCOORD_0'] = self.put(m.T, 'VEC2', 'f4', 34962)
-            m.p['indices'] = self.put(m.I.reshape(-1, 1), 'SCALAR', 'u2' if len(m.P) < 65536 else 'u4', 34963)
+            a['NORMAL'] = self.replace(a['NORMAL'], m.N, 'VEC3', 'f4', 34962)
+            a['TEXCOORD_0'] = self.replace(a['TEXCOORD_0'], m.T, 'VEC2', 'f4', 34962)
+            m.p['indices'] = self.replace(m.p['indices'], m.I.reshape(-1, 1), 'SCALAR', 'u2' if len(m.P) < 65536 else 'u4', 34963)
 
 
 def patch(mesh, p, normals, uv, joint):
@@ -150,6 +167,8 @@ def build(src, dst):
         m.W[:, lower] = m.W[:, jaw]
         m.W[:, jaw] = 0
     nose = p[(body.W[:, head] > .45) & (abs(x) < .35)]
+    if not len(nose) or gap < 1e-5:
+        raise ValueError('Could not measure the snout or the eye spacing')
     tip = nose[nose[:, 2] > nose[:, 2].max()-.08*gap].mean(0)
     snout = rig.bone('nose', head, tip)
     def transfer(joint, fraction):
@@ -169,35 +188,50 @@ def build(src, dst):
     # The eye spheres in the packed dog sit partly behind the painted skin.
     # Seat each at the local front surface, then close an upper lid over it.
     axes = {}
+    # Both eyes recede very slightly during a blink. Otherwise irregular
+    # highlights poke through the moving lid near the outside corner.
     for m, c in zip(eyes, centers):
         sign = 1 if c[0] > center[0] else -1
         side = 'l' if sign > 0 else 'r'
         radius = np.ptp(m.P, axis=0).max()/2
         near = np.linalg.norm((p-c)[:, :2], axis=1) < radius*.55
         depth = np.percentile(p[near, 2], 95) if near.any() else c[2]+radius*.75
-        shift = np.clip(depth-c[2]-radius*.60, 0, .28*radius)
+        shift = np.clip(depth-c[2]-radius*.60, 0, .26*radius)
         m.P[:, 2] += shift
         c[2] += shift
         lid = rig.bone('lid_'+side, head, c)
         frame = rotate([0,1,0], sign*35)
-        axes[side] = frame[:, 0]
-        u, v = np.meshgrid(np.linspace(-1.22,1.22,13), np.linspace(1.05,3.21,8))
+        retract = rig.bone('retract_'+side, head, c)
+        m.W[:,retract] = m.W[:,head]
+        m.W[:,head] = 0
+        axes[side] = frame
+        u, v = np.meshgrid(np.linspace(-1.54,1.54,17), np.linspace(1.02,3.3,11))
         n = np.stack((np.sin(u), np.sin(v)*np.cos(u), np.cos(v)*np.cos(u)), -1) @ frame.T
         uv = body.T[np.argmin(np.linalg.norm(p-(c+radius*np.array([0,1.15,.6])), axis=1))]
-        patch(body, c+n*radius*1.125, n, uv, lid)
+        patch(body, c+n*radius*1.08, n, uv, lid)
+        # The edge of the lid curves downward at the centre. Tuck this narrow
+        # strip behind the brow with the lid open. Sample dark fur at the nose.
+        arc = np.linspace(-1.43,1.43,19)[None, :]
+        angle = 2.05 - .20*np.cos(arc) + np.array([[0],[.105]])
+        n = np.stack([np.broadcast_to(np.sin(arc), angle.shape),
+                      np.sin(angle)*np.cos(arc), np.cos(angle)*np.cos(arc)], -1) @ frame.T
+        rim = body.T[np.argmin(np.linalg.norm(p-tip, axis=1))]
+        patch(body, c+n*radius*1.102, n, rim, lid)
     tongue = rig.bone('tongue', lower, hinge)
     # Keep the continuous painted tongue attached to the floor of the mouth.
     # Use positions, not atlas colors, so coincident UV seam vertices agree.
     teeth = meshes['teeth']
     low = teeth.P[teeth.W[:,lower] > .5]
     reach = low[:,2].max() - hinge[2]
+    if reach <= 0:
+        raise ValueError('Expected the lower teeth in front of the jaw hinge')
     front = smooth(.4,1.05,(p[:,2]-hinge[2])/reach)
     base = smooth(low[:,1].min()-.21*gap, low[:,1].min()-.05*gap, p[:,1])
     take = body.W[:len(p),lower]*front*base*smooth(.30,.13,abs(x))
     body.W[:len(p),lower] -= take
     body.W[:len(p),tongue] += take
     clips(rig, gap, axes)
-    rig.skin['inverseBindMatrices'] = rig.put(np.array(rig.bind).transpose(0,2,1).reshape(-1,16), 'MAT4')
+    rig.skin['inverseBindMatrices'] = rig.replace(rig.skin['inverseBindMatrices'], np.array(rig.bind).transpose(0,2,1).reshape(-1,16), 'MAT4')
     for m in meshes.values():
         rig.write_mesh(m, m is body)
     extra = len(body.I)-before
@@ -210,12 +244,14 @@ def clips(rig, gap, axes):
     def pose(blink=0, ears=0, jaw=0, sniff=0, tongue=0, bias=0):
         zero = np.zeros(3)
         result = {
-            'jaw': (rotate([1,0,0], jaw), zero),
-            'nose': (rotate([1,0,0], -sniff*5), gap*np.array([0,.043,.028])*sniff),
-            'tongue': (rotate([1,0,0], tongue*5), gap*np.array([0,-.06,.26])*tongue),
+            'jaw': (rotate([1,0,0], jaw-7), zero),
+            'nose': (rotate([1,0,0], -sniff*5), gap*np.array([0,.062,.044])*sniff),
+            'tongue': (rotate([1,0,0], tongue*5), gap*np.array([0,-.04,.17])*tongue),
         }
         for side, sign in [('l',1), ('r',-1)]:
-            result['lid_'+side] = (rotate(axes[side], 122*blink), zero)
+            frame = axes[side]
+            result['lid_'+side] = (rotate(frame[:, 0], 122*blink), zero)
+            result['retract_'+side] = (np.eye(3), -frame[:, 2]*gap*.058*blink**2)
             flick = ears + bias*sign
             result['ear_'+side] = (rotate([0,1,0], -sign*flick*12) @ rotate([0,0,1], sign*flick*29),
                                     gap*np.array([sign*.035,.13,.035])*flick)
@@ -230,13 +266,13 @@ def clips(rig, gap, axes):
     rig.clip('Blink', [(t,pose(b)) for t,b in [(0,0),(.055,.51),(.09,1),(.14,1),(.22,.42),(.32,0)]])
     rig.clip('Listen', [(0,pose()),(.18,pose(ears=.6,bias=.38)),(.52,pose(ears=.88,bias=-.2)),
                         (.9,pose(ears=.83,bias=.12)),(1.3,pose())])
-    rig.clip('Pant', [(0,pose()),(.16,pose(jaw=5,tongue=.65)),(.33,pose(jaw=14,tongue=1)),
-                      (.49,pose(jaw=4,tongue=.61)),(.67,pose(jaw=13,tongue=.98)),(.9,pose())])
+    rig.clip('Pant', [(0,pose()),(.16,pose(jaw=5,tongue=.65)),(.33,pose(jaw=22,tongue=1)),
+                      (.49,pose(jaw=4,tongue=.61)),(.67,pose(jaw=21,tongue=.98)),(.9,pose())])
     rig.clip('Yawn', [(0,pose()),(.35,pose(.3,-.12,10)),(.88,pose(.92,-.4,30,tongue=.26)),
-                      (1.12,pose(1,-.52,34,tongue=.38)),(1.55,pose(.7,-.32,25)),(2.1,pose())])
+                      (1.12,pose(1,-.52,36,tongue=.38)),(1.55,pose(.7,-.32,25)),(2.1,pose())])
     rig.clip('Sniff', [(t,pose(sniff=v,ears=v*.19)) for t,v in
                        [(0,0),(.1,.9),(.18,-.25),(.3,1),(.39,-.25),(.53,.8),(.7,0)]])
-    rig.clip('Growl', [(0,pose()),(.28,pose(.29,-.56,3,1.1)),(.58,pose(.42,-.85,7,1.75)),
+    rig.clip('Growl', [(0,pose()),(.28,pose(.29,-.56,3,1.1)),(.58,pose(.42,-.85,11,2.35)),
                        (.77,pose(.33,-.81,5,1.25)),(.98,pose(.4,-.75,6,1.65)),(1.35,pose())])
 
 

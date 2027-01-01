@@ -29,18 +29,20 @@ const js = await build({
       const samples={Idle:.85,Blink:.12,Listen:.52,Pant:.33,Yawn:1.12,Sniff:.3,Growl:.58};
       const head=model.getObjectByName('Head') || model.getObjectByName('head');
       const bind=head.getWorldQuaternion(new T.Quaternion()).invert();
+      let focus;
       for (const [i,[name,t]] of Object.entries(samples).entries()){
         mixer.stopAllAction();
         const walk=mixer.clipAction(find(body)).play();
         walk.time=.18;
         const clip=find('Face_'+name);
-        if (clip) mixer.clipAction(clip).play().time=t;
+        if (!clip || clip.duration < t) throw Error('Missing or short clip: '+name);
+        mixer.clipAction(clip).play().time=t;
         mixer.update(0);
         model.updateMatrixWorld(true);
-        const [l,r]=eyes.map(e=>{ e.skeleton.update(); e.computeBoundingBox();return e.localToWorld(e.boundingBox.getCenter(new T.Vector3())); });
+        const [l,r]=focus ??= eyes.map(e=>{ e.skeleton.update(); e.computeBoundingBox();return e.localToWorld(e.boundingBox.getCenter(new T.Vector3())); });
         const rot=head.getWorldQuaternion(new T.Quaternion()).multiply(bind);
         const span=l.distanceTo(r);
-        const target=l.lerp(r,.5).add(new T.Vector3(0,-.39,.12).multiplyScalar(span).applyQuaternion(rot));
+        const target=l.clone().lerp(r,.5).add(new T.Vector3(0,-.39,.12).multiplyScalar(span).applyQuaternion(rot));
         const h=span*2.1, camera=new T.OrthographicCamera(-h,h,h,-h,.001,100);
         for (const side of [0,1]){
           camera.position.set(side,0,1-side).applyQuaternion(rot).multiplyScalar(5).add(target);
