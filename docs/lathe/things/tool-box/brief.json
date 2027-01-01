@@ -1,0 +1,24 @@
+{
+  "name": "tool-box",
+  "place": "handR",
+  "units": "m",
+  "size": {
+    "width": 0.45,
+    "height": 0.274,
+    "depth": 0.234
+  },
+  "material": "Painted sheet steel, brass catches, rubber grip",
+  "grip": {
+    "where": "Middle of the raised top handle",
+    "frame": "Origin at bottom centre of overall bounds. X right in front view, Y up, Z toward viewer.",
+    "center": [
+      0,
+      0.255,
+      0
+    ],
+    "axis": "x",
+    "diameter": 0.029,
+    "length": 0.133,
+    "pose": "hold"
+  }
+}
