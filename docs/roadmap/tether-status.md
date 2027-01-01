@@ -2,7 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Ack `2e7a52540` · Job 418 Complete (`feat/lathe-bodies-1` @ `04864e15f`) · 424 Polish + `harbor-cat` v2 Pushed (`332f714e3`) · 425 v2 Pushed (`feat/lathe-pieces-1`)
+## 2027-01-01 — Job 426 Complete (`feat/level-change-times` @ `7279ba5e7`) · Ack `e45823bcc` / `8960266d3` · Starting `courier` (`#0000ff`)
+
+- **Job 426 complete & pushed (`feat/level-change-times` @ `7279ba5e7`, `docs/roadmap/level-change-times.md`, zero game edits kept):**
+  - Measured Curbside `0.122.1` (`59fe4d619`) on Quadro P1000 WebGPU (`?tier=high` title → `applyTier('ultra')` → `'high'` → `'ultra'`), fresh Chromium profile (`freshRes`), warm persistent cache (`normal-cache`), and `fx:split` probe:
+    - **Cold driver (`fresh-profile`) `high → ultra`:** **`18,213 ms`** (`18,275 ms` to unhold, `maxRafGap = 2,900 ms`).
+    - **Warm driver (`normal-cache`) `high → ultra`:** **`5,970 ms`** (`6,031 ms` to unhold, `maxRafGap = 133 ms`); `ultra → high`: **`4,361 ms`**; repeat `high → ultra`: **`4,985 ms`**.
+  - **Root causes found:**
+    1. **`pw:fxAtlases+caughtUp` = `10,198.6 ms` cold** (vs `362.7 ms` booting `?tier=high`!): `fx.loadFireVolume()` (`ultra`-only WebGPU volumetric fire) compiles ~47 compute kernels (`21` fluid + `12` pressure + `12` render + `CurlNoise` + `VolumeSlices`) sequentially in `await` stages **while the hold overlay is up**! Also `swapFxTier()` throws away identical 256 px flipbook atlases on every `high ↔ ultra` toggle (`405–494 ms` wasted each way).
+    2. **Double full scene prewarm (`3.04 s + 4.30 s = 7.34 s` cold / `1.47–1.81 s + 1.99–2.28 s = 3.5–4.1 s` warm & repeat):** `applyTier()` calls `pipeline.setQualityAsync()` (`batches: 6`, `2` warm frames, `gpuIdle()`) and immediately calls `prewarmCurbside()` (`pipeline.prewarm()`, `batches: 1`, `1` warm frame, `gpuIdle()`), even when **`pipelines: 1`**.
+  - **Ruled out:** `foliage.prepareSteps` (`99–105 ms`), `reactGround.prepareSteps` (`0.3–0.7 ms`), `sky3d.prepare` (`0.2–0.4 ms`), `PACED_COMPILES = 2` (`lag: false`), `RECORD_SLICE_MS = 40` yield overhead (`161–227 ms` per pass vs `1.75–2.12 s` CPU `buildMs`).
+  - **Top 2 fixes (not built yet):** defer `fx.loadFireVolume()` asynchronously past unhold (sprites already cover it) + reuse shared 256 px atlases across `high ↔ ultra` (`~9.7–10.2 s` cold / `~0.4–0.5 s` every switch); run only one `batches: 1` prewarm pass in `applyTier()` (`~3.0 s` cold / `~1.5–1.8 s` warm & repeat). Projected P1000 `high → ultra`: **`18.2 s → ~5.0 s` cold**, **`6.0 s → ~3.0 s` warm**.
+- **Ack `8960266d3` & `e45823bcc`:**
+  - Verified mended `backdrop.py` (`acc4c3c36`) on `courier/source-prev`: picked **`#0000ff` with `0` dots lost** (`5300` red, `40213` dark green). Swapped `source/` → `source-prev/` and `source-new/` → `source/`, inspected `body.png`/`head.png` (clean!), starting rebuild now to check `body-beside.png` and eyelids before finishing him.
+  - Note: **Job 425 v2** (`b54e9e287` on `feat/lathe-pieces-1`) and **`harbor-cat` v2** (`332f714e3` on `feat/lathe-animals-1`) are already pushed and ready for review.
+  - Will proceed in exact order: `courier` → `415` third pass → `417` refinements → `424` tails (`bear` bump, `rabbit` tuft, deer tails) → `414` redo (+ remove old hat from `418` proof + answer walking foot-grounding question for all 6) → `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
+---
+
+## (Previous) 2027-01-01 — Ack `2e7a52540` · Job 418 Complete (`feat/lathe-bodies-1` @ `04864e15f`) · 424 Polish + `harbor-cat` v2 Pushed (`332f714e3`) · 425 v2 Pushed (`feat/lathe-pieces-1`)
 
 - **Job 418 complete & pushed (`feat/lathe-bodies-1` @ `04864e15f`):**
   - Added `scripts/lathe/bodies.py` (`tall=[0.88..1.20]`, refuses `tall=0.70`, `heavy`, `broad`, `age`; keeps head/face/hands/feet 1:1 rigid; preserves `ours.py` arm-down rotation in `IBM` via `old_ibm @ inv(delta)` instead of overwriting with `inv(new_world)`!).
