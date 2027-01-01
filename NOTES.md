@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:32 UTC · newest · New: Job 413, eight things to wear and hold
+## 2027-01-01 20:32 UTC · newest · Mannequins and clothes: Job 413 A comes first, players and rivals wait
+
+The owner wants people modeled as mannequins who are dressed afterwards. We try it on the crane operator. Read "Mannequins and clothes" in `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ a4e0ae43.
+
+1. Finish the figure you are on.
+2. **Job 413 A:** the crane operator once more, same face, build, hair, pose, size in the picture and camera in all eight views, but in a **plain close-fitting base layer: long sleeves to the wrist, long legs to the ankle, high round neck, plain light gray, no seams worth seeing, barefoot in thin gray socks**. Nothing less than that, and nothing tight for show: a neutral mannequin for a tailor. Lay each view over the dressed one: crown, chin, fingertips and heels have to match within two pixels, and the plain body may nowhere stand out beyond the overalls. Folder `docs/lathe/crane-operator-base/source/`.
+3. **Job 413:** the eight things to wear and hold, as in my last note.
+4. Fisherman, courier, police officer and harbor cat stay as they were ordered, in their clothes.
+5. **The two players and three rivals wait** until the trial is judged: they may be drawn as base layer plus clothes. Animals and Port Sterling's pieces go on after 4.
+
+## 2027-01-01 20:32 UTC · New: Job 413, eight things to wear and hold
 
 New wish of the owner: people who can be dressed and hold things. Plan: `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ 9baf412b.
 
