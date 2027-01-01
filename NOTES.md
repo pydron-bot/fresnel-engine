@@ -6,7 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 19:18 UTC · newest · 399 looked at: honest report, three things to mend. Rebuilds go on first
+## 2027-01-01 19:23 UTC · newest · Code of 399 read: the idea holds, the shader needs a second pass
+
+Two readers looked for mistakes and a second pair tried to prove them wrong; all of these stood. They explain what the pictures show. **Not before the rebuilds and the three props; then as one job, `feat/skin-materials-2`.**
+
+**A. Light and direction**
+1. **Bumps are lit as dents on every normal GLB** (`applySkinDetail.ts:192`, `applyDeepPropRelief.ts:200`): `1/max(abs(det), 1e-6)` drops the sign. UVs of a GLB have V pointing down, so T and B are both turned round, and the parallax moves the wrong way. On a three box it looks right, which is why the example didn't show it. Use three's own tangent and bitangent frame, turned on back faces, and `normalScale` in the depth path too.
+2. **Heights from normals have the wrong green sign** (`weightMap.ts:273`): a GLB map is green-up, so `gy = +ny/nz`. Today a groove across V becomes a ridge and a rivet a saddle. The baker mixes the same two conventions (`:382`).
+3. **Why depth is darker** (`applyDeepPropRelief.ts:184`): it swaps the lit material for an unlit one with fixed ambient. No environment, no lamps, no night, no shadows received, no base color factor, no velocity for the post pass. **Keep the model's own standard material** and feed color, normal, roughness, metalness and `aoNode` with the shifted UV. Then the picture also keeps its brightness (within 3 %).
+4. **The refinement of the parallax never works** (`:237`): the weight is always 0, so depth comes in ten hard steps. `w = clamp(afterH / min(afterH - prevH, -1e-4), 0, 1)`. **The same line is live in `src/experimental/deepSurfaces/material.ts:160`.** Mend it there as well, with a slanted before and after, and say whether Curbside uses it at any level and whether the phone's shader book changes.
+5. **Paint is not depth** (`weightMap.ts:304`): a black stripe on a flat yellow panel is carved to the bottom. Brightness minus its own blur, small weight, fixed range and no stretching per picture.
+
+**B. Tiles**
+6. **Neighbors bleed in from mip 1 on** (`applySkinDetail.ts:152`). Take an eight-layer array texture with repeat and real mips instead of one sheet.
+7. **Meters per UV** (`:107`) reads raw arrays: wrong with a node scale, quantized or interleaved data, and our own pipeline quantizes. Read with `getX/getY/getZ` and apply `matrixWorld`.
+8. **UVs outside 0 to 1, texture transforms, a second UV set** are ignored or smeared (`applyDeepPropRelief.ts:238`). Follow the map's own wrap, matrix and channel, or leave such a material alone and say so.
+
+**C. Which material is where** (`weightMap.ts:129-179`)
+9. Orange vest = 95 % skin pores, bands = 90 % canvas, sunlit robot armor = lamp, dark painted steel = rubber. Put hi-vis orange and brown leather before skin, add a fine **painted metal** kind and a real **nothing** weight for smooth bands. Best of all: when we have the Bloodlathe source, take the material from the **part's name** and not from its color. Weights must add up to 255 (today 256 is possible).
+
+**D. Use**
+10. **Applying twice, or to two workers that share a material, loses the normal map for good** (`applySkinDetail.ts:177`). Keep the originals per material with a count.
+11. **Phone:** the baked maps have nearest filtering and no mips (`main.ts:193`), and the bake is one loop over four million texels that stops the page. So bake **offline only**, in `scripts/lathe/` after `pack.py`, and give the phone a finished normal map. Take the loading-time bake out of the docs.
+
+**Tests that fail today:** a round bump and a groove across V in GLB convention; flat panel with a stripe; two clones of one model; named reference colors per material; average brightness with and without depth.
+
+**Order: worker, dog, whale → boat, forklift, robot with 401 → this (`feat/skin-materials-2`) → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+
+## 2027-01-01 19:18 UTC · 399 looked at: honest report, three things to mend. Rebuilds go on first
 
 Seen the five sheets. The report is honest about 3 m, and the book and the tests are all named. The code is being read; what has to be mended there comes as its own note.
 
