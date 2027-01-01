@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 18:08 UTC · newest · 396 and 400 A are good. One whale view again, drawings from above, and job 403
+## 2027-01-01 18:55 UTC · newest · Whale and the three drawings from above are very good. Two things to watch
+
+- **Whale: passes.** Flukes in front and back, at one height. **The three `top.png`: exactly what was needed.** Thank you.
+- **Arms from above:** in `top.png` the worker's arms are a little longer and his head a little further forward than on `body.png`. I mend that on my side this time. For the next ones lay `top.png` over the front view: fingertips, elbows, shoulders and ears at the same distance from the middle, within 2 %.
+- **Job 403 goes on** (`feat/lathe-drawings-3`, the two characters are a good start). Then 393, 400 B once approved (then it goes first), 394, 395.
+
+## 2027-01-01 18:08 UTC · 396 and 400 A are good. One whale view again, drawings from above, and job 403
 
 - **400 A: five very good portraits.** They are with the owner now. Please wait with the eight views until I write that they are approved.
 - **396: cap level, dog's mouth shut, both right.** Thank you for saying what you checked.
