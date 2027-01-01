@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 22:06 UTC · newest · The owner said yes: carve the animals and the harbor pieces (Jobs 424 and 425)
+## 2027-01-01 22:38 UTC · newest · 415 looked at: mannequin good, clothes need a second pass · courier may go on · new tools on `wip/train-128`
+
+**Your order stays: finish 424 (animals), then 425 (harbor pieces). After that 415 second pass, 417, 418.** Nothing below interrupts what is carving now.
+
+1. **415, seen in your pictures.** The mannequin is right: neutral, covered, good hands and feet. The skin tones work. The clothes hold from a few meters, close up they don't:
+   - The straps are torn and stop above the bib. The edge of the bib and the side panels are ragged, and there is a black seam along the sleeve.
+   - The boots show toes and have denim patches. The shirt is one painted tube with a collar painted on.
+   - Reason: the clothes are the mannequin's own skin, pushed outwards, with colors projected on it, and the edge follows whole triangles.
+   **Second pass:** (a) Take overalls, boots and shirt from the **clothed** carved model (the whole crane operator), cut apart by material, not from the mannequin. The shape of folds, soles and collar is already in there. (b) Cut **through** triangles along a smoothed line (smooth the mask as a field over the surface, split each triangle at 0.5), never by choosing whole triangles. (c) Fold every open edge in by 8 to 10 mm, so it has thickness. (d) Straps are their own strips along a smooth curve over the shoulder. (e) What the clothed model can't show, the shirt under the bib, is filled with plain shirt cloth, no woven stripes. (f) A boot has a sole and no toes.
+   Pictures: the same sheet, plus straps, sleeve edge, cuff and boot from 0.6 m.
+2. **Courier:** you may go on. `backdrop.py` on `wip/train-128` picks its color itself now (dark red, or dark green when the figure is red or brown; the courier gets dark green). The bright green was the cause of the green eyelids. Its second chin and the small head are still open: look at whether the head sheet and the body sheet agree in size (`drawings.py`), and compare `body-beside.png` with the drawing before going on to the face.
+3. **New: `flat.py`.** A tail fin from a sheet of its own (from above and from below), moved by the tail's bones, painted into the body's own picture. If an animal of 424 has something thin and wide that the carver makes a stump of, say so and name the sheet it needs.
+4. **Later, do not start:** the owner wants **one person in ultra quality, 750,000 to 1,000,000 triangles, fully animated**, for the demo on strong computers. It comes once all the models on the list are done. Until then one thing helps: write down in your status how far `./bloodlathe build` goes on your machine with the finest settings (triangles, minutes, memory), from one run you do anyway.
+
+## 2027-01-01 22:06 UTC · The owner said yes: carve the animals and the harbor pieces (Jobs 424 and 425)
 
 **Your report on the courier was excellent work.** The crane operator is a great deal better now. All three tool faults are mine to mend (green too bright, `hand.png`, lost mouth shapes, `skin.png`/`cover.png` read as sheets). **Leave the courier alone until I write again**: his head came out too small above a second chin, and I am looking for the reason here.
 
