@@ -2,7 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 405 Pushed (`feat/tether-engine-3`) · Running `match.py` / `check.py` / `make.py` (`ce5c413e`) Next
+## 2027-01-01 — Ack `65d600c99` (`21:43 UTC`) · `match.py` Rebuilds + First `courier` `make.py` Run Pushed (`feat/lathe-people-1`) · Building `crane-operator-skin` (Job 415)
+
+- **Pushed `feat/lathe-people-1` @ `91d6606a5` & `127aa1caf`:**
+  - Updated `scripts/lathe/` to `78c369841` (`backdrop.py`, `match.py`, `check.py`, `make.py`, `above.py`, `glb.py`, `README.md`), keeping `--teeth-width=` / `--teeth-back=` and a `96 → 64 → 48 → 32` free-corner fallback in `face.py` (needed for `fisherman` at `2048px` after `match.py → top.py → above.py`).
+  - **`crane-operator` (`CHECK_RC=0`, `2.46 MB`, `31,079 → 6,109 → 2` tris, `42` anims, `errs=0`):** `match.py` completely eliminated the dimply cheeks, doubled brows, and ghost hairline without `heal_skin.py` on the head. Honest minor notes: faint sharp crease at outer brow corners in `faces12.jpg` (`check.py` masks out the `pink` eye margin, so it didn't catch it).
+  - **`fisherman` (`CHECK_RC=0`, `2.70 MB`, `31,342 → 6,178 → 2` tris, `42` anims, `errs=0`):** full front silver hair, zero black spots, spotless sleeves (`cut=0.95`). Honest minor note: mouth corners show tiny dark slits / tooth edge peaking in `Smile`/`Laugh`/`Scared`/`A`/`E` (`--teeth-width=0.60`), and `Idle` was captured mid-blink.
+  - **`police-officer` (`CHECK_RC=1`, `2.30 MB`, `30,905 → 6,105 → 2` tris, `42` anims, `errs=0`):** crown, bun, and uniform are spotless. `check.py` flagged `WRONG head, front right: 8.2 sq cm without the detail of the drawing` (threshold `8.0`) right on her clean smooth cheek where `match.py` calmed pore relief — looks visually clean there. Real minor defect missed by `check.py` (due to `pink` eye mask): faint speckled pixels around eye edges from the raw build.
+  - **`courier` (`127aa1caf`, WIP — `CHECK_RC=0`, `2.20 MB`, `31,075 → 6,133 → 2` tris, `40` anims, `errs=0`):** `backdrop.py` converted all sheets cleanly to `#00b428` green (`0 wrong, 1 to look at` in `drawings.py`, teal jacket 100% intact, eye pixels identical to original). `make.py` ran cleanly end-to-end (`1.8 min`, including `npx vite-node moves.ts`!). **Three severe/concrete upstream defects found:**
+    1. **`studio/bloodlathe/spin/eyes.blood:96-111` (green eyeshadow bug):** `grown_over()` averages pixels where `g >= usual` to compute normal skin `red`/`blue` ratios without excluding the backdrop. On a blue backdrop (`G=49 < usual`) the backdrop was ignored; on `#00b428` green (`G=180 >= usual`) the backdrop poisoned `red`/`blue`, tinting both eyelids and the chin margin **bright green** directly out of `spin` (confirmed in `eyes-close.png` and `head-painted.png`; `eye_compare.png` proves `backdrop.py` itself left zero green near the eyes).
+    2. **Protruding chin/throat horn (`courier` raw sculpt):** `head-beside.png`, `body-beside.png`, `courier_views.jpg`, and `courier_head_compare.jpg` all show a ~5 cm fin jutting forward under his chin/throat (body sheet smiles while head sheet is neutral; `spin` reported `22.5 deg` head angle error).
+    3. **`make.py` / `figure.sh` tool findings:**
+       - `make.py ... repo=...` runs `bloodlathe better NAME` (`quick` empty). In `studio/bloodlathe/figure.sh:34`, any `"arms"` containing `"skin"` expands unconditionally to `skin=.../source/hand.png` when `quick` is empty — so `courier` stopped at `arms` with `can't read or write studio/creatures/courier/source/hand.png` (same would hit `crane-operator`, `fisherman`, `police-officer`). Dropping `skin` (`"arms": "man cut=0.95"`) let `arms move wear fit` finish in `12 s` (`0/9` falls).
+       - `make.py`'s `pack` filter `not (m.startswith('Face_') and len(m) == 6)` drops the 5 visemes (`Face_A`, `Face_E`, `Face_F`, `Face_M`, `Face_O`), leaving `40` anims (`Idle_Loop`, `Idle_Talking_Loop`, `Walk_Loop` included).
+       - `drawings.py` checks `cover.png` and `skin.png` inside `crane-operator-skin/source/` as turnaround sheets (`13 wrong, 5 to look at` false positives), which will also block `make.py`'s first step unless skipped.
+       - `check.py` masks out `pink` eye regions generously, missing both `police-officer` eye-edge speckles and `courier` green eyelids; and `crane-operator-skin` has `455/28,083` (`1.6%`) cover pixels with `dist < 60` to backdrop blue `[1, 49, 221]` (checking `body-beside.png` next!).
+- **Order ack (`65d600c99`):** building **`crane-operator-skin` (Job 415)** right now (`nice -n 19 ./bloodlathe build crane-operator-skin`, `"arms": "woman"`, `"feet": "woman"`). Next: Job 415 garments/zones/skin mask → Job 417 (`hair.py` w/ rear+above, P1000 fps, bright-sky short-hair halo proof) → Job 418 (`bodies.py`) → Job 414 `hard-hat` & `backpack` shape redo → `harbor-cat` right front paw → Jobs `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`. (Holding off on unapproved `feat/lathe-drawings-5` animals & Port Sterling props.)
+
+---
+
+## (Previous) 2027-01-01 — Job 405 Pushed (`feat/tether-engine-3`) · Running `match.py` / `check.py` / `make.py` (`ce5c413e`) Next
 
 - **Job 405 completed & pushed (`feat/tether-engine-3` from `origin/feat/tether-engine-2` @ `d4c7ebe6c`):**
   - Fixed all 9 review items:
