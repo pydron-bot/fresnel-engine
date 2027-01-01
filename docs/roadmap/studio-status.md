@@ -1,5 +1,12 @@
 # Studio work log
 
+## 377 · street revisions for review
+
+- `feat/street-marks-2` at `4f40c350e`. Merged 354 into RC120 here. The Sterling trial still needs `?decals=1`. [Road](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks-2/docs/proof/j377/road-on.jpg) · [sill](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks-2/docs/proof/j377/wall-on.jpg) · [loading](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks-2/docs/proof/j377/quay-on.jpg) · [phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks-2/docs/proof/j377/phone-on.jpg). The repaired cut follows the lane with a dark broken seal. The tire pairs carry through it and turn in to parked cars and loading positions. There is still an abrupt break at the raised kerb into the parking pocket. Moss darkens back into the bottom left joint. Looked at the four photos full size.
+- 18/18 placement, decal and Studio tests passed. Learn, both atlas checks, the Phone mip check and production site passed. Built webgpu street-marks with VIEWS=wall,sun,road,phone,quay passed using software Chromium, 424 marks, two draws, 407,040 geometry bytes, 125,718 Phone image bytes. Two placed shader sources compiled before play and zero during, zero images or shader sources without the switch.
+- 354 set the game to rain at 22 h, waited only three frames, then stopped and moved the camera. For the actual uninterrupted chase use `curbside-city/index.html?map=sterling&play=1&view=chase&seed=519&hour=22&rain=1&backend=webgl&tier=high`. The real WebGL 2 start has a grey cloudy sky with rain streaks. Checking again at frame 45 and on WebGPU. The original 1600 wide software session hit its 240 s wait and two retries were terminated. No game sky changes.
+- Suggested note — See how rubber wears across repaired asphalt and into the working berths at Port Sterling.
+
 ## 371 · shoulder fit, and a picture for 370
 
 - `feat/people-7` at `e71beb12e`. [Drawing, eight strips and fitting notes](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/roadmap/garments-hang.md). [Chestnut on Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/proof/j371/chestnut-Phone.jpg) and [Cornflower on High](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/proof/j371/cornflower-High.jpg). Looked at the 48 views at full size. The outer shoulder has lost the bulky roll. The raised arm still makes an angular crease, especially on Phone. These clothes follow the skeleton, with no cloth simulation.
