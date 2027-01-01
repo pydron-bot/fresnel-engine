@@ -43,7 +43,7 @@ const js = await build({
         const rot=head.getWorldQuaternion(new T.Quaternion()).multiply(bind);
         const span=l.distanceTo(r);
         const target=l.clone().lerp(r,.5).add(new T.Vector3(0,-.39,.12).multiplyScalar(span).applyQuaternion(rot));
-        const h=span*2.1, camera=new T.OrthographicCamera(-h,h,h,-h,.001,100);
+        const h=span*2.28, camera=new T.OrthographicCamera(-h,h,h,-h,.001,100);
         for (const side of [0,1]){
           camera.position.set(side,0,1-side).applyQuaternion(rot).multiplyScalar(5).add(target);
           camera.up.set(0,1,0).applyQuaternion(rot);camera.lookAt(target);

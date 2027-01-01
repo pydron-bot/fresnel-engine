@@ -147,24 +147,33 @@ def patch(mesh, p, normals, uv, joint):
 def cut_lips(body, mid, height, depth, gap):
     """Split the front of a closed muzzle at the lip line. Duplicate the line
     for the moving lip, including its UV seams. Keep the corners together."""
+    def distance(p):
+        u = (p[:,0]-mid)/gap
+        # Two gently rounded whisker pads meet in a small notch.
+        return p[:,1]-height + gap*.04*np.sin(u*8)**2
+
     def crossings(a, b):
-        dy = b[:,1]-a[:,1]
-        t = (height-a[:,1])/np.where(dy, dy, 1)
+        d = distance(a)
+        lo, hi = np.zeros(len(a)), np.ones(len(a))
+        for _ in range(22):
+            t = (lo+hi)/2
+            same = d*distance(a+t[:,None]*(b-a)) > 0
+            lo, hi = np.where(same,t,lo), np.where(same,hi,t)
         x, _, z = (a+t[:,None]*(b-a)).T
         inside = (abs(x-mid) < .39*gap) & (z > depth-.41*gap)
         return np.where(inside & (t > .0001) & (t < .9999), t, np.nan)
 
     body.split(crossings)
     x, y, z = body.P.T
-    edge = np.flatnonzero((abs(y-height)<gap*.0001) & (abs(x-mid)<gap*.39) & (z>depth-gap*.41))
+    edge = np.flatnonzero((abs(distance(body.P))<gap*.0001) & (abs(x-mid)<gap*.39) & (z>depth-gap*.41))
     if len(edge) < 4:
         raise ValueError('No continuous lip line below the nose')
     twin = np.full(len(x), -1)
     twin[edge] = body.add(body.P[edge], body.N[edge], body.T[edge], body.W[edge])+np.arange(len(edge))
-    under = body.P[body.I,1].mean(1) < height
+    under = distance(body.P)[body.I].mean(1) < 0
     faces = body.I[under]
     body.I[under] = np.where(twin[faces]>=0, twin[faces], faces)
-    low = body.P[:,1] < height
+    low = distance(body.P) < 0
     low[edge] = False
     low[twin[edge]] = True
     return edge, twin[edge], low
@@ -212,12 +221,15 @@ def line_mouth(g, body, head, jaw, tongue, cut, hinge, gap):
             radius = (.036-.031*f)*gap
             x = side*(.20 if direction < 0 else .14)*gap
             p = np.stack([x+radius*np.cos(t), direction*(f*.10-.025)*gap,
-                          radius*np.sin(t)-.108*gap],-1)
+                          radius*np.sin(t)-.143*gap],-1)
             normals = np.stack([np.cos(t),direction*.3*np.ones_like(t),np.sin(t)],-1)
             patch(body, center+p, normals/np.linalg.norm(normals,axis=-1,keepdims=True), ivory, bone)
-    u, v = np.meshgrid(np.linspace(-1,1,9),np.linspace(0,1,5))
-    p = np.stack([u*(.19-.05*v*v), .02*(1-u*u), -.36+.28*v-.05*u*u], -1)*gap
-    patch(body, center+p, np.broadcast_to([0.,1.,0.],p.shape),rose,tongue)
+    u, v = np.meshgrid(np.linspace(-1,1,13),np.linspace(0,1,7))
+    bend = v**4
+    p = np.stack([u*(.18-.08*bend), .07+.045*(1-u*u)-.038*bend,
+                  -.37+.31*v-.07*u*u], -1)*gap
+    normals = np.stack([.46*u, np.ones_like(u), .6*v**3],-1)
+    patch(body, center+p, normals/np.linalg.norm(normals,axis=-1,keepdims=True), rose, tongue)
 
 
 def build(src, dst):
@@ -242,8 +254,8 @@ def build(src, dst):
     tip = nose[nose[:,2] > nose[:,2].max()-.08*gap].mean(0)
     if closed:
         # A short muzzle with closed lips, as drawn on the harbor cat.
-        height = min(tip[1]-.17*gap, center[1]-.44*gap)
-        hinge = np.array([center[0], height+.12*gap, tip[2]-.65*gap])
+        height = min(tip[1]-.24*gap, center[1]-.44*gap)
+        hinge = np.array([center[0], height+.08*gap, tip[2]-.85*gap])
         cut = cut_lips(body, center[0], height, tip[2], gap)
         p = body.P
         lower = rig.bone('jaw', head, hinge)
@@ -254,7 +266,9 @@ def build(src, dst):
         extent = np.min([center[0]-p[cut[0],0].min(), p[cut[0],0].max()-center[0]])/gap
         if extent < .14:
             raise ValueError('The cut misses one side of the muzzle')
-        take = body.W[:,head]*front*throat*cut[2]*smooth(extent,.10,width)
+        # The chin below the split is wider than the parted lips.
+        chin = smooth(height,height-.24*gap,p[:,1])
+        take = body.W[:,head]*front*throat*cut[2]*smooth(extent+.29*chin,.038+.13*chin,width)
         body.W[:,head] -= take
         body.W[:,lower] = take
     else:
@@ -270,7 +284,10 @@ def build(src, dst):
         take = body.W[:, head]*fraction
         body.W[:, head] -= take
         body.W[:, joint] += take
-    transfer(snout, smooth(.92, .22, np.linalg.norm(p-tip, axis=1)/gap))
+    muzzle = smooth(.92, .22, np.linalg.norm(p-tip, axis=1)/gap)
+    if closed:
+        muzzle *= smooth(height+.005*gap, height+.17*gap, p[:,1])
+    transfer(snout, muzzle)
     for side, sign in [('l', 1), ('r', -1)]:
         pivot = center + gap*np.array([.76*sign,.28,-.5])
         ear = rig.bone('ear_'+side, head, pivot)
@@ -278,6 +295,8 @@ def build(src, dst):
         behind = smooth(.06,-.46,z)*smooth(-2.1,-1.32,z)
         influence = behind*np.maximum(outside, smooth(.32,.79,y)*smooth(.22,.62,x*sign))
         influence *= smooth(-.58,-.11,y)
+        if closed:
+            influence *= smooth(.36,.82,y)
         body.W *= 1-influence[:,None]
         body.W[:,ear] += influence
     # The eye spheres in the packed dog sit partly behind the painted skin.
@@ -345,15 +364,16 @@ def clips(rig, gap, axes, closed):
     def pose(blink=0, ears=0, jaw=0, sniff=0, tongue=0, bias=0):
         zero = np.zeros(3)
         result = {
-            'jaw': (rotate([1,0,0], jaw if closed else jaw-7), zero),
-            'nose': (rotate([1,0,0], -sniff*5), gap*np.array([0,.062,.044])*sniff),
-            'tongue': (rotate([1,0,0], tongue*5), gap*np.array([0,-.04,.17])*tongue),
+            'jaw': (rotate([1,0,0], jaw*.94 if closed else jaw-7), zero),
+            'nose': (rotate([1,0,0], -sniff*5), gap*np.array([0,.062,.044])*sniff*(.62 if closed else 1)),
+            'tongue': (rotate([1,0,0], tongue*5),
+                       gap*np.array([0,.022,.14] if closed else [0,-.04,.17])*tongue),
         }
         for side, sign in [('l',1), ('r',-1)]:
             frame = axes[side]
             result['lid_'+side] = (rotate(frame[:, 0], 122*blink), zero)
             result['retract_'+side] = (np.eye(3), -frame[:, 2]*gap*.058*blink**2)
-            flick = ears + bias*sign
+            flick = (ears + bias*sign)*(.43 if closed else 1)
             result['ear_'+side] = (rotate([0,1,0], -sign*flick*12) @ rotate([0,0,1], sign*flick*29),
                                     gap*np.array([sign*.035,.13,.035])*flick)
         return result

@@ -1,6 +1,7 @@
 """Repeatable tests for open and closed muzzles. Run from the repository root."""
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 import numpy as np
 from glb import Glb
@@ -32,6 +33,27 @@ def closed_fixture(dst):
     g.save(dst)
 
 
+def fine_cat(src, dst):
+    # Only for reproducing the proof from the archived multi-stage cat. The
+    # append-only stage builder leaves the original nodes and skin in front.
+    # Unused phone buffers stay in this scratch file. Ship from the carving.
+    g = Glb(src)
+    doc = g.g
+    assert [m['name'] for m in doc['meshes']] == [
+        'body','eye-left','eye-right','body-phone','eye-left-phone','eye-right-phone','Card']
+    first = next(i for i, n in enumerate(doc['nodes']) if n.get('mesh', -1) >= 3)
+    assert all(n['mesh'] >= 3 for n in doc['nodes'][first:])
+    del doc['nodes'][first:]
+    del doc['meshes'][3:]
+    for node in doc['nodes']:
+        node.get('extensions', {}).pop('MSFT_lod', None)
+        if node.get('extensions') == {}:
+            del node['extensions']
+    doc['extensionsUsed'].remove('MSFT_lod')
+    del doc['extras']['latheCard']
+    g.save(dst)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     closed = Path(tmp) / 'closed.glb'
     closed_fixture(closed)
@@ -52,3 +74,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert 'unmodified' in str(error)
         else:
             raise AssertionError('accepted an already rigged model')
+
+    if len(sys.argv) > 1:
+        cat = Path(tmp) / 'cat.glb'
+        fine_cat(sys.argv[1], cat)
+        out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(tmp) / 'cat-face.glb'
+        if out.resolve() == Path(sys.argv[1]).resolve():
+            raise ValueError('Use a separate output file')
+        face['build'](cat, out)
+        check(cat, out)
