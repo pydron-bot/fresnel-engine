@@ -1,0 +1,29 @@
+# Job 424 · Seven Land Animals (`feat/lathe-animals-1`)
+
+Source drawings: `origin/feat/lathe-drawings-5` @ `ab604ffde`.
+Never replaces models inside Curbside — proofs only, for owner review.
+
+## Sizes & Move Mapping (from `examples/curbside-city/wildlifeProfile.ts` & `events/wild.ts`)
+
+Bloodlathe `tall` measures **back/withers height** (head and neck excluded).
+
+| Animal | Bloodlathe rig | `tall` (m) | `kilos` | Curbside `fallbackScale` / `eyes` | Curbside poses (`wildlifeProfile.ts`) | Bloodlathe clip mapping |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `doe` | `deer` | 0.96 | 58 | `deer`: `1.9`, eyes `[0.68, 1.15, 0.09]`, `fleeSpeed: 9.5` | `deer_stride`, `deer_graze` | `Walk` / `Gallop` (stride/flee), `Eating` / `Idle_Headlow` (graze), `Idle` / `Idle_2`, `Death` |
+| `buck` | `stag` | 1.05 | 90 | `buck`: `2.05`, eyes `[0.72, 1.22, 0.09]`, `fleeSpeed: 9.5` | `buck_stride`, `buck_graze` | `Walk` / `Gallop`, `Eating` / `Idle_Headlow`, `Attack_Headbutt`, `Idle`, `Death` |
+| `elk` | `stag` | 1.40 | 300 | `elk`: `2.5`, eyes `[0.95, 1.65, 0.11]`, `fleeSpeed: 9.5` | `elk_stride`, `elk_graze` | `Walk` / `Gallop`, `Eating` / `Idle_Headlow`, `Attack_Headbutt`, `Idle`, `Death` |
+| `moose` | `stag` | 1.80 | 500 | `moose`: `3.0`, eyes `[1.18, 1.75, 0.12]`, `fleeSpeed: 8.0` | `moose_stride` | `Walk` / `Gallop`, `Eating` / `Idle_Headlow`, `Attack_Headbutt`, `Idle`, `Death` |
+| `black-bear` | `wolf` | 0.92 | 150 | `bear`: `2.1`, eyes `[0.78, 0.78, 0.08]`, `fleeSpeed: 7.5`, `rears: true` | `bear_stride`, `bear_up` (`graze` & `flee` in `wild.ts`) | `Walk` / `Gallop`, `Eating` / `Idle_2_HeadLow` (bin graze), `Attack` (no upright rear clip in `wolf` — honest note!), `Idle`, `Death` |
+| `raccoon` | `fox` | 0.30 | 8 | `raccoon`: `0.9`, eyes `[0.32, 0.26, 0.05]`, `fleeSpeed: 9.5` | `raccoon_stride` | `Walk` / `Gallop`, `Eating`, `Idle`, `Idle_2`, `Death` |
+| `rabbit` | `fox` | 0.19 | 2.2 | `rabbit`: `0.55`, eyes `[0.18, 0.22, 0.04]`, `hopHeight: 0.14` | `rabbit_hop` | `Gallop_Jump` / `Jump_ToIdle` (hop), `Gallop` / `Walk`, `Eating`, `Idle`, `Death` |
+
+*Notes:*
+- `owl` is not in Job 424's seven land animals.
+- `wild.ts` `bearAtBin` drives `bear.mode = 'graze'` (foraging at bin) → `bear.mode = 'flee'` (scared by horn/shot/blast).
+- `moose` drawing check: tail tip touches cell edge on 3 cells (`cell(0,2) x=442/442`, `cell(0,3) x=0/442`, `cell(1,2) x=1/442`); antlers sit cleanly inside every cell with ~24 px margin.
+
+## Completed Proofs (`docs/proof/j424/`)
+
+| Animal | Rig | `size` [W, H, D] m | Tris (near / phone / card) | Size | Quadro P1000 (`Walk`, 120 frames) | `Walk` / `Gallop` min Y (mm) | Notes |
+| --- | --- | --- | --- | ---: | --- | --- | --- |
+| `doe` | `deer` | `[0.347, 1.390, 1.468]` | `28,800 → 6,052 → 2` | `2.65 MB` | `p50 2.2 ms / p95 5.1 ms / 374.3 fps` | `[-4.2..0.9]` / `[-2.8..82.7]` | **Clean!** v1 with `--straight --unturned` produced 6 legs & webbing; switching to `"spin": ""` jumped match `81.08% → 83.35%` and gave 4 clean legs. `animal-face.py:331` failed (`The cut misses one side of the muzzle`); `check.py` is human-head oriented (`36%–54%` cover, skipped body). |
