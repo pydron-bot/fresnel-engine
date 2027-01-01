@@ -139,7 +139,7 @@ try {
   await returned('#new');
   step('Drawer and zoom');
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const name of process.argv.includes('--forms') ? [] : ['Building', 'Animal', 'Tree', 'Vehicle']) {
+  for (const name of ['Building', 'Animal', 'Tree', 'Vehicle']) {
     await menu(name + ' designer');
     const scope = 'dialog[aria-label="' + name + ' designer"]';
     await page
