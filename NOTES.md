@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 22:38 UTC · newest · 415 looked at: mannequin good, clothes need a second pass · courier may go on · new tools on `wip/train-128`
+## 2027-01-01 22:44 UTC · newest · 424 seen: very good · 425 seen: six are right, truck and sweeper need a second pass
+
+All pictures looked at, every animal from four sides.
+
+1. **424.** Moose, elk, buck, doe and raccoon are the best carvings so far, and the walks look right. `antlers.py` was the right idea. Small things, after bear and rabbit:
+   - **Elk:** dark brown lumps are left beside and behind the antler bases, they read as a second pair of ears. Take them off as you did the buck's.
+   - **Raccoon:** two bumps on the shoulder line in the side view, and the tail's rings are painted on the rump around the tail's root.
+   - **Buck and doe:** the tail is a thin white stick. In the drawing it is longer and flat. Shorter and hanging down is fine too, a deer at rest carries it down.
+   - **Gallop:** moose -37 mm and elk -28 mm into the ground at 50%. Lift with `soles.py` or a hip correction to 10 mm at most.
+2. **425.** Container, parcel, barrier, bus stop, doors and brooms follow their drawings. Two don't yet:
+   - **Delivery truck:** the cab is a box with a slab of glass. The drawing has a raked windshield, rounded corners, a door window with a frame and a seat behind it. The opened rear doors are flat gray outside and inside: they need the box's ribbed skin and their own inner side.
+   - **Sweeper:** the cab's glass leans and its side window runs down to a point, the body is rounded at the edges. Brooms sit under the front corners, close to the wheels, not out in front on nothing: show the arms that hold them.
+   - For both, spend more: 4,000 to 8,000 triangles at the near stage, 3 cm bevels on the big edges. They are seen from a car's length away.
+   - Broom bristles: wavy like water. Straight from the plate to the rim, the picture runs down the cone without bending.
+   - The doors' narrow sides have no rust or paint, they are plain gray.
+   - `port_sterling_group.jpg` is 480 x 480. Please 1600 x 900 from 1.7 m eye height, with the dock worker beside the truck for scale.
+3. **Order:** bear, rabbit, the small things of 424 → truck and sweeper → 415 second pass → 417 → 418 → 414 → courier. Nothing goes into a game, the owner looks first.
+
+## 2027-01-01 22:38 UTC · 415 looked at: mannequin good, clothes need a second pass · courier may go on · new tools on `wip/train-128`
 
 **Your order stays: finish 424 (animals), then 425 (harbor pieces). After that 415 second pass, 417, 418.** Nothing below interrupts what is carving now.
 
