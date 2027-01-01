@@ -8,6 +8,7 @@
 - An iPhone's browser was measured to shut the graphics down after about three seconds of work in line, and to refuse them for a moment after that. When the game starts again after such a stop, it now asks for WebGPU for up to five seconds before it goes on with the older WebGL 2, and the report says which it was.
 - On a phone the town you leave now goes before the next one is built. Until now the page kept most of it until you had arrived. On the test computer the most memory in use from The City to Port Sterling went from 352 to 306 MB.
 - Now and then a town you had left stayed in memory whole, through what its page had lent the browser while it was being prepared. Its page is now cut loose as soon as it is on screen.
+- Picking a place on the map, or being put somewhere by a job, just as the road to the next town started over could put the car 90 meters beside that place. It no longer does.
 - While a town is being prepared, a phone no longer keeps a second copy of the shapes and pictures the graphics already have.
 - If a town can't be loaded, the game says so and offers to try again. It goes on by itself when the connection is back.
 - After rain the streets dry in patches: tire tracks first, then the open road, gutters and puddles last. It shows best at night under the lamps.

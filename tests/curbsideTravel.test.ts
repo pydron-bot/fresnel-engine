@@ -28,7 +28,7 @@ import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-ci
 import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { Midnight } from '../examples/curbside-city/travel/midnight';
 import { mostForTwo, roomFor, roomForTwo } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, stillOut, wayOut } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -197,6 +197,13 @@ describe('the stretch between', () => {
     // The buoys alternate sides every 48 m.
     expect(STEP % 96).toBe(0);
     expect(STEP_BACK_AT + STEP).toBeLessThan(HAND_OVER_FROM);
+  });
+
+  it('leaves who was put elsewhere before the step back was taken', () => {
+    const from = { x: -865, z: 207 };
+    // The fastest car there is, and a slow frame.
+    expect(stillOut(from, { x: from.x - 90 * 0.25, z: from.z })).toBe(true);
+    expect(stillOut(from, { x: -488, z: 45 })).toBe(false);
   });
 
   it('gets the next place ready for someone going there, not for someone passing by', () => {
