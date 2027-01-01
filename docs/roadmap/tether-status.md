@@ -2,7 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 412 #1 `crane-operator` Pushed (`feat/lathe-people-1` @ `295a7ca05`) · `fisherman` Carving
+## 2027-01-01 — Job 412 #2 `fisherman` Pushed (`feat/lathe-people-1`) · `courier` Carving
+
+- **Job 412 #2 — `fisherman` (`feat/lathe-people-1`, `docs/proof/j412/fisherman/`):**
+  - Build: `4m 31s`, `RESULT: good`, mean match `88.86%`, `0/9` falls, `0.01–0.03%` skin tear, all pushes & blows GOOD.
+  - Chain: `top.py` (`0.22 m`, skipped `above.py` because `top.png` had perspective ratio `2.45:1` vs orthographic `5.11:1`) → `wrist.py` (`orange 0.0%`) → `face.py` (`1,632` tris, `13` bones, `eyes 68 mm, mouth 76 mm`, `face-look.png` green line dead-center between lips, blue line on chin) → `ours.py` (`41` bones) → `moves.ts` (`26` moves) → `soles.py` → gap-filling `pack.py` (`2.08 MB` @ `2048px`) → `stages.mjs` (**`31,133 → 6,089 → 2` tris, `2.41 MB`, `45` anims**).
+  - **`soles.py` (vs dock worker):** `Idle -0.6 cm` (matches), `Walk -0.9..+1.9 cm` (tighter), `Run -1.7..+9.1 cm` (tighter), `Arrested -0.2 cm`.
+  - **Proofs rendered on Quadro P1000 WebGPU (`errs=0`):** `fisherman_poses.jpg`, `fisherman_faces12.jpg`, `fisherman_views.jpg`. Faces look warm, expressive, and natural (degree-scale steel-blue `eyes.json`, lids covering top of iris).
+  - **Honest flaws seen:** (1) Bloodlathe's `arms` replacement replaced the lower forearms `5.4–5.7 cm` past the elbows with bare skin instead of continuing the cream cable-knit sweater sleeves to the wrists; (2) slight faceted shading at the very crown of the swept-back hair (`Face Close`); (3) faint corner tooth-row line on wide-open mouths (`Laugh`, `Scared`, `A`, `O`); (4) `Face_Idle` cell caught a blink mid-frame at `tFrac=0.45`; (5) `above.py` skipped due to perspective `top.png`.
+- **In progress:** `courier` carving (`nice -n 19`), then `crane-operator-base` (ready for Job 415 once the 10-line plan is approved).
+
+---
+
+## (Previous) 2027-01-01 — Job 412 #1 `crane-operator` Pushed (`feat/lathe-people-1` @ `295a7ca05`) · `fisherman` Carving
 
 - **Job 412 #1 — `crane-operator` (`feat/lathe-people-1` @ `295a7ca05`, `docs/proof/j412/crane-operator/`, branched from `origin/wip/train-127` `85fe21427`):**
   - Build: `5m 15s`, `RESULT: good`, mean match `89.47%`, `0/9` falls, `0.01–0.02%` skin tear, all pushes & blows GOOD.
