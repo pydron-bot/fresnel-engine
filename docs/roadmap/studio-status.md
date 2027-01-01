@@ -1,5 +1,11 @@
 # Studio work log
 
+## 391 · dock worker and all 15 source drawings ready · feat/lathe-drawings · c5b48d880
+
+docs/lathe/dock-worker/contact.jpg and seven PNGs. One redraw corrected a repeated back angle. He has the opposite front obliques, straight arms and eye masks. Check the glove join, pocket side and the cap rim. The sheet prompts went unchanged with the specified attachments.
+
+Checked all three sets visually and byte-compared all 15 source PNGs with the original outputs. All eleven wide sheets are 1774 × 887 and the hand is 1254 square. Each folder includes a contact sheet and a short note. The normals are drawings and may shift by pixels. I did not run the carve.
+
 ## 391 · harbor dog ready on feat/lathe-drawings · 28a615d8a
 
 docs/lathe/harbor-dog/contact.jpg, master and four original 1774 × 887 sheets. Both front obliques face opposite ways. The open head and closed body follow their separate briefs. Check the tongue in profile and buckle position.
