@@ -1,6 +1,6 @@
 # Fitting two garments on Chestnut
 
-[Design study](../proof/j342/study.jpg)
+[Design study](../proof/j342/study.jpg) · [Phone fitting](../proof/j342/phone.jpg) · [High fitting](../proof/j342/high.jpg)
 
 In Studio Person select **Chestnut · 31**, then **Open wool coat** or
 **Pleated skirt** under Clothes. These choices bring up a fitting view.
