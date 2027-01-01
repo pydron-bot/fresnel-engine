@@ -98,6 +98,7 @@ export const KIT_FILES = {
     'assets/humanoid/glb.ts',
     'assets/humanoid/hair.ts',
     'assets/humanoid/head.ts',
+    'assets/humanoid/helpers.ts',
     'assets/humanoid/ik.ts',
     'assets/humanoid/index.ts',
     'assets/humanoid/moves.ts',
