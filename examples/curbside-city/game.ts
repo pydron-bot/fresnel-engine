@@ -12254,13 +12254,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if ((o as THREE.InstancedMesh).isInstancedMesh && !o.name.startsWith('island-model-') && (o as THREE.InstancedMesh).count <= 2 && o.receiveShadow) o.receiveShadow = false;
           });
         }
-        if (urlParams.get('decals') === '1' && place.ground.marks && !sterlingDecals) {
-          const { installSterlingDecalTrial } = await import('./streetDecals');
-          const decalRoots = [
-            city.group,
-            ...scene.children.filter((c) => /^curbside-(island-look|city-look|visual-parity)/.test(c.name)),
-          ];
-          sterlingDecals = installSterlingDecalTrial(scene, decalRoots, car.position.x, car.position.z, car.yaw);
+        if (urlParams.get('decals') === '1' && !custom && place.ground.marks && !sterlingDecals) {
+          const { installSterlingDecalTrial, streetPictures } = await host.wait(import('./streetDecals'));
+          const pictures = await host.wait(streetPictures(pipeline.tier === 'phone' || pipeline.tier === 'low'));
+          sterlingDecals = installSterlingDecalTrial(scene, cityData, pictures);
           sterlingDecals.setWetness(weather.wetness);
         }
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.

@@ -5,7 +5,8 @@ async function boot(browser, base, backend, map) {
   const session = await trackedPage(browser),
     { page } = session;
   const q = new URLSearchParams({ map, play: '1', tier: 'phone', backend });
-  console.log('Opening', backend, map);
+  if (process.env.STERLING_MARKS === '1') q.set('decals', '1');
+  console.log('Opening', backend, map, q.toString());
   await page.goto(base + 'curbside-city/index.html?' + q, { waitUntil: 'domcontentloaded' });
   await waitForTown(page, map);
   const identity = await page.evaluate(() => [
@@ -24,6 +25,12 @@ async function waitForTown(page, map) {
     map,
     { timeout: 150000, polling: 150 },
   );
+  if (process.env.STERLING_MARKS === '1') {
+    const marks = await page.evaluate(() => window.curbsideDemo.decals());
+    console.log(map, 'placed marks', marks);
+    if (map === 'sterling') assert(marks?.count > 100 && marks.drawCalls > 0 && marks.drawCalls <= 2);
+    else assert.equal(marks, null);
+  }
   await page.evaluate(() => {
     const d = window.curbsideDemo;
     d.teleport(d.spawn.x, d.spawn.z);
@@ -45,6 +52,14 @@ function approach(to) {
   const from = window.curbsidePage.map;
   if (d.onFoot) throw Error('Already on foot before leaving ' + from + ' ' + JSON.stringify(d.waterState()));
   for (const key of ['city', 'scene', 'pipeline']) window.__placeCheck.mark(from + '_' + key, d[key]);
+  if (from === 'sterling' && d.decals()) {
+    const group = d.scene.getObjectByName('sterling-wear');
+    window.__placeCheck.mark('sterling_marks', group);
+    group.children.forEach((mesh, i) => {
+      window.__placeCheck.mark('sterling_surface_' + i, mesh.material);
+      window.__placeCheck.mark('sterling_triangles_' + i, mesh.geometry);
+    });
+  }
   const { xs, zs, ds } = d.crossing.roads.find((r) => r.to === to);
   const distance = -10;
   const k = ds.findIndex((v) => v > distance);
