@@ -2,7 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Post-Reboot P1000 Re-Measure Complete (363, 364, 365) · Starting Job 387 (`feat/storm-engine-2`)
+## 2027-01-01 — Job 387 Complete (`feat/storm-engine-2` @ `62c1e8ba3`) · Job 389 Built & Proved (in full `vitest`)
+
+- **Job 387 (`feat/storm-engine-2` @ `62c1e8ba3`, pushed, worktree removed; `?next=1` OFF by default):**
+  - Replaced Nordic cross mast flag with invented Rescue Seven 3-band pennant (`orange / navy / cream`, `pattern: 'bands', count: 3`).
+  - Rebuilt local `StormWakeField` and inspected same-second frames at 29 knots: painted teal/green bands and gale flattening were gone, **but** without 8× amplification the wake barely differed from `OFF`'s `FoamField` prop wash, and 8× amplification showed round dot-shaped foam peaks along the arms. Removed the wake overlay cleanly per rule 5; `?next=1` keeps mooring/tow/festoon ropes, invented pennant, and shore spray.
+  - **Quadro P1000 High WebGPU (`nvidia/pascal/fallback=false`, `0` errors / `0` `pipeline creation failed`):**
+    - `OFF` (also closes Job 364's Storm Rescue `OFF` P1000 timing): **`med 16.7 / p95 33.3 ms`**
+    - `?next=1`: **`med 16.7 / p95 16.7 ms`**
+  - **Pixel diff (`OFF` vs `?next=1`):** underway `f020` **`max 0, mean 0, >2: 0%`** across `leftFar`, `rightFar`, `horizonSea`, `wakeZone`; gale (`sea = 0.72`) **`max 0–1, mean 0, >2: 0%`**.
+  - **Proofs:** `docs/proof/j387/j387_high_compare.jpg`, `j387_underway_compare.webm` (`libvpx` VP8 — Playwright's bundled `ffmpeg-linux` omits `libx264`), `phone_next_underway.png`; report `docs/roadmap/storm-engine-2.md`.
+  - **Checks:** `typecheck` (3 tsconfigs) **PASS**, `build && test:learning` **PASS** (`4,297` exports), full `vitest run` **`710/711` files (`7,201` passed, `2` skipped, `1` failed: `tests/tethered/landing.test.ts` on local Node `v20.20.2`)**.
+- **Job 389 (`feat/tether-engine-2`, full `vitest run` currently running):**
+  - P1000 High WebGPU: `OFF` **`16.7 / 33.4 ms`** vs `?next=1` **`16.7 / 33.5 ms`** (`Δ = 0.0 ms` median / `+0.1 ms` p95, `0` errors / `0` pf); locked-camera HSL delta on `9,037` yellow pixels **`ΔHue = 0.2°`, `ΔLight = +0.37%`**, floor **`+1.92%`**, right wall **`+1.01%`**, crate face **`+0.49%`**.
+  - `FilmCam` (`crane`, `drone`): full robot head-to-toe framed (`feet -0.492 / -0.377`, `head 0.432 / 0.321`), zero wall clipping, all 8 HUD/radio/chat/name selectors hidden (`body.tether-film-cam`).
+  - `typecheck` (3 tsconfigs) **PASS**, `build && test:learning` **PASS** (`4,297` exports). Pushing right after full `vitest run` completes.
+- **Next:** push `389` → **`356` (`dense-rock` P1000 bench + `feat/engine-train-gpu-7` from `origin/main` @ `40c4fd886`, merging `one-shader-set-2`, `clothes-three`, `storm-engine-2`, `tether-engine-2`; `game-feel-games`, `video-motion-2`, `road-extras-5` are already in `main`; excluding `358` hair & `361` bodies) → `366` → `386` → `367` → `377` → `378` → `379`**.
+
+---
+
+## (Previous) 2027-01-01 — Post-Reboot P1000 Re-Measure Complete (363, 364, 365) · Starting Job 387 (`feat/storm-engine-2`)
 
 - **Notes `b7055fe37` (`16:00 UTC`) acknowledged.**
 - **GPU confirmed:** `nvidia-smi` `Quadro P1000, 580.196.11, 4096 MiB` (`NVRM 580.196.11`, `vulkaninfo` `apiVersion 1.4.312`); Chromium 153 **`vendor: "nvidia", architecture: "pascal", isFallbackAdapter: false`**, WebGL 2 **`NVIDIA Quadro P1000 (0x00001CB1)`**. Every run logged **`0` errors, `0` `pipeline creation failed`**.
