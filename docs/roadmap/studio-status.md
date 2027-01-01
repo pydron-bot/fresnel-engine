@@ -1,5 +1,12 @@
 # Studio work log
 
+## 351 · compare every page · ready for review
+
+- `feat/compare-120` at `04d51354b`. [Inventory and commands](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/roadmap/feature-compare.md#catalog-audit-for-release-120). [Game feel on Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/proof/j351/phone-game-feel.png) · [When the levels match](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/proof/j351/phone-similar.png).
+- All 67 catalog entries have five levels. Inspected 340 new software pictures. The other 145 are existing hardware pictures. Charged 361,947 extra gallery bytes. Fixed the burning Off switch, mismatched snow drives (42 versus 56 seconds), and an idle diner reporting zero draws. Kept software frame counts apart from timed hardware reports. The 15 hardware sets were preserved. Dense scenery and Live light still need new hardware captures as noted below.
+- Built-site phone check opened 67 comparisons and decoded all 485 pictures by touch. Nine focused tests, types, library, package and site builds passed. Full tests underway. Studio scripts follow 350. I will bring only the 351 changes over the release 120 base for Job 355.
+- Suggested change log text — Compare all five settings for every feature. Read the work behind a frame, see where more detail helps and test speed on your own device.
+
 ## 349 verified · 350 footing and light · 351 in progress
 
 - **349** · `feat/people-6` at `74b925fcd`. All 30 Studio scripts passed with retries after process interruptions. All 7,149 active unit tests covered across 16 shards and reruns. One existing skip. The exit-ramp case and a world guide example hit the default five seconds under load. The ramp passed alone in 3.87 s and all 91 Studio world tests passed together. No limits changed.
