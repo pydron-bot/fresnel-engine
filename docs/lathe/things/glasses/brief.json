@@ -1,0 +1,11 @@
+{
+  "name": "glasses",
+  "place": "eyes",
+  "units": "m",
+  "size": {
+    "width": 0.148,
+    "height": 0.057,
+    "depth": 0.15
+  },
+  "material": "Tortoiseshell acetate, tinted polycarbonate and brass hinges"
+}
