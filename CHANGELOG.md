@@ -12,6 +12,9 @@
 - A guard's state and route are hidden in a published game unless the maker switches them on.
 - Guide with twelve phone pictures and the finished project to take apart: `docs/studio/first-game.md`.
 
+**Carved models**
+- The dock worker, his dog and the cannon on the Port Sterling trial page have no dark lines along their seams any more, and two of the three files are a fifth smaller. `scripts/lathe/pack.py` now fills the black gaps between a texture's patches.
+
 ## 9.0.0-rc.125
 
 ### Three carved models on trial in Port Sterling

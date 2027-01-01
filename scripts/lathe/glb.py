@@ -1,7 +1,20 @@
 """Reads a GLB, says where on the body each dot of its first picture lies, and writes the file again with other pictures."""
 import io, json, struct
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
+
+def filled(im, triangles):
+    """The same picture with the gaps between its patches painted in their neighbors' colors. The gaps are black, and a smaller copy of the picture, as the graphics card uses for everything a step away, mixes that black into every seam."""
+    w, h = im.size; cover = Image.new('L', im.size); d = ImageDraw.Draw(cover)
+    for t in np.asarray(triangles) * (w, h) - .5: d.polygon([tuple(x) for x in t], fill=255)
+    K = (np.asarray(cover) > 0).astype('f4')[..., None]; levels = [(np.asarray(im.convert('RGB')).astype('f4') * K, K)]
+    while max(levels[-1][0].shape[:2]) > 1:
+        a, k = levels[-1]; e = ((0, a.shape[0] % 2), (0, a.shape[1] % 2), (0, 0)); a, k = np.pad(a, e), np.pad(k, e)
+        four = lambda x: x[::2, ::2] + x[1::2, ::2] + x[::2, 1::2] + x[1::2, 1::2]
+        a, k = four(a), four(k); full = k > 0; levels.append((np.where(full, a / np.maximum(k, 1e-9), 0), full.astype('f4')))
+    out = levels[-1][0]
+    for a, k in levels[-2::-1]: out = np.where(k > 0, a, out.repeat(2, 0).repeat(2, 1)[:a.shape[0], :a.shape[1]])
+    return Image.fromarray(out.round().clip(0, 255).astype('u1'))
 
 class Glb:
     def __init__(s, path):

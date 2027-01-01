@@ -35,6 +35,7 @@ The owner's word of January 1, 2027: fix its weak spots. Its license allows it. 
 | A bad drawing is noticed only on the finished model | `drawings.py` measures the eight sides in a second: mirrored fronts and backs, level rims, missing parts, mouth and eyes | **Done.** Of the sheets of January 1 it passes the three that came out well and stops the tilted cap, the whale's tail and the wrong mouth |
 | No drawing shows the top | A ninth drawing from straight above, laid on by `above.py` | **Done:** tried with the worker's and the dog's own drawing. `top.py` goes first for people |
 | Large files | `pack.py`: 6.6 MB to about 2.4 MB | **Done** |
+| Dark lines along the seams | `pack.py` fills the gaps between the texture's patches, files get a fifth smaller too | **Done** |
 | Things are one stiff piece | Hinges, wheels and sliders in `prop.json`, each part its own node, and short moves for them | Graphics card agent, job 401 |
 | Faces don't move | Bones for jaw, lids, brows and the corners of the mouth, and the inside of a mouth. Bones and not blend shapes, so that the model keeps the same vertex data and a phone needs no new shaders | **Done: `face.py`** |
 | Clothes are part of the skin | One body, cut at neck, wrists, belt and ankles into head, hands, top, trousers and shoes, which fit together from figure to figure | Drawings: Studio agent, job 403. Cutting: graphics card agent, job 404 |
