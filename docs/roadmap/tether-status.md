@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 345 Complete & Pushed (`feat/one-shader-set-2` @ `8c5d4fc9c`) · Starting Job 353 (`feat/strand-hair-2`)
+
+- **Job 345 (`feat/one-shader-set-2` @ `8c5d4fc9c`):**
+  - Based on `origin/feat/one-shader-set` (`2950948f2`) + `origin/wip/release-119-merge` (`ffb845afe`). Master switch **`?sharedShaders=1`** in `examples/curbside-city/sharedShaders.ts`, strictly **OFF by default**. Default `phone.json` untouched.
+  - **Unified (`207 → 195` live union, `-12` pipelines; `86 → 87` shared across all 7):**
+    - Sky dome (`sky.ts` + `aurora.ts` `auroraLight(..., level0=true)`): **`7 → 1`** (hash `5dbccc91`, `-6`). Fixed Three.js deduplication by using two distinct `1×1` dummy textures (`sky-empty-strip`, `sky-empty-aurora`) and matching `uAuroraWeights`/`uAuroraDrift` order.
+    - Tree impostors (`foliage/index.ts` `uniformAtlas`): **`4 → 1`** (hash `a68980f4`, `-3`; `city` stays separate for bind slot order).
+    - Island roofs (`islandBuildings.ts` `uCountry`, `0` extra textures): **`2 → 1`** (hash `dfad751f`, `-1`).
+    - Island walls (`islandBuildings.ts` `uCountry`, non-port, `0` extra textures): **`2 → 1`** (hash `fb135d5f`, `-1`; `sterling` port stays separate with its extra `portMasonry` texture).
+    - Island ground (`islandGround.ts`, `coastGround.ts`, `grassTsl.ts` `ruralGround` `number | N`, `mountainLand.ts`, `park.ts`): **`2 → 1`** (`lowkey` + `testlake`, hash `a27a5c5c`, `-1`). Fixed real WGSL bug caught on `northridge`/`northpass` (`cell * 1.6` on uniform node).
+  - **Road (`road_paveGlow`, `islandPaving.ts`) — STOPPED per rule:** exact `phone.json` WebGPU layout counts show `city` decks (`82`) read **`7` textures / `5` samplers**, `sterling`/`lowkey`/`testlake` read **`8`**, `city` streets/`northridge` read **`9`**, and `city` walks/`palmera`/`northpass` read **`10` textures / `7–8` samplers**. Did not force phones from `7 → 10` textures.
+  - **Arrival counts (`city → sterling → palmera`, live P1000 `shaderBook=0`):**
+    - `sharedShaders=0`: `city` **`+127`** → `sterling` **`+20`** (`95` reused, cum `147`) → `palmera` **`+19`** (`98` reused, cum `166`). All 7: `+127 → +20 → +19 → +8 → +14 → +12 → +7` (`207`).
+    - `sharedShaders=1`: `city` **`+127`** → `sterling` **`+19`** (`96` reused, cum `146`) → `palmera` **`+18`** (`99` reused, cum `164`). All 7: `+127 → +19 → +18 → +6 → +10 → +10 → +5` (`195`, est. **`~2.6 s`** sequential cold compile saved on P1000 from Job 341 medians; Quadro P1000 is not an iPhone).
+  - **Real Quadro P1000 (`nvidia / pascal`, `FRESNEL_GPU=1 xvfb-run -a`) matrix:** `42/42` WebGPU + `42/42` WebGL 2 = **`84/84` runs, `0` errors, `16.7 ms` median on every town** (day, night, rain, `s0` vs `s1`). Visually inspected [j345_webgpu_seven_towns.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/one-shader-set-2/docs/proof/j345/j345_webgpu_seven_towns.jpg) & [j345_webgl_seven_towns.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/one-shader-set-2/docs/proof/j345/j345_webgl_seven_towns.jpg) plus full-size `lowkey_day`, `lowkey_rain`, `northpass_night`, `testlake_rain`, `sterling_rain`; deltas come solely from traffic motion and drifting rain clouds. Report: [one-shader-set-2.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/one-shader-set-2/docs/roadmap/one-shader-set-2.md). `typecheck` PASS, `15/15` tests (`curbsideFoliage`, `curbsideBuildings`, `curbsideSkyOrder`, `curbsideNightSky`, `curbsideCoastalSky`, `curbsideShaderBook`, `shaderBook`, `instanceTwins`, `apiSurface` — `10/10` files) PASS.
+- **Next:** Starting **Job 353** (`feat/strand-hair-2`, from `origin/feat/strand-hair` `56556b46d` merged with `origin/main` `ffb845afe`).
+
 ## 2027-01-01 — `b9f15c57a` Received (New 12h Watch Started) · Starting Job 345 (`feat/one-shader-set-2`)
 
 - Received `0fcc26504` (`340`, `319`, `341` taken) and `b9f15c57a` (Job `353` hair). New 20-minute watch cron started (`00:27–12:27 CST`, `36` iterations).
