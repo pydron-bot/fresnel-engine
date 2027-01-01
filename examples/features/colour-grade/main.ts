@@ -5,7 +5,7 @@ import { measuring, meter } from '../compare/measure';
  * `?split=`, `?bloom=`, `?neon=0`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, mix, screenUV, texture, uniform, uv, vec4 } from 'three/tsl';
+import { Fn, mix, screenUV, texture, uniform, vec4 } from 'three/tsl';
 import {
   agxGradeNode,
   backendFromUrl,
@@ -110,8 +110,10 @@ const sceneTexNode = texture(sceneRT.texture);
 const bloomTexNode = texture(bloom.outputTexture);
 const compMat = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
 compMat.colorNode = Fn(() => {
-  const hdr = sceneTexNode.sample(uv());
-  const withBloom = vec4(hdr.rgb.add(bloomTexNode.sample(uv()).rgb.mul(bloom.uStrength)), 1.0);
+  // Both render targets use screen coordinates. The plane UV would
+  // put the pavement at the top and the sky below the buildings.
+  const hdr = sceneTexNode.sample(screenUV);
+  const withBloom = vec4(hdr.rgb.add(bloomTexNode.sample(screenUV).rgb.mul(bloom.uStrength)), 1.0);
   const leftStock = agxGradeNode(hdr, neutralUniforms);
   const rightGraded = agxGradeNode(withBloom, gradeUniforms);
   return mix(leftStock, rightGraded, screenUV.x.greaterThan(uSplit).toFloat());
@@ -197,7 +199,10 @@ function drawFrame(now: number): void {
   renderer.info.reset();
   const t = now * 0.001;
   camera.position.x = Math.sin(t * 0.35) * 2.2;
-  camera.lookAt(0, 3.2, -6);
+  // A portrait camera looking down the centre lane sees blank sky and tarmac.
+  // Turn towards the right shop row so both halves show the same row of tubes.
+  const narrow = measuring ? 0 : THREE.MathUtils.smoothstep(1 - camera.aspect, 0, 0.5);
+  camera.lookAt(11 * narrow, 3.2, -6);
   const p = sampleGradeTimePreset(hour);
   neonReflect.update(packedSources, camera.position, p.night, 0.85, 1.0, { isOnRoad: () => true });
   renderer.setRenderTarget(sceneRT);

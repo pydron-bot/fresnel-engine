@@ -104,4 +104,8 @@ body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 
   border: 1px solid rgba(150,195,255,0.3); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; pointer-events: none; }
 .split-tag.left { left: 356px; }
 .split-tag.right { right: 14px; border-color: rgba(255,79,216,0.6); color: #ffd4f6; }
-@media (max-width: 720px) { .split-tag.left { left: 14px; } .split-tag { top: 96px; } }
+@media (max-width: 720px) {
+  .split-tag.left { left: 10px; }
+  .split-tag.right { right: 10px; }
+  .split-tag { top: 96px; max-width: calc(50% - 16px); text-align: center; padding: 5px 9px; font-size: 11px; }
+}
