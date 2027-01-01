@@ -33,6 +33,7 @@ import { releaseDeadSceneCpuArrays } from '../../src/webgpu/core/dropCpuData';
 import { gpuLagOf } from '../../src/webgpu/core/gpuLag';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
+import { ShaderBeside } from '../../src/webgpu/core/shaderBeside';
 import type { ShaderBook } from '../../src/webgpu/core/shaderBook';
 import { HeldInput } from './travel/heldInput';
 import { NextPlace, type PageServices } from './travel/nextPlace';
@@ -430,6 +431,7 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
         pacedShaders = pipe.isWebGPU && (pipe.tier === 'phone' || holdParam > 0);
         void roadShaders?.begin(pipe.renderer, map, pacedShaders ? {
           together: 4,
+          beside: besideThePage(),
           // A page whose graphics are > 250 ms behind waits for them (Safari ends them at three seconds).
           waitGpu: async () => {
             if ((gpuLagOf(pipe.renderer)?.behind ?? 0) > 250) await pipe.graphicsCaughtUp();
@@ -444,6 +446,13 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
   await session.ready;
   if (!last) lookInTheBook();
   picture.playing();
+}
+
+/** Shaders made in a worker first (`shaderBeside.ts`). `?shaderWorkers=0`: without; more than one: for trials. */
+function besideThePage(): ShaderBeside | undefined {
+  const n = Number(new URLSearchParams(location.search).get('shaderWorkers') ?? 1);
+  if (!(n > 0) || typeof Worker === 'undefined') return undefined;
+  return new ShaderBeside(() => new Worker(new URL('../../src/webgpu/core/shaderBeside.worker.ts', import.meta.url), { type: 'module' }), Math.min(4, n));
 }
 
 /** From now on, for as long as the page is open: so out here, or it held the first town's pipeline (see {@link create}). */

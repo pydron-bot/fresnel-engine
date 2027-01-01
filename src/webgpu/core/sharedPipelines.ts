@@ -1,4 +1,5 @@
 import type * as THREE from 'three/webgpu';
+import type { PlainPipeline, ShaderBeside } from './shaderBeside';
 
 /** The parts of WebGPU used here (the engine compiles without its type package). */
 export interface PipelineDescriptor {
@@ -10,6 +11,7 @@ export interface PipelineDescriptor {
 }
 export interface PipelineDevice {
   readonly features?: { has(name: string): boolean };
+  readonly limits?: object;
   createShaderModule(d: { code: string; label?: string }): object;
   createBindGroupLayout(d: { entries: Iterable<object>; label?: string }): object;
   createPipelineLayout(d: { bindGroupLayouts: Iterable<object> }): object;
@@ -30,6 +32,8 @@ export interface SharedPipelines {
   ahead(d: PipelineDescriptor): Promise<object> | false;
   /** Of those made {@link ahead}, how many have been asked for since. */
   readonly taken: number;
+  /** From here on every pipeline that is waited for is made in a worker first, where that helps (`shaderBeside.ts`). */
+  useBeside(beside: ShaderBeside): void;
 }
 
 const known = new WeakMap<object, SharedPipelines>();
@@ -52,6 +56,13 @@ const spelled = (d: PipelineDescriptor): string => {
   const { label: _, layout: __, vertex, fragment, ...state } = d;
   return JSON.stringify([{ ...vertex, module: 0 }, fragment && { ...fragment, module: 0 }, state]);
 };
+
+/** The limits of `device` as plain data (they are getters of its prototype). */
+function limitsOf(device: PipelineDevice): Record<string, number> {
+  const out: Record<string, number> = {}, limits = (device.limits ?? {}) as Record<string, unknown>;
+  for (const k in limits) if (typeof limits[k] === 'number') out[k] = limits[k];
+  return out;
+}
 
 /**
  * Compile a pipeline once however often it is asked for. three r186 keys its pipelines by every material setting,
@@ -78,6 +89,9 @@ export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelin
   /** By its text; one made before this was installed, by itself. */
   const marks = new WeakMap<object, string>();
   let others = 0;
+  /** What they were made of, for a worker that makes them too. */
+  const codes = new WeakMap<object, string>(), entriesOf = new WeakMap<object, object[]>(), groupsOf = new WeakMap<object, readonly object[]>();
+  let beside: ShaderBeside | null = null;
   const markOf = (o: object): string => marks.get(o) ?? (marks.set(o, `#${++others}`), marks.get(o)!);
   /** Weak: a pipeline three has let go of can be collected. */
   const made = new Map<string, WeakRef<object>>();
@@ -104,9 +118,17 @@ export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelin
       taken++;
     }
   };
+  /** As plain data; null: something in it was made before this was installed. */
+  const plain = (d: PipelineDescriptor): PlainPipeline | null => {
+    const vertex = codes.get(d.vertex.module), fragment = d.fragment ? codes.get(d.fragment.module) : null, groups = groupsOf.get(d.layout)?.map((g) => entriesOf.get(g));
+    if (vertex === undefined || fragment === undefined || !groups || groups.includes(undefined)) return null;
+    const { label: _, layout: __, ...state } = d;
+    return { vertex, fragment, groups: JSON.parse(JSON.stringify(groups)) as object[][], state: JSON.stringify({ ...state, vertex: { ...d.vertex, module: 0 }, ...(d.fragment ? { fragment: { ...d.fragment, module: 0 } } : {}) }) };
+  };
   const compile = (d: PipelineDescriptor, k: string | null): Promise<object> => {
     // (Awaited, not `then`ed: whoever asked may be given up meanwhile, with its own `then`; others wait for this too.)
-    const p = (async () => keep(k, await createRenderPipelineAsync.call(device, d)))();
+    const here = (): Promise<object> => createRenderPipelineAsync.call(device, d), data = beside && plain(d);
+    const p = (async () => keep(k, await (data ? beside!.make(data, here) : here())))();
     if (k !== null) {
       pending.set(k, p);
       void (async () => {
@@ -124,18 +146,21 @@ export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelin
   device.createShaderModule = function (d) {
     const m = createShaderModule.call(device, d);
     marks.set(m, mark(d.code));
+    codes.set(m, d.code);
     return m;
   };
   device.createBindGroupLayout = function (d) {
     const entries = [...d.entries];
     const layout = createBindGroupLayout.call(device, { ...d, entries });
     marks.set(layout, mark(JSON.stringify(entries)));
+    entriesOf.set(layout, entries);
     return layout;
   };
   device.createPipelineLayout = function (d) {
     const groups = [...d.bindGroupLayouts];
     const layout = createPipelineLayout.call(device, { ...d, bindGroupLayouts: groups });
     marks.set(layout, groups.map(markOf).join());
+    groupsOf.set(layout, groups);
     return layout;
   };
   device.createRenderPipeline = function (d) {
@@ -157,6 +182,10 @@ export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelin
   const it: SharedPipelines = {
     get shared() { return shared; },
     get taken() { return taken; },
+    useBeside(by) {
+      beside = by;
+      by.begin({ features: [...((device.features ?? []) as Iterable<string>)], limits: limitsOf(device) });
+    },
     ahead(d) {
       const k = key(d);
       if (k === null || pending.has(k) || made.get(k)?.deref()) return false;

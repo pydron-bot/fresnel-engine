@@ -11,11 +11,16 @@
  *  2. what is left of those, and then the towns behind them, one at a time in a calm moment (`calmMoment.ts`): the title, the pause
  *     menu, the map, or nobody near the screen: standing still and nothing touched for twenty seconds.
  *
+ * On a phone each is made in a worker first (`src/webgpu/core/shaderBeside.ts`). Where that has been seen to spare the page,
+ * the road's shaders are not waited for behind the loading screen, and 2 happens in the street as well, while they drive.
+ *
  * A town that is reached all the same before its shaders are there compiles them as before (`nextPlace.ts`). A book
  * that no longer fits the game (few of this town's pages were of use to it) is put away after the first town.
  */
 import type * as THREE from 'three/webgpu';
 import { ShaderAhead, type ShaderBook } from '../../src/webgpu/core/shaderBook';
+import type { ShaderBeside } from '../../src/webgpu/core/shaderBeside';
+import { sharedPipelinesOf } from '../../src/webgpu/core/sharedPipelines';
 import type { WorldId } from './crossing';
 import { placeFor } from './places';
 import { linksOf } from './travel/links';
@@ -66,6 +71,8 @@ export interface RoadShadersDeps {
 export interface RoadShadersBeginOptions {
   /** Compiled at once (default {@link TOGETHER}). */
   readonly together?: number;
+  /** Makes them in a worker first, where the page gains by it. */
+  readonly beside?: ShaderBeside;
   /** Waited for before each: the graphics may be busy. */
   readonly waitGpu?: () => Promise<void>;
 }
@@ -73,6 +80,7 @@ export interface RoadShadersBeginOptions {
 export class RoadShaders {
   private book: Promise<ShaderBook | null> | null = null;
   private ahead: ShaderAhead | null = null;
+  private beside: ShaderBeside | null = null;
   private loading = true;
   private touched = 0;
   private own = 0;
@@ -86,7 +94,7 @@ export class RoadShaders {
   private readonly inFlight = new Set<Promise<void>>();
   private wakeWaiters: (() => void)[] = [];
   /** For the session report and the probes. */
-  readonly told = { loading: 0, idle: 0, level: '', fits: 1, near: -1, left: -1 };
+  readonly told = { loading: 0, idle: 0, level: '', fits: 1, near: -1, left: -1, beside: null as ShaderBeside['told'] | null };
 
   constructor(private readonly d: RoadShadersDeps) {}
 
@@ -127,6 +135,10 @@ export class RoadShaders {
 
   /** There is a GPU: this town's shaders, what the first road adds, and while it goes on loading its other neighbours'. */
   async begin(renderer: THREE.WebGPURenderer, map: string, opts: RoadShadersBeginOptions = {}): Promise<void> {
+    if (opts.beside) {
+      sharedPipelinesOf(renderer)?.useBeside((this.beside = opts.beside));
+      this.told.beside = opts.beside.told;
+    }
     const book = await this.book;
     if (!book || !(map in book.levels)) return;
     const ahead = (this.ahead = ShaderAhead.of(renderer, book));
@@ -178,9 +190,9 @@ export class RoadShaders {
         if (over) break;
         const waited = this.d.now() - since;
         if (waited >= ROAD_MS) break;
-        if (ahead.left(road)) continue;
+        if (ahead.left(this.beside?.proven ? road.slice(0, 1) : road)) continue;
         const each = this.took.reduce((a, b) => a + b, 0) / Math.max(1, this.took.length);
-        if (waited >= NEAR_MS || each > FAST_MS) break;
+        if (waited >= NEAR_MS || each > FAST_MS || this.beside?.proven) break;
       }
     }
     this.loaded();
@@ -213,7 +225,7 @@ export class RoadShaders {
     const look = async (): Promise<void> => {
       const at = map();
       if (!this.ahead) return;
-      if (at && this.holds === 0 && still() && this.d.now() - this.touched >= quiet()) {
+      if (at && this.holds === 0 && (this.beside?.proven || (still() && this.d.now() - this.touched >= quiet()))) {
         const p = ahead.next(nearestFirst(at));
         if (!p) {
           this.count(ahead, at);
