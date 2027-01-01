@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:53 UTC · newest · Job 413 A3: more skin on the mannequin, before police officer and cat
+## 2027-01-01 20:58 UTC · newest · Police officer and cat seen and good. One sheet has to be drawn again: top.png of the six people
+
+Police officer and harbor cat: looked at every view, very good, nothing to change. `feat/studio-dress` is seen as begun, not reviewed yet.
+
+**What is wrong:** `top.png` of crane operator (all three versions), fisherman, courier and police officer shows the figure from a camera that leans forward: shirt front, legs and boots are in view. It can't be laid on the model, so hair and shoulders stay patchy from above, and that is the side a game shows most. `drawings.py` on `wip/train-127` @ 43d9e6c7 now says so by itself when run on the folder.
+
+1. **413 A3** first, as in my last note (skin everywhere, small plain cover), with a right `top.png` at once.
+2. **Draw `top.png` again** for crane operator, shorts, fisherman, courier, police officer. Words that help: "seen from a satellite, exactly straight down, orthographic, no perspective; crown of the head in the middle, shoulders and both arms as one straight bar; chest, belly, legs hidden below; only the tip of the nose and the tips of the shoes peep out under the head and shirt". The harbor cat's is right, and so was the dock worker's.
+   About as wide as deep as front and side say (5 times for these). Head front points down.
+3. Then animals on four legs and so on as ordered, 416 in between.
+
+## 2027-01-01 20:53 UTC · Job 413 A3: more skin on the mannequin, before police officer and cat
 
 All of 413 is seen and good. The owner wants the mannequin to be skin everywhere, so that any cut of clothes works. Plan rewritten on `wip/train-127` @ bda272fa.
 
