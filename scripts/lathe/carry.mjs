@@ -94,6 +94,17 @@ export function transfer(src, dst) {
   const ratio = (legs[0].ratio + legs[1].ratio) / 2;
   if (!(ratio > 0 && Number.isFinite(ratio))) throw Error('Invalid leg proportions');
 
+  // The original has a single rigid hand. Bend the worker's fingers towards the palm.
+  const fingers = [];
+  for (const side of sides) {
+    for (const digit of ['index', 'middle', 'ring', 'pinky']) {
+      for (let joint = 1; joint <= 3; joint++) {
+        const bone = dst.bone(digit + '_0' + joint + '_' + side.toLowerCase());
+        const axis = V(0, 0, -sign(side)).applyQuaternion(turn(bone).invert());
+        fingers.push({ bone, rest: bone.quaternion.clone(), axis, angle: [0, 0.93, 1.2, 0.64][joint] });
+      }
+    }
+  }
   const anchors = new Map();
   function pose(name, u) {
     if (driving(name)) for (const { side, arm } of arms) drive(arm, side, steering(name, u));
@@ -141,6 +152,12 @@ export function transfer(src, dst) {
     }
     if (drop > 0) pelvis.position.copy(pelvis.parent.worldToLocal(position(pelvis).sub(V(0, Math.min(drop, 0.075), 0))));
     const hold = wheelWeight(name, u);
+    const curl = /^(Punch|Uppercut)/.test(name) ? Math.min(1, 7*u, 7*(1-u)) :
+      /^(Aim|Shoot)/.test(name) ? 0.66 : hold * 0.86;
+    for (const { bone, rest, axis, angle } of fingers) {
+      bone.quaternion.copy(rest);
+      if (curl) bone.rotateOnAxis(axis, curl * angle);
+    }
     if (hold) {
       // Short upper arms need a little more bend through the back to reach across the rim.
       dst.bone('spine_01').rotateX((name.startsWith('Film') ? 0.38 : 0.13) * hold);
@@ -155,5 +172,5 @@ export function transfer(src, dst) {
       orient(boot, facing);
     }
   }
-  return { pose, ratio, original: links.map(l => l.a), bones: links.map(l => l.b) };
+  return { pose, ratio, original: links.map(l => l.a), bones: links.map(l => l.b), fingers: fingers.map(f => f.bone) };
 }

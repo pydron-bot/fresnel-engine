@@ -26,7 +26,7 @@ for (const [index, a] of extra.entries()) {
   const clip = after.clip(a), ref = original.clip(playerFile.doc.animations[index]);
   assert.equal(clip.duration, ref.duration);
   const at = player(after.root, clip), from = player(original.root, ref);
-  assert(clip.tracks.length === 18);
+  assert.equal(clip.tracks.length, /^(Punch|Uppercut|Aim|Shoot|Sit|Steer|Film|Board|Exit)/.test(name) ? 42 : 18);
   for (const track of clip.tracks) {
     assert(track.validate());
     assert(track.values.every(Number.isFinite));

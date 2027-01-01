@@ -32,7 +32,8 @@ if (proof) proof.doc.animations = [];
 const library = {};
 for (const { name, duration, body, at } of bank(original)) {
   const model = rig(result), bake = transfer(body, model);
-  const out = recording(bake.bones, [model.bone('pelvis')]);
+  const fingers = /^(Punch|Uppercut|Aim|Shoot|Sit|Steer|Film|Board|Exit)/.test(name) ? bake.fingers : [];
+  const out = recording([...bake.bones, ...fingers], [model.bone('pelvis')]);
   const before = proof && recording([body.bone('root'), ...bake.original],
     [body.bone('root'), body.bone('hips')]);
   const n = Math.ceil(duration * 60);
