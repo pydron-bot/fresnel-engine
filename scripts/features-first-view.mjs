@@ -8,6 +8,8 @@ import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const option = (name, initial = '') =>
   process.argv.find((s) => s.startsWith('--' + name + '='))?.split('=')[1] ?? initial;
+const timeout = Number(option('timeout', '180000'));
+const backend = option('backend');
 const folder = process.env.ROADMAP_SHOTS;
 const build = option('build', 'dist-demo');
 if (!folder) throw Error('Set ROADMAP_SHOTS to a local directory');
@@ -81,9 +83,11 @@ async function visit(browser, base, name, device) {
   });
   const start = Date.now();
   try {
-    await page.goto(base + paths[name], { waitUntil: 'commit' });
+    const url = new URL(paths[name], base);
+    if (backend) url.searchParams.set('backend', backend);
+    await page.goto(url.href, { waitUntil: 'commit' });
     await page.waitForTimeout(Math.max(0, 10000 - (Date.now() - start)));
-    const shot = async (suffix) => page.screenshot({ path: prefix + suffix + '.jpg', quality: 85, timeout: 60000 });
+    const shot = async (suffix) => page.screenshot({ path: prefix + suffix + '.jpg', quality: 85, timeout });
     // The loader can finish while the compositor waits for GPU work.
     const atDeadline = page
       .evaluate(() => document.querySelector('#lab-loader, #loading:not(.hidden)')?.textContent?.trim().slice(-120))
@@ -125,7 +129,7 @@ async function visit(browser, base, name, device) {
     initial.loading ??= await atDeadline;
     if (initial.loading !== undefined || process.argv.includes('--ready')) {
       await page
-        .waitForSelector('#lab-loader, #loading:not(.hidden)', { state: 'detached', timeout: 90000 })
+        .waitForSelector('#lab-loader, #loading:not(.hidden)', { state: 'detached', timeout })
         .catch(() => {});
       await page.waitForTimeout(400);
       await shot('-ready');
@@ -134,6 +138,7 @@ async function visit(browser, base, name, device) {
     const result = {
       name,
       device,
+      url: url.pathname + url.search,
       captureMs,
       settledMs: Date.now() - start,
       initial,
@@ -199,7 +204,7 @@ async function sheet(device) {
 }
 if (!process.argv.includes('--sheet')) {
   const server = await preview({
-    build: { outDir: join(process.cwd(), build) },
+    build: { outDir: resolve(build) },
     preview: { host: '127.0.0.1', port: 0 },
     logLevel: 'error',
   });

@@ -175,7 +175,7 @@ function makeCliffTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function addWaterfallCliff(x: number, z: number): void {
+function addWaterfallCliff(x: number, z: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   const rock = new THREE.MeshStandardMaterial({ map: makeCliffTexture(), roughness: 0.72, metalness: 0.08 });
@@ -190,6 +190,7 @@ function addWaterfallCliff(x: number, z: number): void {
   pool.position.set(0, 0.02, 0.55);
   g.add(pool);
   scene.add(g);
+  return g;
 }
 
 function addPortalArch(x: number, z: number): THREE.PointLight {
@@ -227,15 +228,37 @@ function mountEffect(file: EffectFile, x: number, z: number, opts: { mode?: Effe
 
 if (mode === 'grid') {
   const runMode: EffectRunnerMode = isWebGpu && tier !== 'phone' ? 'gpu' : 'cpu';
-  fireLights.push(addCampfirePit(-4.6, 0.2));
-  mountEffect(CAMPFIRE_EFFECT, -4.6, 0.2, { mode: runMode });
-  addWaterfallCliff(-1.2, -0.5);
-  mountEffect(WATERFALL_MIST_EFFECT, -1.2, -0.5, { mode: runMode });
-  mountEffect(FIREWORKS_EFFECT, 2.2, -0.4, { mode: runMode });
-  addPortalArch(5.4, 0.1);
-  mountEffect(PORTAL_EFFECT, 5.4, 0.1, { mode: runMode });
-  camera.position.set(0.4, 2.7, 11.4);
-  camera.lookAt(0.4, 1.4, -0.2);
+  // Move each emitter and its scenery together. Keep the compiled particles
+  // alive on rotation and keep measurement runs in their original row.
+  const fire = addCampfirePit(-4.6, 0.2);
+  fireLights.push(fire);
+  const cliff = addWaterfallCliff(-1.2, -0.5);
+  const portal = addPortalArch(5.4, 0.1);
+  function station(file: EffectFile, x: number, z: number, scenery?: THREE.Object3D) {
+    const group = new THREE.Group();
+    group.add(mountEffect(file, x, z, { mode: runMode }).group);
+    if (scenery) group.add(scenery);
+    scene.add(group);
+    return group;
+  }
+  const pit = station(CAMPFIRE_EFFECT, -4.6, 0.2, fire.parent!);
+  const falls = station(WATERFALL_MIST_EFFECT, -1.2, -0.5, cliff);
+  const sparks = station(FIREWORKS_EFFECT, 2.2, -0.4);
+  const gate = station(PORTAL_EFFECT, 5.4, 0.1, portal.parent!);
+  function showGrid() {
+    const aspect = innerWidth / innerHeight;
+    const rows = !measuring && aspect < 1.3;
+    pit.position.set(rows ? 2.9 : 0, 0, rows ? 2 : 0);
+    falls.position.set(rows ? -0.8 : 0, 0, rows ? -3.2 : 0);
+    sparks.position.set(0, 0, rows ? -3.3 : 0);
+    gate.position.set(rows ? -3.7 : 0, 0, rows ? 2 : 0);
+    camera.position.set(rows ? 0 : 0.4, rows ? 8 : 2.7, 11.4);
+    camera.lookAt(rows ? 0 : 0.4, 1.4, -0.2);
+    camera.fov = measuring ? 42 : THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.384, (rows ? 0.326 : 0.612) / aspect)));
+    camera.updateProjectionMatrix();
+  }
+  showGrid();
+  window.addEventListener('resize', showGrid);
 } else if (mode === 'parity') {
   const fx = EFFECT_PRESETS[effectKey] ?? CAMPFIRE_EFFECT;
   if (fx.id === 'campfire') { addCampfirePit(-2.2, 0); addCampfirePit(2.2, 0); }

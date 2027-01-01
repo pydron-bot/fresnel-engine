@@ -253,6 +253,16 @@ if (captureFrames) {
 else loop.start();
 await load.done();
 if (!captureFrames && auto) trigger(auto);
+if (!captureFrames && !auto) {
+  // On touch the scenarios are behind the closed panel. Show one direct
+  // replay action without forcing a flash, or starting any effects at load.
+  const demo = document.createElement('button');
+  demo.className = 'pill';
+  demo.textContent = 'Play chain reaction';
+  demo.style.cssText = 'position:fixed;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);min-height:44px;z-index:14';
+  demo.onclick = () => trigger('chain');
+  document.body.append(demo);
+}
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: pipeline.backendName, frames, tier: pipeline.tier, particles: fx.particles.drawnCount, fxActive: fx.active, ...pipeline.stats }),
