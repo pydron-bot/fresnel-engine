@@ -400,6 +400,7 @@ bindViewportResize(canvas, (w, h) => {
 });
 bot.root.position.copy(pos);
 camRig.update(1 / 60, { position: pos, speed: 0, yaw: facing, lookHeight: 1.25 }, 0, 0, 0);
+course.updateTrees(camera, 1 / 60);
 renderer.render(scene, camera);
 await load.done();
 
@@ -654,6 +655,7 @@ function frame(now: number): void {
   const realDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   step(realDt);
+  course.updateTrees(camera, realDt);
   rafId = requestAnimationFrame(frame);
 }
 rafId = requestAnimationFrame(frame);
@@ -675,6 +677,7 @@ rafId = requestAnimationFrame(frame);
     bot.root.position.copy(pos);
     bot.root.rotation.y = facing;
     for (let i = 0; i < 40; i++) camRig.update(0.05, { position: pos, speed: 0, yaw: facing, lookHeight: 1.25 }, 0, 0, 0);
+    course.updateTrees(camera, 1 / 60);
     renderer.render(scene, camera);
   },
   setOpt(key: keyof typeof opts, val: boolean) {

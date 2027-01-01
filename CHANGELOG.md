@@ -12,7 +12,7 @@
 **New to try** (experimental)
 - **[Decals](https://deeek.org/fresnel-engine/features/decals/index.html):** pictures that wrap around corners and curbs, lit like the wall they are on.
 - **[Burning](https://deeek.org/fresnel-engine/features/burning/index.html):** a letter, cloth and leaves that blacken, curl, tear and leave embers. After [Burn After Viewing](https://github.com/nk412/burn) (MIT).
-- **[Game feel](https://deeek.org/fresnel-engine/features/game-feel/index.html):** a small course where nine tricks can be switched on and off, from forgiving jumps to hints only for the lost.
+- **[Game feel](https://deeek.org/fresnel-engine/features/game-feel/index.html):** a small courtyard with a wooden guard, where nine tricks can be switched on and off, from forgiving jumps to hints only for the lost.
 
 **Engine**
 - `placedDecals`: lit decals cut to the surface, one draw call per picture sheet.
