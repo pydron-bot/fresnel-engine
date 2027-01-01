@@ -60,7 +60,7 @@ sun.shadow.bias = -0.0004;
 scene.add(sun);
 
 const lampLight = new T.PointLight(0xffb85e, 0, 14, 2);
-lampLight.position.set(1.8, 3.4, 0.4);
+lampLight.position.set(1.74, 3.4, -1.58);
 lampLight.castShadow = false;
 scene.add(lampLight);
 
@@ -139,7 +139,7 @@ const pole = new T.Mesh(
   new T.CylinderGeometry(0.06, 0.08, 3.5, 8),
   new T.MeshStandardNodeMaterial({ color: 0x2f353b, roughness: 0.5, metalness: 0.6 }),
 );
-pole.position.set(1.8, 1.75, 0.4);
+pole.position.set(1.74, 1.89, -1.58);
 pole.castShadow = true;
 const bulbMat = new T.MeshStandardNodeMaterial({
   color: 0xffe4ad,
@@ -148,7 +148,7 @@ const bulbMat = new T.MeshStandardNodeMaterial({
   roughness: 0.2,
 });
 const bulb = new T.Mesh(new T.BoxGeometry(0.28, 0.2, 0.28), bulbMat);
-bulb.position.set(1.8, 3.55, 0.4);
+bulb.position.set(1.74, 3.55, -1.58);
 scene.add(pole, bulb);
 
 const atlasTex = await streetPictures(small);
@@ -223,6 +223,7 @@ const applyWet = (on: boolean) => {
 };
 
 const load200 = () => {
+  decalSet.clear();
   const list = [...seedDecals];
   for (let i = 0; i < 200 - seedDecals.length; i++) {
     const kind = STREET_DECAL_ATLAS.entries[i % STREET_DECAL_ATLAS.entries.length].id;
@@ -283,6 +284,7 @@ const lab = createLab(
 lab.setBackend(info.backendName);
 if (!new URLSearchParams(location.search).has('tab')) lab.panel.classList.add('collapsed');
 lab.apply();
+lab.setStats('Tap a surface to stamp · Drag to orbit');
 
 elOn.onclick = () => lab.set('on', !decalsOn);
 elLight.onclick = () => lab.set('light', lightMode === 'day' ? 'dusk' : lightMode === 'dusk' ? 'night' : 'day');
