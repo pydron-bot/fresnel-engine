@@ -1,9 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import * as T from 'three/webgpu';
 import { harborWear } from '../examples/curbside-city/streetWear';
-import { installSterlingDecalTrial } from '../examples/curbside-city/streetDecals';
+import { layHarborWear } from '../examples/curbside-city/streetDecals';
+import { islandEnv } from '../examples/curbside-city/island/ubTsl';
 import { keys } from '../examples/studio/decals/document';
 import port from '../examples/public/assets/curbside/maps/sterling.json';
+
+const packOf = (dispose: () => void) => ({
+  atlas: {
+    id: 'marks',
+    albedo: 'test',
+    cols: 6,
+    rows: 4,
+    entries: keys.map((id, i) => ({ id, col: i % 6, row: Math.floor(i / 6) })),
+  },
+  albedo: new T.Texture(),
+  dispose,
+});
 
 describe('Sterling working harbor', () => {
   it('uses Studio entries, keeps road patches inside lanes and leaves crossings clear', () => {
@@ -60,28 +73,54 @@ describe('Sterling working harbor', () => {
     const pumps = harborWear({ props: [{ kind: 'gas_pump', x: 10, z: 20 }] });
     expect(pumps.at(-1)).toMatchObject({ kind: 'oil_spots', position: [11.6, 0.07, 20] });
   });
-  it('batches every mark, retires once, and leaves the scene empty', () => {
+  it('batches every mark, retires once, and leaves the scene empty', async () => {
     let freed = 0;
     const scene = new T.Scene();
-    const pack = {
-      atlas: {
-        id: 'marks',
-        albedo: 'test',
-        cols: 6,
-        rows: 4,
-        entries: keys.map((id, i) => ({ id, col: i % 6, row: Math.floor(i / 6) })),
-      },
-      albedo: new T.Texture(),
-      dispose() {
-        freed++;
-      },
-    };
-    const trial = installSterlingDecalTrial(scene, port, pack);
+    const pack = packOf(() => freed++);
+    let pauses = 0;
+    const trial = await layHarborWear(scene, port, pack, () => {
+      pauses++;
+      // (Nothing half made is ever drawn.)
+      expect(scene.children).toHaveLength(0);
+    });
+    expect(pauses).toBeGreaterThan(20);
     expect(trial.stats()).toMatchObject({ count: harborWear(port).length, drawCalls: 2 });
     trial.setWetness(1);
     trial.dispose();
     trial.dispose();
     expect(freed).toBe(1);
     expect(scene.children).toHaveLength(0);
+  });
+  it('leaves nothing behind where the town is let go on the way', async () => {
+    const scene = new T.Scene();
+    await expect(
+      layHarborWear(
+        scene,
+        port,
+        packOf(() => {}),
+        () => Promise.reject(new Error('let go')),
+      ),
+    ).rejects.toThrow('let go');
+    expect(scene.children).toHaveLength(0);
+  });
+  it('lies under snow, leaves posters on walls, and keeps the motion of the road', async () => {
+    const scene = new T.Scene();
+    const trial = await layHarborWear(
+      scene,
+      port,
+      packOf(() => {}),
+    );
+    const [stains, paint] = scene.children[0].children as T.Mesh[];
+    expect((stains.material as T.Material).blending).toBe(T.MultiplyBlending);
+    expect((stains.material as T.Material).userData.keepSceneVelocity).toBe(true);
+    for (const mesh of [stains, paint]) {
+      let snow = false;
+      const opacity = (mesh.material as T.MeshStandardNodeMaterial).opacityNode as T.Node;
+      opacity.traverse((n) => {
+        if (n === islandEnv.snow) snow = true;
+      });
+      expect(snow, mesh.name).toBe(true);
+    }
+    trial.dispose();
   });
 });

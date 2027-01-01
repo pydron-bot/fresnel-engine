@@ -91,7 +91,7 @@ export interface PlaceGround {
   ownCauseways?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
-  /** Stains, cracks and old paint are laid on its streets and walls (`streetDecals.ts`; a trial, with `?decals=1`). */
+  /** Stains, cracks and old paint are laid on its streets and walls (`streetDecals.ts`). */
   marks?: boolean;
   /** What tires and feet press into, away from the streets (left out: grass), and how damp it is in dry weather, 0 … 1. */
   tracks?: { kind: 'sand' | 'gravel' | 'grass'; damp?: number };

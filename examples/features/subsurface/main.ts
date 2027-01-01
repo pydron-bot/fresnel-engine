@@ -320,7 +320,7 @@ await load.step('shaders');
 await pipeline.prewarm({ includeHidden: true, onProgress: load.prewarmProgress });
 await load.step('warm');
 pipeline.render(0.016);
-lab.setBackend(pipeline.backendName === 'webgpu' ? 'WebGPU' : 'WebGL 2');
+lab.setBackend(pipeline.backendName.toLowerCase() === 'webgpu' ? 'WebGPU' : 'WebGL 2');
 lab.apply();
 void load.done();
 

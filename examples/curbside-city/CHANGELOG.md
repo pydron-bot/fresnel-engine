@@ -1,5 +1,10 @@
 # Curbside
 
+## [0.122.0] - 2027-01-01 — A port at work
+
+- Port Sterling: tire marks, patched asphalt, oil stains, moss and torn posters.
+- Rain lights up in headlights at night. Not on a phone.
+
 ## [0.121.4] - 2027-01-01 — Two things to try on the road
 
 - `?shimmer=1`: hot air over dry roads at midday.

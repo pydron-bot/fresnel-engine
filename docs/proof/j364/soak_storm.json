@@ -1,0 +1,132 @@
+[
+  {
+    "name": "storm_high_webgpu",
+    "rows": [
+      {
+        "min": 1,
+        "heapMB": 48.5,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 69.9,
+        "maxMs": 1764.8,
+        "newErrs": 0,
+        "newWarns": 1
+      },
+      {
+        "min": 2,
+        "heapMB": 30.9,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 68.9,
+        "maxMs": 109,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 3,
+        "heapMB": 48,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 70.6,
+        "maxMs": 94.6,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 4,
+        "heapMB": 37.6,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 75.2,
+        "maxMs": 123,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 5,
+        "heapMB": 29.8,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 74.2,
+        "maxMs": 107,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 6,
+        "heapMB": 27.5,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 78.1,
+        "maxMs": 137.6,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 7,
+        "heapMB": 32.5,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 78.4,
+        "maxMs": 112.2,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 8,
+        "heapMB": 34,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 78.5,
+        "maxMs": 154.6,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 9,
+        "heapMB": 33.6,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 78.9,
+        "maxMs": 137,
+        "newErrs": 0,
+        "newWarns": 0
+      },
+      {
+        "min": 10,
+        "heapMB": 41,
+        "geoms": 0,
+        "textures": 0,
+        "pipes": 0,
+        "draws": 0,
+        "medMs": 78,
+        "maxMs": 124.1,
+        "newErrs": 0,
+        "newWarns": 0
+      }
+    ],
+    "errors": [],
+    "warnings": [
+      "Service Worker registration blocked by Playwright"
+    ],
+    "warningCount": 1
+  }
+]

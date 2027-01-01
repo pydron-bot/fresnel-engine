@@ -5,7 +5,6 @@ async function boot(browser, base, backend, map) {
   const session = await trackedPage(browser),
     { page } = session;
   const q = new URLSearchParams({ map, play: '1', tier: 'phone', backend });
-  if (process.env.STERLING_MARKS === '1') q.set('decals', '1');
   console.log('Opening', backend, map, q.toString());
   await page.goto(base + 'curbside-city/index.html?' + q, { waitUntil: 'domcontentloaded' });
   await waitForTown(page, map);
@@ -25,12 +24,10 @@ async function waitForTown(page, map) {
     map,
     { timeout: 150000, polling: 150 },
   );
-  if (process.env.STERLING_MARKS === '1') {
-    const marks = await page.evaluate(() => window.curbsideDemo.decals());
-    console.log(map, 'placed marks', marks);
-    if (map === 'sterling') assert(marks?.count > 100 && marks.drawCalls > 0 && marks.drawCalls <= 2);
-    else assert.equal(marks, null);
-  }
+  const marks = await page.evaluate(() => window.curbsideDemo.decals());
+  console.log(map, 'placed marks', marks);
+  if (map === 'sterling') assert(marks?.count > 100 && marks.drawCalls > 0 && marks.drawCalls <= 2);
+  else assert.equal(marks, null);
   await page.evaluate(() => {
     const d = window.curbsideDemo;
     d.teleport(d.spawn.x, d.spawn.z);

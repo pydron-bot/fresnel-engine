@@ -7,6 +7,8 @@ import {
 } from 'fresnel-engine/experimental';
 import { button, choose, download, make, sheet, size } from '../project/sheet';
 import { studioExtensions } from '../project/components';
+// Here from the start: after the download there may be no network to fetch it with.
+import { checkpoint } from '../project/versions';
 import { prepareGame, extensionPreset, PublishError, playable } from './game';
 import { rehearse } from './rehearsal';
 import { playerFor } from './players';
@@ -146,7 +148,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
     },
   );
   if (saved) {
-    await (await import('../project/versions')).checkpoint(project, 'Export');
+    await checkpoint(project, 'Export');
     return 'Exported ' + name + ' · ' + size(site.blob.size);
   }
 }

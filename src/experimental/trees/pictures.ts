@@ -193,11 +193,10 @@ export function pictures(
               let sample = i;
               // Bleed the closest silhouette colour into the first transparent pixel.
               if (!cover[i]) {
-                for (const j of [i - 1, i + 1, i - cell, i + cell])
-                  if (cover[j]) {
-                    sample = j;
-                    break;
-                  }
+                if (cover[i - 1]) sample = i - 1;
+                else if (cover[i + 1]) sample = i + 1;
+                else if (cover[i - cell]) sample = i - cell;
+                else if (cover[i + cell]) sample = i + cell;
               }
               for (let k = 0; k < 3; k++) rgba[p + k] = rgb[sample * 3 + k];
               rgba[p + 3] = cover[i];
