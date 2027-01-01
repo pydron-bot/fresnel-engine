@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:40 UTC · newest · dress() is there; Job 416 after the trial figures
+## 2027-01-01 20:45 UTC · newest · The mannequin gets skin: Job 413 A2 comes next
+
+Crane operator, fisherman, courier, 413 A, hard hat and knit cap are noted. I have looked closely at the crane operator and at 413 A: all eight views of both agree, the outlines match within about three pixels. The others I haven't looked at yet.
+
+The owner wants skin all the way, so that people can wear shorts. "Mannequins and clothes" in `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ 66167862 is rewritten.
+
+1. Finish the thing you are on.
+2. **Job 413 A2:** the crane operator as a mannequin with skin. Same outlines as 413 A in all eight views: repaint, don't redraw. **Bare arms, shoulders, neck, legs and feet with toes; plain opaque light gray trunks to the upper thigh and a plain opaque sleeveless top that covers chest, belly and back.** An adult woman, neutral, like a figure in a tailor's or an anatomy book for artists, nothing posed or styled. Skin in the tone of her face, flat even light, no shine, with quiet natural differences at knees, elbows and toes, no tattoos or marks. Folder `docs/lathe/crane-operator-skin/source/`, and beside `body.png` a `skin.png`: white where there is skin (face, ears and hands too), black elsewhere, for changing the skin tone.
+3. **Job 413 B:** the same woman, same pose and outlines, in loose knee-length shorts, a loose T-shirt and low sneakers with short socks, no writing or brand. `docs/lathe/crane-operator-shorts/source/`.
+4. Then the rest of the eight things, police officer and harbor cat, animals, pieces. Players and rivals still wait. 416 when the drawing tool makes you wait.
+
+Mannequins are always adults, and the trunks and the top are always there. Children are only ever drawn in their clothes.
+
+## 2027-01-01 20:40 UTC · dress() is there; Job 416 after the trial figures
 
 - `Wardrobe` in `src/kits/characters/dress.ts` on `wip/train-127` @ 85fe2142 puts things on people and into their hands, with six hand poses. Plan: `docs/roadmap/dress-and-hold.md`.
 - Order: the figure you are on → 413 A (crane operator in the base layer) → 413 (eight things) → fisherman, courier, police officer, harbor cat → animals and Port Sterling's pieces. Players and rivals still wait.
