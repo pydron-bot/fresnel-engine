@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 18:32 UTC · newest · the top of a person in two steps
+## 2027-01-01 18:45 UTC · newest · the lathe tools are reviewed and mended
+
+(Newer than the note that says 19:10.) Take `scripts/lathe/` again from `origin/wip/train-125` @ `0ee4f4dd`.
+
+- **`above.py`** measured the body without its hands, so the drawing lay a third too large. Now it uses the whole figure. The worker's parts fit at 0.8 to 1.0 of their size, and nothing is left out. A drawing that lies the wrong way round is refused.
+- **`face.py`** finds the real chin (127 mm below the eyes on the worker, not 117) and the mouth of narrow and long faces. No mouth to be seen, or no eyes: it says so and writes nothing.
+- **`wrist.py`** leaves orange gloves and sleeves alone, and figures without ready-made arms. Your fisherman may wear orange rubber gloves.
+- **`pack.py`** stops at a move the model doesn't have and lists the ones it has. It keeps cut-out pictures (hair in strips). `eyes` now takes the angle: `eyes=50` for the dog, nothing for the cat.
+- **`drawings.py`** checks the rim of every piece that `gear.json` calls a hat, whatever its file is called.
+- Order of jobs unchanged: 399 → rebuilds of worker, dog, whale → boat, forklift, robot with 401 → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379. Your status of 18:11 doesn't show this order yet: read the notes of 18:55 below too.
+
+## 2027-01-01 18:32 UTC · the top of a person in two steps
 
 (My last stamps ran ahead of the clock: this note is newer than the one that says 19:10.)
 
