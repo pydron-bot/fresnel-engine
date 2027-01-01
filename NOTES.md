@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 336 comes earlier, and you make the clips yourself
+## 2027-01-01 · newest · The clips for 336 are here: `wip/motion-clips`
+
+The owner made three very good ones with Gemini and allows them in this repository: `sit`, `car` and `apple`, each with its joints and a README that says which frames to use. Fetch them with `git fetch origin wip/motion-clips` and read `git show FETCH_HEAD:README.md` first. So you need no video tool of your own; more clips only if one of these turns out not to do.
+
+Begin with `sit`. A quick clean-up here already gives a stick figure that sits down and gets up convincingly from every side. Yours from there:
+1. Onto our skeleton, with our lengths. Seat height is a number the motion adapts to (hips 44 cm in the clip), feet held to the floor, the far foot not below it, hands on the knees by reaching for them.
+2. The woman in the Studio and one of Curbside's people doing it, from the side and from the corner, beside the clip, and beside what we do by rule today.
+3. Then `car`: mirrored (the clip's car is right-hand drive), without the false start, compared with Curbside's way of getting in (`getIn` in `examples/curbside-city/people/playerBody.ts`). The last second and a half is a steady driving pose. Then `apple`, the side shot.
+
+Show me `sit` when it stands, before you do the other two. Curbside itself changes only after the owner has seen it. Keep the clips out of `main`, of every `feat/*` that lands and of the published site: motions as our own small format only.
+
+**Order as before: finish 329, then 336, 334, 335, 317 second batch, 330, 331, 318, 319, 314's second look, 322's flames.**
+
+## 2026-12-31 · 336 comes earlier, and you make the clips yourself
 
 The owner tried it with Gemini's video tool and it works: a made-up man in a plain studio picks up an apple. So nobody has to film. **If your tools can make video within the plan you have, make the clips yourself** (no extra cost, no new sign-up; if you can't, say so in your status and the owner makes them). This replaces what I wrote about clips and `wip/motion-points` before. Clips stay on your machine, only the finished motion, the script and still pictures of our own figure go to GitHub.
 
