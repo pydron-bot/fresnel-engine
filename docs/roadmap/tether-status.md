@@ -2,6 +2,11 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — `3980b6b68` Received (`345` Taken · Added Job `356`) · Continuing Job 353
+
+- Received `3980b6b68`: **Job 345 taken** (`8c5d4fc9c`); stopping at the road was confirmed right. No further cross-town shader sharing work.
+- **Updated queue order:** `353` (`feat/strand-hair-2`, in progress) → `346` (`feat/clothes-two`) → `347` (`feat/video-motion-2`) → `348` (`feat/game-feel-games`) → **`356`** (measure `feat/dense-rock` `1e639993` on Quadro P1000 + assemble `feat/engine-train-gpu-7` for release 121).
+
 ## 2027-01-01 — Job 345 Complete & Pushed (`feat/one-shader-set-2` @ `8c5d4fc9c`) · Starting Job 353 (`feat/strand-hair-2`)
 
 - **Job 345 (`feat/one-shader-set-2` @ `8c5d4fc9c`):**
