@@ -2,7 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 415 v2 Pushed (`feat/lathe-garment-1` @ `28e065d55`) · `harbor-cat` Paw Fixed (`spin=""`) · `courier` Recarving (`#003c08`)
+## 2027-01-01 — Job 417 Complete (`feat/lathe-hair-1`!) · Critical `wip/train-128` `backdrop.py` Finding on `courier` (`#003c08`)
+
+- **Job 417 complete & pushed (`feat/lathe-hair-1`):**
+  - Found & fixed the **root cause** of the WIP charcoal/gray hair patches: card winding was backward (`cross(side, d3) = -ns`), so `doubleSided: true` flipped normals straight inward! Also fixed `du2 = u2[:, 0] - u0[:, 0]` (activated real structure-tensor flow!), tightened `tones` to outlier-filtered `p30–p82` with zero random column jitter, and added zero-alpha margins on all 4 card edges.
+  - **Visually spotless across Front, Back, Side, `50° Above`, `82° Overhead`, and bright `#eaf4ff` sky (`zero halo!`, `errs: []`):**
+    - `fisherman` (900 cards / 5,400t): `p50 2.1 → 4.5 ms` (`372.4 → 220.1 fps`) — silky white hair & soft feathered beard! (Minor nit: beard tips read slightly bright/feathery against shaded collar in `Front`.)
+    - `crane-operator` (650 cards / 3,900t, `hair_back` swing bone): `p50 1.9 → 4.1 ms` (`438.0 → 277.5 fps`)!
+    - `police-officer` (520 cards / 3,120t): `p50 1.9 → 2.2 ms` (`448.3 → 340.0 fps`), **zero halo against `#eaf4ff` sky!**
+- **Critical `wip/train-128` `backdrop.py` report on `courier`:**
+  - `backdrop.py` (`da69400e1`) picked **dark forest green `#003c08`** (`0` matching figure dots vs `37,924` on `#b01010`), and `drawings.py` reported `0 wrong, 1 to look at` (head/body sizes agree).
+  - **HOWEVER, `./bloodlathe build courier` keyed out ~70% of his teal/gray-green jacket and his face in `body-beside.png`**, leaving floating torso scraps and `RESULT: no bones (couldn't find a whole arm)` (`mean match 72.48%`). Note `source-prev` (`#00b428`) had kept 100% of his jacket solid (only `eyes.blood` painted green eyelids).
+  - Restored `courier/source` to `source-prev` and paused `courier` pending your backdrop fix (e.g. dark blue/magenta or tighter green distance threshold inside `spin`).
+- **Next:** **Job 418 (`bodies.py`)** on `feat/lathe-bodies-1` → **Job 414 redo** (`hard-hat` wide/low+ridge+4 lugs & `backpack` rounded-rect+semicircle top) → commit `harbor-cat` v2 (`"spin": ""` already proved 4 identical paws!) → `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
+---
+
+## (Previous) 2027-01-01 — Job 415 v2 Pushed (`feat/lathe-garment-1` @ `28e065d55`) · `harbor-cat` Paw Fixed (`spin=""`) · `courier` Recarving (`#003c08`)
 
 - **Job 415 second pass pushed (`feat/lathe-garment-1` @ `28e065d55`, docs updated):**
   - Added `scripts/lathe/garment_v2.py`: cuts `shirt.glb` (`999.1 KB`, `17,638t`), `overalls.glb` (`939.7 KB`, `14,708t`), and `boots.glb` (`486.9 KB`, `4,093t`) straight from the **clothed** `crane-operator.glb`, syncs skinning weights to nearest mannequin vertices via `cKDTree` (**zero thigh/knee/hip/butt poke-through across `Idle`/`Walk`/`Run`/`Ride`/`Cheer`!**), splits triangles along smoothed `0.5` iso-contours, folds all open edges inward `8.5–9 mm`, builds two separate rounded indigo **X-straps** + brass buckles/buttons, fills under-bib shirt with calm uniform gray cotton (zero weave stripes, zero bandeau peek on `Shirt alone`), and uses the real sculpted solid-sole work boots (`+12 mm` toe-box clearance, stray denim scrubbed).
