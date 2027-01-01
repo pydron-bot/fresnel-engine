@@ -249,7 +249,12 @@ export async function viewport(
     view.root.traverse((o) => {
       if (o.userData.node) objects.set(o.userData.node, o);
     });
-    if(cast)for(const n of nodes(doc)){
+    const items = nodes(doc);
+    if(cast)for(const n of items){
+      if (n.guard) {
+        const actor = cast.dress(n, items, id => objects.get(id));
+        if (actor) posed.push(actor.dispose);
+      }
       const parent=objects.get(n.id);
       if(n.person&&parent)posed.push(cast.rest(n.person,parent));
     }
@@ -456,7 +461,7 @@ export async function viewport(
       activeScene = play.scene;
       playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
-      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress);
       if(stand)for(const id of stand.ids){
         const object=play.object(id);
         if(object)object.visible=false;

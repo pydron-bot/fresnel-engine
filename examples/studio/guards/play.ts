@@ -8,21 +8,25 @@ export function watch(
   canvas: HTMLCanvasElement,
   editing: boolean,
   focus?: string,
+  dress?: typeof import('./person').dress,
 ) {
   if (!items.some((n) => n.guard)) return;
   const { player, collision } = play.sim;
   const spawn = { ...player };
   const sim = simulation(items, collision);
-  const rigs = sim.guards.map(({ state }) => {
+  const rigs = sim.guards.map(({ state }, index) => {
+    const actor = dress?.(state.item, items, (id) => play.object(id), state.angle, (index * 0.618) % 1);
     const root = play.object(state.item.id)!;
-    const limbs = items
-      .filter((n) => n.parent === state.item.id && n.visualOf && (n.name === 'Boot' || n.name === 'Sleeve'))
-      .map((n) => ({
-        part: play.object(n.id)!,
-        z: n.position[2],
-        sign: Math.sign(n.position[0]) * (n.name === 'Boot' ? 1 : -1),
-      }));
-    return { state, root, limbs, phase: 0 };
+    const limbs = actor
+      ? []
+      : items
+          .filter((n) => n.parent === state.item.id && n.visualOf && (n.name === 'Boot' || n.name === 'Sleeve'))
+          .map((n) => ({
+            part: play.object(n.id)!,
+            z: n.position[2],
+            sign: Math.sign(n.position[0]) * (n.name === 'Boot' ? 1 : -1),
+          }));
+    return { state, root, limbs, actor, phase: 0 };
   });
   const panel = document.createElement('section');
   panel.setAttribute('aria-label', editing ? 'Guard inspector' : 'Watch');
@@ -88,6 +92,10 @@ export function watch(
         rig.root.position.set(agent.x, agent.y, agent.z);
         rig.root.rotation.set(0, angle, 0);
         const speed = Math.hypot(agent.vx, agent.vz);
+        if (rig.actor) {
+          rig.actor.step(speed, angle, 1 / 60, rig.state.seen);
+          continue;
+        }
         rig.phase += speed * 0.08;
         for (const l of rig.limbs) {
           const swing = Math.sin(rig.phase) * Math.min(1, speed) * l.sign;
@@ -99,6 +107,7 @@ export function watch(
       return caught === 'reset';
     },
     dispose() {
+      for (const rig of rigs) rig.actor?.dispose();
       panel.remove();
     },
   };

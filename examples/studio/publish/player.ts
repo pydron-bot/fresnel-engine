@@ -72,6 +72,9 @@ async function boot() {
   }
   const presetLimit = Number(cover.dataset.limit);
   const items = nodes(game.layout);
+  // Yield between the (at most three) distinct outfits while the loading
+  // screen still owns the viewport. Play reuses those skins and tracks.
+  let releaseUniforms = __STUDIO_MOTION__ ? await cast.prepareUniforms(items, hint) : undefined;
   const mission = __STUDIO_MISSION__ ? game.mission : undefined;
   const limit = mission ? Math.min(mission.mission.seconds || Infinity, presetLimit || Infinity) : presetLimit;
   if (mission && Number.isFinite(limit)) {
@@ -263,6 +266,9 @@ async function boot() {
         });
     } catch (e) {
       broken(e);
+    } finally {
+      releaseUniforms?.();
+      releaseUniforms = undefined;
     }
   }
   function pause() {

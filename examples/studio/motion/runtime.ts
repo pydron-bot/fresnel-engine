@@ -2,6 +2,7 @@ import { Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import { span } from '../../../src/experimental/landscape';
 import type { CollisionWorld } from '../../../src/physics/collision';
 import type { Item } from '../shell/document';
+import { dress, prepareUniforms } from '../guards/person';
 import { person, restPerson } from './actor';
 import { stance, seatHeight, type MotionFile } from './document';
 
@@ -135,6 +136,8 @@ export function walker(file: MotionFile, from: Spot, places: Spot[], room: (to: 
 }
 
 export const cast = {
+  dress,
+  prepareUniforms,
   rest: restPerson,
   play(
     items: Item[],
