@@ -56,6 +56,9 @@ def lay(glb, top, size=4096):
     d, trust = settle(p, n, c, free, limbs(glb, p), look, hi[1] - lo[1]); new, seen = look(p[:, 0] + d[:, 0], p[:, 2] + d[:, 1]); hit = seen & free
     # what the front drawing sees well stays as it is: brow, nose, toes
     W = np.clip((n[:, 1] - 0.45) / 0.25, 0, 1) * np.clip((0.6 - n[:, 2]) / 0.2, 0, 1) * hit * trust
+    # right beside something that hangs over it (the head over the collar) the drawing shows that thing's edge and its shade: there the paint stays
+    from scipy.ndimage import maximum_filter
+    tall = hi[1] - lo[1]; beside = np.mean([maximum_filter(H, 2 * round(f * tall * k) + 1)[gz, gx] > p[:, 1] + 0.05 * tall for f in (0.012, 0.018, 0.024, 0.03, 0.036, 0.042)], 0); W *= 1 - beside
     # as bright as the paint it meets: compared where both are seen, in the ring between
     ring = (W > 0.05) & (W < 0.6)
     if ring.sum() > 500: new = new * (np.median(c[ring], 0) / np.maximum(np.median(new[ring], 0), 8)).clip(0.75, 1.33)

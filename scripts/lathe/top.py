@@ -40,12 +40,13 @@ for i in range(1,len(bins)):
 yc=np.convolve(np.pad(yc,2,'edge'),np.ones(5)/5,'valid'); zc=np.convolve(np.pad(zc,2,'edge'),np.ones(5)/5,'valid')
 E0=np.radians(58); ARM=float(sys.argv[4]) if len(sys.argv)>4 else 0.215
 bad=hi&~head&(ny>0.50); W=np.clip((ny-0.42)/0.16,0,1)*(hi&~head)
-hs=head; hc=np.array([0,np.percentile(p[hs,1],99.5)-0.11,np.median(p[hs,2])]); rel=p-hc; crown=hs&(np.degrees(np.arctan2(np.hypot(rel[:,0],rel[:,2]),rel[:,1]))<42)
+hs=head; hc=np.array([0,np.percentile(p[hs,1],99.5)-0.11,np.median(p[hs,2])]); rel=p-hc; crown=hs&(np.degrees(np.arctan2(np.hypot(rel[:,0],rel[:,2]),rel[:,1]))<42)&('shoulders' not in sys.argv)
 W=np.where(crown,np.clip((42-np.degrees(np.arctan2(np.hypot(rel[:,0],rel[:,2]),rel[:,1])))/12,0,1),W); W=np.where(~head&(ax<ARM),W*np.clip((ax-0.068)/0.02,0,1),W); bad=W>0
 Q=p.copy(); s=bad&~head; dy=p[s,1]-yc[bi[s]]; dz=p[s,2]-zc[bi[s]]; r=np.hypot(dy,dz); a=np.arctan2(dz,dy); vest=ax[s]<ARM; sg=np.where((a>=0)&~vest,1,-1); a=np.where(vest,a*0.5,a); a2=sg*(2*E0-np.minimum(np.abs(a),E0)); Q[s,1]=yc[bi[s]]+r*np.cos(a2); Q[s,2]=zc[bi[s]]+r*np.sin(a2)
 s=crown; a=np.arctan2(rel[s,2],rel[s,1]); r=np.hypot(rel[s,1],rel[s,2]); a2=-2*np.radians(46)-a; Q[s,1]=hc[1]+r*np.cos(a2); Q[s,2]=hc[2]+r*np.sin(a2)
 sc=np.array([2.2,1,1]); new=c.copy()
 for grp,good in ((bad&~head&(ax>=ARM),hi&~head&(ny<0.40)),(bad&~head&(ax<ARM),hi&~head&(ny<0.40)&(ax<ARM-0.01)&(ax>0.07)&(p[:,2]<zc[bi]-0.03)),(crown,hs&~crown&(rel[:,2]<0))):
+    if not grp.any(): continue
     tr=cKDTree(p[good]*sc); d,i=tr.query(Q[grp]*sc,k=1,workers=3); new[grp]=c[good][i]; print(int(grp.sum()),'texels, farthest',round(float(d.max()),3),'m')
 out=c*(1-W[:,None])+new*W[:,None]; col[ok]=out
 def jpg(a,s,ql=88):
