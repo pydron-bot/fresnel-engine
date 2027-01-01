@@ -128,8 +128,8 @@ export function subtree(doc: Layout, ids: Set<string>) {
   for (const id of found) for (const child of children.get(id) ?? []) found.add(child);
   return all.filter((n) => found.has(n.id));
 }
-export function duplicate(doc: Layout, ids: Set<string>) {
-  return paste(doc, subtree(doc, ids));
+export function duplicate(doc: Layout, ids: Set<string>, offset = 0.6) {
+  return paste(doc, subtree(doc, ids), offset);
 }
 export function paste(doc: Layout, group: Item[], offset = 0.6) {
   const existing = new Set(nodes(doc).map(n => n.id));

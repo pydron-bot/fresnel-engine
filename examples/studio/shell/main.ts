@@ -125,7 +125,7 @@ async function boot() {
   const trail = new SelectionTrail();
   let restored: string[] | undefined;
   let reveal = false;
-  let clipboard: { document: string; items: Item[]; copies: number } | undefined;
+  let clipboard: { document: string; items: Item[]; copies: number; offset: number } | undefined;
   let changedDuringPlay = false;
   let nextPage: URL | undefined;
   let pending = 0,
@@ -235,6 +235,9 @@ async function boot() {
     if (!decalPanel) await toggleDecals();
     if (!decalPanel) return;
     decalPanel.select(mark.id);
+    selected.clear();
+    tree();
+    inspect();
     view.findMark(mark);
   }
   let decalPanel: ReturnType<typeof import('../decals/tool').decalTool> | undefined;
@@ -451,7 +454,7 @@ async function boot() {
   }
   function copySelection() {
     if (!layout || components.active || !selected.size) return;
-    clipboard = { document: current, items: structuredClone(subtree(layout, selected)), copies: 0 };
+    clipboard = { document: current, items: structuredClone(subtree(layout, selected)), copies: 0, offset: view.copyOffset() };
     pasteButton.hidden = false;
     const here = fields.querySelector<HTMLButtonElement>('[aria-label="Paste copied objects"]');
     if (here) here.disabled = false;
@@ -462,15 +465,16 @@ async function boot() {
     if (!source || source.document !== current || !layout || components.active) return;
     drawer();
     edit('Paste selection', d => {
-      selected = new Set(paste(d, source.items, 0.6 * (source.copies + 1)));
+      selected = new Set(paste(d, source.items, source.offset * (source.copies + 1)));
       source.copies++;
     });
   }
   function duplicateSelection() {
     drawer();
     const ids = new Set(selected);
+    const offset = view.copyOffset();
     edit('Duplicate selection', (d) => {
-      selected = new Set(duplicate(d, ids));
+      selected = new Set(duplicate(d, ids, offset));
     });
   }
   async function remove() {
@@ -636,10 +640,9 @@ async function boot() {
       line(
         button('Earlier', () => edit('Reorder', (d) => reorder(d, ids, -1))),
         button('Later', () => edit('Reorder', (d) => reorder(d, ids, 1))),
-        button('Duplicate', duplicateSelection),
         button('Delete', remove, '', 'danger'),
       ),
-      line(button('Copy', copySelection, 'Copy selection'), pasteHere),
+      line(button('Duplicate', duplicateSelection), button('Copy', copySelection, 'Copy selection'), pasteHere),
     );
     if (ids.size === 1) {
       if (!n.group && !n.light) fields.append(button('Material shelf', () => {
@@ -1345,6 +1348,7 @@ async function boot() {
       n.position[1] = 2;
     }
     if (kind === 'Pine' || kind === 'Rock') n.prop = kind === 'Pine' ? 'pine' : 'rock';
+    if (n.prop) n.position = view.propPosition(n) ?? n.position;
     add([n]);
   };
   el('import').onclick = async () => {

@@ -17,6 +17,7 @@ import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
+import { propParts } from '../../../tools/editor/parts';
 import { boundsOf, initialModelPosition, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
@@ -738,6 +739,15 @@ export async function viewport(
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
+  function placement(bounds: T.Box3) {
+    if ('tiles' in doc || bounds.isEmpty()) return;
+    view.root.updateMatrixWorld();
+    const occupied = doc.nodes.flatMap(n => {
+      const o = objects.get(n.id);
+      return !n.parent && o ? [new T.Box3().setFromObject(o)] : [];
+    });
+    return initialModelPosition(doc, bounds, occupied);
+  }
   return {
     drawPatrol, endPatrol, invalidate,
     surface: {
@@ -795,13 +805,22 @@ export async function viewport(
     modelPosition(ref: string) {
       const box = models.metadata(ref)?.bounds;
       if (!box || box.empty || 'tiles' in doc) return;
-      const bounds = new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max));
-      view.root.updateMatrixWorld();
-      const occupied = doc.nodes.flatMap(n => {
-        const o = objects.get(n.id);
-        return !n.parent && o ? [new T.Box3().setFromObject(o)] : [];
-      });
-      return initialModelPosition(doc, bounds, occupied);
+      return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)));
+    },
+    propPosition(item: Item) {
+      const bounds = new T.Box3();
+      for (const {geometry, local} of propParts(item)) {
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        bounds.union(geometry.boundingBox!.clone().applyMatrix4(local));
+      }
+      return placement(bounds);
+    },
+    copyOffset() {
+      if ('tiles' in doc || selected.size !== 1) return .6;
+      const [id] = selected;
+      const object = objects.get(id);
+      if (!object || doc.nodes.find(n => n.id === id)?.parent) return .6;
+      return Math.max(.6, boundsOf(view.root, [object]).getSize(new T.Vector3()).x + .35);
     },
     backend,
     replaceBehavior:(ref:string,program:Program)=>behaviors?.replace(ref,program)??'Stop and play again to start this behavior.',

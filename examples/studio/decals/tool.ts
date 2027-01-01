@@ -304,5 +304,10 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
       doc.marks = readMarks({ ...old, images, decals: [...old.decals, ...marks.map(m => ({ ...m, layer: old.decals.at(-1)?.layer ?? 0 }))] });
     });
   }, say);
-  return { off, refresh, select };
+  return { off, refresh, select: (id: string) => {
+    select(id);
+    settings.hidden = true;
+    shrink.textContent = 'Edit';
+    panel.scrollTop = 0;
+  } };
 }
