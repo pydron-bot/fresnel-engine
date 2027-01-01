@@ -10,7 +10,8 @@ import type { DoorPlace } from './carDoor';
 /** A four-sided piece of the opening, seen from beside the car: height, length, height, length … in order round it. */
 export type Piece = readonly number[];
 
-const FLOOR = [0.03, 0.032, 0.038] as const, WALL = [0.05, 0.053, 0.062] as const, SEAT = [0.06, 0.12, 0.2] as const, EDGE = [0.16, 0.2, 0.29] as const, DASH = [0.035, 0.037, 0.043] as const, RIM = [0.012, 0.012, 0.014] as const;
+// As dark as it is in there: daylight on them makes up the rest.
+const FLOOR = [0.008, 0.008, 0.01] as const, WALL = [0.014, 0.015, 0.018] as const, SEAT = [0.03, 0.055, 0.095] as const, EDGE = [0.06, 0.08, 0.12] as const, DASH = [0.01, 0.01, 0.012] as const, RIM = [0.004, 0.004, 0.005] as const;
 
 /** What of a polygon (corners of `n` numbers, height at 1 and length at 2) is outside a convex piece. */
 function outside(poly: number[][], piece: Piece, turn: number, into: number[][][]): void {
