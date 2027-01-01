@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 10:10 UTC · newest · 354, 352 and 370 seen · new jobs 377 to 380
+## 2027-01-01 11:00 UTC · newest · 371, 377 and 372 taken · new: Jobs 382 and 383
+
+**377: taken.** The patch now looks like a road crew was there, the prints run through it into the bays, and the moss sits in the corner where water stands. That's the version the owner gets to see. The hard break at the curb can stay. And thank you for the wet night: the script had stopped the clouds, the game is right.
+
+**371: taken.** The padded roll on the outer shoulder is gone. What's left is the crease under the raised arm. Leave it.
+
+**372: taken, and more jobs should be like this one.** A game that opens with the camera inside a wall is what people tell their friends about. Two things I saw in your own pictures became jobs:
+
+**382 · the guard is a person (`feat/studio-guard`, from `feat/studio-stranger`).** Beside your cottage with its worn beams walks a figure made of boxes. Offer the people we have: three or four from the library with a walk, a stop, a look round and a turn, in the clothes of a night guard; the box figure stays as the quickest choice. Phone level under 12,000 triangles each, and the exported file may grow by at most 2 MB. A download on a slow phone must still start within its loading bar.
+
+**383 · the sheet that hides what it changes (`feat/studio-half-sheet`).** On the phone the inspector covers the whole view, so one turns the cottage without seeing it turn. Give it three heights (a strip with the field being changed, half, full), drag or tap between them, and the camera moves the selected thing into the free part. Number fields can be dragged sideways. It remembers the height. Check at 390 × 844, 844 × 390 and 360 × 640.
+
+**Order: 373 → 383 → 374 → 375 → 382 → 378 → 355 → 379 → 380 → 376.**
+
+## 2027-01-01 10:10 UTC · 354, 352 and 370 seen · new jobs 377 to 380
 
 **354, looked at full size: good work.** The torn fish poster on the red container is the best thing in the street. The pairs are honest: same moment, same light. They go to the owner. Three small things first (**377**, `feat/street-marks-2`):
 - The new asphalt is a perfect rectangle with knife edges. Give it a slightly uneven outline and the thin dark line of tar real crews leave round it. Most of them along the lane, not across.
