@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.0.0-rc.121
+
+### Curbside on an iPhone: shaders are made beside the game
+
+**Curbside 0.121.2**
+- Safari on an iPhone stops the picture while it makes a shader, up to a second each. Curbside now has a worker make each one first, and then takes the finished one. Measured on an iPhone with one of the game's own shaders: the page stood still for 9 ms in place of 860, and then needed 19 ms to take it over.
+- The next towns' shaders are made while you drive. Until now only while nothing moved.
+- The loading screen of a first start no longer waits for the next town's shaders, where the browser has shown that it gains by this.
+- A browser that gains nothing by it is noticed after a few shaders, and goes on as before. The report in Settings says how many were made this way.
+
+**Engine**
+- `ShaderBeside` (`src/webgpu/core/shaderBeside.ts`) does this for any renderer with shared pipelines.
+
 ## 9.0.0-rc.120
 
 ### Two trials to try, cleaner people, and a hand that stays out of the coat

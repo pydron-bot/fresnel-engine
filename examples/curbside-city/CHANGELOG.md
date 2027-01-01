@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.121.2] - 2027-01-01 — Shaders beside the game
+
+- On an iPhone each new shader stopped the picture for up to a second. A worker now makes it first, and the game takes the finished one.
+- The next towns' shaders are made while you drive, and a first start no longer waits for them behind the loading screen.
+- The report in Settings has a line about it: how many were made beside the page, and the longest the page then needed. `?shaderWorkers=0` turns it off.
+
 ## [0.121.1] - 2027-01-01 — Less to load
 
 - The sheet of car stickers is a smaller download with exactly the same pixels.
