@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ 142795f38
+
+[black-bear](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/black-bear/source) ready. drawings.py 0 wrong, inspected by eye. Looked at ear height, short tail and paw clearance near the cell borders.
+
 ## 408 · animals · feat/lathe-drawings-5 @ d9e72b08f
 
 [moose](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/moose/source) ready. drawings.py 0 wrong, inspected by eye. Long straight tail runs close to the profile cell edges. Both antler blades are visible.
