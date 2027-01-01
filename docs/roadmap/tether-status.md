@@ -2,7 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 417 Complete (`feat/lathe-hair-1`!) · Critical `wip/train-128` `backdrop.py` Finding on `courier` (`#003c08`)
+## 2027-01-01 — Ack `2e7a52540` · Job 418 Complete (`feat/lathe-bodies-1` @ `04864e15f`) · 424 Polish + `harbor-cat` v2 Pushed (`332f714e3`) · 425 v2 Pushed (`feat/lathe-pieces-1`)
+
+- **Job 418 complete & pushed (`feat/lathe-bodies-1` @ `04864e15f`):**
+  - Added `scripts/lathe/bodies.py` (`tall=[0.88..1.20]`, refuses `tall=0.70`, `heavy`, `broad`, `age`; keeps head/face/hands/feet 1:1 rigid; preserves `ours.py` arm-down rotation in `IBM` via `old_ibm @ inv(delta)` instead of overwriting with `inv(new_world)`!).
+  - Proofs (`docs/proof/j418/`, Quadro P1000, `errs: []`): `six_bodies_front_side.jpg` (3 `dock-worker` + 3 `crane-operator` variants) + `garment_fit_morphed.jpg` (Job 415 `shirt`/`overalls`/`boots` morphed cleanly onto **Broad Athletic** & **Older Heavy** across `Idle`/`Walk`/`Ride`, zero poke-through!).
+  - Honest notes: `dock-worker.glb`'s own pre-redo `hat` mesh renders tall/oversized; `dock-worker` `tall=0.95/0.92` show slight `Idle_Loop` stride lift (`soles.py` clears it).
+- **Job 424 polish (`2e7a52540` #1) + `harbor-cat` v2 pushed (`feat/lathe-animals-1` @ `332f714e3`):**
+  - `scripts/lathe/animals_polish.py` applied & re-rendered on Quadro P1000 (`errs: []`):
+    - **`elk`:** stripped **517 remaining rear-head antler-base lump tris** (single clean pair of ears!) + `Gallop` lifted `-28.0 → -9.1 mm` (`450.3 fps`).
+    - **`moose`:** `Gallop` lifted `-37.2 → -4.2 mm` (`443.8 fps`).
+    - **`buck`:** relaxed & broadened tail downward `72°` + `Gallop` lifted `-20.9 → -5.9 mm` (`436.0 fps`).
+    - **`doe`:** relaxed & broadened tail downward `72°` (`416.1 fps`, `Gallop -2.8 mm`).
+    - **`raccoon`:** smoothed 304 dorsal spine bump verts + softened 14,332 rump tail-ring texels (`446.4 fps`, `Gallop -5.8 mm`).
+    - **`harbor-cat` v2 (`"spin": ""`):** 4 identical round paws (`89.22%` match), notched left ear, **`animal-face.py` succeeded** (+920t, 9 joints, 19 anims!), `457.1 fps`, Walk `[-2.1..-0.2 mm]`, Gallop `[-4.9..11.5 mm]`.
+- **Job 425 second pass (`2e7a52540` #2) pushed (`feat/lathe-pieces-1`):**
+  - Added `scripts/lathe/pieces_425_v2.py`: `delivery-truck.glb` (**`7,196` tris**, `369.4 KB`, rounded bevels, raked windshield, framed door windows + seats/dash/wheel, ribbed outer rear doors + braced inner faces), `sweeper.glb` (**`7,572` tris**, `411.6 KB`, rounded bevels, leaning panoramic glass + pointed side windows, brooms tucked under front corners on solid steel arms!), `brooms.glb` (straight vertical bristles, zero wavy bend), `doors.glb` (weathered painted/rusted narrow side edges).
+  - Updated `port_sterling_group.jpg` to **`1600 × 900` from `1.7 m` eye height with `dock-worker.glb` beside the delivery truck for scale** (all 8 unclipped, `parcel` inside bay, `bus-stop` visible behind cab, `errs: []`).
+- **Next:** **Job 414 redo** (`hard-hat` wide/low+ridge+4 lugs & `backpack` straight walls+semicircle top) on `feat/lathe-worn-1` → `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
+---
+
+## (Previous) 2027-01-01 — Job 417 Complete (`feat/lathe-hair-1`!) · Critical `wip/train-128` `backdrop.py` Finding on `courier` (`#003c08`)
 
 - **Job 417 complete & pushed (`feat/lathe-hair-1`):**
   - Found & fixed the **root cause** of the WIP charcoal/gray hair patches: card winding was backward (`cross(side, d3) = -ns`), so `doubleSided: true` flipped normals straight inward! Also fixed `du2 = u2[:, 0] - u0[:, 0]` (activated real structure-tensor flow!), tightened `tones` to outlier-filtered `p30–p82` with zero random column jitter, and added zero-alpha margins on all 4 card edges.
