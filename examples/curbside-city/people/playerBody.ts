@@ -11,6 +11,7 @@ import { AT_REST, boardClips, FILMED, filmClips, InAndOut, smooth, type Car } fr
 import { Shove } from './shove';
 import { BODY, bodySkeleton } from './skeleton';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
+import type { HandGuard, HumanoidHelperRig } from '../../../src/assets/humanoid/index';
 
 /** Fastest turn on the feet, rad/s, and how eagerly the body follows the way. */
 const TURN = 18;
@@ -177,6 +178,15 @@ export class PlayerBody {
   readonly animator: Animator<Params>;
   private readonly bones: readonly (THREE.Object3D | null)[];
   private readonly led: Led;
+  private handGuard: HandGuard | null = null;
+  private helpers: HumanoidHelperRig | null = null;
+  /** Opt-in (`?bodies=1`): attach `keepHandsOut` + 26 helper bones to the player's rig (called after `mergeRigidParts`). */
+  attachBodies(handGuard: HandGuard | null, helpers: HumanoidHelperRig | null): void {
+    this.handGuard = handGuard;
+    this.helpers = helpers;
+  }
+  get bodyGuard(): HandGuard | null { return this.handGuard; }
+  get bodyHelpers(): HumanoidHelperRig | null { return this.helpers; }
   /** Whether it has been seen since it was last put somewhere. */
   private fresh = true;
   private state: 'ground' | 'air' | 'water' | 'seat' | 'kneel' | 'led' | 'door' = 'ground';
@@ -323,6 +333,7 @@ export class PlayerBody {
   /** The next frame shows it where the game has it then, however far that is. */
   elsewhere(): void {
     this.fresh = true;
+    this.handGuard?.reset();
   }
 
   /** A shot, a blow, a throw. */
@@ -361,6 +372,8 @@ export class PlayerBody {
     else this.stand(dt, now);
     this.fresh = false;
     this.character.write(this.model, this.bones);
+    this.handGuard?.apply(dt);
+    this.helpers?.update();
     if (this.rising > 0) this.model.position.y -= this.above();
   }
 

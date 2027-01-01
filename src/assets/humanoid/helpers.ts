@@ -8,7 +8,7 @@
  * - 1 halfway-follow helper at each shoulder and hip (4 bones) — keeps deltoid & hip silhouettes full when raised/seated.
  */
 import * as THREE from 'three';
-import type { HumanoidBone, HumanoidDims } from './rig';
+import { HUMANOID_BONES, type HumanoidBone, type HumanoidDims } from './rig';
 
 export const HUMANOID_HELPER_NAMES = [
   'upperArmTwistL0', 'upperArmTwistL1', 'upperArmTwistL2',
@@ -63,66 +63,70 @@ function bendAngle(q: THREE.Quaternion): number {
   return 2 * Math.acos(w);
 }
 
+/** Derive exact `HumanoidDims` straight from any loaded humanoid bone hierarchy (`player`, `player_f`, `ped_*`, `cop`). */
+export function dimsFromRig(root: THREE.Object3D): HumanoidDims {
+  const byName = new Map<string, THREE.Object3D>();
+  root.traverse((o) => { if (o.name && !byName.has(o.name)) byName.set(o.name, o); });
+  const off = (name: HumanoidBone): THREE.Vector3 => {
+    const o = byName.get(name);
+    return o ? o.position.clone() : new THREE.Vector3();
+  };
+  const offsets = {} as Record<HumanoidBone, THREE.Vector3>;
+  for (const name of HUMANOID_BONES) offsets[name] = off(name);
+  const hipY = offsets.hips.y > 0.2 ? offsets.hips.y : 0.92;
+  const h = hipY / 0.92;
+  const upperArm = Math.max(0.15, (offsets.lowerArmL.length() + offsets.lowerArmR.length()) * 0.5 || 0.285 * h);
+  const lowerArm = Math.max(0.15, (offsets.handL.length() + offsets.handR.length()) * 0.5 || 0.25 * h);
+  const thigh = Math.max(0.2, (offsets.shinL.length() + offsets.shinR.length()) * 0.5 || 0.405 * h);
+  const shin = Math.max(0.2, (offsets.footL.length() + offsets.footR.length()) * 0.5 || 0.41 * h);
+  const shoulderX = Math.max(0.08, (Math.abs(offsets.upperArmL.x) + Math.abs(offsets.upperArmR.x)) * 0.5 || 0.2 * h);
+  const sw = shoulderX / (0.2 * h);
+  return {
+    h,
+    sw,
+    dp: 1,
+    lw: 1,
+    hw: 1,
+    hipY,
+    offsets,
+    upperArm,
+    lowerArm,
+    hand: 0.17 * h,
+    thigh,
+    shin,
+    ankle: 0.075 * h,
+    grip: {
+      position: new THREE.Vector3(0.004, -0.075 * h, 0.012),
+      quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2),
+    },
+  };
+}
+
 /**
- * Attach the 26 procedural helper bones to an existing humanoid bone hierarchy (`root`).
- * Safe to call once when building or loading a near-LOD character.
+ * Bind zero-allocation per-frame updates onto an already-cloned rig that carries the 26 helper bones
+ * (returns `null` if any humanoid or helper bone is missing).
  */
-export function attachHumanoidHelpers(
-  root: THREE.Object3D,
-  dims: HumanoidDims,
-  BoneType: new () => THREE.Object3D = THREE.Bone,
-): HumanoidHelperRig {
-  const get = (name: HumanoidBone): THREE.Object3D => {
-    const o = root.getObjectByName(name);
-    if (!o) throw new Error(`Missing humanoid bone "${name}" for helper joints`);
-    return o;
-  };
-  const upperArmL = get('upperArmL'), lowerArmL = get('lowerArmL'), handL = get('handL');
-  const upperArmR = get('upperArmR'), lowerArmR = get('lowerArmR'), handR = get('handR');
-  const thighL = get('thighL'), shinL = get('shinL');
-  const thighR = get('thighR'), shinR = get('shinR');
-  const chest = get('chest'), hips = get('hips');
-
-  const bones = {} as Record<HumanoidHelperName, THREE.Object3D>;
-  const make = (name: HumanoidHelperName, parent: THREE.Object3D, pos: THREE.Vector3): THREE.Object3D => {
-    const b = new BoneType();
-    b.name = name;
-    b.position.copy(pos);
-    parent.add(b);
-    bones[name] = b;
-    return b;
-  };
-
-  // Twist bone rest offsets sit cleanly along each parent limb's bone vector.
-  for (const side of ['L', 'R'] as const) {
-    const uBone = side === 'L' ? upperArmL : upperArmR;
-    const lBone = side === 'L' ? lowerArmL : lowerArmR;
-    const tBone = side === 'L' ? thighL : thighR;
-    const uOff = dims.offsets[`lowerArm${side}`];
-    const lOff = dims.offsets[`hand${side}`];
-    const tOff = dims.offsets[`shin${side}`];
-    const parentJoint = side === 'L' ? chest : chest;
-    const hipParent = hips;
-
-    for (let i = 0; i < 3; i++) {
-      const f = TWIST_FRACS[i];
-      make(`upperArmTwist${side}${i}` as HumanoidHelperName, uBone, uOff.clone().multiplyScalar(f));
-      make(`forearmTwist${side}${i}` as HumanoidHelperName, lBone, lOff.clone().multiplyScalar(f));
-      make(`thighTwist${side}${i}` as HumanoidHelperName, tBone, tOff.clone().multiplyScalar(f));
-    }
-    make(`elbowBulge${side}` as HumanoidHelperName, uBone, uOff);
-    make(`kneeBulge${side}` as HumanoidHelperName, tBone, tOff);
-    make(`shoulderHelper${side}` as HumanoidHelperName, parentJoint, dims.offsets[`upperArm${side}`]);
-    make(`hipHelper${side}` as HumanoidHelperName, hipParent, dims.offsets[`thigh${side}`]);
+export function bindHumanoidHelpers(root: THREE.Object3D, dims: HumanoidDims): (() => void) | null {
+  const byName = new Map<string, THREE.Object3D>();
+  root.traverse((o) => { if (o.name && !byName.has(o.name)) byName.set(o.name, o); });
+  const upperArmL = byName.get('upperArmL'), lowerArmL = byName.get('lowerArmL'), handL = byName.get('handL');
+  const upperArmR = byName.get('upperArmR'), lowerArmR = byName.get('lowerArmR'), handR = byName.get('handR');
+  const thighL = byName.get('thighL'), shinL = byName.get('shinL');
+  const thighR = byName.get('thighR'), shinR = byName.get('shinR');
+  if (!upperArmL || !lowerArmL || !handL || !upperArmR || !lowerArmR || !handR || !thighL || !shinL || !thighR || !shinR) {
+    return null;
   }
-
-  // Pre-allocated scratch state for strictly zero-allocation per-frame update().
+  const bones = {} as Record<HumanoidHelperName, THREE.Object3D>;
+  for (const n of HUMANOID_HELPER_NAMES) {
+    const o = byName.get(n);
+    if (!o) return null;
+    bones[n] = o;
+  }
   const qTmp = new THREE.Quaternion();
   const baseElL = dims.offsets.lowerArmL.clone();
   const baseElR = dims.offsets.lowerArmR.clone();
   const baseKnL = dims.offsets.shinL.clone();
   const baseKnR = dims.offsets.shinR.clone();
-  const list: readonly THREE.Object3D[] = HUMANOID_HELPER_NAMES.map((n) => bones[n]);
 
   const updateLimb = (
     side: 'L' | 'R',
@@ -169,13 +173,66 @@ export function attachHumanoidHelpers(
     }
   };
 
-  const update = (): void => {
+  return (): void => {
     updateLimb('L', upperArmL, lowerArmL, handL, baseElL, true);
     updateLimb('R', upperArmR, lowerArmR, handR, baseElR, true);
     updateLimb('L', thighL, shinL, null, baseKnL, false);
     updateLimb('R', thighR, shinR, null, baseKnR, false);
   };
+}
 
+/**
+ * Attach the 26 procedural helper bones to an existing humanoid bone hierarchy (`root`).
+ * Safe to call once when building or loading a near-LOD character.
+ */
+export function attachHumanoidHelpers(
+  root: THREE.Object3D,
+  dims: HumanoidDims,
+  BoneType: new () => THREE.Object3D = THREE.Bone,
+): HumanoidHelperRig {
+  const get = (name: HumanoidBone): THREE.Object3D => {
+    const o = root.getObjectByName(name);
+    if (!o) throw new Error(`Missing humanoid bone "${name}" for helper joints`);
+    return o;
+  };
+  const upperArmL = get('upperArmL'), lowerArmL = get('lowerArmL');
+  const upperArmR = get('upperArmR'), lowerArmR = get('lowerArmR');
+  const thighL = get('thighL'), thighR = get('thighR');
+  const chest = get('chest'), hips = get('hips');
+
+  const bones = {} as Record<HumanoidHelperName, THREE.Object3D>;
+  const make = (name: HumanoidHelperName, parent: THREE.Object3D, pos: THREE.Vector3): THREE.Object3D => {
+    const b = new BoneType();
+    b.name = name;
+    b.position.copy(pos);
+    parent.add(b);
+    bones[name] = b;
+    return b;
+  };
+
+  // Twist bone rest offsets sit cleanly along each parent limb's bone vector.
+  for (const side of ['L', 'R'] as const) {
+    const uBone = side === 'L' ? upperArmL : upperArmR;
+    const lBone = side === 'L' ? lowerArmL : lowerArmR;
+    const tBone = side === 'L' ? thighL : thighR;
+    const uOff = dims.offsets[`lowerArm${side}`];
+    const lOff = dims.offsets[`hand${side}`];
+    const tOff = dims.offsets[`shin${side}`];
+
+    for (let i = 0; i < 3; i++) {
+      const f = TWIST_FRACS[i];
+      make(`upperArmTwist${side}${i}` as HumanoidHelperName, uBone, uOff.clone().multiplyScalar(f));
+      make(`forearmTwist${side}${i}` as HumanoidHelperName, lBone, lOff.clone().multiplyScalar(f));
+      make(`thighTwist${side}${i}` as HumanoidHelperName, tBone, tOff.clone().multiplyScalar(f));
+    }
+    make(`elbowBulge${side}` as HumanoidHelperName, uBone, uOff);
+    make(`kneeBulge${side}` as HumanoidHelperName, tBone, tOff);
+    make(`shoulderHelper${side}` as HumanoidHelperName, chest, dims.offsets[`upperArm${side}`]);
+    make(`hipHelper${side}` as HumanoidHelperName, hips, dims.offsets[`thigh${side}`]);
+  }
+
+  const list: readonly THREE.Object3D[] = HUMANOID_HELPER_NAMES.map((n) => bones[n]);
+  const update = bindHumanoidHelpers(root, dims)!;
   update();
   root.updateMatrixWorld(true);
   return { bones, list, update };

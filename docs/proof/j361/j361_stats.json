@@ -1,0 +1,771 @@
+{
+  "adapter": {
+    "vendor": "nvidia",
+    "arch": "pascal"
+  },
+  "phone": {
+    "off": {
+      "info": {
+        "adapter": {
+          "vendor": "nvidia",
+          "arch": "pascal"
+        },
+        "pipes": {
+          "async": 146,
+          "sync": 12
+        },
+        "playerBoneCount": 17,
+        "playerLayouts": [
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          }
+        ],
+        "batchLayouts": {
+          "player": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "player_f": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "ped_slim": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "ped_stocky": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "ped_coat": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "cop": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          }
+        },
+        "hasPlayerGuard": false,
+        "hasPlayerHelpers": false,
+        "nearBodiesEnabled": false
+      },
+      "bench": {
+        "targetNear": 4,
+        "activeNear": 2,
+        "frameMedMs": 16.2,
+        "frameP95Ms": 29,
+        "playerBodyCpuUs": 0
+      }
+    },
+    "on": {
+      "info": {
+        "adapter": {
+          "vendor": "nvidia",
+          "arch": "pascal"
+        },
+        "pipes": {
+          "async": 146,
+          "sync": 12
+        },
+        "playerBoneCount": 43,
+        "playerLayouts": [
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          }
+        ],
+        "batchLayouts": {
+          "player": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "player_f": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "ped_slim": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "ped_stocky": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "ped_coat": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "cop": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          }
+        },
+        "hasPlayerGuard": true,
+        "hasPlayerHelpers": true,
+        "nearBodiesEnabled": true
+      },
+      "bench": {
+        "targetNear": 4,
+        "activeNear": 2,
+        "frameMedMs": 18.1,
+        "frameP95Ms": 24.8,
+        "playerBodyCpuUs": 40.5
+      }
+    }
+  },
+  "high": {
+    "off": {
+      "info": {
+        "adapter": {
+          "vendor": "nvidia",
+          "arch": "pascal"
+        },
+        "pipes": {
+          "async": 194,
+          "sync": 14
+        },
+        "playerBoneCount": 17,
+        "playerLayouts": [
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          }
+        ],
+        "batchLayouts": {
+          "player": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "player_f": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "ped_slim": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "ped_stocky": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "ped_coat": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          },
+          "cop": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": false,
+            "hasCapsules": false
+          }
+        },
+        "hasPlayerGuard": false,
+        "hasPlayerHelpers": false,
+        "nearBodiesEnabled": false
+      },
+      "bench": {
+        "targetNear": 12,
+        "activeNear": 12,
+        "frameMedMs": 28.1,
+        "frameP95Ms": 44.3,
+        "playerBodyCpuUs": 0
+      }
+    },
+    "on": {
+      "info": {
+        "adapter": {
+          "vendor": "nvidia",
+          "arch": "pascal"
+        },
+        "pipes": {
+          "async": 194,
+          "sync": 14
+        },
+        "playerBoneCount": 43,
+        "playerLayouts": [
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          },
+          {
+            "color": "3:Float32Array",
+            "normal": "3:Float32Array",
+            "position": "3:Float32Array",
+            "skinIndex": "4:Uint32Array",
+            "skinWeight": "4:Float32Array",
+            "uv": "2:Float32Array"
+          }
+        ],
+        "batchLayouts": {
+          "player": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "player_f": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "ped_slim": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "ped_stocky": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "ped_coat": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          },
+          "cop": {
+            "near": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "far": {
+              "aBone": "4:Float32Array",
+              "aSlot": "1:Float32Array",
+              "aVariant": "1:Float32Array",
+              "normal": "3:Float32Array",
+              "position": "3:Float32Array"
+            },
+            "hasHelpers": true,
+            "hasCapsules": true
+          }
+        },
+        "hasPlayerGuard": true,
+        "hasPlayerHelpers": true,
+        "nearBodiesEnabled": true
+      },
+      "bench": {
+        "targetNear": 12,
+        "activeNear": 12,
+        "frameMedMs": 34.7,
+        "frameP95Ms": 50.9,
+        "playerBodyCpuUs": 50
+      }
+    }
+  },
+  "errors": []
+}

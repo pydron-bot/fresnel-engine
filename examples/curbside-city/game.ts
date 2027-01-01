@@ -446,6 +446,12 @@ import {
   type CullBounds,
 } from '../../src/kits/characters/index';
 import {
+  attachHumanoidHelpers,
+  createHandGuard,
+  dimsFromRig,
+  shareWeightsToHelpers,
+} from '../../src/assets/humanoid/index';
+import {
   PlayerHealth,
   MAX_ARMOUR,
   MAX_HEALTH,
@@ -738,6 +744,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Streets dry in patches, tire tracks first and puddles last (`?patchyDry=0`: all at once, as before).
   const patchyDrySwitch = urlParams.get('patchyDry') !== '0';
   islandEnv.patchyDryOn.value = patchyDrySwitch ? 1 : 0;
+  // Job 361: opt-in helper joints + `keepHandsOut` on player and nearest people (strictly OFF by default).
+  const bodiesSwitch = urlParams.get('bodies') === '1';
   const windMode = urlParams.get('breeze');
   const canopyWind = windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
@@ -1911,6 +1919,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     rng: () => strides.next(),
     // Officers and thrown out drivers climb out of a car by the motion the player has for it.
     moreClips: (_kind, rig) => boardClips(bodySkeleton(rig)),
+    ...(bodiesSwitch ? { helpers: true, bodyCapsules: true } : {}),
   });
   let crowdRngState = (cityData.seed || 1337) >>> 0;
   const nextCrowdRand = (): number => {
@@ -1930,7 +1939,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   /** Where each of them is drawn, and the bodies the nearest ones have for themselves (`people/near.ts`). */
   const walkers = pedModels.map((m, i) => new Somebody(i, m));
-  const nearPeople = new NearPeople(pipeline.tier, (x, z) => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.underfoot(x, z)));
+  const nearPeople = new NearPeople(
+    pipeline.tier,
+    (x, z) => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.underfoot(x, z)),
+    bodiesSwitch,
+  );
   /**
    * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
    * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
@@ -3770,7 +3783,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x0b0f17); mat.roughness = 0.08; mat.metalness = 0.9; }
     });
     // One skinned mesh per material instead of a mesh per body part: ~7 draws for the player, not ~30.
-    mergeRigidParts(sk);
+    const playerSkinned = mergeRigidParts(sk);
     // Falls, seats and everything the game does with the player move bones nobody sees; the body follows them.
     const bones = charAssets.cloneSkinned(name)!, drawn: THREE.Object3D[] = [];
     bones.traverse((o) => { if ((o as THREE.Mesh).isMesh) drawn.push(o); });
@@ -3779,8 +3792,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.attachSkinnedModel(bones);
     let library = playerLibraries.get(name);
     if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
+    // Job 361 (?bodies=1): fit `keepHandsOut` capsules & build `playerLibrary` BEFORE adding 26 helper bones.
+    const playerGuard = bodiesSwitch ? createHandGuard(sk) : null;
+    const playerDims = bodiesSwitch ? dimsFromRig(sk) : null;
+    const playerHelpers = playerDims ? attachHumanoidHelpers(sk, playerDims, THREE.Bone) : null;
+    if (playerDims && playerHelpers) {
+      for (const m of playerSkinned) shareWeightsToHelpers(m, playerDims, playerHelpers);
+    }
     playerBody?.dispose();
     playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)), playerDoor);
+    if (bodiesSwitch) playerBody.attachBodies(playerGuard, playerHelpers);
     playerModel?.removeFromParent();
     sk.visible = false;
     scene.add(sk);
@@ -11429,6 +11450,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       decals: () => sterlingDecals?.stats() ?? null,
       lift, waterQuery,
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
+      get playerModel() { return playerModel; },
+      bodiesEnabled: bodiesSwitch,
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,

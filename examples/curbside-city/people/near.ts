@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import { AnimCharacter, type AnimPose, type AnimSkeleton, type AnimSource, type AnimTarget, type AnimTravel } from '../../../src/animation/index';
 import type { CharacterModel, CharacterPoser, ClipBank, Pose } from '../../../src/kits/characters/index';
 import type { QualityTier } from '../../../src/index';
+import { createHandGuard, type HandGuard } from '../../../src/assets/humanoid/index';
 import { Shove } from './shove';
 import { BODY, bodySkeleton } from './skeleton';
 import { limit, wrap, type Somebody } from './somebody';
@@ -66,6 +67,8 @@ export class NearBody implements CharacterPoser {
   bend = 0;
   private bent = 0;
   private readonly source: Clips;
+  private readonly guards = new WeakMap<THREE.Object3D, HandGuard>();
+  private guardFresh = false;
   /** For every bone the clips move, its place in the skeleton. */
   private readonly to: Int16Array;
   private readonly hips: number;
@@ -92,6 +95,7 @@ export class NearBody implements CharacterPoser {
     this.eyes = null;
     this.bend = this.bent = 0;
     this.fresh = true;
+    this.guardFresh = true;
     this.staggers = false;
     who.near = this;
     who.since = 0;
@@ -152,6 +156,25 @@ export class NearBody implements CharacterPoser {
     rig.position.z += out[2];
   }
 
+  /** Opt-in (`?bodies=1`): run `keepHandsOut` after `pose.apply()` writes the skeleton quaternions. */
+  afterApply(dt: number, rig: THREE.Object3D): void {
+    if (!this.people.bodiesEnabled) return;
+    const w = this.who;
+    if (!w) return;
+    let guard = this.guards.get(rig);
+    if (!guard) {
+      const caps = w.model.capsules;
+      if (!caps || caps.length === 0) return;
+      guard = createHandGuard(rig, { capsules: caps });
+      this.guards.set(rig, guard);
+    }
+    if (this.guardFresh) {
+      guard.reset();
+      this.guardFresh = false;
+    }
+    guard.apply(dt);
+  }
+
   /** How the body leans, and where the eyes and shoulders are. */
   private moves(dt: number, w: Somebody): void {
     const c = this.character, here = this.leaving < 0, sn = Math.sin(w.yaw), cs = Math.cos(w.yaw), soft = 1 - Math.exp(-dt / 0.09);
@@ -194,7 +217,11 @@ export class NearPeople {
   private asks = 0;
   private most: number;
 
-  constructor(private tier: QualityTier, private readonly underfoot: (x: number, z: number) => number) {
+  constructor(
+    private tier: QualityTier,
+    private readonly underfoot: (x: number, z: number) => number,
+    readonly bodiesEnabled = false,
+  ) {
     const { most } = NEAR_PEOPLE.ultra;
     this.best = Array.from({ length: most }, () => null);
     this.far = new Float64Array(most);

@@ -39,7 +39,9 @@ import { HUMANOID_BLEND, HUMANOID_VARIANT, variantTag } from './humanoid/body';
 import { faceFitOf, farFace, isHairPart, isHeadPart } from './humanoid/face';
 import type { HairStyle } from './humanoid/hair';
 import { FaceMotion } from './humanoid/faceMotion';
-import { HUMANOID_BONES, HUMANOID_GRIP_R, HUMANOID_UPPER_BONES } from './humanoid/rig';
+import { HUMANOID_BONES, HUMANOID_GRIP_R, HUMANOID_UPPER_BONES, type HumanoidDims } from './humanoid/rig';
+import { attachHumanoidHelpers, bindHumanoidHelpers, dimsFromRig } from './humanoid/helpers';
+import { fitBodyCapsules, type BodyCapsule } from './humanoid/keepHandsOut';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -576,6 +578,10 @@ export interface CharacterTemplate {
   faceFit?: THREE.Matrix4;
   /** The cut its own hair is nearest to, and whether what it wears there is a cap (`always`: whatever hair is picked). */
   ownHair?: { cut: HairStyle; cap: boolean; always: boolean };
+  /** Pre-fitted torso/thigh capsules for `keepHandsOut` (only populated when `bodyCapsules: true`). */
+  capsules?: readonly BodyCapsule[];
+  /** Humanoid dimensions for per-instance helper bone updates (only populated when `helpers: true`). */
+  helperDims?: HumanoidDims;
 }
 
 /**
@@ -819,6 +825,10 @@ export class CharacterBatch {
   heldWeaponDefs: readonly HeldWeaponDef[] = [];
   /** See {@link CharacterBodiesOptions.moreClips}. */
   moreClips: ((kind: BodyKind, rig: THREE.Object3D) => readonly THREE.AnimationClip[]) | null = null;
+  /** Opt-in 26 procedural helper bones on near-LOD characters (same vertex layout & shader; default `false`). */
+  helpers = false;
+  /** Opt-in pre-fitted torso/thigh capsules for `keepHandsOut` (default `false`). */
+  bodyCapsules = false;
 
   get isDisposed(): boolean {
     return this.disposed;
@@ -1088,6 +1098,68 @@ export class CharacterBatch {
     const named = (part: RegExp): boolean => meshes.some((m) => m.userData?.lod === 0 && part.test(m.name));
     const faceMade = named(/(^|_)head$/), wears = named(/(^|_)peak$/);
     const ownHair = { cut: (named(/(^|_)ponytail$/) ? 'tied' : named(/(^|_)hairback$/) ? 'long' : named(/(^|_)hair$/) || named(/(^|_)cap$/) ? 'parted' : 'none') as HairStyle, cap: wears, always: named(/(^|_)capband$/) };
+    // Optional Job 361: fit `keepHandsOut` capsules once before rigid meshes are removed from `scene`.
+    const capsules = this.bodyCapsules && scene.getObjectByName('hips') ? fitBodyCapsules(scene) : undefined;
+    // Optional Job 361: attach 26 procedural helper bones on humanoid rigs (0 shader / vertex-layout changes).
+    const hasHumanoid = Boolean(
+      this.helpers &&
+      scene.getObjectByName('upperArmL') &&
+      scene.getObjectByName('lowerArmL') &&
+      scene.getObjectByName('handL') &&
+      scene.getObjectByName('upperArmR') &&
+      scene.getObjectByName('lowerArmR') &&
+      scene.getObjectByName('handR') &&
+      scene.getObjectByName('thighL') &&
+      scene.getObjectByName('shinL') &&
+      scene.getObjectByName('thighR') &&
+      scene.getObjectByName('shinR') &&
+      scene.getObjectByName('chest') &&
+      scene.getObjectByName('hips'),
+    );
+    const helperDims = hasHumanoid ? dimsFromRig(scene) : undefined;
+    let rigHasBones = false;
+    if (helperDims) scene.traverse((o) => { if ((o as { isBone?: boolean }).isBone) rigHasBones = true; });
+    const helperRig = helperDims ? attachHumanoidHelpers(scene, helperDims, rigHasBones ? THREE.Bone : THREE.Object3D) : null;
+    const helperBoneIdx = new Map<string, number>();
+    const limbInfo = new Map<string, { p0: THREE.Vector3; axis: THREE.Vector3; lenSq: number; prox?: number; dist?: number; proxEnd?: number; distStart?: number; proxW?: number; distW?: number }>();
+    if (helperRig) {
+      // Ensure original humanoid bones claim indices before helper bones.
+      for (const name of HUMANOID_BONES) {
+        const o = scene.getObjectByName(name);
+        if (o) boneAt(o);
+      }
+      for (const hb of helperRig.list) helperBoneIdx.set(hb.name, boneAt(hb));
+      const pTmpA = new THREE.Vector3();
+      const pTmpB = new THREE.Vector3();
+      for (const side of ['L', 'R'] as const) {
+        const addLimb = (bName: string, cName: string, proxName?: string, distName?: string, proxEnd = 0.3, distStart = 0.72, proxW = 0.5, distW = 0.5) => {
+          const bObj = scene.getObjectByName(bName);
+          const cObj = scene.getObjectByName(cName);
+          if (!bObj || !cObj) return;
+          bObj.getWorldPosition(pTmpA);
+          cObj.getWorldPosition(pTmpB);
+          const axis = pTmpB.clone().sub(pTmpA);
+          const lenSq = axis.lengthSq();
+          if (lenSq < 1e-6) return;
+          limbInfo.set(bName, {
+            p0: pTmpA.clone(),
+            axis,
+            lenSq,
+            prox: proxName ? helperBoneIdx.get(proxName) : undefined,
+            dist: distName ? helperBoneIdx.get(distName) : undefined,
+            proxEnd,
+            distStart,
+            proxW,
+            distW,
+          });
+        };
+        addLimb(`upperArm${side}`, `lowerArm${side}`, undefined, `elbowBulge${side}`, 0, 0.72, 0, 0.48);
+        addLimb(`lowerArm${side}`, `hand${side}`, `elbowBulge${side}`, `forearmTwist${side}2`, 0.30, 0.78, 0.50, 0.35);
+        addLimb(`thigh${side}`, `shin${side}`, `hipHelper${side}`, `kneeBulge${side}`, 0.36, 0.72, 0.48, 0.50);
+        addLimb(`shin${side}`, `foot${side}`, `kneeBulge${side}`, undefined, 0.28, 1.1, 0.52, 0);
+      }
+    }
+    const vTmp = new THREE.Vector3();
     for (const mesh of meshes) {
       const bone = mesh.parent ?? scene;
       const b = boneAt(bone);
@@ -1117,9 +1189,35 @@ export class CharacterBatch {
       const tagged = withLively(typeof mesh.userData?.variant === 'number' ? mesh.userData.variant : -1, headPart);
       // Hair without a tag, on a body with one cut only: there for every pick but none.
       const variant = tagged < 0 && lod === 0 && faceMade && !wears && isHairPart(mesh.name) ? ANY_HAIR : tagged;
-      tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name), humanoidBone);
-      if (lod !== 1) nearParts.push(geo);
-      if (lod !== 0) farParts.push(lod === 1 ? geo : geo.clone());
+      if (lod !== 1 && helperRig && limbInfo.has(bone.name)) {
+        const farClone = lod !== 0 ? geo.clone() : null;
+        tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name), humanoidBone);
+        // Remap strictly near-LOD limb vertices within existing 2-bone `aBone` attribute (zero layout change).
+        const li = limbInfo.get(bone.name)!;
+        const posAttr = geo.getAttribute('position');
+        const aBone = geo.getAttribute('aBone') as THREE.BufferAttribute;
+        for (let vi = 0; vi < posAttr.count; vi++) {
+          if (aBone.getZ(vi) > 0.01) continue; // preserve existing authored joint seam blends
+          vTmp.fromBufferAttribute(posAttr, vi).sub(li.p0);
+          const t = Math.max(0, Math.min(1, vTmp.dot(li.axis) / li.lenSq));
+          if (li.prox !== undefined && li.proxEnd! > 0 && t < li.proxEnd!) {
+            aBone.setY(vi, li.prox);
+            aBone.setZ(vi, (1 - t / li.proxEnd!) * li.proxW!);
+          } else if (li.dist !== undefined && li.distStart! < 1 && t > li.distStart!) {
+            aBone.setY(vi, li.dist);
+            aBone.setZ(vi, ((t - li.distStart!) / (1 - li.distStart!)) * li.distW!);
+          }
+        }
+        nearParts.push(geo);
+        if (farClone) {
+          tagCharacterGeometry(farClone, b, slot, variant, /arm/i.test(bone.name), humanoidBone);
+          farParts.push(farClone);
+        }
+      } else {
+        tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name), humanoidBone);
+        if (lod !== 1) nearParts.push(geo);
+        if (lod !== 0) farParts.push(lod === 1 ? geo : geo.clone());
+      }
     }
 
     if (this.farFaces && farHead && faceFit) for (const { slot, shade, geometry } of farFace(farHead.geo, faceFit)) {
@@ -1156,6 +1254,8 @@ export class CharacterBatch {
       grip: gripFrame(scene, hand),
       faceFit,
       ownHair,
+      capsules,
+      helperDims,
     };
 
     this.boneCount = bones.length;
@@ -1273,6 +1373,8 @@ function clamp01(v: number): number {
  */
 export interface CharacterPoser {
   pose(dt: number, clips: Pose, rig: THREE.Object3D): void;
+  /** Optional post-apply hook (e.g. `keepHandsOut` arm guard) invoked after `pose.apply()` writes bone rotations. */
+  afterApply?(dt: number, rig: THREE.Object3D): void;
 }
 
 /** Seeds for faces: apart from any random numbers a game draws. */
@@ -1305,6 +1407,10 @@ export class CharacterModel {
   private template: CharacterTemplate | null = null;
   private rig: THREE.Object3D | null = null;
   private bones: THREE.Object3D[] = [];
+  private helperUpdate: (() => void) | null = null;
+  private _capsules: readonly BodyCapsule[] | null = null;
+  /** Pre-fitted torso/thigh capsules for `keepHandsOut` (when `CharacterBodiesOptions.bodyCapsules` is enabled). */
+  get capsules(): readonly BodyCapsule[] | null { return this._capsules; }
   private bank: ClipBank | null = null;
   private pose: Pose | null = null;
   private animBones: Array<THREE.Object3D | null> = [];
@@ -1510,6 +1616,8 @@ export class CharacterModel {
     const t = (this.template = completeTemplate(input));
     this.rig = t.rig.clone(true);
     this.bones = t.boneNames.map((name) => this.rig!.getObjectByName(name) ?? this.rig!);
+    this._capsules = t.capsules ?? null;
+    this.helperUpdate = t.helperDims ? bindHumanoidHelpers(this.rig, t.helperDims) : null;
     this.walkSpeed = t.walkSpeed;
     this.runSpeed = t.runSpeed;
     this.bank = t.bank;
@@ -1652,6 +1760,7 @@ export class CharacterModel {
     this.act.apply(pose, bank.upper, block);
     this.over?.pose(dt, pose, this.rig);
     pose.apply(this.animBones);
+    this.over?.afterApply?.(dt, this.rig);
 
     for (const r of this.fakeRest) r.bone.quaternion.copy(r.q);
     if (this.fakeAim > 0.01) {
@@ -1677,6 +1786,7 @@ export class CharacterModel {
     }
     this.wasDown = lyingDown;
     if (this.followBlend > 0) this.blendFromFollowed(dt);
+    if (this.helperUpdate && !this.lodFar) this.helperUpdate();
     this.rig.updateMatrixWorld(true);
   }
 
@@ -2151,6 +2261,10 @@ export interface CharacterBodiesOptions {
   moreClips?: (kind: BodyKind, rig: THREE.Object3D) => readonly THREE.AnimationClip[];
   /** Faces that move for the people nearest (needs an eye and `dt` in `flushAll`); default none. */
   faces?: CharacterFaceOptions | null;
+  /** Opt-in 26 procedural helper bones on near-LOD characters (same vertex layout & shader; default `false`). */
+  helpers?: boolean;
+  /** Opt-in pre-fitted torso/thigh capsules for `keepHandsOut` (default `false`). */
+  bodyCapsules?: boolean;
 }
 
 const byDistance = (a: CharacterModel, b: CharacterModel): number => a.lodDistance * (a.lively ? 0.9 : 1) - b.lodDistance * (b.lively ? 0.9 : 1);
@@ -2188,6 +2302,8 @@ export class CharacterBodies {
       b.heldWeaponDefs = heldDefs;
       b.lod = opts.lod ?? null;
       b.moreClips = opts.moreClips ?? null;
+      if (opts.helpers) b.helpers = true;
+      if (opts.bodyCapsules) b.bodyCapsules = true;
       scene.add(b.mesh, b.farMesh);
       batches[kind] = b;
     }
