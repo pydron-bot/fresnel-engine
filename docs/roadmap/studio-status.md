@@ -1,5 +1,11 @@
 # Studio work log
 
+## 393 revision · feat/studio-first-hour · 33562d81e
+
+[Phone Play, gold, trees and desktop offline](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-hour/docs/roadmap/studio-proof/first-ten/README.md#second-visit-with-the-finished-starter-art). Both sizes passed again. Each single file grew 273,813 bytes. Three pines share one editable GLB of 203,360 bytes and 1,398 triangles, with the saved mesh used on every tier until redesigned. Earlier cone props stay unchanged. The coin uses the brushed aluminum recipe, a gold tint, raised rims and a reduced-motion check. Guard details in published game is off by default for scene patrols. Existing component games with Watch keep their display.
+
+Typecheck passed after the revision. The earlier full suite passed 7,317 with one existing skip. Browser checks continuing, including a rerun of home after the site build. The project smoke printed Studio projects ok after its calling shell was interrupted. Suggested note — Start a scene with a cottage, designer pines, a patrol, a sound and a turning gold coin. Download it to play offline.
+
 ## 403 revision · feat/lathe-drawings-3 · c831a14ed
 
 Separate left and right eye marks in all three men's body drawings. The denim normal is present since cb34e9af3. Added the actual rows for all eight angles to [wardrobe.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-3/docs/lathe/wardrobe.md). The knit back-left ankle measurement needed comparing each trouser leg separately because the strongest edge swapped sides. Corresponding seams remain within four pixels. Repeated the revised drawings.py checks on all six folders. Zero errors and the same short rear neck caution.
