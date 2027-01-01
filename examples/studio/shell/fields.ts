@@ -100,6 +100,19 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
+  if (n.soundPoint) {
+    type Spot = NonNullable<Item['soundPoint']>;
+    const set = (changeTo: Partial<Spot>) =>
+      change('Edit sound point', m => Object.assign(m.soundPoint!, changeTo));
+    panel.append(
+      make('h3', 'Sound point'),
+      choice('Sound', [['chime', 'Wind chimes'], ['bell', 'Harbour bell'], ['birds', 'Bird calls']],
+        n.soundPoint.voice, voice => set({voice: voice as Spot['voice']})),
+      numberField('Range (m)', n.soundPoint.radius, radius => set({radius}), 1, 1, 60),
+      numberField('Volume (%)', 100 * n.soundPoint.volume, level => set({volume: level / 100}), 1, 0, 100),
+      make('small', 'Drag the amber marker or enter its position. In Play, walk closer to hear it.'),
+    );
+  }
   if (n.effect) {
     const rule = n.effectRule;
     const set = (value?: Item['effectRule']) => change('Set effect rule', (o) => {
@@ -135,6 +148,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
     ),
   );
   for (const key of ['position', 'rotation', 'scale'] as const) {
+    if (n.soundPoint && key !== 'position') continue;
     const angle = key === 'rotation';
     const values = angle
       ? (new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(n.rotation)).toArray().slice(0, 3) as number[])
@@ -164,6 +178,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
+  if (n.soundPoint || n.patrolPath) return;
   if (n.parent === null && !n.light) {
     panel.append(
       make('h3', 'Handling'),

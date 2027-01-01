@@ -1,0 +1,58 @@
+    ms  Action or wait
+  4013  phone
+   231  #project-new
+  4849  set:@Name=Quay
+   138  Start editing
+  5759  ready
+   130  #new
+    27  seen:!Blank scene
+   111  !Blank scene
+   110  Create
+   112  ready
+   128  Tree
+   168  Add object
+    82  Cancel
+    87  at:334,78
+   100  #new
+   119  !Building designer
+  1481  seen:Save building
+  1171  [data-kind=cottage]
+    40  set:@Building name=Gatehouse
+   564  Save building
+   360  off:.buildShop
+   702  ready
+    98  Place in scene
+   288  ready
+    78  Inspect
+    76  set:@Rotation Y=90
+   114  ready
+   156  Material shelf
+   199  Old Barn Planks
+    67  set:@Wear=72
+   149  Apply
+   313  ready
+    73  Assets
+   103  Close Assets
+   165  #new
+   215  !Night watch
+     6  ready
+   864  Inspect
+    82  Draw patrol
+    41  at:310,310
+   122  ready
+    66  at:318,534
+   284  ready
+    86  Done
+   574  #play
+  1120  #play
+     8  ready
+   628  #project
+  2482  seen:Publish game
+    89  Publish game
+  1931  seen:!Single file
+    53  !Single file
+   261  !Download
+   300  wait:300
+  1266  download
+   378  Play
+  1202  wait:1200

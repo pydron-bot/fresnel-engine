@@ -175,6 +175,10 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     return layout;
   }
   layout=location.kind==='entities'?await componentScene(location.id):saved(documents.get(setting) as Layout);
+  if (location.kind === 'scene') {
+    try { checkGuards(nodes(layout)); }
+    catch (error) { throw new PublishError((error as Error).message, location.id); }
+  }
   // The manifest walk above already read and checked each reachable file and asset.
   // Resolve each level once, even for a round trip to the start.
   const stages:Stages=Object.create(null);
