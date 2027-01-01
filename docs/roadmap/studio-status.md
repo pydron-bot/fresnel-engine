@@ -1,5 +1,11 @@
 # Studio work log
 
+## 403 revision · feat/lathe-drawings-3 · c831a14ed
+
+Separate left and right eye marks in all three men's body drawings. The denim normal is present since cb34e9af3. Added the actual rows for all eight angles to [wardrobe.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-3/docs/lathe/wardrobe.md). The knit back-left ankle measurement needed comparing each trouser leg separately because the strongest edge swapped sides. Corresponding seams remain within four pixels. Repeated the revised drawings.py checks on all six folders. Zero errors and the same short rear neck caution.
+
+393 follow-up in progress. Will merge the pine, guard and coin refinements forward into 394.
+
 ## 394 · working game loop · feat/studio-collect · ab250ca20
 
 Plain scenes now offer Collectible, Gate and Goal in Add object. Inspect changes Gold to Apple or Key or makes a standalone GLB a pickup. The existing pickup keys, moving barriers, Logic sounds and course finish drive the counter and goal. The highest gate threshold applies even if you walk around it. Studio Play and the downloaded HTML each reached the custom message and reset to 0 / 2 at 390 × 844. Recorded two clicks, gate bass and finish bell via Web Audio in both. No device speaker check. 72 focused tests passed. ZIP reopening, desktop and regression checks still running. Suggested note — Collect objects, open a gate and finish your first game without writing code.
