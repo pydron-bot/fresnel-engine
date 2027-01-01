@@ -46,6 +46,8 @@ function drawPlan() {
   const width = rotate ? h : w,
     height = rotate ? w : h;
   const scale = Math.min((width - 36) / p.width, (height - 58) / p.depth);
+  // A window too low for the margins has no room for a plan, and an arc with a negative radius throws.
+  if (scale <= 0) return;
   c.scale(ratio, ratio);
   c.translate(w / 2, h / 2);
   if (rotate) c.rotate(Math.PI / 2);
