@@ -125,6 +125,8 @@ export function startReport(page: { curbsideBootTimings?: BootRecord[]; curbside
     const longest = (parallel: boolean): string => first.steps.filter((x) => !!x.parallel === parallel)
       .sort((a, b) => b.ms - a.ms).slice(0, 5).map((x) => `${x.step} ${s(x.ms)}`).join(', ');
     out.push(`${first.map} ready after ${s(first.total)}`, `longest steps: ${longest(false)}`, `beside them: ${longest(true)}`);
+    const why = typeof first.notes.backendWhy === 'string' ? first.notes.backendWhy : '';
+    if (why.includes('after a stop')) out.push(why);
   } else out.push('not over');
   const book = page.curbsidePage?.roadShaders;
   if (book) out.push(`shader book: fits ${Math.round(book.fits * 100)} %, ${book.loading} while loading, ${book.idle} at rest, ${book.near} left for the towns next door, ${book.left} in all`);

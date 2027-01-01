@@ -5,8 +5,7 @@ import { street } from './street';
 import { fitPiece, people, type Adult } from './cast';
 import { hair, roots, crop } from './hair';
 import { dress, type OutfitPreset } from './body';
-import type { EverydayOutfitId } from '../../src/experimental/cloth/dress';
-import type { Pose } from './mesh';
+import { smooth, type Pose } from './mesh';
 import image from './diffuse.jpg?url';
 
 const canvas = document.querySelector('canvas')!;
@@ -33,6 +32,12 @@ const lighting = [
   [0xffba70, 4.7, 0, 3, 1.1, 0x8cafff, 0xa8867b, 0.65, 0x161628],
   [0xabc8ff, 1.35, -1, 1, -0.25, 0x8aabff, 0xae9299, 1.45, 0x506895],
   [0xf0f7ff, 3.7, -0.35, -1.3, 1.05, 0x6587d2, 0x6c5a53, 0.5, 0x10121e],
+  // Matched white sources for checking which highlights move with the key.
+  ...[
+    [-3, 0.75, 0.95],
+    [3, 0.75, 0.95],
+    [0, 0.75, -3],
+  ].map((p) => [0xffffff, 3.35, ...p, 0xffffff, 0xffffff, 0.68, 0x858993]),
 ];
 const picker = document.querySelector<HTMLSelectElement>('#person')!;
 const url = new URL(location.href);
@@ -40,10 +45,13 @@ picker.value = url.searchParams.get('person') ?? '';
 if (picker.selectedIndex < 0) picker.selectedIndex = 0;
 const id = picker.value as Adult | '';
 const adult = id ? people[id] : undefined;
-const atlases = import.meta.glob<string>(['./brick.jpg', './indigo.jpg', './sage.jpg'], {
-  query: '?url',
-  import: 'default',
-});
+const atlases = import.meta.glob<string>(
+  ['./brick.jpg', './indigo.jpg', './sage.jpg', './sienna.jpg', './petrol.jpg', './cornflower.jpg'],
+  {
+    query: '?url',
+    import: 'default',
+  },
+);
 const atlas = await new T.TextureLoader().loadAsync(id ? await atlases['./' + id + '.jpg']() : image);
 atlas.colorSpace = T.SRGBColorSpace;
 atlas.anisotropy = 4;
@@ -51,7 +59,6 @@ const tier = document.querySelector<HTMLSelectElement>('#tier')!;
 const view = document.querySelector<HTMLSelectElement>('#view')!;
 const smileButton = document.querySelector<HTMLButtonElement>('#smile')!;
 const outfitPicker = document.querySelector<HTMLSelectElement>('#outfit')!;
-const wardrobePicker = document.querySelector<HTMLSelectElement>('#wardrobe')!;
 const windSlider = document.querySelector<HTMLInputElement>('#wind')!;
 const bareButton = document.querySelector<HTMLButtonElement>('#bare')!;
 bareButton.onclick = () => {
@@ -60,28 +67,58 @@ bareButton.onclick = () => {
 };
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 const closeSkin = new Map<boolean, StudioSkinHandle>();
+// Paint the short growth into the rest surface, so the hairline follows
+// the same skin through a head turn and through the walking animation.
+function nape(mesh: T.Mesh<T.BufferGeometry, T.Material>) {
+  const pos = mesh.geometry.attributes.position;
+  const color = new T.Float32BufferAttribute(new Float32Array(3 * pos.count), 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) * 3200,
+      y = 425 - pos.getY(i) * 3200;
+    const rear = -pos.getZ(i) * 3200;
+    const edge = 733 - 0.0029 * x * x + 6 * Math.sin(x * 0.13);
+    const amount = smooth(rear, 10, 114) * (1 - smooth(y, edge - 93, edge + 14));
+    color.setXYZ(i, 1 - amount * 0.957, 1 - amount * 0.939, 1 - amount * 0.908);
+  }
+  mesh.geometry.setAttribute('color', color);
+  mesh.material.vertexColors = true;
+}
 function create(phone: boolean, street = false, outfit: OutfitPreset = 'default') {
+  const cropped = id === 'brick' || id === 'sienna';
   const ocular = eyes(phone, adult?.iris, adult?.brows);
-  const skin = face(phone, street);
+  const skin = face(phone, street, id === 'sienna');
   // Reserve the close skin shader for portrait distances. The walking
   // model keeps its simpler material, including the two near levels.
   const handle = street
     ? undefined
     : createStudioSkinMaterial(atlas, {
         phone,
+        sculpted: id === 'sienna',
         delight: 0,
-        relief: id === 'sage' ? 0.88 : 0.65,
-        crease: id === 'sage' ? 1.2 : 0,
+        relief: id === 'sage' || id === 'petrol' ? 0.88 : 0.65,
+        crease: id === 'sage' ? 1.2 : id === 'petrol' ? 0.65 : 0,
       });
-  const head = skin.build(handle?.material ?? complexion(atlas), 'Face');
+  const head = skin.build(handle?.material ?? complexion(atlas, false, id === 'sienna'), 'Face');
   const pieces = [
     head,
     ocular.eyes,
     smile(ocular.lashes, phone),
-    ...dress(atlas, phone, street, id === 'brick', outfit),
-    id === 'brick' ? crop(phone, people.brick.hair) : hair(phone, street, adult?.hair),
-    roots(phone, adult?.brows, id !== 'brick'),
+    ...dress(
+      atlas,
+      phone,
+      street,
+      cropped || id === 'cornflower',
+      outfit,
+      outfit === 'default' && (id === 'sienna' || id === 'petrol' || id === 'cornflower') ? id : undefined,
+    ),
+    cropped
+      ? crop(phone, people[id].hair, id === 'sienna')
+      : hair(phone, street, adult?.hair, id === 'petrol' ? 'silver' : id === 'cornflower' ? 'curl' : 'bob'),
+    roots(phone, adult?.brows, !cropped),
   ];
+  if (id === 'cornflower') {
+    for (const { mesh } of pieces) if (mesh.name === 'Face' || mesh.name === 'Neck') nape(mesh);
+  }
   if (id) for (const part of pieces) fitPiece(part, id, street);
   if (handle) {
     closeSkin.set(phone, handle);
@@ -132,9 +169,9 @@ function render(
   (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
-  const wardrobe = (wardrobePicker?.value || 'none') as EverydayOutfitId;
   const wind = Number(windSlider.value) / 100;
-  const distance = view.selectedIndex - 5;
+  const close = view.selectedIndex >= 9;
+  const distance = close ? 0 : view.selectedIndex - 5;
   motion.hidden = distance < 0;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
@@ -142,17 +179,26 @@ function render(
     for (const p of current) p.mesh.removeFromParent();
     current = [];
     const level = distance === 0 ? Number(phone) : distance;
-    const lk = `${level}:${outfit}:${wardrobe}`;
+    const lk = `${level}:${outfit}`;
     if (!levels.has(lk))
-      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit, wardrobe));
+      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit));
     visible = levels.get(lk)!;
     scene.add(visible.group);
     visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
-    const radius = [2, 5, 15, 40][distance];
-    camera.setFocalLength(distance === 0 ? 24 : 31);
-    const aim = 0.855 * (adult?.height ?? 1);
+    const height = adult?.height ?? 1;
+    const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
+    camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
+    const aim = (inspection ? 1.32 : 0.865) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
+    if (close) {
+      const shoe = view.selectedIndex === 10;
+      const point = visible.focus(shoe);
+      point.y -= shoe ? 0.03 : 0.045;
+      if (shoe) point.z += 0.045;
+      camera.position.copy(point).add(new T.Vector3(0.31, 0.075, shoe ? 0.24 : 0.12));
+      camera.lookAt(point);
+    }
   } else {
     camera.setFocalLength(85);
     const bk = `${phone}:${outfit}`;
@@ -179,11 +225,18 @@ function render(
         const pos = geo.attributes.position;
         if (wind > 0) {
           for (let i = 0; i < pos.count; i++) {
-            const rx = basePos[i * 3], ry = basePos[i * 3 + 1], rz = basePos[i * 3 + 2];
-            const t = Math.max(0, Math.min(1, (-ry) / 0.16));
+            const rx = basePos[i * 3],
+              ry = basePos[i * 3 + 1],
+              rz = basePos[i * 3 + 2];
+            const t = Math.max(0, Math.min(1, -ry / 0.16));
             const flex = t * t;
             const ph = time * 3.1 + rx * 14 + rz * 9;
-            pos.setXYZ(i, rx + flex * wind * (0.036 + 0.02 * Math.sin(ph)), ry, rz + flex * wind * (-0.015 + 0.011 * Math.cos(ph)));
+            pos.setXYZ(
+              i,
+              rx + flex * wind * (0.036 + 0.02 * Math.sin(ph)),
+              ry,
+              rz + flex * wind * (-0.015 + 0.011 * Math.cos(ph)),
+            );
           }
           pos.needsUpdate = true;
           hairDirty.add(geo);
@@ -223,7 +276,13 @@ function tick(ms: number) {
   );
   frame = requestAnimationFrame(tick);
 }
-motion.onchange = rig.onchange = view.onchange = tier.onchange = outfitPicker.onchange = wardrobePicker.onchange = windSlider.oninput = () => render();
+motion.onchange =
+  rig.onchange =
+  view.onchange =
+  tier.onchange =
+  outfitPicker.onchange =
+  windSlider.oninput =
+    () => render();
 smileButton.onclick = () => {
   smiling = !smiling;
   smileButton.setAttribute('aria-pressed', String(smiling));
@@ -245,6 +304,13 @@ Object.assign(window, {
     rig.selectedIndex = 0;
     return render({}, seconds, angle);
   },
+  halfFigure: (phone: boolean, angle: number) => {
+    tier.selectedIndex = Number(phone);
+    view.selectedIndex = 5;
+    motion.value = 'Rest';
+    rig.selectedIndex = 0;
+    return render({}, 0, angle, { distance: 1.1, azimuth: angle, bare: false });
+  },
   hairline: (phone: boolean, distance: number, azimuth: number, bare: boolean, light = 0) => {
     tier.selectedIndex = Number(phone);
     rig.selectedIndex = light;
@@ -257,8 +323,12 @@ Object.assign(window, {
     view.selectedIndex = angle;
     return render(pose);
   },
-  setOutfit: (o: OutfitPreset) => { outfitPicker.value = o; return render(); },
-  setWardrobe: (w: EverydayOutfitId) => { wardrobePicker.value = w; return render(); },
-  clothStats: () => visible?.dressed ? { ...visible.dressed.stats, minClearanceM: visible.dressed.measureClearance() } : null,
-  setWind: (w: number, t = lastTime) => { windSlider.value = String(Math.round(w * 100)); return render({}, t); },
+  setOutfit: (o: OutfitPreset) => {
+    outfitPicker.value = o;
+    return render();
+  },
+  setWind: (w: number, t = lastTime) => {
+    windSlider.value = String(Math.round(w * 100));
+    return render({}, t);
+  },
 });

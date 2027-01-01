@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { watchPageHidden } from '../../core/lightingHealth';
+import { hasRecentRecovery, recoveryStores, type RecoveryStores } from '../../core/rendererRecovery';
 import { installAttributeUploadSkip } from './attributeUploads';
 import { installDfgGuard, watchDfgTable } from './dfgGuard';
 import { installFlatSwizzles } from './flatSwizzles';
@@ -46,6 +47,16 @@ export interface GpuRendererOptions {
   skipUnchangedAttributes?: boolean;
   /** Apply the remaining three r188 leak workarounds (`installGpuLeakWorkarounds`). Default true. */
   leakWorkarounds?: boolean;
+  /** Override whether this start follows a GPU loss recovery (defaults to checking `RendererRecovery`'s record). */
+  afterLoss?: boolean;
+  /** Game-specific `RendererRecovery` storage key to check alongside `LAST_RECOVERY_KEY`. */
+  recoveryKey?: string;
+  /** Storage override for `RendererRecovery` checks (used by tests). */
+  recoveryStores?: RecoveryStores;
+  /** Wait between `requestAdapter()` retries after a GPU loss, ms. Default {@link ADAPTER_RETRY_MS} (500). */
+  adapterRetryMs?: number;
+  /** Maximum total wait for `requestAdapter()` retries after a GPU loss, ms. Default {@link ADAPTER_MAX_WAIT_MS} (5000). */
+  adapterMaxWaitMs?: number;
   /** Extra `WebGPURenderer` parameters. */
   rendererParams?: Record<string, unknown>;
 }
@@ -66,28 +77,69 @@ export interface GpuRendererInfo {
   fellBack: boolean;
 }
 
+/** Delay between `requestAdapter()` retries when starting right after a GPU loss, ms. */
+export const ADAPTER_RETRY_MS = 500;
+/** Total time budget for `requestAdapter()` retries after a GPU loss before falling back to WebGL 2, ms. */
+export const ADAPTER_MAX_WAIT_MS = 5000;
+
 export type GpuPowerPreference = 'high-performance' | 'low-power';
 type AdapterLike = { limits?: Record<string, number> };
 type GpuLike = { requestAdapter(o?: object): Promise<AdapterLike | null> };
 
+function limitsFromAdapter(adapter: AdapterLike | null, cap = 32): Record<string, number> {
+  const requiredLimits: Record<string, number> = {};
+  const lim = adapter?.limits;
+  if (lim) {
+    if ((lim.maxSampledTexturesPerShaderStage ?? 16) > 16) {
+      requiredLimits.maxSampledTexturesPerShaderStage = Math.min(cap, lim.maxSampledTexturesPerShaderStage);
+    }
+    if ((lim.maxSamplersPerShaderStage ?? 16) > 16) {
+      requiredLimits.maxSamplersPerShaderStage = Math.min(cap, lim.maxSamplersPerShaderStage);
+    }
+  }
+  return requiredLimits;
+}
+
+async function requestAdapterSafe(gpu: GpuLike, powerPreference: GpuPowerPreference): Promise<AdapterLike | null> {
+  try {
+    return await gpu.requestAdapter({ powerPreference });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ask for a WebGPU adapter. On an ordinary first start, return immediately on `null` (zero wait). Only when
+ * `afterLoss` is true (a start after `RendererRecovery` recorded a loss), retry every `retryMs` up to `maxWaitMs`.
+ */
+async function acquireGpuAdapter(
+  gpu: GpuLike,
+  powerPreference: GpuPowerPreference,
+  afterLoss: boolean,
+  retryMs = ADAPTER_RETRY_MS,
+  maxWaitMs = ADAPTER_MAX_WAIT_MS,
+): Promise<{ adapter: AdapterLike | null; refused: number }> {
+  let adapter = await requestAdapterSafe(gpu, powerPreference);
+  if (adapter) return { adapter, refused: 0 };
+  let refused = 1;
+  if (!afterLoss) return { adapter: null, refused };
+  let waited = 0;
+  while (waited < maxWaitMs) {
+    const step = Math.min(retryMs, maxWaitMs - waited);
+    await new Promise<void>((r) => setTimeout(r, step));
+    waited += step;
+    adapter = await requestAdapterSafe(gpu, powerPreference);
+    if (adapter) return { adapter, refused };
+    refused++;
+  }
+  return { adapter: null, refused };
+}
+
 /** Probe the adapter and build the `requiredLimits` Render Lab requests (up to `cap`, default 32). */
 export async function negotiateGpuLimits(cap = 32, powerPreference: GpuPowerPreference = 'high-performance'): Promise<Record<string, number>> {
-  const requiredLimits: Record<string, number> = {};
   const gpu = typeof navigator !== 'undefined' ? (navigator as Navigator & { gpu?: GpuLike }).gpu : undefined;
-  if (!gpu) return requiredLimits;
-  try {
-    const adapter = await gpu.requestAdapter({ powerPreference });
-    const lim = adapter?.limits;
-    if (lim) {
-      if ((lim.maxSampledTexturesPerShaderStage ?? 16) > 16) {
-        requiredLimits.maxSampledTexturesPerShaderStage = Math.min(cap, lim.maxSampledTexturesPerShaderStage);
-      }
-      if ((lim.maxSamplersPerShaderStage ?? 16) > 16) {
-        requiredLimits.maxSamplersPerShaderStage = Math.min(cap, lim.maxSamplersPerShaderStage);
-      }
-    }
-  } catch { /* fall back to default limits */ }
-  return requiredLimits;
+  if (!gpu) return {};
+  return limitsFromAdapter(await requestAdapterSafe(gpu, powerPreference), cap);
 }
 
 /** True when `renderer` runs on the WebGPU backend (false on the WebGL 2 fallback). */
@@ -149,30 +201,60 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   const forceWebGL = !!opts.forceWebGL;
   const powerPreference = opts.powerPreference ?? 'high-performance';
   const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
-  const requiredLimits = forceWebGL ? {} : await negotiateGpuLimits(opts.maxStageBindings ?? 32, powerPreference);
+  const gpu = typeof navigator !== 'undefined' ? (navigator as Navigator & { gpu?: GpuLike }).gpu : undefined;
+  const hasGpu = !!gpu;
+  const afterLoss = opts.afterLoss ?? hasRecentRecovery(opts.recoveryStores ?? recoveryStores(), opts.recoveryKey);
+  const customAdapter = !!(opts.rendererParams && 'adapter' in opts.rendererParams && opts.rendererParams.adapter);
+  let refused = 0;
+  let requiredLimits: Record<string, number> = {};
+  let adapterMissing = false;
+  if (!forceWebGL && gpu) {
+    const probe = await acquireGpuAdapter(
+      gpu,
+      powerPreference,
+      afterLoss,
+      opts.adapterRetryMs ?? ADAPTER_RETRY_MS,
+      opts.adapterMaxWaitMs ?? ADAPTER_MAX_WAIT_MS,
+    );
+    refused = probe.refused;
+    requiredLimits = limitsFromAdapter(probe.adapter, opts.maxStageBindings ?? 32);
+    adapterMissing = !probe.adapter && !customAdapter;
+  }
   const base = { antialias: opts.antialias ?? false, powerPreference, ...(opts.rendererParams ?? {}) };
 
   let fellBack = false;
   let initError = '';
-  let renderer = new THREE.WebGPURenderer({ ...base, forceWebGL, requiredLimits } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
-  try {
-    await renderer.init();
-  } catch (e) {
-    if (!forceWebGL) {
-      console.warn('WebGPU init failed; retrying automatically with WebGL 2 backend:', e);
-      initError = String((e as Error)?.message ?? e).slice(0, 200);
-      try { renderer.dispose(); } catch { /* ignore */ }
-      fellBack = true;
-      renderer = new THREE.WebGPURenderer({ ...base, forceWebGL: true } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
-      try {
-        await renderer.init();
-      } catch (e2) {
-        onFatal(`Could not start WebGPU or WebGL 2 renderer:\n${(e2 as Error).message ?? e2}`);
-        throw e2;
+  let renderer: THREE.WebGPURenderer;
+  if (!forceWebGL && adapterMissing) {
+    fellBack = true;
+    renderer = new THREE.WebGPURenderer({ ...base, forceWebGL: true } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
+    try {
+      await renderer.init();
+    } catch (e2) {
+      onFatal(`Could not start WebGPU or WebGL 2 renderer:\n${(e2 as Error).message ?? e2}`);
+      throw e2;
+    }
+  } else {
+    renderer = new THREE.WebGPURenderer({ ...base, forceWebGL, requiredLimits } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
+    try {
+      await renderer.init();
+    } catch (e) {
+      if (!forceWebGL) {
+        console.warn('WebGPU init failed; retrying automatically with WebGL 2 backend:', e);
+        initError = String((e as Error)?.message ?? e).slice(0, 200);
+        try { renderer.dispose(); } catch { /* ignore */ }
+        fellBack = true;
+        renderer = new THREE.WebGPURenderer({ ...base, forceWebGL: true } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
+        try {
+          await renderer.init();
+        } catch (e2) {
+          onFatal(`Could not start WebGPU or WebGL 2 renderer:\n${(e2 as Error).message ?? e2}`);
+          throw e2;
+        }
+      } else {
+        onFatal(`Could not start WebGL 2 renderer:\n${(e as Error).message ?? e}`);
+        throw e;
       }
-    } else {
-      onFatal(`Could not start WebGL 2 renderer:\n${(e as Error).message ?? e}`);
-      throw e;
     }
   }
   const isWebGPU = isWebGpuBackend(renderer);
@@ -209,12 +291,16 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
     ev.preventDefault();
     lost('WebGL 2 context lost (browser reclaimed GPU memory).');
   });
-  const hasGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
   const backendWhy = isWebGPU
-    ? 'Rendering with WebGPU. Add ?backend=webgl to the address to compare three\'s WebGL 2 fallback.'
+    ? refused > 0
+      ? `Rendering with WebGPU after a stop (adapter refused ${times(refused)} before starting). Add ?backend=webgl to the address to compare three's WebGL 2 fallback.`
+      : 'Rendering with WebGPU. Add ?backend=webgl to the address to compare three\'s WebGL 2 fallback.'
     : forceWebGL ? 'WebGL 2 forced by ?backend=webgl (WebGPURenderer\'s fallback backend). Remove it to use WebGPU where the browser has it.'
-      : hasGpu ? `This browser has WebGPU but it did not start${initError ? ` (${initError})` : ' (no usable adapter)'}, so WebGPURenderer fell back to its WebGL 2 backend.`
-        : 'This browser has no WebGPU, so WebGPURenderer fell back to its WebGL 2 backend.';
+      : hasGpu && afterLoss && adapterMissing
+        ? `WebGPU asked for after a stop, refused ${times(refused)}, WebGL 2 used.`
+        : hasGpu ? `This browser has WebGPU but it did not start${initError ? ` (${initError})` : ' (no usable adapter)'}, so WebGPURenderer fell back to its WebGL 2 backend.`
+          : 'This browser has no WebGPU, so WebGPURenderer fell back to its WebGL 2 backend.';
   return {
     renderer,
     isWebGPU,

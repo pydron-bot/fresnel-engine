@@ -1,3 +1,4 @@
+import { diffuseSkin, facialRelief } from './skinLayers';
 import * as T from 'three/webgpu';
 import { attribute, texture, uv, mix, normalMap, vec2, vec3, float } from 'three/tsl';
 import { Surface, xyz, curve, smooth, lerp, canvasMap, type Vertex } from './mesh';
@@ -107,18 +108,18 @@ function skin(x: number, y: number, d: number, sx: number, sy: number, lower = f
   };
 }
 const xlines = [
-  0, 9, 16, 23, 30, 39, 46, 52, 58, 65, 72, 79, 86, 93, 100, 107, 114, 121, 128, 135, 142, 148, 153, 161, 172, 182,
-  192, 202, 211, 218, 223, 226, 229, 230,
+  0, 9, 16, 23, 30, 39, 46, 52, 58, 65, 72, 79, 86, 93, 100, 107, 114, 121, 128, 135, 142, 148, 153, 161, 172, 182, 192,
+  202, 211, 218, 223, 226, 229, 230,
 ];
 const phoneXlines = [0, 16, 30, 52, 65, 79, 86, 100, 114, 128, 142, 153, 172, 192, 211, 223, 230];
 const rows = [
-  43, 54, 86, 120, 155, 195, 225, 255, 295, 325, 350, 370, 388, 398, 405, 410, 444, 450, 460, 470, 481, 495, 512,
-  525, 535, 543, 550, 557, 562, 567, 574, 580, 588, 600, 615, 624, 633, 641, 649, 655, 659, 659, 664, 672, 682,
-  692, 700, 715, 730, 744, 759, 771, 782, 790, 797, 801, 804,
+  43, 54, 86, 120, 155, 195, 225, 255, 295, 325, 350, 370, 388, 398, 405, 410, 444, 450, 460, 470, 481, 495, 512, 525,
+  535, 543, 550, 557, 562, 567, 574, 580, 588, 600, 615, 624, 633, 641, 649, 655, 659, 659, 664, 672, 682, 692, 700,
+  715, 730, 744, 759, 771, 782, 790, 797, 801, 804,
 ];
 const phoneRows = [
-  43, 86, 155, 225, 295, 350, 388, 405, 410, 444, 460, 481, 512, 543, 562, 580, 600, 624, 641, 655, 659, 659, 672,
-  692, 715, 744, 771, 790, 804,
+  43, 86, 155, 225, 295, 350, 388, 405, 410, 444, 460, 481, 512, 543, 562, 580, 600, 624, 641, 655, 659, 659, 672, 692,
+  715, 744, 771, 790, 804,
 ];
 const split = (a: number[], n: number) => [
   ...a.slice(1).flatMap((v, i) => Array.from({ length: n }, (_, j) => lerp(a[i], v, j / n))),
@@ -132,13 +133,10 @@ function contour(s: number, y: number, bottom: boolean) {
   const across = 1 - smooth(Math.abs(ax - 102.5), 50.5, 76);
   const fall = across * (1 - smooth(Math.abs(y - edge), 0, y <= 410 ? 49 : 39));
   const sy =
-    y +
-    (value - edge) * fall +
-    (seam(s) - 659) * (1 - smooth(Math.abs(y - 659), 0, 31)) * (1 - smooth(ax, 86, 108));
+    y + (value - edge) * fall + (seam(s) - 659) * (1 - smooth(Math.abs(y - 659), 0, 31)) * (1 - smooth(ax, 86, 108));
   const x = (s * width(sy)) / 230;
   const inEye =
-    (1 - smooth(Math.abs(ax - 102.5), 50.5, 66)) *
-    (1 - smooth(Math.min(Math.abs(y - 410), Math.abs(y - 444)), 0, 21));
+    (1 - smooth(Math.abs(ax - 102.5), 50.5, 66)) * (1 - smooth(Math.min(Math.abs(y - 410), Math.abs(y - 444)), 0, 21));
   const eye = 870 + (ax - 100) ** 2 * 0.009 + (sy - 426) ** 2 * 0.009 + (ax - 100) * 0.12;
   const d = lerp(depth(s, sy), eye - 2, inEye);
   const sx = lerp(x, s, (1 - smooth(ax, 153, 190)) * smooth(y, 320, 390) * (1 - smooth(y, 680, 771)));
@@ -155,10 +153,14 @@ function contour(s: number, y: number, bottom: boolean) {
 }
 // Very fine tangent-space relief with an independent roughness channel.
 // The same pore tile wraps the neck without stretching the diffuse atlas.
-export function complexion(map: T.Texture, neck = false) {
+export function complexion(map: T.Texture, neck = false, sculpted = false) {
   const m = new T.MeshSSSNodeMaterial({ side: T.DoubleSide, ior: 1.38 });
   const side = attribute('portraitSide', 'vec3');
-  const base = neck ? texture(map, uv()).rgb : mix(texture(map, uv()).rgb, texture(map, side.xy).rgb, side.z);
+  const base = sculpted
+    ? diffuseSkin(map, neck)
+    : neck
+      ? texture(map, uv()).rgb
+      : mix(texture(map, uv()).rgb, texture(map, side.xy).rgb, side.z);
   const relief = canvasMap(256, 256, (c) => {
     const a = c.createImageData(256, 256);
     let seed = 6;
@@ -174,6 +176,11 @@ export function complexion(map: T.Texture, neck = false) {
   m.colorNode = base;
   m.roughnessNode = detail.a;
   m.normalNode = normalMap(detail.rgb, vec2(0.33, 0.33));
+  if (sculpted && !neck) {
+    const face = facialRelief();
+    m.aoNode = face.shade;
+    m.normalNode = face.normal;
+  }
   m.thicknessColorNode = base.mul(vec3(1, 0.24, 0.11));
   m.thicknessAttenuationNode = float(0.08);
   m.thicknessAmbientNode = float(0.31);
@@ -190,7 +197,7 @@ export function scalp(s: number, y: number, back = false) {
   const d = 1200 - contour(230, y, false).p.z * 3200;
   return xyz(width(y) * Math.sin(a), y, d + Math.cos(a) * reachAt(y));
 }
-export function face(phone: boolean, street = false) {
+export function face(phone: boolean, street = false, ears = false) {
   const g = new Surface(),
     n = phone ? 1 : 2;
   const xx = phone ? phoneXlines : split(xlines, n);
@@ -211,7 +218,13 @@ export function face(phone: boolean, street = false) {
             b = a + 1,
             d = c - 1;
           if (sign === 1) g.indices.push(a, d, b, b, d, c);
-          else g.indices.push(a, b, d, d, b, c);
+          else {
+            // Share the centre column, just as we already share the temples.
+            // With separate indices the lit and shaded halves never average
+            // their normals, even after the expression changes.
+            const seam = i === 1 ? offset : 0;
+            g.indices.push(a - seam, b, d - seam, d - seam, b, c);
+          }
         }
       }),
     );
@@ -241,6 +254,35 @@ export function face(phone: boolean, street = false) {
       }
     }
     prev = row;
+  }
+  // The short crop exposes the ear from the front. Lift the rim off the
+  // profile, rolling both edges into the head, and use the side UV throughout.
+  if (ears) {
+    // At the jaw a frontal projection stretches the whiskers horizontally.
+    for (const v of g.vertices)
+      if (v.side && v.uv) {
+        const across = Math.abs(v.uv[0] * 1536 - 350);
+        v.side[2] = Math.max(v.side[2], smooth(across, 90, 154) * smooth((1 - v.uv[1]) * 1024, 525, 628));
+      }
+    for (const sign of [-1, 1]) {
+      g.grid(
+        phone ? 9 : 20,
+        phone ? 8 : 22,
+        (u, v) => {
+          const t = 2 * v - 1;
+          const section = Math.sqrt(1 - t * t);
+          const d = 1228 + (u - 0.5) * 148 * section - 23 * t;
+          const y = 500 + 111 * t;
+          const rim = Math.sin(u * Math.PI) * section;
+          const flare = 1 - 0.32 * t - 0.35 * Math.cos(2 * Math.PI * (u - 0.38));
+          const x = width(y) - 24 + 70 * rim * flare;
+          const p = skin(sign * x, y, d, 0, y);
+          p.side![2] = 1;
+          return p;
+        },
+        sign < 0,
+      );
+    }
   }
   return g;
 }

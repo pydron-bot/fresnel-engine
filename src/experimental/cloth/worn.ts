@@ -1183,7 +1183,7 @@ export class WornClothRig {
     }
   }
 
-  syncMesh(panel: InternalPanel): void {
+  private syncMesh(panel: InternalPanel): void {
     if (!panel.geometry) return;
     const attr = panel.geometry.getAttribute('position') as THREE.BufferAttribute;
     const arr = attr.array as Float32Array;

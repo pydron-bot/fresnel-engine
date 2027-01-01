@@ -57,6 +57,9 @@
     <nav aria-label="Character controls">
       <select aria-label="Person" id="person">
         <option value="">Chestnut · 31</option>
+        <option value="sienna">Sienna · 40</option>
+        <option value="petrol">Petrol · 60</option>
+        <option value="cornflower">Cornflower · 23</option>
         <option value="brick">Brick · 46</option>
         <option value="sage">Sage · 71</option>
         <option value="indigo">Indigo · 26</option>
@@ -75,6 +78,8 @@
         <option>5 m</option>
         <option>15 m</option>
         <option>40 m</option>
+        <option>Cuff and hand</option>
+        <option>Shoe</option>
       </select>
       <select aria-label="Light" id="rig">
         <option>Studio</option>
@@ -82,25 +87,21 @@
         <option>Street lamp</option>
         <option>Evening</option>
         <option>Headlights</option>
+        <option>From left</option>
+        <option>From right</option>
+        <option>From behind</option>
       </select>
       <select id="motion" aria-label="Motion" hidden>
         <option>Idle</option>
         <option>Walk</option>
         <option>Run</option>
         <option>Turn</option>
-        <option>Sit</option>
         <option>Rest</option>
       </select>
       <select id="outfit" aria-label="Clothes">
-        <option value="default">Cotton + Denim</option>
+        <option value="default">Day clothes</option>
         <option value="wool">Wool Coat + Twill</option>
         <option value="jersey">Ribbed Knit + Indigo</option>
-      </select>
-      <select id="wardrobe" aria-label="Swinging cloth">
-        <option value="none">No extra cloth</option>
-        <option value="cardigan">Cardigan &amp; belt</option>
-        <option value="pleated-skirt">Pleated midi skirt</option>
-        <option value="wool-coat">Belted wool coat &amp; scarf</option>
       </select>
       <label style="display:flex;align-items:center;gap:6px;min-height:44px;padding:0 6px;font-size:14px">
         Wind <input id="wind" type="range" min="0" max="100" value="0" style="width:92px" aria-label="Wind strength" />

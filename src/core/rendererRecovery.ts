@@ -23,6 +23,8 @@ export interface RecoveryStores {
   local: Store | null;
 }
 
+/** Shared storage key written by {@link RendererRecovery} so `createGpuRenderer` knows a start follows a loss. */
+export const LAST_RECOVERY_KEY = 'fresnel.gpuRecovered';
 /** A loss this soon after a recovery isn't retried by itself, ms (starting again takes up to a minute on a phone). */
 export const RECOVERY_WINDOW = 150_000;
 /** Wait at most this long for the old GPU to be let go, ms. */
@@ -30,6 +32,7 @@ const RELEASE_WAIT = 1500;
 
 /** The page's storage, each null where the browser refuses it. */
 export function recoveryStores(): RecoveryStores {
+  if (typeof window === 'undefined') return { session: null, local: null };
   const get = (k: 'sessionStorage' | 'localStorage'): Store | null => {
     try {
       return window[k];
@@ -38,6 +41,21 @@ export function recoveryStores(): RecoveryStores {
     }
   };
   return { session: get('sessionStorage'), local: get('localStorage') };
+}
+
+/** True when `RendererRecovery` recorded a loss recovery under `key` (or {@link LAST_RECOVERY_KEY}) inside `windowMs`. */
+export function hasRecentRecovery(
+  stores: RecoveryStores,
+  key?: string,
+  windowMs = RECOVERY_WINDOW,
+  now = Date.now(),
+): boolean {
+  const keys = key && key !== LAST_RECOVERY_KEY ? [key, LAST_RECOVERY_KEY] : [LAST_RECOVERY_KEY];
+  for (const k of keys) {
+    const last = readTime(stores, k);
+    if (last !== null && now - last >= 0 && now - last < windowMs) return true;
+  }
+  return false;
 }
 
 export interface GpuReleasable {
@@ -157,6 +175,7 @@ export class RendererRecovery {
 
   private restore(now: number): void {
     writeTime(this.o.stores, this.o.key, now);
+    if (this.o.key !== LAST_RECOVERY_KEY) writeTime(this.o.stores, LAST_RECOVERY_KEY, now);
     void (async () => {
       try {
         await this.o.restore();

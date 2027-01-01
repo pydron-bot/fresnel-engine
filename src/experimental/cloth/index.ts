@@ -20,17 +20,3 @@ export {
   type FabricStyle,
   type FabricWeaveKind,
 } from './fabricMaterial';
-export {
-  EVERYDAY_OUTFITS,
-  createTailoredClothColliders,
-  dressPerson,
-  fitGarment,
-  type DressPersonInput,
-  type DressPersonOptions,
-  type DressTier,
-  type DressedPerson,
-  type DressedStats,
-  type EverydayOutfitId,
-  type EverydayOutfitRecipe,
-  type GarmentFit,
-} from './dress';

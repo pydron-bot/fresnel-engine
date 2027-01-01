@@ -331,8 +331,10 @@ export {
   type BenchmarkReport,
 } from './ui/benchmark';
 export {
+  LAST_RECOVERY_KEY,
   RendererRecovery,
   RECOVERY_WINDOW,
+  hasRecentRecovery,
   recoveryStores,
   releaseGpu,
   releaseThenGo,

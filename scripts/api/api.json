@@ -300,6 +300,7 @@
     "KnobCurve": "type",
     "KnobSettings": "type",
     "KnobValue": "type",
+    "LAST_RECOVERY_KEY": "value",
     "LEGACY_COLLIDER_MAX_Y": "value",
     "LEGACY_COLLIDER_MIN_Y": "value",
     "LOADING_SLICE_MS": "value",
@@ -785,6 +786,7 @@
     "greenwichSiderealTime": "function",
     "groundUnderCursor": "function",
     "guessKeys": "function",
+    "hasRecentRecovery": "function",
     "hashShaderSource": "function",
     "hear": "function",
     "hiddenSetter": "function",
@@ -2135,6 +2137,8 @@
   },
   "fresnel-engine/webgpu": {
    "supported": {
+    "ADAPTER_MAX_WAIT_MS": "value",
+    "ADAPTER_RETRY_MS": "value",
     "AGX_GRADE_BASE": "value",
     "AGX_GRADE_PRESETS": "value",
     "AgxGradeTuning": "type",
