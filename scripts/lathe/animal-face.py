@@ -34,7 +34,8 @@ class Rig:
         self.g = g
         self.doc = g.g
         self.nodes = g.g['nodes']
-        if len(g.g['skins']) != 1 or any(len(m['primitives']) != 1 for m in g.g['meshes']):
+        if ('MSFT_lod' in g.g.get('extensionsUsed', []) or len(g.g['skins']) != 1
+                or any(len(m['primitives']) != 1 for m in g.g['meshes'])):
             raise ValueError('Run on the single-stage carving before making LODs')
         self.skin = g.g['skins'][0]
         self.joints = self.skin['joints']
@@ -143,33 +144,127 @@ def patch(mesh, p, normals, uv, joint):
     mesh.I = np.vstack((mesh.I, faces))
 
 
+def cut_lips(body, mid, height, depth, gap):
+    """Split the front of a closed muzzle at the lip line. Duplicate the line
+    for the moving lip, including its UV seams. Keep the corners together."""
+    def crossings(a, b):
+        dy = b[:,1]-a[:,1]
+        t = (height-a[:,1])/np.where(dy, dy, 1)
+        x, _, z = (a+t[:,None]*(b-a)).T
+        inside = (abs(x-mid) < .39*gap) & (z > depth-.41*gap)
+        return np.where(inside & (t > .0001) & (t < .9999), t, np.nan)
+
+    body.split(crossings)
+    x, y, z = body.P.T
+    edge = np.flatnonzero((abs(y-height)<gap*.0001) & (abs(x-mid)<gap*.39) & (z>depth-gap*.41))
+    if len(edge) < 4:
+        raise ValueError('No continuous lip line below the nose')
+    twin = np.full(len(x), -1)
+    twin[edge] = body.add(body.P[edge], body.N[edge], body.T[edge], body.W[edge])+np.arange(len(edge))
+    under = body.P[body.I,1].mean(1) < height
+    faces = body.I[under]
+    body.I[under] = np.where(twin[faces]>=0, twin[faces], faces)
+    low = body.P[:,1] < height
+    low[edge] = False
+    low[twin[edge]] = True
+    return edge, twin[edge], low
+
+
+def line_mouth(g, body, head, jaw, tongue, cut, hinge, gap):
+    """Join upper lip to lower via a recessed strip, add canines and tongue.
+    Use existing swatches. The atlas stays byte identical."""
+    upper, lower, _ = cut
+    base = body.P[upper]
+    # Join in order along the arc. Never bridge separately across a UV split.
+    _, unique = np.unique(np.round(base/gap,5), axis=0, return_index=True)
+    order = unique[np.argsort(base[unique,0])]
+    upper, lower = upper[order], lower[order]
+    arc = body.P[upper]
+    center = arc[len(arc)//2].copy()
+    center[0] = hinge[0]
+    center[2] = arc[:,2].max()
+    tex = g.g['textures'][g.g['materials'][body.p['material']]['pbrMetallicRoughness']['baseColorTexture']['index']]
+    source = tex['source'] if 'source' in tex else tex['extensions']['EXT_texture_webp']['source']
+    image = g.picture(source)
+    # Sample texel centres to avoid picking up unrelated neighbouring patches
+    # when bilinear filtering the tiny teeth and tongue.
+    stride = max(1, min(image.shape[:2])//512)
+    colors = image[::stride,::stride]
+    def color(r, green, b):
+        d = np.sum((colors-[r,green,b])**2, axis=-1)
+        y, x = np.unravel_index(np.argmin(d), d.shape)
+        return (np.array([x,y])*stride+.5)/image.shape[1::-1]
+    dark, ivory, rose = color(48,20,20), color(225,211,191), color(182,84,101)
+    n = len(arc)
+    recess = arc.copy()
+    recess[:,2] -= gap*.32
+    norm = np.tile([0.,0.,1.],(n,1))
+    indices = []
+    for points, weights in [(arc,body.W[upper]), (recess,(body.W[upper]+body.W[lower])/2),
+                            (arc,body.W[lower])]:
+        indices.append(body.add(points, norm, np.tile(dark,(n,1)), weights)+np.arange(n))
+    for top, bottom in zip(indices, indices[1:]):
+        body.I = np.vstack((body.I, np.stack([top[:-1],bottom[:-1],top[1:]],1),
+                            np.stack([top[1:],bottom[:-1],bottom[1:]],1)))
+    for side in (-1,1):
+        for bone, direction in [(head,-1),(jaw,1)]:
+            t, f = np.meshgrid(np.linspace(0,2*np.pi,7),[0,1])
+            radius = (.036-.031*f)*gap
+            x = side*(.20 if direction < 0 else .14)*gap
+            p = np.stack([x+radius*np.cos(t), direction*(f*.10-.025)*gap,
+                          radius*np.sin(t)-.108*gap],-1)
+            normals = np.stack([np.cos(t),direction*.3*np.ones_like(t),np.sin(t)],-1)
+            patch(body, center+p, normals/np.linalg.norm(normals,axis=-1,keepdims=True), ivory, bone)
+    u, v = np.meshgrid(np.linspace(-1,1,9),np.linspace(0,1,5))
+    p = np.stack([u*(.19-.05*v*v), .02*(1-u*u), -.36+.28*v-.05*u*u], -1)*gap
+    patch(body, center+p, np.broadcast_to([0.,1.,0.],p.shape),rose,tongue)
+
+
 def build(src, dst):
     g = Glb(src)
     rig = Rig(g)
     meshes = {m['name'].lower(): Skin(g, i) for i, m in enumerate(g.g['meshes'])}
     body = meshes['body']
     head = rig.ids['head']
-    if 'jaw' not in rig.ids or 'teeth' not in meshes:
-        raise ValueError('Carve with jaws enabled to include the mouth lining and teeth')
-    jaw = rig.ids['jaw']
+    jaw = rig.ids.get('jaw') if 'teeth' in meshes else None
+    closed = jaw is None
     before = len(body.I)
     p = body.P
     eyes = [meshes['eye-left'], meshes['eye-right']]
     centers = [(m.P.max(0)+m.P.min(0))/2 for m in eyes]
     gap = abs(centers[0][0]-centers[1][0])
     center = np.mean(centers, axis=0)
+    if gap < 1e-5:
+        raise ValueError('Could not measure eye spacing')
+    nose = p[(body.W[:,head] > .45) & (abs(p[:,0]-center[0]) < .35*gap)]
+    if not len(nose):
+        raise ValueError('Could not measure the snout')
+    tip = nose[nose[:,2] > nose[:,2].max()-.08*gap].mean(0)
+    if closed:
+        # A short muzzle with closed lips, as drawn on the harbor cat.
+        height = min(tip[1]-.17*gap, center[1]-.44*gap)
+        hinge = np.array([center[0], height+.12*gap, tip[2]-.65*gap])
+        cut = cut_lips(body, center[0], height, tip[2], gap)
+        p = body.P
+        lower = rig.bone('jaw', head, hinge)
+        width = abs(p[:,0]-center[0])/gap
+        front = smooth(.03,.54,(p[:,2]-hinge[2])/gap)
+        throat = smooth(-.65,-.30,(p[:,1]-height)/gap)
+        # Stop the opening before either end of the cut.
+        extent = np.min([center[0]-p[cut[0],0].min(), p[cut[0],0].max()-center[0]])/gap
+        if extent < .14:
+            raise ValueError('The cut misses one side of the muzzle')
+        take = body.W[:,head]*front*throat*cut[2]*smooth(extent,.10,width)
+        body.W[:,head] -= take
+        body.W[:,lower] = take
+    else:
+        hinge = np.linalg.inv(rig.bind[jaw])[:3, 3]
+        # Move the source lining and both rows of teeth with their own jaw weights.
+        lower = rig.bone('jaw', jaw, hinge)
+        for m in meshes.values():
+            m.W[:, lower] = m.W[:, jaw]
+            m.W[:, jaw] = 0
     x, y, z = ((p-center)/gap).T
-    hinge = np.linalg.inv(rig.bind[jaw])[:3, 3]
-    # Layer jaw motion on the animal's existing hinge. Preserve the original
-    # mouth lining and upper/lower teeth, including their individual weights.
-    lower = rig.bone('jaw', jaw, hinge)
-    for m in meshes.values():
-        m.W[:, lower] = m.W[:, jaw]
-        m.W[:, jaw] = 0
-    nose = p[(body.W[:, head] > .45) & (abs(x) < .35)]
-    if not len(nose) or gap < 1e-5:
-        raise ValueError('Could not measure the snout or the eye spacing')
-    tip = nose[nose[:, 2] > nose[:, 2].max()-.08*gap].mean(0)
     snout = rig.bone('nose', head, tip)
     def transfer(joint, fraction):
         take = body.W[:, head]*fraction
@@ -200,12 +295,14 @@ def build(src, dst):
         m.P[:, 2] += shift
         c[2] += shift
         lid = rig.bone('lid_'+side, head, c)
-        frame = rotate([0,1,0], sign*35)
+        frame = rotate([0,1,0], sign*(16 if closed else 35))
         retract = rig.bone('retract_'+side, head, c)
         m.W[:,retract] = m.W[:,head]
         m.W[:,head] = 0
         axes[side] = frame
-        u, v = np.meshgrid(np.linspace(-1.54,1.54,17), np.linspace(1.02,3.3,11))
+        # Reserve triangles for the lining when the mouth has to be cut.
+        steps = 10 if closed else 16
+        u, v = np.meshgrid(np.linspace(-1.54,1.54,steps+1), np.linspace(1.02,3.3,9 if closed else 11))
         n = np.stack((np.sin(u), np.sin(v)*np.cos(u), np.cos(v)*np.cos(u)), -1) @ frame.T
         uv = body.T[np.argmin(np.linalg.norm(p-(c+radius*np.array([0,1.15,.6])), axis=1))]
         patch(body, c+n*radius*1.08, n, uv, lid)
@@ -218,33 +315,37 @@ def build(src, dst):
         rim = body.T[np.argmin(np.linalg.norm(p-tip, axis=1))]
         patch(body, c+n*radius*1.102, n, rim, lid)
     tongue = rig.bone('tongue', lower, hinge)
-    # Keep the continuous painted tongue attached to the floor of the mouth.
-    # Use positions, not atlas colors, so coincident UV seam vertices agree.
-    teeth = meshes['teeth']
-    low = teeth.P[teeth.W[:,lower] > .5]
-    reach = low[:,2].max() - hinge[2]
-    if reach <= 0:
-        raise ValueError('Expected the lower teeth in front of the jaw hinge')
-    front = smooth(.4,1.05,(p[:,2]-hinge[2])/reach)
-    base = smooth(low[:,1].min()-.21*gap, low[:,1].min()-.05*gap, p[:,1])
-    take = body.W[:len(p),lower]*front*base*smooth(.30,.13,abs(x))
-    body.W[:len(p),lower] -= take
-    body.W[:len(p),tongue] += take
-    clips(rig, gap, axes)
+    if closed:
+        line_mouth(g, body, head, lower, tongue, cut, hinge, gap)
+    else:
+        # Keep the continuous painted tongue attached to the floor of the mouth.
+        # Use positions, not atlas colors, so coincident UV seam vertices agree.
+        teeth = meshes['teeth']
+        low = teeth.P[teeth.W[:,lower] > .5]
+        reach = low[:,2].max() - hinge[2]
+        if reach <= 0:
+            raise ValueError('Expected the lower teeth in front of the jaw hinge')
+        front = smooth(.4,1.05,(p[:,2]-hinge[2])/reach)
+        base = smooth(low[:,1].min()-.21*gap, low[:,1].min()-.05*gap, p[:,1])
+        take = body.W[:len(p),lower]*front*base*smooth(.30,.13,abs(x))
+        body.W[:len(p),lower] -= take
+        body.W[:len(p),tongue] += take
+    clips(rig, gap, axes, closed)
     rig.skin['inverseBindMatrices'] = rig.replace(rig.skin['inverseBindMatrices'], np.array(rig.bind).transpose(0,2,1).reshape(-1,16), 'MAT4')
     for m in meshes.values():
         rig.write_mesh(m, m is body)
     extra = len(body.I)-before
-    assert extra <= 1000
+    if extra > 1000:
+        raise ValueError(f'Over the triangle budget by {extra-1000}')
     print(f'{extra} extra triangles, {len(rig.new)} new joints')
     g.save(dst)
 
 
-def clips(rig, gap, axes):
+def clips(rig, gap, axes, closed):
     def pose(blink=0, ears=0, jaw=0, sniff=0, tongue=0, bias=0):
         zero = np.zeros(3)
         result = {
-            'jaw': (rotate([1,0,0], jaw-7), zero),
+            'jaw': (rotate([1,0,0], jaw if closed else jaw-7), zero),
             'nose': (rotate([1,0,0], -sniff*5), gap*np.array([0,.062,.044])*sniff),
             'tongue': (rotate([1,0,0], tongue*5), gap*np.array([0,-.04,.17])*tongue),
         }

@@ -30,3 +30,9 @@ done
 ```
 
 The check verifies joint bind transforms, skin weights, index bounds, key times, rotations, loop endpoints, the triangle budget and separation from the body tracks. The pictures check appearance. The game asset itself stays untouched.
+
+## Closed mouths
+
+For a short muzzle with no teeth mesh, the script estimates the lip height from the eye spacing and the tip of the nose. It splits edges on that line and duplicates the moving lip, tapers the jaw motion toward the corners, then adds a recessed lining, four small canines and a tongue. These use colors already in the model's texture. Inspect the cut on every new species. The estimate can miss an unusually short or long muzzle, and a gray atlas may have no pink for the tongue.
+
+Run `python3 scripts/lathe/test-animal-face.py` for both paths. It uses the real dog and a synthetic closed ellipsoid with a UV seam through the mouth. The latter checks the geometry and animation data only. The harbor cat still needs its own visual check when its single-stage carving is available.

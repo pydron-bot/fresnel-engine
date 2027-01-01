@@ -11,3 +11,5 @@ What we add to [Bloodlathe](https://github.com/Sstobo/bloodlathe) (MIT, commit `
 7. **Small enough for a phone:** `python3 pack.py OUT.glb GAME.glb 2048 1024 Idle_Loop,Walk_Loop,Face_Idle [eyes=50]`. Pictures as WebP at two sizes, only the moves named; a name the model doesn't have is an error that lists the ones it has. The black gaps between the patches are filled with their neighbors' colors, otherwise every seam shows as a dark line from a step away. `eyes=50` turns an animal's eyes forward by 50 degrees each and darkens them: for eyes that look out to the sides, like the dog's. Leave it out for a cat or a bear.
 
 `cannon.py` is an example of a thing measured by a script: 126 pieces and their four materials. `glb.py` reads and writes the files.
+
+For a quadruped with separate eyes, see [animal faces and the harbor dog proofs](../../docs/proof/animal-face/README.md). Run `python3 scripts/lathe/animal-face.py IN.glb OUT.glb` on a single-stage model. When packing afterwards include the desired Face_ clips in the keep list. Generate the lower levels of detail last.
