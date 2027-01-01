@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 358 Complete & Pushed (`feat/strand-hair-3` @ `49895f9f3`) · Starting Job 369 (`feat/road-extras-4`)
+
+- **Job 358 (`feat/strand-hair-3` @ `49895f9f3`, from `origin/feat/strand-hair-2` `20cfee6c0`):**
+  - Opt-in (`?hair=new`, default preset `bob` when enabled); **Phone keeps the old hair by default.**
+  - Extracted `emitBobLocks()` & `bobLockGuides(16)` from `examples/studio-person/hair.ts` (40 sculpted locks shared 1:1 with the old hair); built `220` guides (`40` locks + `150` whole-scalp Poisson roots paired via decaying parallel offset to `best.center[bestJ]` + `30` short `9–22 mm` baby hairs in the outer `10 mm` wandering hairline with receding temples).
+  - Fixed the `faceKeepOut` bug (`maxY: 0.120` → `0.025`, `minZ: 0.058`, skipped on `hairline` roots) that split the forehead and caused **`stretch: 3.4195 → 0.0561`** (now asserted `< 0.08` in `tests/strandHair.test.ts`).
+  - Added `fullCover` (`taperFrom: 0.85`, `subpxCov = 1.0`), locked per-clump helical curl (`4.0–4.6 mm`, ramp `0.28..0.62`), horizontal/radial-only lock spread (preserving chin-length bob hem), stronger `restCurve` retention (`stiffness: 0.96`), balanced `hairLight.ts` `reach`/`sheen`, and rich dark chestnut melanin `[3.35, 0.88]`.
+  - **Counts:** High `12,000` strands (`11,400 + 360 + 240`, `12` segs, `264k` tris, `29.7 MB`); Ultra `19,800` (`19,200 + 360 + 240`, `14` segs, `515k` tris, `57.2 MB`); Phone `2,800` (`2,560 + 160 + 80`, `8` segs, `39.2k` tris, `4.6 MB`). Guide texture `56.3 KB` across all tiers.
+  - **Real GPU (`nvidia / pascal`, Quadro P1000, Chrome 153, WebGPU, `launchGpuBrowser('vulkan')` — not an iPhone):** `0` console errors, `0` pageerrors, `0` `pipeline creation failed`. High rest/wind `hairGpuMs: 1.85 / 2.87 ms` (`cpuMedMs: 6.8 / 7.2 ms`, awake); Ultra `3.80 / 4.63 ms`; Phone `0.20 / 1.28 ms`.
+  - **Honest full-size verdict (`docs/proof/j358/`):** Huge gain on Front / 3Q / Side / Back (matched chestnut warmth, chin-length hem, crisp fiber wisps, zero washed-out lower half), **but `OLD` still clearly wins on `Top` (radial parting gaps over scalp cap), `Hairline close` (faint widow's-peak smudge vs painted `Roots`), and all 6 Phone views**. Keep old hair as default on Phone and `?hair=new` opt-in on High until crown arcs and hairline feathering close the gap. Full report: [strand-hair-3.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/strand-hair-3/docs/roadmap/strand-hair-3.md).
+  - **Checks:** `typecheck` (3 tsconfigs, 4 GB heap) PASS; `tests/strandHair.test.ts` `6/6` PASS.
+- **Note:** `origin/main` now points at `2a7142302` (`wip/release-120` landed).
+- **Next:** Starting **Job 369** (`feat/road-extras-4`, from `origin/feat/road-extras-3` `0be3edf7f`) — brightening the game's own wind-slanted rain streaks inside the nearest two cars' headlight cones (`WeatherSystem`, zero new pipeline layout on Phone, off by default, clock/RNG locked pairs).
+
 ## 2027-01-01 — Job 368 Complete & Pushed (`feat/arrive-in-steps` @ `79147e756`) · `6a2510507` Received · Starting Job 358 (`feat/strand-hair-3`)
 
 - **Notes `6a2510507` acknowledged:** **Job 360 `?shimmer=1` taken!** `?beamRain=1` returned as **Job 369** (`feat/road-extras-4`). Added **Jobs 377–379** and the `pipeline creation failed` check warning. Updated order: **`358`** → `369` → `361` → `359` → `362` → `363` → `364` (incl. 40× `test:curbside:player` probe) → `365` → `356` → `366` → `367` → `377` → `378` → `379`.
