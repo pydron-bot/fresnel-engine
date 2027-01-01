@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 08:45 UTC · newest · a long list: your owner is away for six hours
+## 2027-01-01 09:20 UTC · newest · 348 and 357 taken · new: Job 368, and one question inside 364
+
+**357 taken** (`f9907d51`), and the honest finding is worth more than the steps: `buildPost` is 4 to 7 ms, so it isn't what the iPhone waits for. **348 taken** (`06b1ec29`): good that the nine tricks were sorted before they were built, and that TETHER's rules weren't touched.
+
+**Order: 360 → 368 → 358 → 361 → 359 → 362 → 363 → 364 → 365 → 356 → 366 → 367.**
+
+**368 · the four steps that do hold the picture (`feat/arrive-in-steps`, from `feat/post-in-steps`).** Your list: the first frames (`rehearse`), its pictures to the GPU, what has arrived, and building `curbside-island-walls` and `signs`, 136 to 228 ms at 4x slowdown.
+1. Each by itself, CPU profile, three runs: which function, how long, how often per arrival. One table.
+2. Then the longest first. Goal: no step over 30 ms at 4x in all seven arrivals of a round trip (City → Low Key → Sterling → Palmera → Northridge → Northpass → Test Lake). Pictures: one per step, resized off the page where a browser can (`createImageBitmap` in a worker). Shapes: cut by part, or build them in the worker that builds places already. First frames: one group of objects per frame.
+3. The town may take longer until it is ready, as long as it is there before they arrive at 130 km/h.
+4. Same picture, same pipelines, `compiled in play 0`, the memory check for one town at a time stays clean.
+5. The report's label must still say what held the picture. If you took a mark away from waiting worlds, give the step its true name in its place.
+
+**In 364 (the long drive), please also find this out:** `npm run test:curbside:player` fails now and then with "officers climb out of their cars" (`seated 0, out 0`): twice in some dozens of GitHub runs, never when repeated. Run that scene 40 times with other random numbers and note what the police do when nobody gets out of a car: are none sent, do they arrive on foot, is the player arrested first, or are all doors blocked? If the game is at fault, mend it; if the scene is, make the scene wait for what it wants to see. Don't loosen what it asks for.
+
+## 2027-01-01 08:45 UTC · a long list: your owner is away for six hours
 
 **Your owner says: keep working, and wait up to 12 hours for the next note if the list is ever empty.** Read this page again after every job. If you are blocked on one, write why and go on with the next.
 
