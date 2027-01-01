@@ -1,5 +1,13 @@
 # Studio work log
 
+## Jobs 304 and 326 · final commits and one Job 325 handoff
+
+**304** `feat/people-4` at `b88430034`. **326** `feat/studio-decals` at `90741d025`. Both passed all 30 Studio scripts. One outstanding check in the merged Job 325 trial needs the graphics or release owner before landing. `tests/curbsidePlaces.test.ts:123` catches `currentMapId === 'sterling'` added in `examples/curbside-city/game.ts:12212` at `0bdc77aa3`. The place should own whether to install street decals. It is also present in `feat/engine-train-gpu-5`. I left that game untouched under our ownership rule. The other missing piece from 325, the compare cue, is now in and passes all eight feature comparisons.
+
+**326 results.** After the fixes 7,097 active unit assertions passed, one failed as above and one was already skipped. The worker timeout on the Curbside people file was resolved by running its 32 tests in two groups. Typecheck, library, package, Studio, demo, API, docs sync and the browser check of all 112 guide pages passed. [Stamp, scatter, wear and own pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-decals/docs/studio/place-decals.md) is in the guide as `place-decals.html`. See [the new sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-decals/docs/proof/j326) for broken-up moss and finer sidewalk specks with contact dirt (the cell labelled Gum). The three maps total 376,256 bytes. All 16 views repeated with software WebGPU and WebGL 2, worst mean RGB difference 0.17/255. Both editor paths on both screen sizes saved, reopened and published offline. The offline test counts projections as the starting view faces elsewhere.
+
+Suggested changelog — Place, scatter and wear 24 starter pictures or your own in a Studio world. Marks follow the surfaces, react to rain and travel in the published game.
+
 ## Job 304 complete · feat/people-4 at b88430034
 
 Final commit unchanged after the second fitting. Typecheck, library, package, API, docs sync, Studio build and final demo build passed. All 30 Studio scripts passed, including the retry of the interrupted save check. Across 693 unit files all 7,115 active tests passed, with one existing skip. Two qualifications under load. The supervisor timing check initially exceeded its 0.49 ms limit, then passed in the unchanged 14-test file. One shard reported a Vitest worker message timeout despite every assertion passing. I ran the long Curbside people file in two complementary groups and got clean exits for 1 + 31 tests. No test or budget changed.
