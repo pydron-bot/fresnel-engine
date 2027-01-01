@@ -86,36 +86,36 @@ def _build_strand_atlas(tones: np.ndarray, size: int = 512, n_cols: int = 8, see
         mask = np.zeros((size, col_w), dtype=np.float32)
         shade = np.zeros((size, col_w), dtype=np.float32)
 
-        # Draw 18-24 fine razor-thin strands per clump with crisp transparent comb-gaps
-        n_strands = int(rng.integers(18, 25))
+        # Draw 10-14 silky fine tapered locks fading strictly to alpha=0 on ALL 4 edges (zero flat card corners!)
+        n_strands = int(rng.integers(10, 15))
         for _ in range(n_strands):
-            cx_root = float(rng.uniform(0.10, 0.90))
-            amp = float(rng.uniform(0.02, 0.06))
-            freq = float(rng.uniform(1.0, 2.2))
+            cx_root = float(rng.uniform(0.18, 0.82))
+            amp = float(rng.uniform(0.014, 0.040))
+            freq = float(rng.uniform(0.8, 1.6))
             phase = float(rng.uniform(0.0, math.tau))
-            end_v = float(rng.uniform(0.58, 0.99))
-            w_base = float(rng.uniform(0.016, 0.032))
-            t_gain = float(rng.uniform(0.68, 1.04))
+            end_v = float(rng.uniform(0.62, 0.95))
+            w_base = float(rng.uniform(0.022, 0.038))
+            t_gain = float(rng.uniform(0.95, 1.05))
 
-            # Centerline gently narrows & drifts toward tip
-            drift = (cx_root - 0.5) * -0.45 * (yy ** 1.25)
-            cx = cx_root + drift + amp * np.sin(yy * freq * math.pi + phase) * (0.20 + 0.80 * yy)
-            # Taper BOTH root (no blocky base!) and tip (sharp wispy end)
-            env = (np.clip(yy / 0.16, 0.0, 1.0) ** 0.75) * (np.clip((end_v - yy) / max(end_v * 0.48, 0.18), 0.0, 1.0) ** 0.95)
-            half_w = np.maximum(w_base * env, 1e-4)
+            drift = (cx_root - 0.5) * -0.62 * (yy ** 1.15)
+            cx = cx_root + drift + amp * np.sin(yy * freq * math.pi + phase) * (0.15 + 0.85 * yy)
+            # Zero-alpha margin on BOTH root (yy<=0.04) and tip (yy>=end_v) and sides (xx near 0/1)
+            env_v = (np.clip((yy - 0.04) / 0.24, 0.0, 1.0) ** 0.9) * (np.clip((end_v - yy) / max(end_v * 0.58, 0.24), 0.0, 1.0) ** 1.15)
+            env_u = np.clip(np.minimum(xx, 1.0 - xx) / 0.14, 0.0, 1.0)
+            half_w = np.maximum(w_base * env_v, 1e-4)
             dist = np.abs(xx - cx) / half_w
-            s_a = np.clip(1.0 - dist * dist, 0.0, 1.0) ** 0.65
-            s_a *= (yy <= end_v).astype(np.float32)
+            s_a = (np.clip(1.0 - dist * dist, 0.0, 1.0) ** 0.78) * env_u
+            s_a *= ((yy >= 0.04) & (yy <= end_v)).astype(np.float32)
             higher = s_a > mask
             mask = np.maximum(mask, s_a)
-            cyl = 0.82 + 0.22 * (1.0 - np.clip(dist, 0.0, 1.0) ** 2)
+            cyl = 0.94 + 0.09 * (1.0 - np.clip(dist, 0.0, 1.0) ** 2)
             shade = np.where(higher, t_gain * cyl, shade)
 
-        # Deeper root-to-tip shading matched to sculpted hair (never chalky gray!)
-        ao = 0.72 + 0.28 * (yy ** 0.75)
+        # Match sculpted hair luminance closely (zero dark charcoal or chalky gray blotches!)
+        ao = 0.93 + 0.07 * (yy ** 0.70)
         col = np.clip(tone[None, None, :] * shade[..., None] * ao[..., None], 0.0, 255.0)
         rgba[:, x0:x0 + col_w, :3] = col
-        rgba[:, x0:x0 + col_w, 3] = np.clip(mask * 245.0, 0.0, 255.0)
+        rgba[:, x0:x0 + col_w, 3] = np.clip(mask * 250.0, 0.0, 255.0)
 
     # CRITICAL FOR ZERO BRIGHT-SKY HALO: flood transparent texels with nearby strand RGB!
     opaque = rgba[..., 3] > 80.0
@@ -273,11 +273,16 @@ def main() -> int:
     if len(hair_idxs) < 20:
         sys.exit("Too few hair vertices detected on body mesh!")
 
-    # Sample 8 distinct tones from darker-to-mid quantiles (avoid washed-out specular highlights!)
+    # Sample 8 tight cohesive tones around the character's true hair median (reject dark nape/brown shadows & chalky specular outliers!)
     tone_pool = v_rgb[np.concatenate([hair_idxs, beard_idxs]) if len(beard_idxs) else hair_idxs]
     lums = tone_pool.mean(axis=1)
-    qs = np.linspace(6, 76, 8)
-    tones = np.asarray([tone_pool[np.argmin(np.abs(lums - np.percentile(lums, q)))] for q in qs], dtype=np.float32) * 0.88
+    med_lum = float(np.median(lums))
+    clean_mask = (lums >= med_lum * 0.74) & (lums <= med_lum * 1.24)
+    if clean_mask.sum() >= 16:
+        tone_pool = tone_pool[clean_mask]
+        lums = tone_pool.mean(axis=1)
+    qs = np.linspace(30, 82, 8)
+    tones = np.asarray([tone_pool[np.argmin(np.abs(lums - np.percentile(lums, q)))] for q in qs], dtype=np.float32)
     atlas_rgba = _build_strand_atlas(tones, size=512, n_cols=8, seed=11)
 
     # Compute 2D structure-tensor strand flow from the painted head sheet (+ normal map)
@@ -290,7 +295,7 @@ def main() -> int:
     u0, u1, u2 = uv[idx[:, 0]], uv[idx[:, 1]], uv[idx[:, 2]]
     e1, e2 = p1 - p0, p2 - p0
     du1, dv1 = u1[:, 0] - u0[:, 0], u1[:, 1] - u0[:, 1]
-    du2, dv2 = u2[:, 0] - u2[:, 0], u2[:, 1] - u0[:, 1]
+    du2, dv2 = u2[:, 0] - u0[:, 0], u2[:, 1] - u0[:, 1]
     det = du1 * dv2 - du2 * dv1
     ok = np.abs(det) > 1e-8
     inv_d = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
@@ -423,28 +428,26 @@ def main() -> int:
         side = np.cross(ns, d3)
         side /= max(float(np.linalg.norm(side)), 1e-6)
 
-        # Tight natural lengths, widths & subtle loft -> feathery silhouette, ZERO sticker clumps or sky halo!
+        # Tighter, silkier lengths & flatter loft against skull -> seamless layered hair, zero confetti flecks!
         if is_beard:
-            length = float(rng.uniform(0.022, 0.036)) * edge_f
-            half_w = float(rng.uniform(0.0085, 0.0125))
-            loft = float(rng.uniform(0.0025, 0.0060))
+            length = float(rng.uniform(0.020, 0.032)) * edge_f
+            half_w = float(rng.uniform(0.0095, 0.0145))
+            loft = float(rng.uniform(0.0014, 0.0036))
         elif mode == "swept":
-            length = float(rng.uniform(0.026, 0.044)) * edge_f
-            half_w = float(rng.uniform(0.009, 0.0135)) * (0.72 + 0.28 * edge_f)
-            loft = float(rng.uniform(0.002, 0.0052)) * edge_f
+            length = float(rng.uniform(0.028, 0.048)) * edge_f
+            half_w = float(rng.uniform(0.010, 0.0155)) * (0.76 + 0.24 * edge_f)
+            loft = float(rng.uniform(0.0012, 0.0032)) * edge_f
         elif mode == "braid":
-            length = float(rng.uniform(0.020, 0.036)) * edge_f
-            half_w = float(rng.uniform(0.007, 0.011)) * (0.68 + 0.32 * edge_f)
-            loft = float(rng.uniform(0.0015, 0.0040)) * edge_f
-        else:
-            length = float(rng.uniform(0.014, 0.024)) * edge_f
-            half_w = float(rng.uniform(0.0065, 0.010)) * (0.68 + 0.32 * edge_f)
+            length = float(rng.uniform(0.022, 0.038)) * edge_f
+            half_w = float(rng.uniform(0.0085, 0.013)) * (0.74 + 0.26 * edge_f)
             loft = float(rng.uniform(0.0010, 0.0028)) * edge_f
+        else:
+            length = float(rng.uniform(0.015, 0.026)) * edge_f
+            half_w = float(rng.uniform(0.0075, 0.0115)) * (0.74 + 0.26 * edge_f)
+            loft = float(rng.uniform(0.0008, 0.0020)) * edge_f
 
-        # Pick atlas column whose tone best matches the underlying root pixel luminance
-        root_lum = float(v_rgb[vi].mean())
-        col_i = int(np.argmin(np.abs(tones.mean(axis=1) - root_lum)))
-        col_i = int(np.clip(col_i + rng.integers(-1, 2), 0, 7))
+        # Exact closest RGB column match (NO random jitter into charcoal/white patches!)
+        col_i = int(np.argmin(np.linalg.norm(tones - v_rgb[vi], axis=1)))
         u0 = (col_i + 0.06) / 8.0
         u1 = (col_i + 0.94) / 8.0
 
@@ -483,8 +486,9 @@ def main() -> int:
                     wgt_l.append([1.0, 0.0, 0.0, 0.0])
         for row in range(3):
             b0 = v_off + row * 2
-            idx_l.append([b0, b0 + 1, b0 + 2])
-            idx_l.append([b0 + 1, b0 + 3, b0 + 2])
+            # Winding cross(e1, e2) must match +ns (outward from skull), NOT -ns!
+            idx_l.append([b0, b0 + 2, b0 + 1])
+            idx_l.append([b0 + 1, b0 + 2, b0 + 3])
         v_off += 8
 
     for vi in roots_h:
