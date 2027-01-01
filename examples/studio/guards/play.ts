@@ -9,6 +9,7 @@ export function watch(
   editing: boolean,
   focus?: string,
   dress?: typeof import('./person').dress,
+  publishedDetails = false,
 ) {
   if (!items.some((n) => n.guard)) return;
   const { player, collision } = play.sim;
@@ -40,7 +41,10 @@ export function watch(
     why = document.createElement('div');
   info.style.color = '#77eac8';
   why.style.color = '#b9cde3';
-  if (editing) {
+  // Component games with a Watch HUD retain it. Scene patrol details are opt-in.
+  const detailsOn = editing || publishedDetails;
+  const visible = detailsOn || items.some(n => n.guard && !n.patrolPath);
+  if (detailsOn) {
     sim.guards.forEach(({ state: { item } }, i) =>
       pick.add(new Option(item.name || 'Guard ' + (i + 1), item.id, false, item.id === focus)),
     );
@@ -56,18 +60,19 @@ export function watch(
     panel.style.pointerEvents = 'none';
     panel.append(info);
   }
-  canvas.parentElement!.append(panel);
+  if (visible) canvas.parentElement!.append(panel);
   let clock = 0,
     alarm = '',
     until = 0;
   function refresh() {
+    if (!visible) return;
     const g = sim.guards[Math.max(0, pick.selectedIndex)];
-    const details = editing ? g.inspect() : undefined;
+    const details = detailsOn ? g.inspect() : undefined;
     const alert = sim.guards.some((g) => g.state.seen);
     info.textContent =
       clock < until
         ? alarm
-        : editing
+        : detailsOn
           ? details!.decision + ' · Target ' + details!.target
           : alert
             ? 'Spotted · break sight'

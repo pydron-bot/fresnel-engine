@@ -6,6 +6,7 @@ import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
 import { watch } from '../guards/play';
 import { weather } from './weather';
+import { dressKit } from './treasure';
 import {playBehaviors} from "../behavior/runtime";
 import type {Program} from "../behavior/document";
 import * as T from 'three/webgpu';
@@ -269,6 +270,7 @@ export async function viewport(
   let trip:ReturnType<typeof journey>|undefined;
   let switching=false;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
+  let undress: (() => void) | undefined;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
@@ -276,7 +278,7 @@ export async function viewport(
     // Ordinary layout changes in a flat scene need no GPU resource churn.
     // The specialized views below own their own terrain, lighting, poses and decals.
     const flat = (d: Layout) => !('tiles' in d) && !d.terrain && !d.marks && !d.sea && !d.storm && !d.evening &&
-      !nodes(d).some(n => n.guard || n.person || n.instance || n.visualOf);
+      !nodes(d).some(n => n.prize || n.guard || n.person || n.instance || n.visualOf);
     if (!reset && doc && doc !== data && !('tiles' in data) && flat(doc) && flat(data) && view.moveBoxes(data.nodes)) {
       doc = data;
       selected = ids;
@@ -303,6 +305,7 @@ export async function viewport(
       if (o.userData.node) objects.set(o.userData.node, o);
     });
     const items = nodes(doc);
+    posed.push(dressKit(items, id => objects.get(id)));
     if(cast)for(const n of items){
       if (n.guard) {
         const actor = cast.dress(n, items, id => objects.get(id));
@@ -510,11 +513,12 @@ export async function viewport(
         if (n.model && !models.has(n.model)) throw Error('Repair the missing models before playing.');
       copy.music = score;
       play = new PlaySession(copy, models, canvas);
+      undress = dressKit(nodes(copy), id => play!.object(id));
       begin = { ...play.sim.player };
       activeScene = play.scene;
       playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
-      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress);
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress, copy.showWatch === true);
       if(stand)for(const id of stand.ids){
         const object=play.object(id);
         if(object)object.visible=false;
@@ -635,6 +639,7 @@ export async function viewport(
     guards = undefined;
     behaviors?.dispose(); behaviors=undefined;
     actors?.dispose(); actors=undefined;
+    undress?.(); undress = undefined;
     play?.dispose();
     walk?.dispose();
     playWeather?.dispose();
@@ -882,10 +887,10 @@ export async function viewport(
     },
     mark,
     models,
-    modelPosition(ref: string) {
+    modelPosition(ref: string, near?: [number, number]) {
       const box = models.metadata(ref)?.bounds;
       if (!box || box.empty || 'tiles' in doc) return;
-      return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)));
+      return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)), near);
     },
     boxPosition(item: Item, near?: [number, number]) {
       return placement(new T.Box3().setFromCenterAndSize(new T.Vector3(), new T.Vector3(...item.scale)), near);
