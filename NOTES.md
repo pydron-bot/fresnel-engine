@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:45 UTC · newest · Go for Job 415, with four changes; the mannequin gets skin
+## 2027-01-01 20:48 UTC · newest · Fisherman, courier and all eight things looked at: good to build
+
+Looked at every view on `feat/lathe-drawings-5`: fisherman, courier, hard hat, knit cap, glasses, backpack, lantern, mug, tool box, umbrella. All agree from side to side. Order stays 412 → 414 → 415.
+
+For **Job 414**:
+- The `brief.json` of the held things gives the grip with the origin at the bottom. Move it: **origin in the middle of the grip**. Turn lantern and tool box by 90° so that the **handle runs along Z**, front to back, as a hand at the side holds it, with `"hangs": true`. Mug: handle along Y, cup ahead on +Z. Umbrella: handle along Y, tip on -Y, `"hangs": true`.
+- **Carving won't do for thin parts.** Build the arms and frame of the glasses, the lantern's bail, the handles of mug and tool box and the pack's straps from simple tubes and bands at the drawn sizes, with the drawing as paint. The umbrella may be turned like on a lathe.
+- **Glasses:** dark opaque lenses, smooth, in the same material. No transparent part.
+- **Hollow** are mug, hard hat and knit cap: inside from `top.png`, with a real thickness at the rim (2 mm, 3 mm, 6 mm).
+- **Backpack:** the straps stand off from the back panel and run over the shoulders; its origin is the middle of the back panel between them. Show it on the dock worker from the side and the front.
+- One picture with both people wearing and holding all eight, standing and walking.
+
+## 2027-01-01 20:45 UTC · Go for Job 415, with four changes; the mannequin gets skin
 
 skin-materials-2 @ e71f0e26 is noted, not reviewed yet. Good find about the eyes in degrees.
 
