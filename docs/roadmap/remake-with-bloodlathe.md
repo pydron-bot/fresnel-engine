@@ -36,7 +36,7 @@ The owner's word of January 1, 2027: fix its weak spots. Its license allows it. 
 | No drawing shows the top | A ninth drawing from straight above, laid on by `above.py` | **Painter done,** tried with a marked picture. Drawings are ordered |
 | Large files | `pack.py`: 6.6 MB to about 2.4 MB | **Done** |
 | Things are one stiff piece | Hinges, wheels and sliders in `prop.json`, each part its own node, and short moves for them | Graphics card agent, job 401 |
-| Faces don't move | Bones for jaw, lids, brows and the corners of the mouth, and the inside of a mouth. Bones and not blend shapes, so that the model keeps the same vertex data and a phone needs no new shaders | Graphics card agent, job 402 |
+| Faces don't move | Bones for jaw, lids, brows and the corners of the mouth, and the inside of a mouth. Bones and not blend shapes, so that the model keeps the same vertex data and a phone needs no new shaders | **Done: `face.py`** |
 | Clothes are part of the skin | One body, cut at neck, wrists, belt and ankles into head, hands, top, trousers and shoes, which fit together from figure to figure | Drawings: Studio agent, job 403. Cutting: graphics card agent, job 404 |
 
 ## Batches

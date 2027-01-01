@@ -8,7 +8,7 @@ class Glb:
         s.b = open(path, 'rb').read(); n = struct.unpack('<I', s.b[12:16])[0]; s.g = json.loads(s.b[20:20 + n]); s.base = 28 + n; s.new = {}
     def view(s, i): v = s.g['bufferViews'][i]; o = s.base + v.get('byteOffset', 0); return s.b[o:o + v['byteLength']]
     def acc(s, i):
-        a = s.g['accessors'][i]; t = {5126: 'f4', 5123: 'u2', 5125: 'u4', 5121: 'u1', 5120: 'i1', 5122: 'i2'}[a['componentType']]; c = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        a = s.g['accessors'][i]; t = {5126: 'f4', 5123: 'u2', 5125: 'u4', 5121: 'u1', 5120: 'i1', 5122: 'i2'}[a['componentType']]; c = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
         v = s.g['bufferViews'][a['bufferView']]; z = np.dtype(t).itemsize; st = v.get('byteStride') or z * c; o = s.base + v.get('byteOffset', 0) + a.get('byteOffset', 0)
         r = np.lib.stride_tricks.as_strided(np.frombuffer(s.b, t, (a['count'] - 1) * st // z + c, o), (a['count'], c), (st, z)).astype('f8')
         return r / {'u2': 65535, 'u1': 255, 'i1': 127, 'i2': 32767}[t] if a.get('normalized') else r
@@ -35,7 +35,8 @@ class Glb:
         im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).save(o, 'JPEG', quality=quality, subsampling=0); s.g['images'][i]['mimeType'] = 'image/jpeg'; s.new[s.g['images'][i]['bufferView']] = o.getvalue()
     def save(s, path):
         B = bytearray()
-        for i, v in enumerate(s.g['bufferViews']):
-            d = s.new.get(i) or s.view(i); B += b'\0' * (-len(B) % 4); w = dict(v); v['byteOffset'] = len(B); v['byteLength'] = len(d); B += d
+        olds = [s.new[i] if i in s.new else s.view(i) for i in range(len(s.g['bufferViews']))]
+        for v, d in zip(s.g['bufferViews'], olds):
+            B += b'\0' * (-len(B) % 4); v['byteOffset'] = len(B); v['byteLength'] = len(d); B += d
         B += b'\0' * (-len(B) % 4); s.g['buffers'][0]['byteLength'] = len(B); j = json.dumps(s.g, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
         open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(B)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(B), 0x4E4942) + bytes(B)); print(path, round((28 + len(j) + len(B)) / 1e6, 2), 'MB')
