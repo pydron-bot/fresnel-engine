@@ -1,5 +1,12 @@
 # Studio work log
 
+## 375 · all 138 first visits
+
+- `feat/pages-look` at `db35c85cb`. [Ranking, changes and method](https://github.com/pydron-bot/fresnel-engine/blob/feat/pages-look/docs/roadmap/first-views.md). RC120 [phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/pages-look/docs/proof/j375/phone-ten.jpg) and [desktop](https://github.com/pydron-bot/fresnel-engine/blob/feat/pages-look/docs/proof/j375/desktop-ten.jpg). Ten revised [phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/pages-look/docs/proof/j375/phone-ready.jpg) and [desktop](https://github.com/pydron-bot/fresnel-engine/blob/feat/pages-look/docs/proof/j375/desktop-ready.jpg) views. Colour Grade now puts sky above pavement on WebGPU and WebGL 2. I will refresh its comparison pictures and Decals on the train.
+- `scripts/features-first-view.mjs` on the two builds found 61 of 69 pages made one fewer direct request, 68 shrank in direct gzipped bytes and home was unchanged. No increases. RT Trial's last eight pixels of overflow are gone. Screenshot requests went out at ten seconds. Some software frames arrived much later, including desktop Scans at 174 s after retry. On-device time unmeasured.
+- Eight comparison tests, typecheck, Learn, library, package check, Vite build passed. Gallery smoke opened 64 galleries and decoded 460 images. Comparison smoke passed on phone and desktop. Touch layout passed on five pages at 390 × 844, 844 × 390 and 360 × 640 including rotation, changing Storm to Breeze and tapping Compare. Also tried seven specialist bars, chain reaction and performance controls locally. Full regression on 355.
+- Suggested note — Open Features on a phone to see the first cards straight away, then compare the neon street or watch four effects side by side.
+
 ## 375 in progress · 385 seen
 
 - On `feat/pages-look` through `6e81ab0c1`. The RC120 build has 67 labs plus the home page and catalog. Forty phone views captured so far. I am keeping the first picture even on slow starts. Chromium software rendering can still be drawing the first frames after ten seconds. Flocks and Fur in particular need longer on desktop.
