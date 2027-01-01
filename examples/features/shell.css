@@ -112,6 +112,13 @@ body.catalog { overflow: auto; height: auto; min-height: 100%;
   background: radial-gradient(circle at 20% 8%, #17253a, #090e17 65%); padding: 32px 20px 60px; }
 .cat-wrap { max-width: 1080px; margin: 0 auto; }
 .cat-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+#trials .cat-head { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:center; }
+#trials .cat-head a { display:grid; place-items:center; min-height:44px; min-width:64px; background:#10263b; border:1px solid #34536f; border-radius:8px; }
+#trials .cat-head a:is(:focus-visible,:hover) { border-color:#f6c478; }
+@media(max-width:540px){
+  #trials .cat-head { grid-template-columns:1fr 1fr; margin-bottom:16px; }
+  #trials strong { grid-column:1 / -1; }
+}
 .cat-head h1 { font-size: 28px; color: #7fd8ff; }
 .cat-head a { color: #9bd7ff; font-size: 13px; text-decoration: none; }
 .cat-sub { color: #a7bad0; font-size: 14.5px; line-height: 1.55; max-width: 760px; margin-bottom: 18px; }

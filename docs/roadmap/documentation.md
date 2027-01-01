@@ -32,13 +32,13 @@ The number is the release of the documentation. Everything from releases 1 and 2
 
 - 1: Which editor changes what, with the road editor inside Curbside as a column of its own.
 - 3, there now: Projects. Components and prefabs. Characters and motion. Guards. Trees. Your own script. Missions. Stories. HUD and menus. Music. Work together. Publish. Export from a script.
-- 3, new: The scene editor. Worlds of many tiles. Materials and shader graphs. Land and buildings (waits).
+- 3: [Scene editor](../studio/edit-a-scene.md), [tiled worlds](../studio/edit-a-world.md), [materials and shader graphs](../studio/edit-a-graph.md), [land](../studio/raise-a-ridge.md) and [buildings](../studio/design-a-cottage.md).
 
 ### Change a game
 
 - 1: Make a town of your own. Change a Curbside town and put it in the game. Make a TETHER arena.
 - 3, there now: A mission in Director. Add a place, an event, a song. Roads between towns. Host TETHER rooms. TETHER on its own. Read a whole game: Storm Rescue.
-- 3, new: How Curbside is built. Jobs, races and frenzies, every field. Add a car. Add a weapon. How TETHER is built. Tune a weapon. Vehicles, roles and music.
+- 3: How Curbside is built. Jobs, races and frenzies, every field. Add a car. Add a weapon. How TETHER is built. Tune a weapon. Vehicles, roles and music.
 
 ### Change the engine, and reference
 

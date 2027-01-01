@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Rift Crossing · TETHER trials</title>
+    <link rel="stylesheet" href="./trial.css" />
+  </head>
+  <body>
+    <main>
+      <section aria-label="Rift Crossing replay">
+        <canvas></canvas>
+        <div id="aim"></div>
+        <div id="state" role="status">Loading Rift Crossing…</div>
+        <div id="label"></div>
+        <div id="progress"></div>
+      </section>
+      <aside>
+        <header><b>TETHER</b><span>RIFT CROSSING</span></header>
+        <h1>Break test</h1>
+        <p>One six-second approach. Listen for the alternating capture tones over the engine, ally ping and impact.</p>
+        <div class="row">
+          <button id="start" disabled>Play with sound</button>
+          <button id="freeze" disabled>Inspect hit</button>
+        </div>
+        <div class="row">
+          <label
+            >Impact<select id="kind">
+              <option value="shield">Shield</option>
+              <option value="armour">Armour</option>
+              <option value="wall">Wall miss</option>
+            </select></label
+          >
+          <label
+            >Camera<select id="camera">
+              <option value="first">Player</option>
+              <option value="chase">Spectator</option>
+            </select></label
+          >
+          <label
+            >Detail<select id="tier">
+              <option value="phone">Phone</option>
+              <option value="high">High</option>
+            </select></label
+          >
+        </div>
+        <label class="line"><input type="checkbox" id="mix" checked />Listening mix</label>
+        <label class="line"><input type="checkbox" id="cue" checked />Break shapes</label>
+        <div class="row minor">
+          <label><input type="checkbox" id="mono" checked />Mono</label>
+          <label><input type="checkbox" id="ring" />Ringing</label>
+          <label><input type="checkbox" id="gray" />Grayscale</label>
+        </div>
+        <output id="measure"></output>
+        <p>
+          Turn off both trials for the baseline. Inspect pauses just after impact. The same four test sounds play in
+          both mixes.
+        </p>
+      </aside>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

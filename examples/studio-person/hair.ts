@@ -11,9 +11,7 @@ function chestnut(tint?: number) {
     return state / 4294967296;
   }
   const map = canvasMap(512, 1024, (c) => {
-    const base = tint
-      ? new T.Color(tint).convertLinearToSRGB().multiplyScalar(255)
-      : new T.Color().setRGB(103, 66, 47);
+    const base = tint ? new T.Color(tint).convertLinearToSRGB().multiplyScalar(255) : new T.Color().setRGB(103, 66, 47);
     c.fillStyle = tint ? '#' + tint.toString(16).padStart(6, '0') : '#3e2216';
     c.fillRect(0, 0, 512, 1024);
     for (let i = 0; i < 1950; i++) {
@@ -110,7 +108,9 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     // still needs the bends, but not as many sides as a wave at the crown.
     const broad = w >= 46;
     const curly = style === 'curl';
-    const steps = !phone ? 46 : (street ? (broad ? 15 : 12) : broad ? 17 : 13) - Number(curly) - (curly && n <= 11 ? 4 : 0);
+    const steps = !phone
+      ? 46
+      : (street ? (broad ? 15 : 12) : broad ? 17 : 13) - Number(curly) - (curly && n <= 11 ? 5 : 0);
     const sides = !phone ? 12 : !street ? (broad ? 6 : 4) : w < 20 ? 3 : broad && n > 11 ? 5 : 4;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
@@ -136,7 +136,10 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = (curly ? 0.91 + 0.07 * Math.sin(n) : 1) * smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.98 * smooth(v, 0.69 + 0.07 * Math.sin(n), 1));
+      const fullness =
+        (curly ? (0.9 + 0.07 * Math.sin(n)) * (1 - 0.4 * smooth(v, 0.56, 0.94)) : 1) *
+        smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) *
+        (1 - 0.98 * smooth(v, 0.69 + 0.07 * Math.sin(n), 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
@@ -190,8 +193,14 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
   // The short layer underneath the curls covers the scalp between the
   // part and the nape when a gust lifts the longer waves.
   const mantle = [
-    [38, 105, 95], [53, 156, 160], [117, 222, 226], [271, 265, 294],
-    [417, 289, 320], [588, 277, 309], [707, 261, 282], [768, 223, 240],
+    [38, 105, 95],
+    [53, 156, 160],
+    [117, 222, 226],
+    [271, 265, 294],
+    [417, 289, 320],
+    [588, 277, 309],
+    [707, 261, 282],
+    [768, 223, 240],
   ];
   locks.grid(phone ? 15 : 44, mantle.length - 1, (u, v, i, j) => {
     const [y, rx, rz] = mantle[j];
@@ -200,7 +209,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     const x = (rx + ripple) * Math.sin(angle);
     const z = 1172 + (rz + ripple) * Math.cos(angle);
     return {
-      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v + (style === 'curl' ? 100 * v ** 4 : 0), z), 0),
+      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v + (style === 'curl' ? 29 * v ** 4 : 0), z), 0),
       color: new T.Color().setScalar(0.34),
       uv: [u * 2, 1 - v * 0.9],
     };
@@ -208,30 +217,31 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
   if (style === 'curl') {
     // Carry the underlayer into the nape, then fan soft curls over the
     // temple and the outer edge of the large waves. One strip per curl.
-    for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
-      const t = k * 0.62;
-      const path = new T.CatmullRomCurve3([
-        xyz(80 * side, 87, 1006 + 133 * k),
-        xyz((163 + 76 * Math.sin(t)) * side, 43 + k * 31, 851 + 182 * k),
-        xyz((177 + 162 * Math.sin(t)) * side, 75 + k * 53, 837 + 160 * k),
-        xyz((138 + 185 * Math.sin(t)) * side, 147 + k * 71, 785 + 178 * k),
-        xyz((108 + 213 * Math.sin(t)) * side, 233 + k * 93, 833 + 153 * k),
-      ]);
-      locks.grid(1, phone ? 7 : 23, (u, v) => {
-        const p = path.getPoint(v);
-        const taper = Math.sin(Math.PI * v);
-        p.y += 0.006 * Math.sin(12 * v + k * side) + (u - 0.5) * 0.014 * taper;
-        p.x += taper * (side * 0.006 + 0.008 * Math.cos(9 * v + side));
-        p.z += taper * (0.007 * Math.sin(11 * v + k) + (u - 0.5) * 0.012);
-        return { p, uv: [0.6 + u * 0.06, 1 - v], color: new T.Color().setScalar(1.18) };
-      });
-    }
+    for (const side of [-1, 1])
+      for (let k = 0; k < 4; k++) {
+        const t = k * 0.62;
+        const path = new T.CatmullRomCurve3([
+          xyz(80 * side, 87, 1006 + 133 * k),
+          xyz((163 + 76 * Math.sin(t)) * side, 43 + k * 31, 851 + 182 * k),
+          xyz((177 + 162 * Math.sin(t)) * side, 75 + k * 53, 837 + 160 * k),
+          xyz((138 + 185 * Math.sin(t)) * side, 147 + k * 71, 785 + 178 * k),
+          xyz((108 + 213 * Math.sin(t)) * side, 233 + k * 93, 833 + 153 * k),
+        ]);
+        locks.grid(1, phone ? 7 : 23, (u, v) => {
+          const p = path.getPoint(v);
+          const taper = Math.sin(Math.PI * v);
+          p.y += 0.006 * Math.sin(12 * v + k * side) + (u - 0.5) * 0.005 * taper;
+          p.x += taper * (side * 0.006 + 0.008 * Math.cos(9 * v + side));
+          p.z += taper * (0.007 * Math.sin(11 * v + k) + (u - 0.5) * 0.004);
+          return { p, uv: [0.6 + u * 0.06, 1 - v], color: new T.Color().setScalar(1.18) };
+        });
+      }
   }
   if (style === 'curl') {
     // Reuse inner ring samples for fine curls along the brow, temples
     // and crown. The strips turn back into the hair at both ends.
     for (let i = 0; i < 18; i++) {
-      const angle = i * Math.PI / 9;
+      const angle = (i * Math.PI) / 9;
       const front = Math.max(0, Math.cos(angle));
       const phase = i * 2.39;
       const start = 0.2 + (i % 3) * 0.39;
@@ -243,8 +253,11 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
         const width = w * (u - 0.5);
         const p = new T.Vector3(
           r * Math.sin(a) + width * 0.006,
-          0.031 + (0.095 + 0.016 * w) * Math.cos(theta) + 0.009 * w * Math.sin(10 * v + phase) +
-            front * 0.018 + width * 0.003,
+          0.031 +
+            (0.095 + 0.016 * w) * Math.cos(theta) +
+            0.009 * w * Math.sin(10 * v + phase) +
+            front * 0.018 +
+            width * 0.003,
           r * Math.cos(a) - width * 0.004,
         );
         return { p, uv: [0.29 + 0.08 * u, 1 - v], color: new T.Color().setScalar(1.27 + 0.27 * Math.sin(phase)) };
@@ -540,39 +553,82 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     const a = (i / (count - 1) - 0.5) * 3.15;
     const phase = i * 2.4;
     function ring(y: number, radius: number, drift: number) {
+      // Lay the centre silver wave against the underlayer on its way down.
+      if (style === 'silver' && i === 1) radius -= 64 * smooth(y, 170, 410);
       const b = a + drift + 0.08 * Math.sin(phase);
       return [Math.sin(b) * radius, y, 1180 + Math.cos(b) * radius];
     }
-    lock([
-      [0, 100, 1100],
-      ring(29, 141, -0.25),
-      ring(135, 270, -0.1),
-      ring(270, 326, 0.08),
-      ring(434, 354, -0.06),
-      ring(564, 321, -0.15),
-      ring(686 + 32 * Math.sin(phase), 347, 0),
-      ring(804 + 60 * Math.cos(phase), 307 + 38 * Math.cos(phase), 0.13),
-    ], 30 + 7 * Math.sin(phase), 24, 0.95 + 0.16 * Math.cos(phase), 1.4, true);
+    lock(
+      [
+        [0, 100, 1100],
+        ring(29, 141, -0.25),
+        ring(135, 270, -0.1),
+        ring(270, 326, 0.08),
+        ring(434, 354, -0.06),
+        ring(564, 321, -0.15),
+        ring(686 + 32 * Math.sin(phase), 347, 0),
+        ring(804 + 60 * Math.cos(phase), 307 + 38 * Math.cos(phase), 0.13),
+      ],
+      30 + 7 * Math.sin(phase),
+      24,
+      0.95 + 0.16 * Math.cos(phase),
+      1.4,
+      true,
+    );
   }
   if (style !== 'bob') {
     // A few front locks break the part. Their roots sit below the crown.
     for (let k = 0; k < 5; k++) {
       const x = (k - 2) * 69;
       const curled = style === 'curl';
-      lock([
-        [x, 90, 1020], [x + 15, 49, 955], [x - 60, 92, 850],
-        [x - 43, 155, 801], [x + 32, 211, 812],
-        [x + (curled ? 49 : -60), curled ? 269 + 39 * Math.sin(k * 4) : 158 + k * 13, 837],
-      ], 31, 28, 1.15 + 0.29 * Math.cos(k), 1.6, true);
+      lock(
+        [
+          [x, 90, 1020],
+          [x + 15, 49, 955],
+          [x - 60, 92, 850],
+          [x - 43, 155, 801],
+          [x + 32, 211, 812],
+          [x + (curled ? 49 : -60), curled ? 269 + 39 * Math.sin(k * 4) : 158 + k * 13, 837],
+        ],
+        31,
+        28,
+        1.15 + 0.29 * Math.cos(k),
+        1.6,
+        true,
+      );
+    }
+  }
+  // Break up the wide lower ring at the back with overlapping tapered
+  // strips that curl under the silhouette instead of ending in a plane.
+  if (style === 'curl') {
+    const count = phone ? 12 : 56;
+    for (let i = 0; i < count; i++) {
+      const angle = 2.65 * (i / (count - 1) - 0.5);
+      const phase = i * 2.4;
+      locks.grid(1, phone ? 5 : 17, (u, v) => {
+        // Keep the root in the wave. Hook the end across the shorter
+        // underlayer, below the hairline, turning the strand edge-on.
+        const belly = Math.sin(v * Math.PI);
+        const width = (u - 0.5) * Math.pow(belly, 0.72);
+        const t = angle + 0.15 * Math.sin(phase + v * 8) + width * 0.073;
+        const r = 287 + 51 * belly + 16 * Math.cos(phase + 7 * v) - 56 * v ** 5;
+        const h = 541 + v * (314 + 24 * Math.sin(phase) - 61 * angle ** 2);
+        const p = cut(xyz(Math.sin(t) * r, h, 1192 + Math.cos(t) * r), phase);
+        p.y -= 0.005 * v * Math.sin(Math.PI * 1.03 * v) + 0.003 * width;
+        return { p, uv: [0.42 + u * 0.028, 1 - v], color: new T.Color().setScalar(1.24 + 0.35 * Math.cos(phase)) };
+      });
     }
   }
   // Fine escape strands catch sky light between the part and temple.
   // They stay in the same mesh and use the same wind displacement as the locks.
   for (const s of [-1, 1]) {
     const arch = new T.CatmullRomCurve3([
-      xyz(18, 98, 959), xyz(s * 125, s > 0 ? 39 : 2, 947),
-      xyz(s * 251, 124, 906), xyz(s * 329, 254, 967),
-      xyz(s * 306, 385, 990), xyz(s * 355, 515, 1038),
+      xyz(18, 98, 959),
+      xyz(s * 125, s > 0 ? 39 : 2, 947),
+      xyz(s * 251, 124, 906),
+      xyz(s * 329, 254, 967),
+      xyz(s * 306, 385, 990),
+      xyz(s * 355, 515, 1038),
       xyz(s * 298, 641, 1058),
     ]);
     locks.grid(1, phone ? 10 : 30, (u, v) => {
@@ -597,7 +653,8 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
   // The UV seam duplicates a vertex on each ring. Share its normal to
   // avoid a false crease down the side of each low-resolution wave.
   const normals = waves.mesh.geometry.attributes.normal;
-  const normal = new T.Vector3(), other = new T.Vector3();
+  const normal = new T.Vector3(),
+    other = new T.Vector3();
   for (const [a, b] of seams) {
     normal.fromBufferAttribute(normals, a).add(other.fromBufferAttribute(normals, b)).normalize();
     normals.setXYZ(a, normal.x, normal.y, normal.z);
@@ -676,8 +733,7 @@ function rootMask() {
       const y = 231 + (noise() + noise() - 1) * (18 - tail * 12);
       const drift = 7 + (30 + noise() * 36) * lift;
       const rise = 9 + 15 * noise() - 11 * lift - 8 * tail;
-      c.strokeStyle =
-        'rgba(255,255,255,' + (0.14 + noise() * 0.42) * (0.45 + lift * 0.55) * (1 - 0.68 * tail) + ')';
+      c.strokeStyle = 'rgba(255,255,255,' + (0.14 + noise() * 0.42) * (0.45 + lift * 0.55) * (1 - 0.68 * tail) + ')';
       c.lineWidth = 0.54 + noise() * 1.7;
       c.beginPath();
       c.moveTo(x, y);
@@ -819,7 +875,22 @@ export function crop(phone: boolean, tint: number, silver = false) {
     );
     // Tufts share the opaque region of the crown map. Short strips
     // follow the skull as they bend away from the fine edge hairs.
-    for (let i = 0; i < (phone ? 170 : 620); i++) {
+    // Move some of the crown budget out to the uneven leading edge.
+    if (silver) {
+      const count = phone ? 65 : 320;
+      for (let i = 0; i < count; i++) {
+        const s = (i / count - 0.5) * 1.92;
+        const drift = 0.029 * Math.sin(i * 2.4);
+        const width = 0.002 + 0.004 * rand();
+        const end = -0.002 - rand() * 0.008;
+        cap.grid(1, 2, (u, v) => {
+          const p = sample(s + drift * v + (u - 0.5) * width * (1 - 0.92 * v), 0.075 * (1 - v) + end * v);
+          p.y += 0.00055 * Math.sin(v * Math.PI);
+          return { p, uv: [0.41 + 0.018 * u, 0.48 + v * 0.04] };
+        });
+      }
+    }
+    for (let i = 0; i < (phone ? (silver ? 74 : 170) : 620); i++) {
       const s = 1.9 * rand() - 0.95,
         base = (back ? 0.027 : 0.045) + rand() * 0.095;
       const drift = Math.sign(s) * (0.007 + rand() * 0.024);
@@ -831,6 +902,24 @@ export function crop(phone: boolean, tint: number, silver = false) {
         return { p, uv: [0.32 + 0.01 * u, 0.47 + 0.04 * v] };
       });
     }
+  }
+  if (silver) {
+    // Short salt-and-pepper hairs sit just above the beard pigment. Attach
+    // each end to its own point on the jaw so the strips follow the cheek.
+    const count = phone ? 34 : 175;
+    for (const sign of [-1, 1])
+      for (let i = 0; i < count; i++) {
+        const x = 10 + rand() * 202;
+        const y = 730 + 45 * rand() - smooth(x, 90, 219) * 102;
+        const run = 4 + 7 * rand();
+        const width = 1 + 1.4 * rand();
+        const color = new T.Color().setScalar(i % 5 ? 4.5 : 9);
+        cap.grid(1, 2, (u, v) => {
+          const p = scalp(sign * (x + (u - 0.5) * width * (1 - 0.93 * v) - 3 * v), y + run * v);
+          p.addScaledVector(new T.Vector3(p.x, -0.03, p.z).normalize(), 0.0004 + 0.00065 * Math.sin(v * Math.PI));
+          return { p, uv: [0.48 + 0.016 * u, 0.45 + 0.02 * v], color };
+        });
+      }
   }
   const map = canvasMap(512, 512, (ctx) => {
     ctx.fillStyle = '#' + tint.toString(16).padStart(6, '0');
@@ -855,6 +944,7 @@ export function crop(phone: boolean, tint: number, silver = false) {
   return cap.build(
     new T.MeshStandardMaterial({
       map,
+      vertexColors: silver,
       side: T.DoubleSide,
       roughness: 0.88,
       transparent: true,

@@ -152,6 +152,7 @@ export default defineConfig({
         },
       },
       input: {
+        stormTrials: resolve(__dirname, 'examples/storm-trials/index.html'),
         bay: resolve(__dirname, "examples/bay/index.html"),
         firstGame: resolve(__dirname, 'examples/first-game/index.html'),
         frameLab: resolve(__dirname, 'examples/frame-lab/index.html'),
@@ -177,6 +178,7 @@ export default defineConfig({
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
         hub: resolve(__dirname, 'examples/index.html'),
         milestones: resolve(__dirname, 'examples/milestones/index.html'),
+        tetherTrials: resolve(__dirname, 'examples/tether-trials/index.html'),
         tether: resolve(__dirname, 'examples/tether-arena/index.html'),
         tethered: resolve(__dirname, 'examples/tethered/index.html'),
         tetheredEditor: resolve(__dirname, 'examples/tethered/editor.html'),

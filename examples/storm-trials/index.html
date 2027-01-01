@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Storm Rescue · Skarv trials</title>
+    <link rel="stylesheet" href="./storm.css" />
+  </head>
+  <body>
+    <main>
+      <section aria-label="Rescue approach">
+        <canvas></canvas>
+        <div id="state" role="status">Loading Skarv…</div>
+      </section>
+      <aside>
+        <header>STORM RESCUE <span>SKARV</span></header>
+        <h1>Out of shelter</h1>
+        <p>
+          Watch the western light, then follow the gust across the gulls and spray. Look for the orange jacket ahead.
+        </p>
+        <div class="row">
+          <button id="play">Run approach</button>
+          <select id="tier" aria-label="Detail">
+            <option value="phone">Phone</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+        <input type="range" min="0" max="10" step=".01" value="3" id="seek" aria-label="Seconds into approach" />
+        <div class="row">
+          <button data-time="1">Shelter</button><button data-time="3">Gust</button
+          ><button data-time="8.4">Pickup</button>
+        </div>
+        <label><input type="checkbox" id="front" checked />Travelling gust</label>
+        <label><input type="checkbox" id="scatter" checked />Light the rain and spray</label>
+        <output id="metrics"></output>
+        <p>
+          Turn off either trial to compare at the same instant. The lamp stays on and the droplet count stays fixed.
+        </p>
+      </aside>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

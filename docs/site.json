@@ -378,11 +378,62 @@
       "picture": "examples/docs/pictures/paper.jpg",
       "alt": "Paper boats, fans and a pop-up doorway by a wooden pier"
     },
+    "game-feel": {
+      "feature": "game-feel",
+      "cost": "Controls",
+      "picture": "examples/docs/pictures/game-feel.jpg",
+      "alt": "Scout Bot at the start of the courtyard course"
+    },
     "dream-passage": {
       "feature": "dream-passage",
       "cost": "Phone RT scale",
       "picture": "examples/docs/pictures/dream-passage.jpg",
       "alt": "A pond by night opens inside a bedroom along a glowing ink edge"
+    },
+    "edit-scene": {
+      "path": "examples/studio/index.html",
+      "title": "Give a box a brick surface",
+      "text": "Change a pattern in the scene editor and reopen your work.",
+      "picture": "examples/docs/pictures/edit-scene.jpg",
+      "alt": "Two boxes with bricks on the selected one"
+    },
+    "edit-world": {
+      "path": "examples/studio/world.html",
+      "query": "?world=sample",
+      "title": "Raise a bank beside a trail",
+      "text": "Shape the land in a tiled world and keep a portable copy.",
+      "picture": "examples/docs/pictures/edit-world.jpg",
+      "alt": "A saved bank on the centre tile of Trail valley"
+    },
+    "edit-graph": {
+      "path": "examples/studio/index.html",
+      "query": "?sample=signals",
+      "title": "Put checks on a striped gate",
+      "text": "Connect a mask, check the reflections and export the material.",
+      "picture": "examples/docs/pictures/edit-graph.jpg",
+      "alt": "The door with gold and black checks in the shader editor"
+    },
+    "balance-lab": {
+      "path": "examples/tethered/lab.html",
+      "title": "Balance Lab",
+      "text": "Compare bot matches over the same seeds.",
+      "picture": "examples/docs/pictures/tether-pair.jpg",
+      "alt": "TETHER comparing two Pulse Carbine settings on Rift Crossing"
+    },
+    "edit-land": {
+      "path": "examples/studio/world.html",
+      "query": "?world=town",
+      "title": "Draw a ridge in Harbour town",
+      "text": "Set the rise and radius of a crest along the north side of town.",
+      "picture": "examples/docs/pictures/edit-land.jpg",
+      "alt": "Harbour town seen from above"
+    },
+    "edit-building": {
+      "path": "examples/studio/home.html",
+      "title": "Make a cottage that keeps its width",
+      "text": "Lock one dimension, vary the design and place it beside a trail.",
+      "picture": "examples/docs/pictures/edit-building.jpg",
+      "alt": "A cottage with shape controls and a Save building button"
     }
   },
   "logs": [
@@ -1499,6 +1550,18 @@
               "status": "supported"
             },
             {
+              "file": "docs/guides/game-feel.md",
+              "name": "game-feel",
+              "title": "Game feel",
+              "text": "Keep a jump press, warn of a strike and help a player who has lost the way.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "game-feel"
+              ],
+              "status": "experimental"
+            },
+            {
               "file": "docs/guides/combat.md",
               "name": "combat",
               "title": "Weapons and health",
@@ -1796,6 +1859,66 @@
               "status": "experimental"
             },
             {
+              "file": "docs/studio/edit-a-scene.md",
+              "name": "edit-a-scene",
+              "title": "Give a box a brick surface",
+              "text": "Change a pattern in the scene editor and reopen your work.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-scene"
+              ],
+              "studio": "edit-scene"
+            },
+            {
+              "file": "docs/studio/edit-a-world.md",
+              "name": "edit-a-world",
+              "title": "Raise a bank beside a trail",
+              "text": "Shape the land in a tiled world and keep a portable copy.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-world"
+              ],
+              "studio": "edit-world"
+            },
+            {
+              "file": "docs/studio/edit-a-graph.md",
+              "name": "edit-a-graph",
+              "title": "Put checks on a striped gate",
+              "text": "Connect a mask, check the reflections and export the material.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-graph"
+              ],
+              "studio": "edit-graph"
+            },
+            {
+              "file": "docs/studio/raise-a-ridge.md",
+              "name": "raise-a-ridge",
+              "title": "Draw a ridge in Harbour town",
+              "text": "Set the rise and radius of a crest along the north side of town.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-land"
+              ],
+              "studio": "edit-land"
+            },
+            {
+              "file": "docs/studio/design-a-cottage.md",
+              "name": "design-a-cottage",
+              "title": "Make a cottage that keeps its width",
+              "text": "Lock one dimension, vary the design and place it beside a trail.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-building"
+              ],
+              "studio": "edit-building"
+            },
+            {
               "file": "docs/roadmap/components.md",
               "name": "components",
               "title": "Components and prefabs",
@@ -2041,6 +2164,39 @@
           "title": "Curbside",
           "pages": [
             {
+              "file": "docs/games/curbside-session.md",
+              "name": "curbside-session",
+              "title": "How Curbside runs a town",
+              "text": "Trace one drive across the map, its running session and the road to the next town.",
+              "kind": "explanation",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
+              "file": "docs/games/curbside-car.md",
+              "name": "curbside-car",
+              "title": "Add a car to Curbside",
+              "text": "Connect a compact variant to handling, traffic, sound and the fleet.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
+              "file": "docs/games/curbside-slot.md",
+              "name": "curbside-slot",
+              "title": "Add a weapon slot to Curbside",
+              "text": "Add an inventory entry without moving the old slots.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
               "file": "docs/roadmap/director.md",
               "name": "director",
               "title": "A mission in Director",
@@ -2102,6 +2258,39 @@
         {
           "title": "TETHER",
           "pages": [
+            {
+              "file": "docs/games/tether-match.md",
+              "name": "tether-match",
+              "title": "How TETHER runs a match",
+              "text": "Follow one input from the player to the simulation, picture and room.",
+              "kind": "explanation",
+              "reader": "games",
+              "live": [
+                "tether"
+              ]
+            },
+            {
+              "file": "docs/games/tether-tuning.md",
+              "name": "tether-tuning",
+              "title": "Compare two Pulse Carbine settings",
+              "text": "Use Balance Lab to change one delay and read the result over the same seeds.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "balance-lab"
+              ]
+            },
+            {
+              "file": "docs/games/tether-systems.md",
+              "name": "tether-systems",
+              "title": "Vehicles, roles and music in TETHER",
+              "text": "Find the rules for a hull, a loadout and the four scores.",
+              "kind": "explanation",
+              "reader": "games",
+              "live": [
+                "tether"
+              ]
+            },
             {
               "file": "docs/roadmap/tether-quick.md",
               "name": "tether-rooms",
@@ -2170,6 +2359,36 @@
               "text": "Publish one page with a live example, compiled code and a check for the phone layout.",
               "kind": "reference",
               "reader": "engine"
+            },
+            {
+              "file": "docs/engine/source-map.md",
+              "name": "source-map",
+              "title": "Find the code behind a page",
+              "text": "Match a source change to a package, a page and a check.",
+              "kind": "reference",
+              "reader": "engine"
+            },
+            {
+              "file": "docs/engine/add-an-export.md",
+              "name": "add-an-export",
+              "title": "Add a public export",
+              "text": "Choose an entry point and check the names that reach the package.",
+              "kind": "how-to",
+              "reader": "engine",
+              "live": [
+                "starter"
+              ]
+            },
+            {
+              "file": "docs/engine/add-a-feature.md",
+              "name": "add-a-feature",
+              "title": "Add a feature page",
+              "text": "Give one effect a page with controls, costs and a repeatable view.",
+              "kind": "how-to",
+              "reader": "engine",
+              "live": [
+                "cloth"
+              ]
             }
           ]
         }
@@ -2232,6 +2451,14 @@
               "name": "release-candidates",
               "title": "Move between 9.0 release candidates",
               "text": "Upgrade a copy, check the public imports and saves, and keep a way back.",
+              "kind": "reference",
+              "reader": "engine"
+            },
+            {
+              "file": "docs/reference/addresses.md",
+              "name": "addresses",
+              "title": "Address options by page",
+              "text": "Open a sample, choose a tier or watch a match from a link.",
               "kind": "reference",
               "reader": "engine"
             }

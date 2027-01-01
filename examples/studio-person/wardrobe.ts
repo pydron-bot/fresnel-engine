@@ -1,3 +1,4 @@
+import { relief } from './relief';
 import * as T from 'three/webgpu';
 import { canvasMap } from './mesh';
 
@@ -9,14 +10,14 @@ export const wardrobe = {
 export type Look = keyof typeof wardrobe;
 
 /** A continuous front panel on the existing shirt UVs. The sleeves use the
- * plain strip at the back, keeping the cuffs out of the pockets and placket. */
+ * right third of the atlas, separated from pockets, collar and placket. */
 export function outerwear(id: Look, phone: boolean) {
   const jacket = id === 'sienna', knit = id === 'petrol';
   const width = phone ? 512 : 1024;
-  return canvasMap(width, width / 2, (c) => {
+  return canvasMap(width * 1.5, width / 2, (c) => {
     c.scale(width / 1024, width / 1024);
     c.fillStyle = '#' + wardrobe[id].top.toString(16).padStart(6, '0');
-    c.fillRect(0, 0, 1024, 512);
+    c.fillRect(0, 0, 1536, 512);
     function panel(tint: string, ...xy: number[]) {
       c.fillStyle = tint;
       c.beginPath();
@@ -72,8 +73,8 @@ export function outerwear(id: Look, phone: boolean) {
     }
     // Draw the weave at the panel's physical scale even on the small map.
     // Mips integrate the yarn over a pixel as the person walks away.
-    const image = c.getImageData(0, 0, width, width / 2);
-    weave(image.data, width, jacket ? 'cord' : knit ? 'rib' : 'fleece');
+    const image = c.getImageData(0, 0, width * 1.5, width / 2);
+    weave(image.data, width * 1.5, jacket ? 'cord' : knit ? 'rib' : 'fleece');
     c.putImageData(image, 0, 0);
   });
 }
@@ -86,7 +87,7 @@ function weave(pixels: Uint8ClampedArray | Uint8Array, width: number, cut: 'cord
   };
   const tau = 2 * Math.PI;
   const bottom = cut === 'jeans' || cut === 'canvas';
-  const scale = (bottom ? 256 : 1024) / width;
+  const scale = (bottom ? 256 : 1536) / width;
   const warp = Float32Array.from({ length: width }, random);
   for (let i = 0; i < pixels.length; i += 4) {
     const col = (i / 4) % width;
@@ -124,5 +125,5 @@ export function trouserFabric(look: (typeof wardrobe)[Look]) {
   map.magFilter = T.LinearFilter;
   map.anisotropy = 4;
   map.needsUpdate = true;
-  return new T.MeshStandardMaterial({ map, vertexColors: true, side: T.DoubleSide, roughness: 0.93 });
+  return new T.MeshStandardMaterial({ map, ...relief('jeans'), vertexColors: true, side: T.DoubleSide, roughness: 0.93 });
 }

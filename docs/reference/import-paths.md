@@ -40,7 +40,7 @@ Counted from the [export list](../../scripts/api/api.json) that ships with the p
 | --- | --- | --- |
 | `fresnel-engine` | 934 | 19 |
 | `fresnel-engine/webgpu` | 531 | 126 |
-| `fresnel-engine/characters` | 436 | 19 |
+| `fresnel-engine/characters` | 452 | 19 |
 | `fresnel-engine/vehicles` | 412 | 0 |
 | `fresnel-engine/urban` | 524 | 5 |
 | `fresnel-engine/combat` | 39 | 0 |
