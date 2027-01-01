@@ -1,8 +1,7 @@
 # Curbside
 
-## [0.121.1] - 2027-01-01 — Less to hold, less to load
+## [0.121.1] - 2027-01-01 — Less to load
 
-- The sky's light keeps one copy in graphics memory instead of two and its scratch pictures; they are freed when the graphics are done with them.
 - The sheet of car stickers is a smaller download with exactly the same pixels.
 
 ## [0.121.0] - 2027-01-01 — Into the car like a person

@@ -17,10 +17,10 @@
 - Helper joints for people (`buildHumanoidRig(..., { helpers: true })`): arms and thighs twist without wringing, shoulders, elbows, knees and hips keep their volume.
 - `keepHandsOut`: hands stay outside the body while it moves, at about 0.015 ms a person. In a check of 9 people with 26 motions each, 13 of 234 pairs went too deep before, none after.
 - `scripts/clip-check.mjs` finds hands and clothes that go through a body and marks them red. `scripts/video-motion` turns measured joints of a video clip into a motion.
-- The sky's light and the far pictures of trees are made in small steps in the night drive, TETHER and three feature pages too. Spare copies of the sky's light are freed once the graphics are done with them.
+- The sky's light and the far pictures of trees are made in small steps in the night drive, TETHER and three feature pages too.
 
 **Curbside 0.121.1**
-- Less graphics memory held for the sky's light, and a smaller download for car stickers.
+- A smaller download for car stickers, with the same pixels.
 
 ## 9.0.0-rc.119
 
