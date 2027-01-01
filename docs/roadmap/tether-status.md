@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 384 Complete & Pushed (`feat/road-extras-5` @ `47491fd1c`) · Finishing Job 362 Full Suite
+
+- **Job 384 (`feat/road-extras-5` @ `47491fd1c`, from `origin/feat/road-extras-4` `8ad6a3751` merged cleanly with `origin/main` `ff3d88782`):**
+  - **Root cause:** `const cloudShade = ubCloudShade(w).toVar();` in `examples/curbside-city/island/islandPaving.ts` ran unconditionally on both `roads` and `walks` even when `roadShimmerOn === 0`, changing the compiled WGSL shader signature in every town.
+  - **Fix:** Hoisted `const shimmerOn = wantRoads && islandEnv.roadShimmerOn.value > 0.5;` at material build time so `ubCloudShade(w).toVar()`, `roadHeat`, `roadShimmerOn`, `miragePos`, and `mirageCol` are omitted entirely from the node graph when off (returning `vec4(out.mul(ubCloudShade(w)), 1)` directly).
+  - **Cleanup:** Removed unused `BeamLitRain` (`src/vfx/beamLitRain.ts`, `tests/beamLitRain.test.ts`, export in `src/index.ts`, entries in `scripts/api/api.json`); zero remaining code/test references.
+  - **Full-suite catches fixed:** Updated `scripts/codemod-7.0/symbol-map.json` (`+21` lines via `node scripts/codemod-7.0/build-map.mjs`) and `docs/reference/import-paths.md` (`npm run docs:sync`).
+  - **Shader-book parity (P1000, `nvidia / pascal`, Chrome 153 — exact match to `origin/main`, `exit 0`):** `city 119/122`, `palmera 112/112`, `lowkey 102/102`, `sterling 110/110`, `northridge 104/104`, `northpass 113/113`, `testlake 100/100`.
+  - **Checks:** `tests/roadExtras.test.ts` (**9/9 PASS**, including real `compileNodeMaterial` WGSL omission check); `tests/apiSurface.test.ts` (**12/12 PASS**); full `vitest run --maxWorkers=3` (**`704/711` files, `7,203/7,212` tests** — fixed `codemod70` 14/14 & `docsEntryPoints` 3/3; re-ran 4 CPU-saturation 5s timeouts: `dmsRealism` 10/10, `nightTraffic` 12/12, `studioStand` 8/8, `vehicleRules` 5/5; only remaining failure is `tests/tethered/landing.test.ts` `ERR_UNKNOWN_FILE_EXTENSION` `.ts` on local Node `v20.20.2`, unrelated); full `typecheck` (3 tsconfigs, 4 GB heap) **PASS**. Full report: [road-extras-5.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/road-extras-5/docs/roadmap/road-extras-5.md).
+- **Next:** Job 362 (`feat/storm-engine`) full `vitest` suite is running now (`tests/cloth.test.ts` updated for `HEAD = 6`, `39/39 PASS`); Job 363 (`feat/tether-engine`, `?next=1`) is drafted from `origin/main` (`tests/tetherEngine.test.ts` `4/4 PASS`) and queued immediately after Job 362 pushes.
+
 ## 2027-01-01 — Notes `2e7a6078d` Received (357/368/381 Taken, 369 Approved, 361 Ended) · Finishing Job 362, Then Job 384 Next
 
 - **Notes `2e7a6078d` acknowledged:**
