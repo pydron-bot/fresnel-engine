@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const cell = 224, width = 6 * cell, height = 4 * cell;
 const sheets = ['walls', 'pavement', 'markings', 'paper'];
 const weather = sharp('docs/proof/j326/weathering.webp');
+const fine = sharp('docs/proof/j326/fine.webp');
 const update = [0, 1, 5, 7];
 const layers = [], normal = Buffer.alloc(width * height * 3), rough = Buffer.alloc(width * height);
 // Rain and oil pick up the sky. Dry, powdery materials scatter it.
@@ -21,9 +22,13 @@ for (const [sheet, key] of sheets.entries()) {
     const size = slot < 0 ? 512 : 627;
     const index = slot < 0 ? k : slot;
     const cols = slot < 0 ? 3 : 2;
-    const tile = await (slot < 0 ? source : weather).clone()
-      .extract({ left: (index % cols) * size, top: Math.floor(index / cols) * size, width: size, height: size })
-      .resize(cell - 16).extend({ top: 8, bottom: 8, left: 8, right: 8, background: '#0000' }).raw().toBuffer();
+    const specks = id === 4 || id === 10;
+    const stamp = specks
+      ? fine.clone().extract({ left: id === 4 ? 0 : 992, top: 0, width: 991, height: 793 })
+      : (slot < 0 ? source : weather).clone()
+      .extract({ left: (index % cols) * size, top: Math.floor(index / cols) * size, width: size, height: size });
+    const tile = await stamp
+      .resize(cell - 16, cell - 16, { fit: 'contain', background: '#0000' }).extend({ top: 8, bottom: 8, left: 8, right: 8, background: '#0000' }).raw().toBuffer();
     // Treat dilute water damage as absorption. Light areas of the scan
     // carry little pigment and should leave the paint underneath visible.
     if (id === 0 || id === 1 || id === 5) {
