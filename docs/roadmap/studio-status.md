@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 · feat/lathe-drawings-5 @ fc3b521fe
+
+[things/lantern](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/lantern/source) ready. drawings.py 0 wrong, inspected by eye. Upright bail, 31 mm grip. Use front and profile for the width as the two oblique views are shallow.
+
 ## 413 · feat/lathe-drawings-5 @ adb1da0e1
 
 [things/backpack](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/backpack/source) ready. drawings.py 0 wrong, inspected by eye. One advisory on upper strap. Place padded side against the back.
