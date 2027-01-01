@@ -96,7 +96,7 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(39, 1, 0.02, 400),
     orbit = new OrbitControls(camera, renderer.domElement);
-  orbitKeys(renderer.domElement, orbit);
+  let releaseKeys = orbitKeys(renderer.domElement, orbit);
   scene.background = new T.Color(0xc9e0e4);
   scene.fog = new T.FogExp2(0xc9e0e4, 0.026);
   const key = new T.DirectionalLight(0xffebc8, 3.5);
@@ -341,7 +341,8 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
     orbit.disconnect();
     old.domElement.replaceWith(next.domElement);
     orbit.connect(next.domElement);
-    orbitKeys(next.domElement, orbit);
+    releaseKeys();
+    releaseKeys = orbitKeys(next.domElement, orbit);
     renderer = next;
     try {
       old.dispose();
@@ -473,6 +474,7 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
     recovery.close();
     observer.disconnect();
     await renderer.setAnimationLoop(null);
+    releaseKeys();
     orbit.dispose();
     display?.dispose();
     tree?.dispose();

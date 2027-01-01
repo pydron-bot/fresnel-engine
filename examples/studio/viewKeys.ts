@@ -6,7 +6,9 @@ export function viewKeys(canvas: HTMLElement, turn: (x: number, y: number, zoom:
   const hint = 'Use arrows to orbit, plus and minus to zoom. Hold Shift for fine adjustments.';
   canvas.setAttribute('aria-description', hint);
   canvas.title = hint;
-  canvas.addEventListener('keydown', (e) => {
+  // Several designers borrow the same renderer canvas. A disposed orbit must
+  // never consume the next designer's arrows or redraw its old scene.
+  const key = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !active()) return;
     const step = e.shiftKey ? 0.2 : 1;
     const x = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
@@ -16,11 +18,13 @@ export function viewKeys(canvas: HTMLElement, turn: (x: number, y: number, zoom:
     e.preventDefault();
     e.stopPropagation();
     turn(step * x, step * y, step * zoom);
-  });
+  };
+  canvas.addEventListener('keydown', key);
+  return () => canvas.removeEventListener('keydown', key);
 }
 
 export function orbitKeys(canvas: HTMLElement, controls: OrbitControls) {
-  viewKeys(
+  return viewKeys(
     canvas,
     (x, y, z) => {
       if (x) controls.rotateLeft((x * Math.PI) / 24);

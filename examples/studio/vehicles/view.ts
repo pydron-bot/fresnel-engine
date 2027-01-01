@@ -225,7 +225,7 @@ export async function showroom(
   observer.observe(host);
   resize();
   canvas.setAttribute('aria-label', 'Vehicle preview');
-  viewKeys(canvas, (x, y, z) => {
+  const releaseKeys = viewKeys(canvas, (x, y, z) => {
     angle -= x * Math.PI / 24;
     rise = T.MathUtils.clamp(rise + y * .1, .02, 1.48);
     zoom = T.MathUtils.clamp(zoom - z * .1, .65, 1.5);
@@ -291,6 +291,7 @@ export async function showroom(
     dispose() {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      releaseKeys();
       controller.abort();
       for (const release of releasePads) release();
       canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = canvas.onwheel = null;

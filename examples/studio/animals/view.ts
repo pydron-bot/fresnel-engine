@@ -13,7 +13,7 @@ export async function animalView(host: HTMLElement) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(30, 1, 0.008, 90);
   const orbit = new OrbitControls(camera, canvas);
-  orbitKeys(canvas, orbit);
+  const releaseKeys = orbitKeys(canvas, orbit);
   orbit.enablePan = false;
   orbit.maxPolarAngle = Math.PI * 0.5;
   const floor = new T.Mesh(new T.PlaneGeometry(60, 60), new T.MeshBasicMaterial({ color: 0xd9dedc }));
@@ -134,7 +134,8 @@ export async function animalView(host: HTMLElement) {
       revision++;
       cancelAnimationFrame(raf);
       observer.disconnect();
-      orbit.dispose();
+      releaseKeys();
+    orbit.dispose();
       mixer?.stopAllAction();
       release(model);
       shadow.material.map?.dispose();
