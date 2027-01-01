@@ -53,7 +53,7 @@ def jpg(a,s,ql=88):
     im=Image.fromarray(a.clip(0,255).astype('uint8')); im=im.resize((min(s,im.width),round(im.height*min(s,im.width)/im.width)),Image.LANCZOS); o=io.BytesIO(); im.save(o,'JPEG',quality=ql,subsampling=0); return o.getvalue()
 rep={ci:jpg(col,size)}
 nm=np.asarray(Image.open(io.BytesIO(view(g['images'][ni]['bufferView']))).convert('RGB')).astype('f4'); k=S/nm.shape[0]
-M=np.zeros((S,S),'f4'); M[ok]=W; M=np.asarray(Image.fromarray(M).resize(nm.shape[1::-1],Image.BILINEAR))[...,None]*0.75; rep[ni]=jpg(nm*(1-M)+np.array([128,128,255])*M,1024)
+M=np.zeros((S,S),'f4'); M[ok]=W; M=np.asarray(Image.fromarray(M).resize(nm.shape[1::-1],Image.BILINEAR))[...,None]*0.75; rep[ni]=jpg(nm*(1-M)+np.array([128,128,255])*M,min(size,nm.shape[1]))
 # put it together again
 img={im['bufferView']:i for i,im in enumerate(g['images'])}; B=bytearray()
 for i,v in enumerate(g['bufferViews']):

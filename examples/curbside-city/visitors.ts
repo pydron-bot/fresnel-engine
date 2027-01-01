@@ -2,21 +2,25 @@
  * Visitors on trial (`?visit=1`, Port Sterling, the web page only): models carved and turned by Bloodlathe from our own drawings,
  * walking about beside the quay so that they can be judged in the game's light. Nothing here is loaded without the switch.
  */
-import { AnimationMixer, Group, LoopRepeat, MathUtils, Mesh, type AnimationAction, type AnimationClip, type BufferGeometry, type Object3D, type Scene } from 'three';
+import { AnimationMixer, Box3, Group, LoopRepeat, MathUtils, Mesh, type AnimationAction, type AnimationClip, type BufferGeometry, type Material, type Object3D, type Scene } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { toNodeMaterial } from '../../src/webgpu/materials/toNodeMaterial';
 import { curbsideAssetUrl } from './curbsideRelease';
 
 type Spot = { x: number; z: number };
 type Height = (x: number, z: number) => number;
 
 /** A model with its moves, and one of them playing. */
-class Mover {
+export class Mover {
   readonly group = new Group();
   private readonly mixer: AnimationMixer;
   private readonly moves = new Map<string, AnimationAction>();
   private now = '';
   private mien = '';
+  /** How long each of them has been the one: a fade that began is finished first, or the pose would jump. */
+  private since = 1;
+  private sinceLook = 1;
   constructor(scene: Object3D, clips: AnimationClip[], readonly at: Spot, public yaw: number) {
     this.group.add(scene);
     this.mixer = new AnimationMixer(scene);
@@ -26,20 +30,22 @@ class Mover {
     const next = this.moves.get(name);
     if (!next) return;
     next.timeScale = rate;
-    if (name === this.now) return;
+    if (name === this.now || this.since < 0.35) return;
     const last = this.moves.get(this.now);
     next.reset().setEffectiveWeight(1).play();
     if (last) last.crossFadeTo(next, 0.35, false);
     this.now = name;
+    this.since = 0;
   }
   /** The face moves for itself, over whatever the body does. */
   look(name: string) {
     const next = this.moves.get(name);
-    if (!next || name === this.mien) return;
+    if (!next || name === this.mien || this.sinceLook < 0.25) return;
     const last = this.moves.get(this.mien);
     next.reset().setEffectiveWeight(1).play();
     if (last) last.crossFadeTo(next, 0.25, false);
     this.mien = name;
+    this.sinceLook = 0;
   }
   /** Turns toward a place, at most `rate` radians a second. Returns how far is left to turn. */
   face(to: Spot, rate: number, dt: number) {
@@ -54,6 +60,8 @@ class Mover {
   update(dt: number, height: Height) {
     this.group.position.set(this.at.x, height(this.at.x, this.at.z), this.at.z);
     this.group.rotation.y = this.yaw;
+    this.since += dt;
+    this.sinceLook += dt;
     this.mixer.update(dt);
   }
 }
@@ -75,6 +83,9 @@ export function inOnePiece(model: Object3D): Mesh {
 
 const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
+/** Whether the dog runs to catch up: it begins far off and ends close by, or it would change its mind with every step. */
+export const runs = (gap: number, running: boolean) => gap > (running ? 3.5 : 5.5);
+
 /** Ground speed of each walk in metres a second, measured at the foot that stands. */
 const PACE = { man: 1.03, dog: 0.78, run: 3 };
 /** The worker's round beside the quay, and where the cannon looks out to sea. */
@@ -86,6 +97,14 @@ export async function inviteVisitors(scene: Scene, height: Height) {
   const [man, dog, turned] = await Promise.all([load('dock-worker'), load('harbor-dog'), load('harbor-cannon')]);
   const cannon = inOnePiece(turned.scene);
   for (const model of [man.scene, dog.scene, cannon]) model.traverse((o) => { if (o instanceof Mesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+  // the town's street lamps light node materials only: one twin for each material that came with the models
+  const twins = new Map<Material, Material>();
+  for (const model of [man.scene, dog.scene, cannon]) model.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const was = o.material as Material;
+    if (!twins.has(was)) twins.set(was, toNodeMaterial(was));
+    o.material = twins.get(was)!;
+  });
   const worker = new Mover(man.scene, man.animations, { ...ROUND[0]! }, Math.PI / 2), pet = new Mover(dog.scene, dog.animations, { x: -240, z: -82 }, 0);
   cannon.position.set(CANNON.x, height(CANNON.x, CANNON.z), CANNON.z);
   cannon.rotation.y = CANNON.yaw;
@@ -93,10 +112,13 @@ export async function inviteVisitors(scene: Scene, height: Height) {
   all.name = 'visitors';
   all.add(worker.group, pet.group, cannon);
   scene.add(all);
-  let goal = 1, pause = 0, dogMoves = false, rest = 0;
+  const stands = new Box3().setFromObject(cannon);
+  let goal = 1, pause = 0, dogMoves = false, running = false, rest = 0;
   return {
     worker, pet,
-    /** `you`: where the player is, on foot or in a car. */
+    /** Where the cannon stands in the way. */
+    cannon: { x: (stands.min.x + stands.max.x) / 2, z: (stands.min.z + stands.max.z) / 2, wide: stands.max.x - stands.min.x, deep: stands.max.z - stands.min.z, tall: stands.max.y - stands.min.y },
+    /** `you`: where the player is. `onFoot`: on dry land, so that one can be walked up to. */
     update(dt: number, you: Spot, onFoot: boolean) {
       all.visible = far(you, ROUND[0]!) < 160;
       if (!all.visible) return;
@@ -119,11 +141,13 @@ export async function inviteVisitors(scene: Scene, height: Height) {
       const friend = onFoot && far(you, pet.at) < 14 ? you : worker.at, gap = far(friend, pet.at);
       dogMoves = gap > (dogMoves ? 1.9 : 3);
       if (dogMoves) {
-        const run = gap > 5.5, speed = run ? PACE.run : Math.min(1.5, 0.75 + gap * 0.18);
-        if (pet.face(friend, run ? 4 : 3, dt) < 1.4) pet.forward(speed, dt);
-        pet.play(run ? 'Gallop' : 'Walk', speed / (run ? PACE.run : PACE.dog));
+        running = runs(gap, running);
+        const speed = running ? PACE.run : Math.min(1.5, 0.75 + gap * 0.18);
+        if (pet.face(friend, running ? 4 : 3, dt) < 1.4) pet.forward(speed, dt);
+        pet.play(running ? 'Gallop' : 'Walk', speed / (running ? PACE.run : PACE.dog));
         rest = 0;
       } else {
+        running = false;
         rest += dt;
         if (rest < 0.6) pet.face(friend, 2.5, dt);
         pet.play(rest > 9 && rest % 14 > 9 ? 'Idle_2' : 'Idle');

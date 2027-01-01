@@ -8057,9 +8057,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       })
     : undefined;
   // models on trial, only with the switch and never in the installed game (visitors.ts)
-  const visitors = place.life.visitors && !CURBSIDE_STANDALONE && urlParams.get('visit') === '1' ? (await import('./visitors')).inviteVisitors(scene, streetHeight) : undefined;
+  const visitors = place.life.visitors && !CURBSIDE_STANDALONE && urlParams.get('visit') === '1' ? import('./visitors').then((m) => m.inviteVisitors(scene, streetHeight)) : undefined;
   let guests: Awaited<typeof visitors>;
-  visitors?.then((v) => { guests = v; }, (error) => console.warn('The visitors stayed away', error));
+  const visitorsIn = visitors?.then((v) => { guests = v; collision.addBoxCenter('visitor-cannon', v.cannon.x, v.cannon.z, v.cannon.wide, v.cannon.deep, 'prop', v.cannon.tall); }, (error) => console.warn('The visitors stayed away', error));
   await rest('the aim');
   /** The road repeats itself from the next frame on (`Crossing`): by how much. */
   let moveAhead: { dx: number; dz: number; x: number; z: number } | null = null;
@@ -10138,7 +10138,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       dogPack.update(dt, pPos.x, pPos.z, dogRunners.list, crowdCars.list, crowd.pedestrians, citySurfaceHeight);
-      guests?.update(dt, pPos, onFoot);
+      guests?.update(dt, pPos, onFoot && !boats?.aboard && !playerSwimming && !playerWading);
       seagullFlock.update(simTime, pPos.x, pPos.z, events.startled);
       wildlife.update(
         dt,
@@ -12329,6 +12329,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           timer.lap('world: systems, HUD, wiring');
           loadProgress.begin('assets');
           await host.wait(curbsideAssetsReady);
+          if (visitorsIn) await host.wait(visitorsIn); // their shaders are made, and lit by the lamps, with all the others
           const pack = await host.wait(tilePack);
           const nPack = await host.wait(normalsPack);
           // A clear coat and glass that mirror the street, on every tier (`src/assets/carFinish.ts`).

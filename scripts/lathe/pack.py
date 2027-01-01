@@ -2,22 +2,25 @@
 import sys, json, struct, io, math
 import numpy as np
 from PIL import Image
-src,dst,cs,ns,keep,eyes=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),sys.argv[5].split(','),len(sys.argv)>6
+src,dst,cs,ns,keep,eyes=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),sys.argv[5].split(','),next((float((a.split('=')+['50'])[1]) for a in sys.argv[6:] if a.startswith('eyes')),None)
 b=open(src,'rb').read(); n=struct.unpack('<I',b[12:16])[0]; g=json.loads(b[20:20+n]); base=20+n+8
 view=lambda i: b[base+g['bufferViews'][i].get('byteOffset',0):][:g['bufferViews'][i]['byteLength']]
 data={i:bytearray(view(i)) for i in range(len(g['bufferViews']))}
 color={g['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]['source'] for m in g['materials'] if 'baseColorTexture' in m.get('pbrMetallicRoughness',{})}
+clear={g['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]['source'] for m in g['materials'] if m.get('alphaMode','OPAQUE')!='OPAQUE' and 'baseColorTexture' in m.get('pbrMetallicRoughness',{})} # cut out by their pictures
 for i,im in enumerate(g['images']):
-    p=Image.open(io.BytesIO(bytes(data[im['bufferView']]))).convert('RGB'); s=cs if i in color else ns
+    p=Image.open(io.BytesIO(bytes(data[im['bufferView']]))); cut=i in clear and p.mode in ('RGBA','LA','PA'); p=p.convert('RGBA' if cut else 'RGB'); s=cs if i in color else ns
     if max(p.size)>s: k=s/max(p.size); p=p.resize((round(p.width*k),round(p.height*k)),Image.LANCZOS)
     o=io.BytesIO(); p.save(o,'WEBP',quality=84 if i in color else 88,method=6); data[im['bufferView']]=o.getvalue(); im['mimeType']='image/webp'
 for t in g['textures']: t['extensions']={'EXT_texture_webp':{'source':t.pop('source')}}
 for k in ('extensionsUsed','extensionsRequired'): g[k]=sorted(set(g.get(k,[]))|{'EXT_texture_webp'})
+there=[a['name'] for a in g.get('animations',[])]; gone=[k for k in keep if k and k not in there]
+if gone: sys.exit(f"no such move: {', '.join(gone)}. This model has: {', '.join(there) or 'none'}")
 if 'animations' in g: g['animations']=[a for a in g['animations'] if a['name'] in keep]
-if eyes:
+if eyes is not None:
     for m in g['meshes']:
         if not m['name'].startswith('eye'): continue
-        at=m['primitives'][0]['attributes']; A=g['accessors'][at['POSITION']]; c=np.array([(a+z)/2 for a,z in zip(A['min'],A['max'])]); t=-math.copysign(math.radians(50),c[0]); R=np.array([[math.cos(t),0,math.sin(t)],[0,1,0],[-math.sin(t),0,math.cos(t)]])
+        at=m['primitives'][0]['attributes']; A=g['accessors'][at['POSITION']]; c=np.array([(a+z)/2 for a,z in zip(A['min'],A['max'])]); t=-math.copysign(math.radians(eyes),c[0]); R=np.array([[math.cos(t),0,math.sin(t)],[0,1,0],[-math.sin(t),0,math.cos(t)]])
         for key in ('POSITION','NORMAL'):
             a=g['accessors'][at[key]]; v=g['bufferViews'][a['bufferView']]; st=v.get('byteStride',12); assert a['componentType']==5126
             for q in range(a['count']):

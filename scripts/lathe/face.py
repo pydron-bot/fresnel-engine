@@ -41,7 +41,7 @@ class Skin:
 
 def front(P, N, col, near, step=.0005):
     """The face as its front drawing shows it: depth and color on a grid."""
-    k = (N[:, 2] > .1) & (np.abs(P[:, 0] - near[0]) < .075) & (np.abs(P[:, 1] - near[1]) < .11) & (P[:, 2] > near[2] - .06); p, c = P[k], col[k]; lo = np.array([near[0] - .075, near[1] - .11]); w, h = int(.15 / step) + 1, int(.22 / step) + 1
+    k = (N[:, 2] > .1) & (np.abs(P[:, 0] - near[0]) < .075) & (P[:, 1] < near[1] + .11) & (P[:, 1] > near[1] - .18) & (P[:, 2] > near[2] - .06); p, c = P[k], col[k]; lo = np.array([near[0] - .075, near[1] - .18]); w, h = int(.15 / step) + 1, int(.29 / step) + 1
     x, y = ((p[:, 0] - lo[0]) / step).round().astype(int), ((p[:, 1] - lo[1]) / step).round().astype(int); Z = np.full((h, w), -9.); C = np.zeros((h, w, 3)); o = np.argsort(p[:, 2]); Z[y[o], x[o]] = p[o, 2]; C[y[o], x[o]] = c[o]
     from scipy.ndimage import distance_transform_edt, median_filter
     i = distance_transform_edt(Z < -8, return_indices=True)[1]; Z, C = Z[tuple(i)], C[tuple(i)]; Z = median_filter(Z, 5)
@@ -50,7 +50,7 @@ def front(P, N, col, near, step=.0005):
 def lips(at, C, mid, eye, chin, gap):
     """The line between the lips, as the painting has it: dark, thin, red below it, and running on from one side to the other."""
     from scipy.ndimage import gaussian_filter1d
-    half = gap * .60; xs = np.linspace(-half, half, 121); h = eye - chin; ys = np.arange(eye - 1.22 * gap, eye - .78 * gap, .0005); X, Y = np.meshgrid(mid + xs, ys); c = C[at(X, Y)]; c = gaussian_filter1d(gaussian_filter1d(c, 1, axis=0), 2, axis=1)
+    half = gap * .60; xs = np.linspace(-half, half, 121); h = eye - chin; ys = np.arange(eye - 1.5 * gap, eye - .78 * gap, .0005); X, Y = np.meshgrid(mid + xs, ys); c = C[at(X, Y)]; c = gaussian_filter1d(gaussian_filter1d(c, 1, axis=0), 2, axis=1)
     light = c.mean(-1); red = (c[..., 0] - c[..., 1:].mean(-1)) / (light + 20); n = lambda d: int(round(d / .0005))
     dark = .5 * (np.roll(light, n(.0035), 0) + np.roll(light, -n(.0035), 0)) - light; below = gaussian_filter1d(red, 3, axis=0); r0 = np.median(red); score = dark / 40 + 3 * np.clip(np.roll(below, n(.005), 0) - r0, -.3, .3) - ((Y - (eye - gap)) / (.2 * gap)) ** 2 * .15; score[:n(.006)] = score[-n(.006):] = -9
     best, back = score[:, 0].copy(), []
@@ -59,7 +59,8 @@ def lips(at, C, mid, eye, chin, gap):
     for b in back[::-1]: i = int(np.clip(i - b[i], 0, len(ys) - 1)); path.append(i)
     y = gaussian_filter1d(ys[path[::-1]], 4); under = red[np.clip(np.array(path[::-1]) - n(.005), 0, len(ys) - 1), np.arange(len(xs))]; base = np.median(red[:, :8]); k = np.abs(xs) < .2 * gap
     lip = under > base + .35 * (np.median(under[k]) - base); wide = np.abs(xs[lip & (np.abs(xs) < .56 * gap)]).max() if lip.any() else 0
-    return xs, y, float(np.clip(wide + .002, .36 * gap, .56 * gap))
+    sure = float(np.median(dark[np.array(path[::-1])[k], np.flatnonzero(k)])), float(np.median(under[k]) - base)
+    return xs, y, float(np.clip(wide + .002, .36 * gap, .56 * gap)), sure
 
 def seams(ms):
     """How many edges have a triangle on one side only. Cutting must not add any: each would be a crack once the face moves."""
@@ -70,15 +71,18 @@ def seams(ms):
 def main(src, dst, look=None):
     g = Glb(src); G = g.g; name = {m['name']: i for i, m in enumerate(G['meshes'])}; nodes = G['nodes']; skin = G['skins'][0]; ibm = g.acc(skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
     head = next(i for i, j in enumerate(skin['joints']) if nodes[j]['name'].lower() == 'head'); ci, ni = g.sources(); col = g.picture(ci); S = col.shape[0]; Pt, Nt = g.places(S); on = ~np.isnan(Pt[..., 0])
+    if not {'eye-left', 'eye-right'} <= set(name): sys.exit('no eyes of its own here: this step is not for it')
     eyes = {}
     for side in ('left', 'right'): p = Skin(g, name['eye-' + side]).P; eyes[side] = ((p.min(0) + p.max(0)) / 2, float(np.ptp(p, 0).max()) / 2)
     ce = (eyes['left'][0] + eyes['right'][0]) / 2; gap = float(eyes['left'][0][0] - eyes['right'][0][0]); at, Z, C = front(Pt[on], Nt[on], col[on], ce)
     # the chin: below its foremost point the skin turns back to the neck
     ys = np.arange(ce[1] - 1.2 * gap, ce[1] - 2.3 * gap, -.0005); zs = np.array([np.median(Z[at(ce[0] + np.linspace(-.004, .004, 9), np.full(9, y))]) for y in ys]); top = int(zs[ys > ce[1] - 1.95 * gap].argmax()); gone = np.flatnonzero((zs[top] - zs > .009) & (np.arange(len(ys)) > top))
     chin = float(ys[gone[0]]) if len(gone) else ce[1] - 1.75 * gap; h = ce[1] - chin
-    xs, line, half = lips(at, C, ce[0], ce[1], chin, gap); mid = float(ce[0]); lip0 = float(np.interp(0, xs, line)); zlip = float(Z[at(mid, lip0)])
+    if not len(gone): print('the chin was not found: taken from the distance of the eyes')
+    xs, line, half, sure = lips(at, C, ce[0], ce[1], chin, gap); mid = float(ce[0]); lip0 = float(np.interp(0, xs, line)); zlip = float(Z[at(mid, lip0)])
     hinge = np.array([mid, ce[1] - .27 * h, zlip - .78 * h]); print(f'eyes {gap * 1000:.0f} mm apart, mouth {2000 * half:.0f} mm wide and {1000 * (ce[1] - lip0):.0f} mm below them, chin {1000 * h:.0f} mm below them')
-    if not .45 * h < ce[1] - lip0 < .80 * h: sys.exit('the mouth was not found')
+    print(f'the line between the lips is {sure[0]:.0f} darker than beside it, the lip below it {sure[1]:.2f} redder than the cheek')
+    if not .40 * h < ce[1] - lip0 < .80 * h or sure[0] < 10: sys.exit('the mouth was not found')
     def lipline(x): # beyond its corners it runs on towards the jaw's joint
         u = np.abs(x - mid) / half; y = np.interp(np.clip(x - mid, -half, half), xs, line); return y + np.clip(u - 1, 0, 1.5) * half * .35
     opens = lambda x: np.sqrt(np.clip(1 - (np.abs(x - mid) / half) ** 2, 0, 1))

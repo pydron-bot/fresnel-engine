@@ -108,11 +108,13 @@ def main(args):
     bad, mind = [], []
     if os.path.isdir(args[0]):
         d = args[0]; brief = json.load(open(os.path.join(d, 'brief.json'))) if os.path.exists(os.path.join(d, 'brief.json')) else {}
+        gear = json.load(open(os.path.join(d, 'gear.json'))) if os.path.exists(os.path.join(d, 'gear.json')) else {}
+        hats = {'hat', 'cap', 'helmet'} | {os.path.splitext(os.path.basename(p.get('paint', {}).get('picture', '')))[0] for p in gear.get('pieces', []) if p.get('kind') == 'hat'}
         for f in sorted(os.listdir(os.path.join(d, 'source'))):
             n = f[:-4]
             if not f.endswith('.png') or n in ('master', 'hand', 'surface', 'prop', 'top') or n.endswith('-normal'): continue
             jaws = bool(brief.get('jaws')) if 'animal' in brief else None
-            b, m = check(os.path.join(d, 'source', f), worn=n in ('hat', 'cap', 'helmet'), jaws=jaws); bad += b; mind += m
+            b, m = check(os.path.join(d, 'source', f), worn=n in hats, jaws=jaws); bad += b; mind += m
     else: bad, mind = check(args[0], worn='worn' in args[1:])
     for x in bad: print('WRONG ', x)
     for x in mind: print('look at', x)

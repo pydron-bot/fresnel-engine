@@ -37,7 +37,9 @@ function standalone(): Plugin {
         );
       },
     },
-    generateBundle() {
+    generateBundle(_options, bundle) {
+      // The models on trial are for the web page only. The import is gone from the game here, but not the file it named.
+      for (const [name, file] of Object.entries(bundle)) if (file.type === 'chunk' && file.facadeModuleId?.endsWith('/visitors.ts')) delete bundle[name];
       // Runtime loaders address these directories by name. Only ship this
       // game's maps, models and effects, including the WebP fallback.
       for (const [base, folder] of [

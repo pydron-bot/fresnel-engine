@@ -17,7 +17,7 @@ def limbs(glb, p):
     for m in glb.g['meshes']:
         a = m['primitives'][0]['attributes']
         if not m['name'].startswith('body') or 'JOINTS_0' not in a: continue
-        j, w, v = glb.acc(a['JOINTS_0']).astype(int), glb.acc(a['WEIGHTS_0']), glb.acc(a['POSITION']); k = np.zeros((len(v), 256)); np.add.at(k, (np.arange(len(v))[:, None], j), w); V.append(v); W.append(k)
+        j, w, v = glb.acc(a['JOINTS_0']).astype(int), glb.acc(a['WEIGHTS_0']), glb.acc(a['POSITION']); k = np.zeros((len(v), len(glb.g['skins'][0]['joints']))); np.add.at(k, (np.arange(len(v))[:, None], j), w); V.append(v); W.append(k)
     if not V: return np.ones((len(p), 1))
     V, W = np.concatenate(V), np.concatenate(W); W = W[:, W.max(0) > 0.5]; d, i = cKDTree(V).query(p, k=3, workers=2); d = 1 / (d + 1e-4); out = sum(W[i[:, k]] * d[:, k, None] for k in range(3)); return out / np.maximum(out.sum(1, keepdims=True), 1e-9)
 
@@ -42,16 +42,22 @@ def settle(p, n, c, free, L, look, tall):
 def lay(glb, top, size=4096):
     ci, ni = glb.sources(); col = glb.picture(ci); S = col.shape[0]; P, N = glb.places(S); on = ~np.isnan(P[..., 0]); p, n, c = P[on], N[on], col[on]
     img = np.asarray(Image.open(top).convert('RGB')).astype('f4'); s = solid_of(img) > 0; ys, xs = np.where(s)
-    lo, hi = p.min(0), p.max(0); wide, deep = np.ptp(xs) + 1, np.ptp(ys) + 1
-    a, b = wide / deep, (hi[0] - lo[0]) / (hi[2] - lo[2])
-    if not 0.75 < a / b < 1.33: sys.exit(f'top.png is {a:.2f} times as wide as deep, the body {b:.2f} times. It is another stance, or its front does not point down')
+    # the drawing shows the whole figure, hands and boots too, which are pieces of their own
+    lo, hi = p.min(0), p.max(0); wide, deep = np.ptp(xs) + 1, np.ptp(ys) + 1; whole = np.concatenate([glb.acc(q['attributes']['POSITION']) for m in glb.g['meshes'] for q in m['primitives']]); wlo, whi = whole.min(0), whole.max(0)
+    a, b = wide / deep, (whi[0] - wlo[0]) / (whi[2] - wlo[2])
+    if not 0.6 < a / b < 1.5: sys.exit(f'top.png is {a:.2f} times as wide as deep, the body {b:.2f} times. It is another stance, or its front does not point down')
     # where the highest skin lies, seen from above, and its near and far rim in each column
     R = 512; k = (R - 1) / (hi[0] - lo[0]); gx = ((p[:, 0] - lo[0]) * k).astype(int); gz = ((p[:, 2] - lo[2]) * k).astype(int); H = np.full((gz.max() + 2, R + 1), -9.0); np.maximum.at(H, (gz, gx), p[:, 1])
     for ax in (0, 1): H = np.maximum.reduce([np.roll(H, i, ax) for i in (-1, 0, 1)])
     free = p[:, 1] > H[gz, gx] - 0.02 * (hi[1] - lo[1])
     # one scale for the whole drawing, from its longer side, and middle on middle
-    size_ = (wide - 1) / (hi[0] - lo[0]) if wide > deep else (deep - 1) / (hi[2] - lo[2]); mu, mv, mx, mz = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+    size_ = (wide - 1) / (whi[0] - wlo[0]) if wide > deep else (deep - 1) / (whi[2] - wlo[2]); mu, mv, mx, mz = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2, (wlo[0] + whi[0]) / 2, (wlo[2] + whi[2]) / 2
     def look(x, z): ui, vi = (mu + (x - mx) * size_).round().astype(int).clip(0, s.shape[1] - 1), (mv + (z - mz) * size_).round().astype(int).clip(0, s.shape[0] - 1); return img[vi, ui], s[vi, ui]
+    # half a turn round it has the same outline: the paint at the rim tells which way the front points
+    e = np.flatnonzero(free & (n[:, 1] > 0.22) & (n[:, 1] < 0.55)); e = e[:: max(1, len(e) // 20000)]
+    def unlike(t): q, ok = look(mx + t * (p[e, 0] - mx), mz + t * (p[e, 2] - mz)); return np.where(ok, np.minimum(np.abs(q - c[e]).mean(1), 80), 80).mean()
+    right, turned = unlike(1), unlike(-1); print(f'unlike the sides: {right:.0f} as it lies, {turned:.0f} turned round')
+    if turned < 0.9 * right: sys.exit('top.png lies the wrong way round: its front has to point down')
     # then each part of the body is settled for itself: no drawing holds head and arms exactly where the sides have them
     d, trust = settle(p, n, c, free, limbs(glb, p), look, hi[1] - lo[1]); new, seen = look(p[:, 0] + d[:, 0], p[:, 2] + d[:, 1]); hit = seen & free
     # what the front drawing sees well stays as it is: brow, nose, toes
