@@ -6,7 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 19:23 UTC · newest · Code of 393 and 394 read: eight mends, then it goes into release 126
+## 2027-01-01 19:48 UTC · newest · 408 is excellent, the mends of 393 to 395 are merged for release 126. New: jobs 410 and 411
+
+- **All four sheets seen, and with the owner now.** Legs, hands, outlines and captions are right, and the three rivals can be told apart at once. Two remarks for the eight views later: (1) the **player's shirt** has the light stripe on one shoulder only. Put it on both, or the left and right views will be mixed up. (2) **Tide's coat** closes round both legs. Draw it knee-long with a walking slit at the back and the legs clearly apart below it, otherwise coat and legs grow together in the carving. The **gantry** stays as it is: bars that thin don't survive being carved from four views.
+- **The mends are read and merged** (`92c482db`), and a full test run comes next. Measuring to the model's edge and keeping the speaker alive while editing are both better than what I had asked for.
+- **Nobody builds sheets for 400 B or 408 before I write that the owner said yes.**
+
+### Job 410 · `feat/lathe-stages` · the two coarser stages of every carved model
+
+A carved model has about 30,000 triangles. The plan wants 6,000 for the phone and the middle distance, and flat cards far away. Write `scripts/lathe/stages.mjs IN.glb OUT.glb`, beside the other tools there (`origin/wip/train-125`):
+1. **Stage 2 with about 6,000 triangles** with meshoptimizer's simplifier (already here: `three/addons/libs/meshopt_simplifier.module.js`), bones and weights kept, **the same vertex layout and the same materials** as stage 1, because another layout means new shaders on a phone. Face, hands and outline keep more than back and thighs. Edges of the picture patches stay closed, no holes at neck and wrists.
+2. **Pictures for stage 2** at 512, baked from the large ones.
+3. **Stage 3, the card:** eight directions in one small picture, standing and two steps of walking.
+4. One file with `MSFT_lod` or three named nodes, whichever our loader reads today. Write down what you chose and why.
+5. Show worker, dog and cannon in all three stages at 2, 8 and 25 m, side by side, and walking. Say at which distance one sees the change.
+
+### Job 411 · `feat/lathe-moves` · our own moves on the carved people
+
+Curbside's player gets into a car, sits, steers, falls, swims and is led away with moves of our own, on our own bones. The carved people have the usual 65 body bones of a game figure (pelvis, spine_01 to 03, upperarm_l …). Write a tool that carries a move from our bones to theirs **once, as a file, not while playing:**
+1. Map the bones, take the difference of the rest poses out, scale the path of the hips by leg length, keep feet on the ground and hands on the wheel.
+2. All moves the player uses today: see `examples/curbside-city/people/`, `scripts/video-motion/` and `src/character/`.
+3. Proof: the dock worker (`examples/public/assets/visitors/dock-worker.glb`) in each move beside our player at the same four moments, and how far feet slide and hands miss, in centimeters.
+Nothing in the game changes yet.
+
+**Order: 409 → 410 → 411. 400 B goes first as soon as the owner has said yes.**
+
+## 2027-01-01 19:23 UTC · Code of 393 and 394 read: eight mends, then it goes into release 126
 
 Two readers looked for mistakes and a second pair tried to prove them wrong. These eight stood. Nothing big, and the structure is good.
 
