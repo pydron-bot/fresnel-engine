@@ -220,6 +220,7 @@ export async function preview(canvas: HTMLCanvasElement, file: EffectFile) {
     for (let i = 0; i < warm; i++) fx.step(renderer, 0.05, base);
   }
   start();
+  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let frame = 0,
     last = performance.now(),
     width = 0,
@@ -240,8 +241,10 @@ export async function preview(canvas: HTMLCanvasElement, file: EffectFile) {
         camera.position.set(0.3, center + 0.6, Math.max(distance, (wide ? 7.5 : distance * 0.84) / camera.aspect));
         camera.lookAt(0, center, 0);
       }
-      rain.position.y = -((now * 0.007) % 5);
-      fx.step(renderer, (now - last) / 1000, base);
+      if (!paused) {
+        rain.position.y = -((now * 0.007) % 5);
+        fx.step(renderer, (now - last) / 1000, base);
+      }
       renderer.render(scene, camera);
       canvas.dataset.ready = 'true';
       canvas.dataset.preset = file.id;
@@ -253,6 +256,8 @@ export async function preview(canvas: HTMLCanvasElement, file: EffectFile) {
   frame = requestAnimationFrame(loop);
   return {
     conditions,
+    get paused() { return paused; },
+    set paused(value: boolean) { paused = value; },
     apply(next: EffectFile) {
       if (template(next) === template(file)) return fx.apply(next);
       fx.dispose();

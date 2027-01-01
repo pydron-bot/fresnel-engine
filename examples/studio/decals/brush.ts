@@ -1,3 +1,4 @@
+import { aimKeys } from '../viewKeys';
 import * as T from 'three/webgpu';
 import { buildDecalBasis } from '../../../src/experimental/decals/clip';
 import { aimAt } from '../../../tools/editor/sceneTools';
@@ -43,11 +44,10 @@ export function brush(
   }
   signal.addEventListener('abort', () => { cancel(); preview.remove(); }, { once: true });
 
-  function sample(event?: PointerEvent) {
+  function sample(event: Pick<PointerEvent, 'clientX' | 'clientY'>) {
     const { mark, scatter: spray } = preset();
     const targets = [...view.terrain(), ...view.items().map((item) => item.object)];
-    if (event) aimAt(ray, canvas, camera, event);
-    else ray.setFromCamera(new T.Vector2(), camera);
+    aimAt(ray, canvas, camera, event);
     const hit = pick(ray, targets);
     if (!hit || stroke.length >= maxStroke) return;
     const base = { ...mark, ...hit };
@@ -99,11 +99,9 @@ export function brush(
   for (const event of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(event, (e) => {
     if ((e as PointerEvent).pointerId === pointer) cancel();
   }, { signal });
-  canvas.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && pointer === undefined && !e.repeat) {
-      e.preventDefault();
-      sample();
-      finish();
-    }
-  }, { signal });
+  aimKeys(canvas, signal, point => {
+    if (pointer !== undefined) return;
+    sample(point);
+    finish();
+  });
 }

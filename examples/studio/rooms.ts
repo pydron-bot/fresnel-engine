@@ -1,3 +1,5 @@
+import { keyboardAccess } from './keyboard';
+keyboardAccess();
 import { LocalPair, readPairLink, type PairPhase } from '../../src/experimental/net/localPair';
 import { beacon } from './beacon';
 

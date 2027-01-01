@@ -1,3 +1,5 @@
+import { keyboardAccess } from '../keyboard';
+keyboardAccess();
 import { inspectorHeight } from './inspectorHeight';
 import { stand } from '../trees/stand';
 import { EditorRaycaster } from '../../../tools/editor/picking';
@@ -32,6 +34,7 @@ import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { keys as decalKeys, titles as decalTitles, type Mark } from '../decals/document';
 import { matches, SelectionTrail } from './found';
 import { sceneRows } from '../../../tools/editor/sceneTools';
+import { checkpoint, watchVersions } from '../project/versions';
 import { workspaceStore } from '../project/kinds';
 import { studioEditors } from '../project/editors';
 import { StudioSync } from '../project/sync';
@@ -81,13 +84,16 @@ function revealRow() {
     panel.scrollTop += item.top - visible.top - (panel.clientHeight + header - item.height) / 2;
 }
 function drawer(id = '') {
+  const old = narrow.matches && !id ? document.querySelector<HTMLElement>('.panel.open') : null;
+  const giveBack = old && old.contains(document.activeElement);
   drawerRevision++;
-  for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
+  for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', narrow.matches && panel.id === id);
   for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]'))
-    tab.setAttribute('aria-expanded', String(tab.dataset.for === id));
+    tab.setAttribute('aria-expanded', String(narrow.matches && tab.dataset.for === id));
   if (id === 'inspector') revealField();
   if (narrow.matches && id) el(id).querySelector('button')?.focus({ preventScroll: true });
   if (id === 'tree') revealRow();
+  if (giveBack) document.querySelector<HTMLButtonElement>('[data-for="' + old.id + '"]')?.focus();
 }
 for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
   const id = tab.dataset.for!;
@@ -107,6 +113,7 @@ for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
       ),
     );
 }
+narrow.addEventListener('change', () => drawer());
 const revealField = inspectorHeight(el('inspector'), narrow);
 let noticeTimer = 0;
 function warn(message: string) {
@@ -121,6 +128,7 @@ async function boot() {
     store = workspaceStore(backend),
     sync = new StudioSync(store, studioEditors);
   const { project: p, recovered } = await store.open(params.get('id') ?? '');
+  watchVersions(p);
   const manager = el<HTMLAnchorElement>('project');
   manager.href = './project.html?id=' + p.id;
   let current = params.get('doc') ?? parseProjectRef(p.manifest.entry)?.id ?? '';
@@ -539,31 +547,44 @@ async function boot() {
   const pasteButton = button('Paste', pasteSelection, 'Paste selection');
   pasteButton.hidden = true;
   search.after(multiple, pasteButton);
+  // Reuse the hierarchy across transforms and undo. Buttons retain an ID, never an old document.
+  type Row = { id: string; title: string; depth: number; kind: string; instance: Item['instance']; button: HTMLButtonElement };
+  let treeRows: Row[] = [];
   function tree() {
     const query = search.value.trim(), needle = query.toLowerCase(),
       rows = el('rows'),
       top = el('tree').scrollTop;
     const buttons: HTMLButtonElement[] = [];
+    const next: Row[] = [];
+    let unchanged = true;
     for (const { node: n, depth } of sceneRows(layout ? nodes(layout).filter((n) => !n.visualOf) : [])) {
       if (!matches(n, needle)) continue;
-      const b = make('button', label(n));
-      const { instance } = n as Item;
+      const title = label(n);
+      const { instance, id } = n as Item;
       const kind = (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇';
+      const held = treeRows[next.length];
+      const pressed = String(selected.has(id));
+      if (held && held.id === id && held.depth === depth && held.title === title && held.instance === instance && held.kind === kind) {
+        if (held.button.getAttribute('aria-pressed') !== pressed) held.button.setAttribute('aria-pressed', pressed);
+        buttons.push(held.button);
+        next.push(held);
+        continue;
+      }
+      unchanged = false;
+      const b = make('button', title);
+      next.push({ id, title, depth, kind, instance, button: b });
       const icon = make('span', instance === 'missing' ? '!' : instance ? '◈' : kind);
       icon.ariaHidden = 'true';
       if (instance) b.title = instance === 'missing' ? 'Its prefab is missing' : 'Instance of a prefab';
       if (instance === 'missing') b.classList.add('warning');
       b.prepend(icon);
       b.style.paddingLeft = 8 + Math.min(7, depth) * 14 + 'px';
-      b.setAttribute('aria-pressed', String(selected.has(n.id)));
-      b.dataset.node = n.id;
+      b.setAttribute('aria-pressed', pressed);
+      b.dataset.node = id;
       b.onclick = (e) => {
-        select(n.id, e.ctrlKey || e.shiftKey || e.metaKey);
+        select(id, e.ctrlKey || e.shiftKey || e.metaKey);
         if (narrow.matches && !multi && !e.shiftKey) drawer('inspector');
-        else
-          rows
-            .querySelector<HTMLButtonElement>('[data-node="' + CSS.escape(n.id) + '"]')
-            ?.focus({ preventScroll: true });
+        else b.focus({ preventScroll: true });
       };
       b.ondblclick = () => view.focus();
       buttons.push(b);
@@ -579,7 +600,23 @@ async function boot() {
         buttons.push(b);
       }
     }
-    rows.replaceChildren(...buttons);
+    treeRows = next;
+    if (unchanged && buttons.length && buttons.length === next.length &&
+        rows.contains(buttons[0]) && rows.querySelectorAll('button').length === buttons.length) return;
+    if (buttons.length > 240) {
+      // Leave all rows searchable and in the tab order. The browser can skip
+      // layout and paint of distant groups until scrolling or focusing them.
+      const groups: HTMLElement[] = [];
+      for (let i = 0; i < buttons.length; i += 40) {
+        const group = make('div');
+        const chunk = buttons.slice(i, i + 40);
+        group.style.contentVisibility = 'auto';
+        group.style.containIntrinsicBlockSize = 'auto ' + chunk.length * 44 + 'px';
+        group.append(...chunk);
+        groups.push(group);
+      }
+      rows.replaceChildren(...groups);
+    } else rows.replaceChildren(...buttons);
     el('tree').scrollTop = top;
     if (!buttons.length)
       rows.append(make('p', needle ? 'No objects match “' + query + '”.' : unread ? 'Nothing to show.' : 'Add an object to begin.', 'inset'));
@@ -887,7 +924,7 @@ async function boot() {
   async function draw() {
     await calm();
     const m = p.manifest;
-    manager.replaceChildren(make('span', '‹ Files & publish'), make('span', ' · ' + m.name));
+    manager.replaceChildren(make('span', narrow.matches ? '‹ Files' : '‹ Files & publish'), make('span', ' · ' + m.name));
     manager.title = 'Project files and publishing · ' + m.name;
     manager.setAttribute('aria-label', 'Files & publish · ' + m.name);
     document.title = m.name + ' · Fresnel Studio';
@@ -963,6 +1000,7 @@ async function boot() {
     if (changed && focused !== search) search.value = '';
     const restoreWidget =
       focused instanceof HTMLElement && el('view').contains(focused) ? focused.dataset.widget : undefined;
+    if (hud) treeRows = [];
     designer.show(hud, changed, jump);
     if (restoreWidget && !changed)
       el('view')
@@ -1156,6 +1194,10 @@ async function boot() {
       // What it says about editing would cover the game.
       el('notice').hidden = true;
       playing = true;
+      void checkpoint(p, 'Play', (message) => {
+        warn(message);
+        log(message, undefined, 'warning');
+      });
       play.textContent = '■ Stop';
       document.body.classList.add('playing');
       for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = true;
@@ -1466,13 +1508,37 @@ async function boot() {
       log(redo ? 'Redid change' : 'Undid change');
     });
   }
+  const versions = el<HTMLButtonElement>('versions');
+  versions.onclick = async () => {
+    if (playing || pending || versions.disabled) return;
+    versions.disabled = true;
+    try {
+      const { historyPanel } = await import('../project/historyPanel');
+      if (playing || pending) return;
+      const moved = await historyPanel(p);
+      run(async () => {
+        if (moved) {
+          selected.clear();
+          search.value = '';
+          log('Brought back an earlier version. Undo to return to your previous work.');
+        } else await p.refresh();
+      });
+    } catch (e) {
+      error(e);
+    } finally {
+      versions.disabled = false;
+      versions.focus({ preventScroll: true });
+    }
+  };
   el('undo').onclick = () => historyStep(false);
   el('redo').onclick = () => historyStep(true);
   window.addEventListener('keydown', (e) => {
     if (
+      e.defaultPrevented ||
       document.querySelector('dialog[open]') ||
-      e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLSelectElement
+      (e.target instanceof HTMLElement && e.target.isContentEditable) ||
+      e.target instanceof HTMLTextAreaElement ||
+      (e.key !== 'Escape' && (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement))
     )
       return;
     const mod = e.metaKey || e.ctrlKey;

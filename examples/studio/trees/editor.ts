@@ -1,3 +1,4 @@
+import { orbitKeys } from '../viewKeys';
 import { restoreView } from '../../features/restoreView';
 import { studio } from '../designerRenderer';
 import * as T from 'three/webgpu';
@@ -86,6 +87,7 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
     part.append(...list.map((key) => new Option(title(key), key)));
     preset.append(part);
   }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) wind.value = '0';
   save.textContent = p ? 'Save tree' : 'Get GLB';
   let renderer = await studio();
   renderer.domElement.setAttribute('aria-label', 'Drag to orbit the tree');
@@ -94,6 +96,7 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(39, 1, 0.02, 400),
     orbit = new OrbitControls(camera, renderer.domElement);
+  let releaseKeys = orbitKeys(renderer.domElement, orbit);
   scene.background = new T.Color(0xc9e0e4);
   scene.fog = new T.FogExp2(0xc9e0e4, 0.026);
   const key = new T.DirectionalLight(0xffebc8, 3.5);
@@ -338,6 +341,8 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
     orbit.disconnect();
     old.domElement.replaceWith(next.domElement);
     orbit.connect(next.domElement);
+    releaseKeys();
+    releaseKeys = orbitKeys(next.domElement, orbit);
     renderer = next;
     try {
       old.dispose();
@@ -469,6 +474,7 @@ export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
     recovery.close();
     observer.disconnect();
     await renderer.setAnimationLoop(null);
+    releaseKeys();
     orbit.dispose();
     display?.dispose();
     tree?.dispose();

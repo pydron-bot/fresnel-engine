@@ -26,7 +26,7 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
  <h3>Selection</h3><select aria-label="Plan item"></select>
  <div class="ap-tools"><button data-mode="move">Move</button><button data-mode="turn">Turn</button><button data-mode="size">Size</button></div>
  <output></output><div class="ap-tools"><button data-edit="undo">Undo</button><button data-edit="redo">Redo</button><button data-edit="delete">Remove</button></div>
- <p>Pick an item and drag. A pad can turn, a gate can turn by 90° and change its size. A relay is always held from 7 m around. Drag empty space to pan.</p></aside>`;
+ <p>Pick an item and drag. A pad can turn, a gate can turn by 90° and change its size. A relay is always held from 7 m around. Drag empty space to pan. With the plan focused, arrows adjust the chosen item or pan. Enter places at the crosshair.</p></aside>`;
   const canvas = root.querySelector('canvas')!,
     ctx = canvas.getContext('2d')!;
   const [model, items] = root.querySelectorAll('select');
@@ -148,6 +148,18 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
       );
       ctx.restore();
     }
+    if (placing && canvas.matches(':focus-visible')) {
+      ctx.save();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 10, h / 2);
+      ctx.lineTo(w / 2 + 10, h / 2);
+      ctx.moveTo(w / 2, h / 2 - 10);
+      ctx.lineTo(w / 2, h / 2 + 10);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
   function sync() {
     const list = fixtures(st.doc);
@@ -230,10 +242,7 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
     paint();
   };
   reset.onclick = fit;
-  canvas.onpointerdown = (e) => {
-    if (drag || e.button !== 0) return;
-    const p = at(e),
-      list = fixtures(st.doc);
+  function place(p: Point, list: Fixture[]) {
     if (placing) {
       const kind = placing === 'shutter' && st.doc.mode === 'assault' ? 'gate' : placing;
       const x = Math.round(p.x),
@@ -244,9 +253,50 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
       mode = 'move';
       placing = undefined;
       sync();
-      say('Drag to move');
+      say('Drag or use arrows to move');
+    }
+  }
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-description', 'Arrows change the selection or pan. Enter places at the crosshair.');
+  canvas.onfocus = canvas.onblur = () => paint();
+  canvas.onkeydown = (e) => {
+    if (drag || e.metaKey || e.ctrlKey || e.altKey) return;
+    const list = fixtures(st.doc);
+    if (e.key === 'Enter' && placing && !e.repeat) {
+      e.preventDefault();
+      place(center, list);
       return;
     }
+    const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+    const dz = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+    if (!dx && !dz) return;
+    e.preventDefault();
+    const f = list.find(active);
+    const step = e.shiftKey ? 0.5 : 2;
+    if (!f || placing) {
+      center = { x: center.x + dx * step, z: center.z + dz * step };
+      paint();
+      return;
+    }
+    const gate = f.kind === 'gate' || f.kind === 'shutter';
+    const angle = (dx || dz) * (gate ? Math.PI / 2 : Math.PI / (e.shiftKey ? 72 : 12));
+    const from = { x: f.x, z: f.z - 1 };
+    const to =
+      mode === 'turn'
+        ? { x: f.x + Math.sin(angle), z: f.z - Math.cos(angle) }
+        : mode === 'size' && !gate
+          ? { x: f.x, z: f.z - Math.max(1, f.width / 2 + (dx || dz) * step) }
+          : { x: f.x + dx * step, z: from.z + dz * step };
+    if (mode === 'size' && !gate) from.z = f.z - f.width / 2;
+    const next = { ...f, ...transform(f, mode, from, to) };
+    st.change((d) => writeFixture(d, next, next));
+    sync();
+  };
+  canvas.onpointerdown = (e) => {
+    if (drag || e.button !== 0) return;
+    const p = at(e),
+      list = fixtures(st.doc);
+    if (placing) return place(p, list);
     const dist = (f: Fixture) => Math.hypot(f.x - p.x, f.z - p.z);
     const target =
       mode === 'move' || !selected

@@ -1,6 +1,6 @@
 # Studio workspace
 
-[Make your first game](studio-first-game.md) · [Publish a game](studio-publishing.md) · [Write an extension](studio-extensions.md)
+[Using Studio by keyboard](studio-keyboard.md) · [Make your first game](studio-first-game.md) · [Publish a game](studio-publishing.md) · [Write an extension](studio-extensions.md)
 
 Start the showcase with `npm run dev` and open `/studio/home.html`. Make a project and choose **Edit in Studio**, or choose **Edit** beside a saved project. The project name opens file management, export, recovery and conflict resolution. The Fresnel mark goes home.
 

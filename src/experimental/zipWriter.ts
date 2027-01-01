@@ -30,19 +30,17 @@ export async function writeZip(
   const chunks: Blob[] = [];
   let offset = 0,
     count = 0;
-  for (const [path, load] of files) {
-    const loaded = await load();
-    const raw = typeof loaded === 'string' ? encoder.encode(loaded) : new Uint8Array(loaded);
-    const packed = compress && raw.length ? await deflate(raw) : raw;
+  const append = (path: string, raw: Uint8Array<ArrayBuffer>, packed: Uint8Array<ArrayBuffer>) => {
     const data = packed.length < raw.length ? packed : raw;
     const name = encoder.encode(path);
+    const checksum = crc32(raw);
     /** What the two headers of a file share: version, flags (UTF-8 name), method, date, checksum, sizes, name length. */
     const shared = (v: DataView, at: number) => {
       v.setUint16(at, 20, true);
       v.setUint16(at + 2, 0x800, true);
       v.setUint16(at + 4, data === raw ? 0 : 8, true);
       v.setUint32(at + 6, 0x00210000, true); // 1 January 1980, so the bytes depend on the project alone.
-      v.setUint32(at + 10, crc32(raw), true);
+      v.setUint32(at + 10, checksum, true);
       v.setUint32(at + 14, data.length, true);
       v.setUint32(at + 18, raw.length, true);
       v.setUint16(at + 22, name.length, true);
@@ -66,7 +64,27 @@ export async function writeZip(
     // Hand finished files to a Blob, so a large project need not be in memory whole.
     if (data.length > 1 << 20) chunks.push(new Blob(parts.splice(0)));
     onProgress?.({ done: ++count, total: files.length });
+  };
+  // Compress small documents while the next IndexedDB read is in flight.
+  // Always append in path order. Keep large files sequential and never launch
+  // hundreds of CompressionStreams at once on a phone.
+  const pending: Promise<() => void>[] = [];
+  const flush = async () => {
+    for (const finish of await Promise.all(pending)) finish();
+    pending.length = 0;
+  };
+  for (const [path, load] of files) {
+    const loaded = await load();
+    const raw = typeof loaded === 'string' ? encoder.encode(loaded) : new Uint8Array(loaded);
+    if (!compress || !raw.length || raw.length > 128 * 1024) {
+      if (pending.length) await flush();
+      append(path, raw, compress && raw.length ? await deflate(raw) : raw);
+    } else {
+      pending.push(deflate(raw).then((packed) => () => append(path, raw, packed)));
+      if (pending.length === 8) await flush();
+    }
   }
+  if (pending.length) await flush();
   const size = directory.reduce((n, d) => n + d.length, 0);
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, END, true);

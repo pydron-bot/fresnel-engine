@@ -270,6 +270,20 @@ export async function editLogic(
       tile.append(handle);
       if (!live) {
         const grip = make('span', '⠿', 'logicGrip');
+        handle.setAttribute('aria-description', 'Use arrows to move this block. Hold Shift for a one pixel step.');
+        handle.onkeydown = (e) => {
+          if (e.altKey || e.metaKey || e.ctrlKey) return;
+          const step = e.shiftKey ? 1 : 16;
+          const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+          const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+          if (!dx && !dy) return;
+          e.preventDefault();
+          change(() => {
+            h.move(b.id, Math.max(16, Math.min(6000, b.x + dx * step)), Math.max(12, Math.min(6000, b.y + dy * step)));
+            selected = b.id;
+          });
+          board.querySelector<HTMLElement>('[data-node="' + CSS.escape(b.id) + '"] .logicName')?.focus();
+        };
         grip.title = 'Drag block';
         grip.onpointerdown = (e) => {
           if (!e.isPrimary || e.button !== 0) return;

@@ -17,6 +17,8 @@ A project holds a whole game: its maps, missions, scenes, worlds, scores, prefab
 
 In Chrome and Edge on a computer, **More → Save to a folder** writes the project as files, for Git or another program. Saving again first takes in what changed there. Studio finds a moved file by its name, keeps files that aren't the project's, and asks for a folder of its own when the one chosen holds something else.
 
+See [Yesterday’s project](studio-versions.md) to preview, name, export and restore local versions across sessions.
+
 ## Which side wins
 
 The editors save to their own stores and know nothing of projects. This browser remembers what each side looked like when they last agreed, and compares when the project page opens or comes back into view.

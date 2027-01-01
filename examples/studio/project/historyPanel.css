@@ -1,0 +1,205 @@
+dialog.pastVersions {
+  --paper: #121e2c;
+  --muted: #b4c5d5;
+  --mint: #79e7c4;
+  --edge: #35495c;
+  background: var(--paper);
+  color: #f1f7fc;
+  font:
+    15px/1.4 system-ui,
+    sans-serif;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  width: min(650px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+}
+dialog.pastVersions[open] {
+  display: flex;
+  flex-direction: column;
+}
+.pastVersions::backdrop {
+  background: #030914ba;
+}
+.pastVersions .versionBody {
+  min-height: 0;
+  padding: 0 18px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pastVersions .versionTop,
+.pastVersions .versionUsage,
+.pastVersions form,
+.pastVersions .versionButtons {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pastVersions .versionTop {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--edge);
+}
+.pastVersions h2 {
+  font-size: 21px;
+  letter-spacing: 0;
+  text-transform: none;
+  position: static;
+  border: none;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.pastVersions p,
+.pastVersions small {
+  color: var(--muted);
+  margin: 7px 0;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pastVersions .versionNote {
+  color: #ffce86;
+  padding: 0 18px;
+}
+.pastVersions .versionNote:empty {
+  display: none;
+}
+.pastVersions button,
+.pastVersions input {
+  border: 1px solid #486176;
+  min-height: 44px;
+  border-radius: 10px;
+  color: inherit;
+  padding: 8px 12px;
+  background: #213447;
+  font: inherit;
+  white-space: normal;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.pastVersions button:focus-visible,
+.pastVersions input:focus-visible,
+.pastVersions summary:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: -3px;
+}
+.pastVersions button:hover {
+  border-color: var(--mint);
+}
+.pastVersions .versionPrimary {
+  background: var(--mint);
+  color: #052b23;
+  font-weight: 700;
+}
+.pastVersions .versionPrimary:focus-visible {
+  outline-color: #132a38;
+}
+.pastVersions .versionUsage {
+  padding-top: 16px;
+  gap: 4px;
+}
+.pastVersions .versionUsage p {
+  margin: 2px 0;
+  font-size: 13px;
+}
+.pastVersions .versionItem {
+  display: grid;
+  grid-template-columns: clamp(82px, 23vw, 132px) minmax(0, 1fr) 12px;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  width: 100%;
+  padding: 10px;
+  background: #192a3b;
+  border-color: var(--edge);
+  margin: 10px 0 0;
+}
+.pastVersions .versionItem span,
+.pastVersions small {
+  display: block;
+}
+.pastVersions .versionItem span:last-child:not(:only-child) {
+  font-size: 14px;
+}
+.pastVersions .versionItem > span:last-child:not(:only-child) {
+  color: var(--mint);
+  font-size: 22px;
+}
+.pastVersions .versionItem small {
+  margin: 3px 0;
+}
+.pastVersions img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 7px;
+}
+.pastVersions .versionBody > button:first-child {
+  margin-top: 12px;
+}
+.pastVersions .versionPreview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  align-items: center;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.pastVersions .versionPreview strong {
+  font-size: 19px;
+}
+.pastVersions form {
+  margin: 16px 0;
+}
+.pastVersions input {
+  font-size: 16px;
+  min-width: 100px;
+  width: 130px;
+  flex: 1;
+}
+.pastVersions summary {
+  cursor: pointer;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.pastVersions .versionEmpty {
+  padding: 26px;
+  text-align: center;
+  background: #1a293a;
+  border-radius: 10px;
+}
+.pastVersions .versionButtons {
+  justify-content: flex-start;
+}
+@media (max-width: 520px) {
+  dialog.pastVersions {
+    margin: auto auto 0;
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .pastVersions .versionPreview {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .pastVersions .versionPreview img {
+    max-width: 320px;
+    margin: auto;
+  }
+  .pastVersions .versionItem {
+    gap: 8px;
+  }
+  .pastVersions .versionButtons button {
+    flex: 1;
+  }
+  .pastVersions .versionBody {
+    padding-inline: 12px;
+  }
+}
