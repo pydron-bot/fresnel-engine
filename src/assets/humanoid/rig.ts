@@ -161,15 +161,28 @@ export function humanoidDims(p: HumanoidProportions = {}): HumanoidDims {
   return { h, sw, dp, lw, hw, hipY, offsets, upperArm, lowerArm, hand: 0.17 * h, thigh, shin, ankle, grip };
 }
 
+import { attachHumanoidHelpers, type HumanoidHelperRig } from './helpers';
+
 export interface HumanoidRig {
   readonly root: THREE.Object3D;
   readonly bones: Readonly<Record<HumanoidBone, THREE.Object3D>>;
   readonly gripR: THREE.Object3D;
   readonly gripL: THREE.Object3D;
+  /** Optional 26 derived helper joints (only created when `options.helpers === true`). */
+  readonly helpers?: HumanoidHelperRig;
+}
+
+export interface BuildHumanoidRigOptions {
+  /** Opt-in procedural twist/bulge/follow helper joints (default: `false`). */
+  helpers?: boolean;
 }
 
 /** Build the bone hierarchy (plain `Object3D`s named as {@link HUMANOID_BONES}) at rest. */
-export function buildHumanoidRig(dims: HumanoidDims, BoneType: new () => THREE.Object3D = THREE.Bone): HumanoidRig {
+export function buildHumanoidRig(
+  dims: HumanoidDims,
+  BoneType: new () => THREE.Object3D = THREE.Bone,
+  options?: BuildHumanoidRigOptions,
+): HumanoidRig {
   const bones = {} as Record<HumanoidBone, THREE.Object3D>;
   for (const name of HUMANOID_BONES) {
     const b = new BoneType();
@@ -190,7 +203,8 @@ export function buildHumanoidRig(dims: HumanoidDims, BoneType: new () => THREE.O
   gripL.quaternion.copy(dims.grip.quaternion);
   bones.handL.add(gripL);
   bones.root.updateMatrixWorld(true);
-  return { root: bones.root, bones, gripR, gripL };
+  const helpers = options?.helpers ? attachHumanoidHelpers(bones.root, dims, BoneType) : undefined;
+  return helpers ? { root: bones.root, bones, gripR, gripL, helpers } : { root: bones.root, bones, gripR, gripL };
 }
 
 /** True when `root` holds the standard humanoid bones (by name). */
