@@ -57,13 +57,17 @@ function mask(kind: Stratum['mask'], local: N, coverage: T.Texture | undefined, 
       return smoothstep(0.15, 0.86, local.y);
     case 'edges':
       return smoothstep(0.68, 0.98, edge);
-    case 'corners':
-      return max(
-        smoothstep(0.42, 0.94, lo),
-        float(1)
-          .sub(smoothstep(0.08, 0.32, under))
-          .mul(0.78),
-      );
+    case 'corners': {
+      // A damp patch spreads further along one side than the other. Break up the
+      // outer edge in object space so moving the wall cannot slide the mask.
+      const point = positionLocal.add(local.mul(1.7));
+      const growth = mx_noise_float(point.mul(0.68)).mul(0.38)
+        .add(mx_noise_float(point.mul(5.7)).mul(0.21));
+      const shelter = local.y.oneMinus().mul(0.17).add(float(0.5).sub(under).mul(0.36));
+      const reach = lo.mul(0.68).add(edge.mul(0.32)).add(shelter).add(growth);
+      const pits = float(1).sub(smoothstep(0.08, 0.32, under)).mul(0.78);
+      return max(smoothstep(0.52, 1.12, reach), pits);
+    }
     case 'noise': {
       const point = positionLocal.mul(4.1);
       const detail = mx_noise_float(point.mul(3.7)).mul(0.44);

@@ -85,6 +85,16 @@ const nyquistFade = (uvP: N, cyclesPerTile: number): N => {
   return clamp(float(1.0).sub(smoothstep(0.16, 0.46, pxSpan)), float(0.0), float(1.0));
 };
 
+// The fraction of a pixel inside a repeating joint, integrated along its own axis.
+// Rows and columns cover very different numbers of pixels on a receding floor.
+const joint = (coord: N, width: number, axis: N = coord, filter = false): N => {
+  const pixel = max(fwidth(axis), 0.0001);
+  const span = filter ? pixel.mul(smoothstep(width * 0.65, width * 1.4, pixel).add(1)) : pixel;
+  const coverage = (x: N) => floor(x).mul(width).add(min(fract(x), float(width)));
+  const start = coord.add(width * 0.5).sub(span.mul(0.5));
+  return clamp(coverage(start.add(span)).sub(coverage(start)).div(span), 0, 1);
+};
+
 /** Seamless triplanar metric UV blended from world position & geometric normal so shapes match true meters. */
 const metricCoord = (tileM: N, scale: N): N => {
   const n = abs(normalWorldGeometry);
@@ -246,28 +256,31 @@ export function createShelfMaterial(
     const mottle = fbm2(p.mul(2.1));
     const spec = h21(floor(p.mul(24.0)));
     const spec2 = h21(floor(p.mul(14.0).add(vec2(5.1, 9.3))));
-    const vein = pow(abs(sin(p.x.mul(2.6).add(fbm2(p.mul(2.1)).mul(5.8)))), 4.5);
-    const veinSub = pow(abs(sin(p.x.mul(5.2).sub(fbm2(p.mul(3.2)).mul(3.8)))), 6.0);
+    // Slowly folded bedding, with fine veins that follow it only in places.
+    const drift = vnoise(vec2(p.x.mul(0.37).add(p.y.mul(0.21)), p.y.mul(0.37).sub(p.x.mul(0.21))));
+    const bed = p.x.mul(1.6).add(p.y.mul(1.1)).add(drift.mul(7.2));
+    const vein = pow(abs(sin(bed.add(mottle.mul(2.4)))), 8.0);
+    const veinSub = pow(abs(sin(bed.mul(1.7).sub(fineN.mul(3.8)))), 12.0);
     // True 215x65 mm clay bricks in running bond inside tileMeters=0.9 (~4x12 courses).
     const bxScale = p.x.mul(3.8);
     const byScale = p.y.mul(11.6);
     const bRow = floor(byScale);
-    const bCol = floor(bxScale.add(fract(bRow.mul(0.5))));
-    const bx = fract(bxScale.add(fract(bRow.mul(0.5))));
-    const by = fract(byScale);
-    const brickEdge = min(
-      smoothstep(0.018, 0.062, min(bx, float(1.0).sub(bx))),
-      smoothstep(0.055, 0.135, min(by, float(1.0).sub(by))),
-    );
-    const mortar = float(1.0).sub(brickEdge);
-    const brickVar = h21(vec2(bCol, bRow));
-    const tx = fract(p.x.mul(3.0));
-    const ty = fract(p.y.mul(3.0));
-    const tileEdge = min(
-      smoothstep(0.022, 0.055, min(tx, float(1.0).sub(tx))),
-      smoothstep(0.022, 0.055, min(ty, float(1.0).sub(ty))),
-    );
-    const grout = float(1.0).sub(tileEdge);
+    const course = bxScale.add(fract(bRow.mul(0.5)));
+    const brickVar = h21(vec2(floor(course), bRow));
+    // A box filter conserves mortar coverage but still aliases its narrow peaks.
+    // Approach the area mean as the head joint drops below one pixel. Use the
+    // continuous coordinate for derivatives, never the half-brick row offset.
+    const courseFade = smoothstep(0.106, 0.42, fwidth(byScale)).oneMinus();
+    const headFade = smoothstep(0.046, 0.142, fwidth(bxScale)).oneMinus().mul(courseFade);
+    const head = mix(float(0.076), joint(course, 0.076, bxScale, true), headFade);
+    const bedJoint = mix(float(0.15), joint(byScale, 0.15, byScale, true), courseFade);
+    const brickEdge = head.oneMinus().mul(bedJoint.oneMinus());
+    const mortar = brickEdge.oneMinus();
+    const tile = p.mul(3.0);
+    const groutLine = (axis: N) => mix(float(0.067), joint(axis, 0.067, axis, true), smoothstep(0.043, 0.166, fwidth(axis)).oneMinus());
+    const tileEdge = groutLine(tile.x).oneMinus().mul(groutLine(tile.y).oneMinus());
+    const grout = tileEdge.oneMinus();
+    const stain = drift.sub(0.5).mul(0.34);
     const is1 = vSel(1);
     const is2 = vSel(2);
     const is3 = vSel(3);
@@ -284,16 +297,17 @@ export function createShelfMaterial(
     height = mix(height, spec.mul(0.45).add(mottle.mul(0.55)), is1);
 
     // Carrara marble veins.
-    const marbleVein = clamp(vein.mul(0.75).add(veinSub.mul(0.35)), 0.0, 1.0);
+    const marbleVein = clamp(vein.mul(drift.add(0.24)).add(veinSub.mul(0.26)), 0.0, 1.0);
     col = mix(col, mix(uAccent, uAlt, marbleVein.mul(0.75)), is2);
     height = mix(height, float(0.5).sub(marbleVein.mul(0.18)), is2);
 
     // Brick running bond with per-brick shade variation & recessed mortar.
     const brickAvg = mix(uBase, uAccent, 0.35).mul(0.95);
     const brickFace = mix(mix(uBase, uAccent, brickVar.mul(0.65)).mul(float(0.84).add(fineN.mul(0.28))), brickAvg, float(1.0).sub(midFade));
-    col = mix(col, mix(brickFace, mix(uAlt, brickAvg, float(1.0).sub(midFade)), mortar.mul(midFade)), is3);
+    const clay = brickFace.mul(stain.add(1));
+    col = mix(col, mix(clay, mix(clay, uAlt, 0.58), mortar), is3);
     rough = mix(rough, float(0.95), mortar.mul(is3).mul(midFade));
-    height = mix(height, brickEdge.mul(0.82).add(fineN.mul(0.18)).mul(midFade), is3);
+    height = mix(height, brickEdge.mul(0.82).add(fineN.mul(0.18)).mul(courseFade), is3);
 
     // Weathered aggregate asphalt.
     const agg = mix(uBase, select(spec.greaterThan(0.58), uAlt, uAccent), fineFade.mul(0.78));
@@ -302,26 +316,36 @@ export function createShelfMaterial(
     height = mix(height, spec.mul(0.6).add(mottle.mul(0.4)), is4);
 
     // Glazed 200 mm ceramic tiles with recessed matte grout.
-    const tileFace = mix(uBase, uAccent, mottle.mul(0.22));
-    col = mix(col, mix(tileFace, uAlt, grout.mul(midFade)), is5);
+    const glaze = h21(floor(tile)).sub(0.5).mul(0.09).mul(macroFade);
+    const tileFace = mix(uBase, uAccent, mottle.mul(0.22)).mul(stain.mul(0.25).add(glaze).add(1));
+    col = mix(col, mix(tileFace, uAlt, grout), is5);
     rough = mix(rough, float(0.94), grout.mul(is5).mul(midFade));
     height = mix(height, tileEdge.mul(0.90).mul(midFade), is5);
   } else if (family === 'wood') {
-    const warp = fbm2(vec2(p.x.mul(1.8), p.y.mul(0.55))).mul(4.8);
-    const ring = sin(p.x.mul(16.0).add(warp)).mul(0.5).add(0.5);
+    // Follow the grain through a slow bend and offset the ends on adjacent boards.
+    const bend = vnoise(vec2(p.x.mul(0.81).add(p.y.mul(0.08)), p.y.mul(0.26).sub(p.x.mul(0.12))));
+    const warp = fbm2(vec2(p.x.mul(1.8), p.y.mul(0.42))).mul(2.6).add(bend.mul(9.4));
+    const heart = vnoise(vec2(p.x.mul(0.32).sub(p.y.mul(0.13)), p.y.mul(0.15)));
+    const ripple = sin(p.x.mul(16.0).add(warp).add(heart.mul(10.0)));
+    const ring = ripple.mul(heart.mul(0.53).add(0.13)).add(0.5);
     const pores = fbm2(vec2(p.x.mul(36.0), p.y.mul(3.2)));
     const grain = mix(ring, pores, 0.28);
-    const plankId = floor(p.x.mul(4.0));
-    const plankGap = float(1.0).sub(smoothstep(0.018, 0.05, abs(fract(p.x.mul(4.0)).sub(0.5))));
-    const plankTone = vnoise(vec2(plankId.mul(1.7), float(3.1)));
+    const board = p.x.mul(4.0).add(0.5);
+    const plankId = floor(board);
+    const end = p.y.mul(0.34).add(h21(vec2(plankId, float(3.1))));
+    const plankGap = max(joint(board, 0.052), joint(end, 0.006));
+    const plankTone = h21(vec2(plankId, floor(end)));
     const is2 = vSel(2);
     const is3 = vSel(3);
+    const along = nyquistFade(vec2(p.x, p.y.mul(0.18)), 3.4);
+    const warmth = bend.sub(0.5).mul(0.37).add(1);
 
-    col = mix(uBase, uAlt, mix(float(0.42), grain, midFade).mul(0.70));
+    col = mix(uBase, uAlt, mix(float(0.42), grain, along).mul(0.70)).mul(warmth);
     height = mix(float(0.5), grain, midFade).mul(0.78);
-    col = mix(col, mix(uBase, uAlt, ring.mul(0.28).mul(midFade)).mul(float(0.93).add(pores.mul(0.14))), is2);
-    const barnFace = mix(uBase, uAccent, plankTone.mul(0.52)).mul(float(0.82).add(grain.mul(0.30).mul(midFade)));
-    col = mix(col, mix(barnFace, uAlt, plankGap.mul(midFade)), is3);
+    const paint = mix(uBase, uAlt, ring.mul(0.28).mul(along)).mul(float(0.93).add(pores.mul(0.14)));
+    col = mix(col, paint.mul(mix(float(1), warmth, 0.54)), is2);
+    const barnFace = mix(uBase, uAccent, plankTone.mul(0.68)).mul(float(0.80).add(grain.mul(0.30).mul(along)));
+    col = mix(col, mix(barnFace.mul(warmth), uAlt, plankGap), is3);
     rough = mix(rough, float(0.96), plankGap.mul(is3).mul(midFade));
     height = mix(height, float(1.0).sub(plankGap.mul(0.95).mul(midFade)).mul(grain.mul(0.35).add(0.65)), is3);
   } else if (family === 'fabric') {
@@ -396,7 +420,14 @@ export function createShelfMaterial(
     const dimple = smoothstep(0.24, 0.74, vnoise(p.mul(20.0)));
     const leafVein = pow(abs(sin(p.y.mul(14.0).add(abs(p.x.mul(3.2)).mul(2.4)))), 5.5);
     const midrib = float(1.0).sub(smoothstep(0.015, 0.06, abs(fract(p.x.mul(1.0).add(0.5)).sub(0.5))));
-    const crack = smoothstep(0.80, 0.94, abs(sin(p.x.mul(7.5).add(fbm2(p.mul(4.5)).mul(4.2)))));
+    const fracture = vnoise(vec2(p.x.mul(0.42).sub(p.y.mul(0.25)), p.y.mul(0.36).add(p.x.mul(0.23))));
+    // Short branching faults. The direction changes at the crossing of two planes.
+    const floe = vnoise(vec2(p.x.mul(0.13).add(p.y.mul(0.046)), p.y.mul(0.14)));
+    const ridge = p.x.mul(0.54).add(p.y.mul(0.31)).add(fracture.mul(0.88)).add(floe.mul(3.8));
+    const branch = p.y.mul(0.88).sub(p.x.mul(0.26)).sub(fracture.mul(1.1)).sub(floe.mul(2.7));
+    const fissure = min(abs(sin(ridge)), abs(sin(branch)).add(max(fracture.sub(0.48), 0)));
+    const crack = smoothstep(0.012, 0.092, fissure.add(cell.mul(0.03)))
+      .oneMinus().mul(smoothstep(0.09, 0.48, fracture));
     const sparkle = smoothstep(0.94, 0.995, h21(floor(p.mul(64.0)).add(floor(V.xz.mul(14.0))))).mul(microFade);
     const is2 = vSel(2);
     const is4 = vSel(4);
@@ -412,7 +443,7 @@ export function createShelfMaterial(
     const leafPat = clamp(leafVein.mul(0.65).add(midrib.mul(0.85)), 0.0, 1.0);
     col = mix(col, mix(uBase, uAlt, leafPat.mul(0.65).mul(midFade)), is5);
     height = mix(height, leafPat.mul(0.75).mul(midFade), is5);
-    col = mix(col, mix(uAlt, mix(uBase, uAccent, crack), float(0.68)), is6);
+    col = mix(col, mix(uAlt, mix(uBase, uAccent, crack), fracture.mul(0.46).add(0.45)), is6);
     height = mix(height, crack.mul(0.7).add(cell.mul(0.3)), is6);
     col = mix(col, mix(uAlt, uBase, smoothstep(0.15, 0.82, nW.y).mul(0.88)).add(vec3(sparkle.mul(0.65))), is7);
     height = mix(height, cell.mul(0.55).add(fineN.mul(0.25)), is7);
