@@ -47,3 +47,13 @@ The repeat used fresh browser profiles and the same steps at each size. Both mad
 | 10 | [Instructions for a link](d-single.jpg) | [Open the downloaded file](after/d-single.jpg) and [phone download](after/p-single.jpg) |
 
 Run `xvfb-run -a node scripts/studio-first-ten.mjs`. Set `ROADMAP_SHOTS` to an empty directory to keep the pictures and downloads. The repeat used headless Chromium with software graphics, touch emulation and an automated check for three distinct positions and two saved patrol stops. The preview reached its playing state. This cannot confirm physical speaker output or frame rate on a phone.
+
+## Second visit with the finished starter art
+
+[Three shared pines](finish/p-trees.jpg) · [Phone Play](finish/p-play.jpg) · [Collected Gold](finish/p-gold.jpg) · [Published game on desktop](finish/d-offline.jpg)
+
+Each **Add → Pine** in a plain scene now shares one Tree Designer model. In these visits it cost 203,360 bytes for 1,398 triangles, with the same mesh on both tiers. Editing the design in Tree Designer allows the usual moving foliage again. Existing cone props are unchanged.
+
+The gold coin turns in Play unless the browser asks for reduced motion. The new scene guard's state and route are for the editor. To show details to a player, select the guard in Inspect and change **Guard details in published game**. Component games with an existing Watch display keep it.
+
+Offline HTML grew by 273,813 bytes per game, to 5,333,277 on the phone and 5,333,281 on desktop. Both visited the cottage, picked up the gold and repeated the pickup in the downloaded page with networking off. Run `node scripts/studio-first-ten.mjs` to repeat. Set `ROADMAP_SHOTS` to a local output directory to save the pictures.
