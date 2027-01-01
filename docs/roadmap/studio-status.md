@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · marine · feat/lathe-drawings-5 @ ef822ed7f
+
+[dolphin](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/dolphin/source) ready. drawings.py on the eight-view body, 0 wrong. The folder command reads the pair of flukes as eight views (22 wrong), so I checked those by eye and measured the two silhouettes separately. Both flukes measure 837 × 363 px. Oblique body views run a little long.
+
 ## 408 · animals · feat/lathe-drawings-5 @ 686d93d3b
 
 [shark](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/shark/source) ready. drawings.py 0 wrong, inspected by eye. The vertical fin stays on the body. The tail is thin end on.
