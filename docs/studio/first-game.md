@@ -54,7 +54,7 @@ Choose **Add → Goal**. In **Inspect**, set **Finish message** to **Welcome to 
 
 ## 9. Add wind chimes
 
-Choose **Add → Sound point**, open **Inspect** and press **Listen**. Leave **Wind chimes** selected. Tap **Stop preview**. The orange marker stays in the editor.
+Choose **Add → Sound point**, open **Inspect** and press **Listen**. Leave **Wind chimes** selected. Tap **Stop preview**. The speaker marker stays in the editor.
 
 ![A sound point with the Wind chimes preview running.](../../examples/docs/pictures/pine-hill-sound.jpg)
 
