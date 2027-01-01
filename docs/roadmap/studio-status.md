@@ -1,5 +1,11 @@
 # Studio work log
 
+## 326 · all 24 on a Town wall and street · ready for the picture check
+
+`feat/studio-decals` at `8324893d4`. The window and pipe deposits darken the wall, the salt fades and the road patch is fine aggregate with a tar edge. The eight sheets are in `docs/proof/j326/`, named `{phone,high}-{day,rain}-{5.5,15}.jpg`. Start with `phone-day-5.5.jpg` and `high-rain-15.jpg`. Top halves use the party wall of a row house, bottom halves the Town road. Hairline cracks get hard to see from 15 m.
+
+All 16 software WebGPU views reported 12 clipped decals each. Six draw calls for day, seven in the storm including the whole scene. Town panels have no normals, so Studio now derives them on the CPU from the visible triangles. All 13 focused tests and atlas check passed. I added the merged renderer's missing experimental namespace to the generated API list and refreshed the count in import-paths. The package and Studio builds passed. The shell tool is in, including import, scatter, undo and single-file publishing. Still running the wider checks, both editor browser paths and the last of 304's suites.
+
 ## Job 304 · second fitting at b88430034 on feat/people-4
 
 [Before and after for all three](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-4/docs/proof/j304/cuts.jpg) in High front, Phone side and High half, plus [the three revised sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/people-4/docs/proof/j304). Different seat, knee and hem patterns, break over the shoes, removed the two matching knee ridges, shoulders and arms rest closer, heavier Sienna. Corduroy and denim, rib knit, fleece and canvas are mip-filtered. Cornflower gives up inner tube rings for finer curls at the edges. Still some facets in close-up on Phone.
