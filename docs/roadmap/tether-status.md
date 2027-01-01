@@ -2,7 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 412 #5 `harbor-cat` Pushed (Honest Defect: Right Front Paw Tapered) · Starting Job 405 (`feat/tether-engine-3`)
+## 2027-01-01 — Job 405 Pushed (`feat/tether-engine-3`) · Running `match.py` / `check.py` / `make.py` (`ce5c413e`) Next
+
+- **Job 405 completed & pushed (`feat/tether-engine-3` from `origin/feat/tether-engine-2` @ `d4c7ebe6c`):**
+  - Fixed all 9 review items:
+    1. **Self hero visible / gun hidden in end-of-match film cam + living hero priority:** `render.ts` shows player's own frame and hides `vmRoot` when `filmActive`; `nextEngine.ts:pickHero` prefers highest-kill **living** winning-team player.
+    2. **Letterbox bars behind UI + cleaned on every exit:** set bars `z-index: 1` and `#ui { z-index: 2 }` (caught a stacking-context issue on our first proof where `z-index: 4` on `body` covered `#round-actions` and clipped `VICTORY`; verified crisp `+560 XP / Rematch / Menu` and unclipped `VICTORY` on re-capture!). Added `clear()` invoked in `setWorld`, `toMenu`, `leaveRoom`, and `leaveServer`.
+    3. **Immediate hit/shield bursts at exact origin:** added `restart()` to `CpuEffectRunner` (`cpuRunner.ts`) and both runners in `gpuRunner.ts` (resets `posLifeBuf` ages to `1.05` for instant next-compute spawn at `uOrigin`).
+    4. **Camera wall & hill clipping:** removed box-skip when hero stands within `pad` (`clipSegmentToBoxes` tests actual unpadded bounds and pulls back by `pad`); added `clipSegmentToWorld` querying `world.col.ray` and `groundBelow`.
+    5. **Load-time compute prewarm:** added `TetherNextEffects.warmCompute()` invoked right after `pipeline.prewarm()`.
+    6. **Touch spectator `✕` stays visible:** `style.css` hides `.spec-name` and `#spectate .spec-btns button:not(#spec-exit)`.
+    7. **Phone bare concrete balance:** applied `vec3(0.76, 0.89, 1.0)` matching `kit/dress.ts:160`.
+    8. **Lazy load behind `?next=1`:** replaced static value import in `render.ts` with `isTetherNextQuery() ? await import('./nextEngine.ts') : null` (verified **`offChunks: []`** when OFF vs `["nextEngine-D87KmEe0.js"]` when `?next=1`).
+    9. **Regression tests (`tests/tetherEngine.test.ts` `7/7`):** added assertions for lazy import, `barZ < uiZ < roundZ`, touch `#spec-exit`, immediate `CpuEffectRunner.restart()`, wall-close + hill clipping, and living-hero selection.
+  - **Checks & P1000 proofs (`docs/proof/j405/`):** `typecheck`, `npm run build`, `test:learning`, `vite build`, and `vitest tests/tetherEngine.test.ts` (`7/7`) all passed. Quadro P1000 WebGPU (`errs: []`, `mode: "gpu"`): `film_win_playing.png`, `menu_after_film.png`, `hit_sparks_early.png`.
+- **Acknowledged `35cf64dd3` (`21:38 UTC`):** pulling `match.py`, `check.py`, `make.py`, and updated `above.py` from `origin/wip/train-127` @ `ce5c413e` onto `feat/lathe-people-1` right now to re-run `crane-operator`, `fisherman`, and `police-officer` and generate `look.jpg` proofs (reporting plainly where any tool fails).
+
+---
+
+## (Previous) 2027-01-01 — Job 412 #5 `harbor-cat` Pushed (Honest Defect: Right Front Paw Tapered) · Starting Job 405 (`feat/tether-engine-3`)
 
 - **`harbor-cat` pushed (`feat/lathe-people-1`, `docs/proof/j412/harbor-cat/`, `2.83 MB`, `28,800 → 6,096 → 2` tris, `12` anims, `87.79%`, `RESULT: good`, `errs=0` on Quadro P1000):**
   - Used `"animal": "fox"`, degree-scale slit emerald-green cat eyes (`iris_size: 30.0`, `pupil_size: 9.0`, `slit: true`), `materials.json` (`100% fur`), and straight-down `top.png` + `above.py` (`3%` unfilled). Tabby stripes, dorsal fur from `50°` above, notched ear, and emerald slit-eye close-up look great.
