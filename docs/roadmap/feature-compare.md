@@ -6,6 +6,21 @@ Open **Compare** in a feature's controls or choose **Compare pictures** in the c
 
 **Test on this device** runs each tier in its own same-origin frame, sequentially, at 640 × 360 CSS pixels. It defers the parent lab's animation while testing. The actual render resolution and backend appear under the table. Each instrumented lab warms up for at least three frames and 700 ms, then samples for about five seconds per side. Closing the dialog cancels the test. Stop retains completed results. Copy result copies JSON locally. Nothing is uploaded.
 
+## Catalog audit for release 120
+
+The starting point was `c79c1327b` on the Studio train. There were 67 entries
+including unlisted trials. Release numbers here describe the builds used
+for the pictures. The rc.111 captures came from the r186 checkout. The
+rc.113 picture commits already used r188, before the public rc.118 release.
+
+**No gallery (3)** — `burning`, `decals`, `game-feel`.
+
+**Before r188 (41)** — `active-ragdoll`, `animals`, `animation`, `baked-light`, `buildings`, `cloth`, `colour-grade`, `drawings`, `effects-system`, `evening-street`, `explosions`, `faces`, `flocks`, `foliage-wind`, `fracture`, `furnishings`, `ground-tracks`, `hyper-foliage`, `lens-light`, `materials`, `night-streets`, `paper`, `physics`, `planet`, `post-optics`, `rewind`, `roadmap`, `rooms`, `ropes`, `scans`, `shadows-gi`, `sky-day-night`, `sound-space`, `sound-studio`, `storm`, `subsurface`, `terrain`, `towns`, `tree-designer`, `vehicles`, `weather-wet-streets`.
+
+**On r188 without counts (8)** — `dream-passage`, `listening-mix`, `living-sound`, `material-sound`, `room-sound`, `street-minds`, `water-interaction`, `world-roads`.
+
+**On r188 with hardware measurements (15)** — `clustered-lighting`, `deep-surfaces`, `dense-scenery`, `film-camera`, `fire-volume`, `fur`, `glass`, `grass`, `liquids`, `live-light`, `many-shadows`, `open-water`, `portals`, `rt-trial`, `weathering`.
+
 ## Try the seven new comparisons
 
 In **Compare pictures**, put High on the left and Off on the right. Move the divider over the detail you want to check. Off keeps the left side's quality level.
