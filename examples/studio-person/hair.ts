@@ -110,7 +110,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     // still needs the bends, but not as many sides as a wave at the crown.
     const broad = w >= 46;
     const curly = style === 'curl';
-    const steps = !phone ? 46 : (street ? (broad ? 15 : 12) : broad ? 17 : 13) - Number(curly);
+    const steps = !phone ? 46 : (street ? (broad ? 15 : 12) : broad ? 17 : 13) - Number(curly) - (curly && n <= 11 ? 4 : 0);
     const sides = !phone ? 12 : !street ? (broad ? 6 : 4) : w < 20 ? 3 : broad && n > 11 ? 5 : 4;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
@@ -166,7 +166,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
         const radial = new T.Vector3(p.x, Math.max(0, p.y), p.z).normalize();
         const width = new T.Vector3().crossVectors(guide.getTangent(v), radial).normalize();
         const bend = Math.sin(Math.PI * v);
-        p.addScaledVector(radial, bend * (w / 3200 + 0.006 + 0.004 * Math.sin(10 * v + n)));
+        p.addScaledVector(radial, bend * (w / 3800 + 0.002 + 0.003 * Math.sin(10 * v + n)));
         p.addScaledVector(width, bend * (0.008 * Math.cos(v * 8 + n) + (u - 0.5) * 0.004));
         return { p, uv: [0.47 + u * 0.045, 1 - v], color: new T.Color().setScalar(1.45) };
       });
@@ -224,6 +224,30 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
         p.x += taper * (side * 0.006 + 0.008 * Math.cos(9 * v + side));
         p.z += taper * (0.007 * Math.sin(11 * v + k) + (u - 0.5) * 0.012);
         return { p, uv: [0.6 + u * 0.06, 1 - v], color: new T.Color().setScalar(1.18) };
+      });
+    }
+  }
+  if (style === 'curl') {
+    // Reuse inner ring samples for fine curls along the brow, temples
+    // and crown. The strips turn back into the hair at both ends.
+    for (let i = 0; i < 18; i++) {
+      const angle = i * Math.PI / 9;
+      const front = Math.max(0, Math.cos(angle));
+      const phase = i * 2.39;
+      const start = 0.2 + (i % 3) * 0.39;
+      locks.grid(1, phone ? 9 : 24, (u, v) => {
+        const w = Math.sin(v * Math.PI);
+        const theta = start + 0.96 * v + 0.08 * Math.sin(phase + v * 7);
+        const a = angle + 0.36 * v + 0.11 * Math.sin(phase + 8 * v);
+        const r = Math.sin(theta) * (0.086 + w * (0.023 + 0.006 * Math.cos(phase + 11 * v)));
+        const width = w * (u - 0.5);
+        const p = new T.Vector3(
+          r * Math.sin(a) + width * 0.006,
+          0.031 + (0.095 + 0.016 * w) * Math.cos(theta) + 0.009 * w * Math.sin(10 * v + phase) +
+            front * 0.018 + width * 0.003,
+          r * Math.cos(a) - width * 0.004,
+        );
+        return { p, uv: [0.29 + 0.08 * u, 1 - v], color: new T.Color().setScalar(1.27 + 0.27 * Math.sin(phase)) };
       });
     }
   }
