@@ -101,9 +101,11 @@ export class StormRigging {
       on: this.boatFrame,
       place: (u, v) => [0, 3.92 - v * 0.85, -2.31 - u * 1.55],
     });
+    // Invented Rescue Seven coastal pennant (orange / navy / cream bands — not any real country's flag).
     this.clothView.dress(this.mastFlagId, {
-      colours: [0xc83228, 0xf4f0e8],
-      pattern: 'cross',
+      colours: [0xf26a1e, 0x183044, 0xf4efe4],
+      pattern: 'bands',
+      count: 3,
       thin: 0.58,
       tear: 0,
     });

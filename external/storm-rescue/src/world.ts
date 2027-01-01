@@ -6,7 +6,7 @@ import {
   buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, seaFoamTexture, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp, type StormSeaProExtension,
 } from 'fresnel-engine/webgpu';
 import {
-  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, KelvinWakeField, shadeWaterOptics, ShoreSprayEmitter, WATER_TYPES, type SprayBarrier,
+  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, ShoreSprayEmitter, WATER_TYPES, type SprayBarrier,
 } from 'fresnel-engine/experimental';
 import { assemble, createCoastalGlass, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
@@ -55,7 +55,6 @@ export class World {
   readonly fft: FftWaveCascades | null;
   readonly waterProActive: boolean;
   readonly nextEnabled: boolean;
-  readonly kelvinWake: KelvinWakeField | null;
   readonly spray: ShoreSprayEmitter | null;
   readonly foam: FoamField;
   readonly terrain: TerrainSystem;
@@ -145,7 +144,6 @@ export class World {
       try { (pipeline.renderer as unknown as { trackTimestamp?: boolean }).trackTimestamp = true; } catch { /* noop */ }
     }
     let fft: FftWaveCascades | null = null;
-    let kelvinWake: KelvinWakeField | null = null;
     let proExt: StormSeaProExtension | undefined;
     if (usePro) {
       fft = new FftWaveCascades({
@@ -155,8 +153,6 @@ export class World {
         chop: 1.0,
       });
       const fftNodes = fft.buildShaderNodes();
-      if (nextEnabled) kelvinWake = new KelvinWakeField(120, 128);
-      const wakeNodes = kelvinWake;
       const foamTex = seaFoamTexture();
       const rad = (WIND_ANGLE * Math.PI) / 180;
       const wx = Math.cos(rad), wz = Math.sin(rad);
@@ -166,12 +162,7 @@ export class World {
         vertexOffset: (worldXZ, cellSize, _depth, damp) => {
           const d = fftNodes.sampleDisp(worldXZ, cellSize, damp);
           // Clamp vertical FFT chop to ±2.5 cm so boats stay within 3 cm of StormSea's shared CPU/GPU surface.
-          const yOff = d.offset.y.clamp(-0.025, 0.025);
-          if (wakeNodes) {
-            const w = wakeNodes.sampleNode(worldXZ);
-            return { x: d.offset.x, y: yOff.add(w.height.mul(0.65)), z: d.offset.z };
-          }
-          return { x: d.offset.x, y: yOff, z: d.offset.z };
+          return { x: d.offset.x, y: d.offset.y.clamp(-0.025, 0.025), z: d.offset.z };
         },
         fragmentSurface: (ctx) => {
           const f = fftNodes.sampleSlopeAndFoam(ctx.world.xz, ctx.eyeDist, ctx.V.y, ctx.damp);
@@ -179,12 +170,6 @@ export class World {
           ctx.foam.addAssign(f.foam);
           ctx.roughVar.addAssign(f.varAdd);
           ctx.pinch.addAssign(f.pinch);
-          if (wakeNodes) {
-            const w = wakeNodes.sampleNode(ctx.world.xz);
-            ctx.slope.x.addAssign(w.sx);
-            ctx.slope.y.addAssign(w.sz);
-            ctx.foam.addAssign(w.foam.mul(0.85));
-          }
           applyShorePhysics({
             coastTex: ctx.coastTex, coastUv: ctx.coastUv, coastInside: ctx.coastInside, coastSize: ctx.coastSize,
             world: ctx.world, depth: ctx.depth, open: ctx.open, time: ctx.time, state: ctx.state,
@@ -233,7 +218,7 @@ export class World {
       spray.setWaveSampler((x, z) => sea.sample(x, z, tmpS).height, 0);
       scene.add(spray.mesh);
     }
-    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea, fft, waterProActive: usePro, nextEnabled, kelvinWake, spray });
+    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea, fft, waterProActive: usePro, nextEnabled, spray });
     await step(1);
     return world;
   }
@@ -243,7 +228,7 @@ export class World {
     readonly pipeline: GamePipeline,
     kit: Kit,
     private readonly tier: Tier,
-    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea; fft: FftWaveCascades | null; waterProActive: boolean; nextEnabled: boolean; kelvinWake: KelvinWakeField | null; spray: ShoreSprayEmitter | null },
+    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea; fft: FftWaveCascades | null; waterProActive: boolean; nextEnabled: boolean; spray: ShoreSprayEmitter | null },
   ) {
     this.sky = parts.sky;
     this.sheet = parts.sheet;
@@ -253,7 +238,6 @@ export class World {
     this.fft = parts.fft;
     this.waterProActive = parts.waterProActive;
     this.nextEnabled = parts.nextEnabled;
-    this.kelvinWake = parts.kelvinWake;
     this.spray = parts.spray;
 
     const paint = paintMaterial(tier.name === 'phone' ? 'phone' : tier.engine, true);

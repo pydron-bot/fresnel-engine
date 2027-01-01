@@ -85,11 +85,6 @@ export class Boat extends Handling {
     this.lamp.quaternion.copy(this.q.copy(this.root.quaternion).invert()).multiply(this.cone.quaternion);
 
     world.foam.wake({ x: hull.renderPosition.x, z: hull.renderPosition.z, yaw: hull.renderYaw, speed: hull.speed * Math.min(1, hull.wet * 1.4), length: hull.spec.length, beam: hull.spec.beam, thrust: hull.propWet ? Math.abs(hull.power) : 0 }, dt);
-    if (world.kelvinWake) {
-      const spd = hull.speed * Math.min(1, hull.wet * 1.4);
-      if (spd >= 0.25) world.kelvinWake.update({ x: hull.renderPosition.x, z: hull.renderPosition.z, yaw: hull.renderYaw, speed: spd, length: hull.spec.length, beam: hull.spec.beam }, world.sea.time);
-      else world.kelvinWake.rest(dt);
-    }
   }
 
   /** Lamps on the boat, in the world: for halos. */
