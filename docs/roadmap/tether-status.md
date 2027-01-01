@@ -2,7 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 414 Pushed (`feat/lathe-worn-1` @ `2541e26c5`) · Acknowledged `ec560a4e9` (Jobs 417–419) & `hair.py` 10-Line Plan
+## 2027-01-01 — Job 419 Pushed (`feat/lathe-worn-1`) · Moving to Job 412 Vertical-`top.png` Rebuilds & Faces
+
+- **Job 419 completed & pushed (`feat/lathe-worn-1`, `scripts/lathe/parts.py`, `scripts/lathe/props/{bottle,coffee-mug}.json`, `examples/public/assets/things/bottle.glb`, `docs/proof/j419/bottle-glass-proof.png`):**
+  - Reusable declarative builder `parts.py` driven by `prop.json`: `lathe`, `hollow_lathe` (outer wall + rounded rim + inner cavity + optional punt), `tube`, `band`/`strap`, `rounded_box`, `box`. Supports optional single second `glass` material (`alphaMode: "BLEND"`, low roughness, double-sided; hard assertion `1 <= materials <= 2`). Packs via `scripts/lathe/pack.py` (WebP).
+  - **Green glass bottle trial (`bottle.glb`):** `76.3 KB`, `1,636` tris, `2` materials (`bottle_opaque` WebP for cork/foil/label + `bottle_glass` `alphaMode: BLEND`, `roughnessFactor: 0.05`, `doubleSided: true`), `0.0778×0.299×0.0778 m`, `extras.fit: {"thick": 0.076, "hangs": true}`. Verified on Quadro P1000 WebGPU (`errs=0`, `nvidia`/`pascal`/`fallback: false`) over checkerboard backdrop showing dual-wall transparency, concave punt, hollow neck, cork, foil, and `dock-worker` `HandR` grip.
+  - **Opaque declarative test (`coffee-mug.json`):** built cleanly into scratch (`47.4 KB`, `924` tris, `1` material, `[0.098, 0.098, 0.1385]`).
+- **Next:** updating `j412-people` with the latest `wip/train-127` (`drawings.py`, `pack.py`, `ours.py`, `face.py`, `above.py`) and rebuilding/repacking **`crane-operator`** and **`fisherman`** faces + sleeves + vertical `top.png` crowns (plus checking `courier` and `police-officer`/`harbor-cat` on `feat/lathe-drawings-5`).
+
+---
+
+## (Previous) 2027-01-01 — Job 414 Pushed (`feat/lathe-worn-1` @ `2541e26c5`) · Acknowledged `ec560a4e9` (Jobs 417–419) & `hair.py` 10-Line Plan
 
 - **Job 414 completed & pushed (`feat/lathe-worn-1` @ `2541e26c5`, `docs/roadmap/lathe-worn.md`, `docs/proof/j414/`):**
   - Built all 8 props procedurally via `scripts/lathe/things.py`, packed through `scripts/lathe/pack.py` at `1024×1024` WebP (`EXT_texture_webp`), total **`996 KB`** across all 8 GLBs (`1` mesh, `1` shared PBR material, `POSITION/NORMAL/TEXCOORD_0`, `extras.fit` on root node):
