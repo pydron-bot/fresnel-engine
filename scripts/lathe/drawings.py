@@ -103,6 +103,15 @@ def check(path, worn=False, jaws=None, who=None):
         if not jaws and open_: bad.append(f'{who}: the mouth is open, but brief.json has no "jaws". Draw it shut, or add them')
     return bad, mind
 
+def above(folder):
+    """Is top.png drawn from straight above? Its outline is as wide and as deep as the front and the side of the body say.
+    A camera that leans forward shows the legs, and the drawing is far too deep: then it can't be laid on."""
+    top, body = (os.path.join(folder, 'source', n + '.png') for n in ('top', 'body'))
+    if not (os.path.exists(top) and os.path.exists(body)): return []
+    size = lambda b: (b[3] - b[2], b[1] - b[0])
+    f = figures(body); want = size(box(f[0][0]))[0] / max(size(box(f[2][0]))[0], 1); wide, deep = size(box(solid_of(np.asarray(Image.open(top).convert('RGB')).astype('f4')))); got = wide / max(deep, 1)
+    return [] if 0.6 < got / want < 1.5 else [f'top.png: {got:.1f} times as wide as deep, but front and side say {want:.1f}. It was not drawn from straight above: the legs have to vanish under the body']
+
 def main(args):
     if not args: sys.exit(__doc__)
     bad, mind = [], []
@@ -115,6 +124,7 @@ def main(args):
             if not f.endswith('.png') or n in ('master', 'hand', 'surface', 'prop', 'top') or n.endswith('-normal'): continue
             jaws = bool(brief.get('jaws')) if 'animal' in brief else None
             b, m = check(os.path.join(d, 'source', f), worn=n in hats, jaws=jaws); bad += b; mind += m
+        bad += above(d)
     else: bad, mind = check(args[0], worn='worn' in args[1:])
     for x in bad: print('WRONG ', x)
     for x in mind: print('look at', x)

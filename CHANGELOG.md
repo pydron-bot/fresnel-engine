@@ -11,6 +11,7 @@
 - `scripts/lathe/ours.py` gives a carved person the engine's 18 bones in place of Bloodlathe's 65, and keeps the bones of the face. `moves.ts` then adds the engine's 26 standard moves, made for the length of these legs and arms. Foot placement, hands on a wheel and falls work without further files.
 - `face.py` knows four more looks, laughing, winking, sad and scared, and the angry and worried ones are far stronger. A smile that was drawn into the face is taken out where it doesn't belong.
 - Each hand has five small bones now. Hands rest half open in place of two fists.
+- `drawings.py` also finds a picture from above that was not drawn from straight above. Such a picture can't be laid on, and the top of the head stays patchy.
 - `soles.py` measures how each move stands on the ground.
 - `stages.mjs` makes two lighter stages of a carved model: about 6,000 triangles for the middle distance, and a flat card for far away. No game picks them by itself yet. Pictures at 2, 8 and 25 meters: `docs/lathe/stages/`.
 
