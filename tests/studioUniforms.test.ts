@@ -19,6 +19,15 @@ for (const style of ['harbour', 'station', 'gatehouse'] as const) {
     expect(triangles).toBeLessThan(12000);
     const leg = root.getObjectByName('thighL')!,
       head = root.getObjectByName('head')!;
+    // Rest positions measured on the previous broad Idle, in local meters.
+    const spread = { harbour: [0.2912, 0.3000], station: [0.2641, 0.2753], gatehouse: [0.2965, 0.3065] };
+    for (const [i, side] of ['L', 'R'].entries()) {
+      const hand = root.getObjectByName('hand' + side)!.getWorldPosition(new Vector3());
+      const inward = spread[style][i] - Math.abs(hand.x);
+      expect(inward).toBeGreaterThanOrEqual(0.04);
+      expect(inward).toBeLessThanOrEqual(0.06);
+      expect(root.getObjectByName('lowerArm' + side)!.rotation.x).toBeLessThan(-0.3);
+    }
     const start = leg.quaternion.clone();
     let swing = 0;
     for (let i = 0; i < 60; i++) {
