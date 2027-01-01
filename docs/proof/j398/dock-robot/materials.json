@@ -1,0 +1,52 @@
+{
+ "materials": [
+  {
+   "name": "orange painted armor plates",
+   "made_of": "painted metal",
+   "colour": "#cc7638",
+   "on": [
+    "chest",
+    "hips",
+    "upper arms",
+    "forearms",
+    "shins"
+   ],
+   "shine": "usual"
+  },
+  {
+   "name": "medium gray armor plates",
+   "made_of": "painted metal",
+   "colour": "#7a7e82",
+   "on": [
+    "thighs",
+    "upper arms",
+    "feet"
+   ],
+   "shine": "dull"
+  },
+  {
+   "name": "bare brushed steel joints",
+   "made_of": "bare metal",
+   "colour": "#565a5e",
+   "on": [
+    "head",
+    "neck",
+    "belly",
+    "arms",
+    "legs",
+    "hands",
+    "feet"
+   ],
+   "shine": "shiny"
+  },
+  {
+   "name": "warm circular lamp lens",
+   "made_of": "glass",
+   "colour": "#ffbe48",
+   "on": [
+    "head"
+   ],
+   "shine": "shiny"
+  }
+ ]
+}

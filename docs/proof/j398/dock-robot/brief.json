@@ -1,0 +1,42 @@
+{
+  "identity": "A tall, sturdy, friendly industrial dock-worker robot painted weathered safety orange and medium industrial gray with bare brushed steel mechanical joints, strong four-digit gripping hands, flat industrial boots, and a compact rounded steel head featuring a single large warm glowing circular industrial lamp as its entire face.",
+  "line": "a tall sturdy friendly orange and gray dock robot",
+  "tall": 2.05,
+  "kilos": 240,
+  "kind": "human",
+  "machine": true,
+  "spin": "--straight --unturned --no-eyes --plates",
+  "hand_percent": 11,
+  "hands": "drawn",
+  "arms": "man broad=1.15 skin metal=1",
+  "figure": "the sole character",
+  "shape": {
+    "build": [
+      "the whole figure is only 6 times as high as its own head",
+      "across its shoulders and upper arms it is 53 % as wide as it is high"
+    ],
+    "keep": [
+      "Compact rounded steel head with one big round warm lamp face",
+      "Broad weathered safety-orange chest plate over narrow ribbed steel waist",
+      "Bulky round brushed steel shoulder and hip cylinder joints",
+      "Legs wide apart with clear air gap from pelvis to boots",
+      "Heavy orange shin armor and flat industrial steel boots"
+    ]
+  },
+  "references": {
+    "master": "source/master.png",
+    "master_sha256": "b32e00a4e01421775cff7b495c4ff4efdd337701e3ebb4b72c190ab7c0102da0"
+  },
+  "sheets": {
+    "who": "the orange and gray dock robot",
+    "sides": "Tall, sturdy bipedal industrial dock-worker robot built to walk and carry crates. Compact weathered orange and medium-gray armored metal chest plate with twin small steel lift-handles on front, dark steel ribbed mechanical waist with twin hydraulic pistons, orange pelvis housing, rounded brushed steel shoulder/hip/knee/ankle ball-and-cylinder joints. Medium-gray thigh armor plates with orange knee caps, orange shin armor plates, and sturdy flat gray industrial boots. Legs stand clearly apart with wide empty air space between both thighs, knees, shins, and feet. Symmetric left and right. Arms have orange shoulder pauldrons, medium-gray upper arms with steel elbow hinges, and orange forearm plating. No cloth, no cape, no hat, no pack, no tools. It is a machine of hard metal: flat plates with straight crisp edges and clear steps between them, round parts truly round. Dark joints between the plates are closed and solid, no gap to see through. No smoke, no sparks, no light rays.",
+    "off": "Nothing in the hands, no props.",
+    "head": "Compact rounded brushed steel mechanical head with flat circular ear-cap bolts on both sides and ONE large friendly warm glowing circular yellow-amber industrial glass lamp centered on the front as its entire face (no mouth, no extra eyes, no magenta). Short ribbed dark steel neck cut flat at the base without shoulders. Its lamps, visor and eye lights are hard flat glass set into the shell, painted in their own colours, without any glow around them. It is a machine of hard metal: flat plates with straight crisp edges and clear steps between them, round parts truly round. Dark joints between the plates are closed and solid, no gap to see through. No smoke, no sparks, no light rays. The whole neck, cut off straight and level at its bottom, no shoulders, no clothes.",
+    "hand": "Sturdy dark gunmetal mechanical robot gripping hand with orange wrist guard plating, brushed steel knuckles, and articulated segmented thumb and three thick gripping fingers matching the dock robot's armor. With a third of the bare forearm.",
+    "fingers": 3,
+    "foot": "Sturdy flat dark-gray and brushed-steel industrial robotic walking boot with thick grooved sole, bolted ankle cylinder joint, and short orange shin collar cuff.",
+    "magenta": false
+  },
+  "written_by": "studio/bloodlathe/skill/scripts/brief.mjs, from the picture and the line, see answers.json",
+  "inside": "steel"
+}

@@ -1,0 +1,26 @@
+{
+  "identity": "A small traditional wooden coastal fishing boat, about 9 m long, with a weathered white planked upper hull, muted marine-blue planked lower hull and keel with reddish-brown rust streaks under fittings, a small white-and-blue wooden wheelhouse aft, a short rigged wooden mast with boom, an old iron foredeck winch, wooden deck hatch and fish crates, rudder and propeller, and two worn cylindrical fenders hanging over each side.",
+  "line": "a small weathered white and blue wooden coastal fishing boat",
+  "figure": "the wooden fishing boat alone.",
+  "references": {
+    "master": "source/master.png",
+    "master_sha256": "3a7e35c7698e2a8799a5bb7efdcc39c485441a999b9d9da639e8020749f2fe82"
+  },
+  "rigid": true,
+  "long": 9,
+  "sheets": {
+    "who": "the wooden fishing boat",
+    "magenta": false,
+    "backdrop": "orange #d06a10",
+    "prop": {
+      "front": "the pointed wooden bow with upright stem post and foredeck winch",
+      "parts": "Symmetric hull left and right. Rounded flared planked wooden hull with upright stem post at the bow, flat curved transom at the stern, thin blue rubbing strake band, wooden gunwale cap rail, low deck bulwark, full keel running aft to a bronze three-blade propeller and wooden rudder with iron pintles and tiller post; weathered wooden plank deck with small square foredeck cargo hatch, old iron hand winch with coiled drum and crank handle centered forward of the mast, two wooden fish boxes/crates beside the cabin, and coiled mooring ropes; one upright wooden mast slightly forward of amidships with short angled cargo boom extending aft toward the wheelhouse roof, forestay, backstay, and side shroud stays; small boxy wooden wheelhouse aft of amidships with white vertical planked siding, blue window/door trim, three front windows, side windows, framed side door, and low wooden railing around the flat slightly sloped cabin roof; two worn white-grey cylindrical rubber/rope fenders hanging vertically over each side (port and starboard) at the same stations. No water, text, registration numbers, flags, or logos. Nothing on it is orange, copper or red.",
+      "materials": [
+        "weathered chipped white-painted wooden planks with faint greyish grain and subtle reddish-brown rust streaks beneath metal fittings",
+        "faded muted marine-blue painted wooden planks with salt wear and bare timber scuffs along the lower hull and trim",
+        "aged rusted dark cast iron for the foredeck hand winch, cleats, hawseholes, rigging bands, and rudder straps",
+        "dull weathered bronze and tarnished grey steel for the propeller, rigging wire stays, and chain fittings"
+      ]
+    }
+  }
+}

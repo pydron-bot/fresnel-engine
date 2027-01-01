@@ -1,0 +1,25 @@
+{
+  "identity": "A compact industrial warehouse forklift, about 2.1 m tall and 3.4 m long including the forks, with a worn matte-yellow painted steel counterweight body, dark charcoal vertical lift mast with chains and backrest grille, four-post overhead roll cage with amber beacon and headlights, dark grey seat, and four solid black rubber tires.",
+  "line": "a worn yellow industrial warehouse forklift",
+  "figure": "the warehouse forklift alone.",
+  "references": {
+    "master": "source/master.png",
+    "master_sha256": "7634f76eada8c0c6b6ac79c6cf79bb3f0d4eb7a9475de497cc5e5a07ee0eaa3c"
+  },
+  "rigid": true,
+  "long": 3,
+  "sheets": {
+    "who": "the warehouse forklift",
+    "magenta": false,
+    "prop": {
+      "front": "the two flat steel forks extending forward from the dark vertical lift mast",
+      "parts": "Symmetric left and right. Two flat steel forks forward of a vertical steel carriage and rectangular slatted load backrest; twin dark charcoal vertical mast channels with central hydraulic lift cylinder, roller pulleys, and lift chains; tilt hydraulic cylinders joining the mast base to the yellow chassis; four-post dark grey steel roll cage with slatted flat roof guard, two small round front headlights on the upper front posts, two small side mirrors, and one small amber beacon centered on top of the roof guard; dark grey cushioned driver seat on a stepped yellow hood over the rear engine compartment; steering wheel, column, and three short hydraulic levers in front of the seat; worn yellow lower chassis body wrapping around a curved rear counterweight with recessed dark fuel cap port on the side; two larger front solid rubber tires and two smaller rear steerable solid rubber tires on worn dark steel rims. No text, numbers, decals, or logos.",
+      "materials": [
+        "worn industrial yellow painted steel body with chipped edges, pale scuffing, and dark grime scratches",
+        "weathered matte dark grey rubber tire tread and dusty charcoal seat vinyl",
+        "dark gunmetal charcoal brushed steel for the mast, roll cage, backrest grille, and wheel rims with bare worn metal streaks",
+        "scratched bare steel with light rust patina and oily chain wear for the forks, lift chains, and hydraulic rods"
+      ]
+    }
+  }
+}
