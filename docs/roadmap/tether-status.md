@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 330 Pushed (`feat/lag-other-games` @ `67d3ae0c6`) · Verifying Job 331 (`feat/pmrem-single-copy`)
+
+- **Job 330 (`feat/lag-other-games` @ `67d3ae0c6`, zero visual change, `typecheck` PASS, `23/23` targeted tests PASS):**
+  - Full table & raw JSON: [j330_table.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/lag-other-games/docs/proof/j330/j330_table.md).
+  - Key P1000 (`phone`, WebGPU — not an iPhone) before → after wins:
+    - **`tether`**: start `388.7 → 328.4 ms`, play `406.0 → 242.4 ms`, max pipe `345.3 → 310.7 ms`. Updated lost-graphics card wording to match Curbside (dropped `"usually because memory ran low"`) and wired `recoveryKey: 'tether.gpuRecovered'`.
+    - **`lens-light`**: start `512.1 → 321.3 ms` (`d=87 → 64`, max pipe `481.7 → 313.0 ms`).
+    - **`grass`**: start `2,663.1 → 1,036.9 ms`, queue depth **`613 → 48` (`-92%`)**, boot `3,277 → 2,521 ms` (`hyperTrees.ts` `bakeAsync` / `prepareImpostors` flushing every `8` cells + `sky.prepareEnvironment`).
+    - **`open-water`**: boot `4,573 → 3,467 ms` (`-1.1 s`), queue depth **`147 → 46`**, max single pipe **`1,043.4 → 207.6 ms`**, start wait `2,747.6 → 2,366.0 ms` (remaining wait clusters behind `readRenderTargetPixelsAsync` + `finishRender`).
+    - **`night-drive`**: boot **`3,821 → 1,858 ms` (`-51%`)**, start `1,729.3 → 82.9 ms` (`d=55 → 1`); note honestly that `renderer.compileAsync` + first `renderer.render` (`1,449 ms` at `d=1`) shifted into `play` in `lag-probe`.
+    - **`storm-rescue-live`** *(published site)*: measured `2,400.8 ms` start (`play=531.6 ms`, max pipe `1,795.9 ms`); patched local `external/storm-rescue/src/main.ts` with `await world.sky.prepareEnvironment(yieldToPaint)` for next build.
+    - **`src/webgpu/post/probe.ts`**: stepped `fromCubemap` face-by-face across rolling `step()` frames (matching `EnvironmentBake` `804bb0ab`).
+    - Remaining targets already `< 500 ms` except `towns` (`541.8 ms`, `d=7`): `materials` (`468.2`), `shadows-gi` (`465.5`), `fire-volume` (`431.0`), `clustered-lighting` (`424.3`), `explosions` (`350.3`), `ground-tracks` (`323.4`).
+- **Running now:** **Job 331 (`feat/pmrem-single-copy`)** — releasing idle `PMREMGenerator._sourceTarget` (with depth cubemap) and idle `CheckedEnvironment.spare` after `gpuIdle`, verified with real P1000 live cube-texture tracking on Curbside City phone WebGPU.
+
 ## 2027-01-01 — Job 317 Complete (`64 / 64` on P1000, `24.01 / 25.00 MiB`) · Running Job 330
 
 - **Job 317 final batch (`feat/quality-compare-p1000`, `9` pages):** `listening-mix`, `living-sound`, `material-sound`, `rewind`, `roadmap`, `room-sound`, `sound-space`, `sound-studio` (Canvas 2D), `street-minds` — **`0` errors**, total gallery **`24.01 / 25.00 MiB`** (**`64 / 64` pages measured on Quadro P1000**).
