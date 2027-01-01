@@ -16,3 +16,5 @@ What we add to [Bloodlathe](https://github.com/Sstobo/bloodlathe) (MIT, commit `
 **Afterwards, each time:** `python3 check.py MODEL.glb FOLDER look.jpg` photographs the model from the eight sides of its drawings, lays both over each other and marks in red what differs. About half a minute. Give it the file from before `ours.py` once (arms spread, so the clothes are compared too) and the finished one (head only). What it calls WRONG is mended before anybody sees the model; what it asks to look at, you look at.
 
 `cannon.py` is an example of a thing measured by a script: 126 pieces and their four materials. `glb.py` reads and writes the files.
+
+For a quadruped with separate eyes, see [animal faces and the harbor dog proofs](../../docs/proof/animal-face/README.md). Run `python3 scripts/lathe/animal-face.py IN.glb OUT.glb` on a single-stage model. When packing afterwards include the desired Face_ clips in the keep list. Generate the lower levels of detail last.
