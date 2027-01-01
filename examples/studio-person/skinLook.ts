@@ -1,5 +1,6 @@
 // Adapted from the GPU study at 0fa38001. The portrait keeps a rest
 // position per vertex so a turn or a blink cannot move its oil and pore maps.
+import { diffuseSkin, facialRelief } from './skinLayers';
 import * as T from 'three/webgpu';
 import {
   abs,
@@ -53,6 +54,7 @@ export interface StudioSkinOptions {
   oil?: number;
   /** Phone tier skips screen-space pore normal derivative bump for lower fragment cost. */
   phone?: boolean;
+  sculpted?: boolean;
   /** Strength of delighting on Studio's baked-light portrait atlas (`0..1`, default `0.18`). */
   delight?: number;
   /** Overall SSS strength (`0..2`, default `1.0`). */
@@ -199,7 +201,8 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
     .mul(smoothstep(24.0, 78.0, az));
 
   // Sample Studio's dual-view portrait atlas identically to `head.ts:complexion`.
-  const rawBase = mix(texture(atlas, uv()).rgb, texture(atlas, side.xy).rgb, side.z);
+  const relief = opts.sculpted ? facialRelief() : undefined;
+  const rawBase = opts.sculpted ? diffuseSkin(atlas) : mix(texture(atlas, uv()).rgb, texture(atlas, side.xy).rgb, side.z);
   // Gentle delighting compression so baked front-key shadows do not fight strong side/back lights,
   // while keeping freckles, brows, iris rim and lip hue rich and faithful.
   const lum = dot(rawBase, vec3(0.2126, 0.7152, 0.0722));
@@ -277,6 +280,10 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
   material.name = 'studio-close-skin';
   material.side = T.DoubleSide;
   material.colorNode = albedo.mul(float(1.0).sub(porePit.mul(0.09)));
+  if (relief) {
+    material.aoNode = relief.shade;
+    material.normalNode = relief.normal;
+  }
   material.roughnessNode = folds ? skinRough.add(folds.mul(0.25)).min(0.95) : skinRough;
   material.metalnessNode = float(0.0);
   material.ior = 1.44;
@@ -294,7 +301,7 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
     const rawTilt = slope.div(most).mul(0.00018);
     const tiltLen = length(rawTilt);
     const clampedTilt = rawTilt.div(max(tiltLen, float(1.0))).mul(min(tiltLen, float(0.24)));
-    material.normalNode = normalize(normalView.sub(clampedTilt));
+    material.normalNode = normalize((relief?.normal ?? normalView).sub(clampedTilt));
   }
 
   // Pre-integrated Burley subsurface curvature terminator + backlit thin-slab red glow + vellus peach fuzz.
