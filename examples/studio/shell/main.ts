@@ -661,6 +661,11 @@ async function boot() {
           if (isUniform(value)) item.watchStyle = value;
           else delete item.watchStyle;
         })));
+        fields.append(choice('Guard details in published game', [['off', 'Hidden'], ['on', 'Show state and route']],
+          layout.showWatch === true ? 'on' : 'off', value => edit('Show guard details', d => {
+            if (value === 'on') d.showWatch = true;
+            else delete d.showWatch;
+          })));
         const count = guard.patrolPath!.length;
         fields.append(make('p', count ? count + ' of 16 stops. Returns home after the last stop.' :
           'Standing watch. Draw stops on the ground to start a round.'));
@@ -1512,6 +1517,46 @@ async function boot() {
     if (kind === 'Light') {
       n.light = { kind: 'point', intensity: 10, color: '#ffefd1' };
       n.position[1] = 2;
+    }
+    if (kind === 'Pine' && layout && !('tiles' in layout)) {
+      const at = current;
+      const [x, z] = layout.spawn ?? [0, 5];
+      const count = nodes(layout).filter(o => o.name === 'Pine').length;
+      const near: [number, number] = [
+        Math.max(-18, Math.min(18, x + (count % 2 ? -3.5 : 3.5))),
+        Math.max(-18, Math.min(18, z - 10 + 3 * Math.floor(count / 2))),
+      ];
+      drawer();
+      run(async () => {
+        const { starterPine, readTree } = await import('../trees/asset');
+        const name = 'Hillside pine';
+        let id: string | undefined;
+        for (const [key, asset] of Object.entries(p.manifest.assets)) {
+          if (asset.kind === 'model' && asset.name === name && readTree(await p.asset(key))) {
+            id = key;
+            break;
+          }
+        }
+        const temporary = 'pine-' + n.id;
+        const ref = id && projectRef('model', id);
+        const data = id ? await p.asset(id) : await starterPine();
+        const loaded = ref && view.models.has(ref);
+        if (!loaded) await view.models.add(temporary, { name, data });
+        try {
+          n.position = view.modelPosition(loaded ? ref! : temporary, near) ?? n.position;
+          await commit('Add Pine', async draft => {
+            const d = await draft.read(at) as Layout;
+            n.model = ref || projectRef('model', await draft.addAsset('model', name, data, 'glb'));
+            setNodes(d, [...nodes(d), n]);
+            await draft.write(at, d);
+            selected = new Set([n.id]);
+            jump = n.id;
+          });
+        } finally {
+          if (!loaded) view.models.remove(temporary);
+        }
+      });
+      return;
     }
     if (kind === 'Pine' || kind === 'Rock') n.prop = kind === 'Pine' ? 'pine' : 'rock';
     if (n.prop) n.position = view.propPosition(n) ?? n.position;

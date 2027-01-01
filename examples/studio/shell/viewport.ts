@@ -518,7 +518,7 @@ export async function viewport(
       activeScene = play.scene;
       playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
-      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress);
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress, copy.showWatch === true);
       if(stand)for(const id of stand.ids){
         const object=play.object(id);
         if(object)object.visible=false;
@@ -888,10 +888,10 @@ export async function viewport(
     },
     mark,
     models,
-    modelPosition(ref: string) {
+    modelPosition(ref: string, near?: [number, number]) {
       const box = models.metadata(ref)?.bounds;
       if (!box || box.empty || 'tiles' in doc) return;
-      return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)));
+      return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)), near);
     },
     boxPosition(item: Item, near?: [number, number]) {
       return placement(new T.Box3().setFromCenterAndSize(new T.Vector3(), new T.Vector3(...item.scale)), near);

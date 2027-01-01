@@ -238,6 +238,7 @@ export function playBehaviors(
     status.hidden = false;
     until = time + seconds;
   }
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const pos = new Vector3();
   function step(player: { x: number; z: number }, walker?: Walker, sees?: (id: string) => boolean) {
     time += 1 / 60;
@@ -246,6 +247,7 @@ export function playBehaviors(
     for (const s of slots) {
       const { node, item } = s;
       if (s.failed) continue;
+      if (item.prize === 'gold' && node.visible && !motion?.matches) node.rotation.y = s.heading + time * .85;
       node.getWorldPosition(pos);
       const distance = Math.hypot(player.x - pos.x, player.z - pos.z);
       if (item.pickup && node.visible && distance <= item.pickup.radius) {

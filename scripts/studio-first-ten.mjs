@@ -62,6 +62,7 @@ async function audit(phone) {
   const shot = async (name) => {
     console.log(device, name);
     if (!process.env.ROADMAP_SHOTS) return;
+    if (process.env.PROOF_ONLY && !['trees', 'play', 'gold', 'offline', 'error'].includes(name)) return;
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await page.screenshot({ path: join(root, device[0] + '-' + name + '.jpg'), quality: 88 });
   };
@@ -184,6 +185,8 @@ async function audit(phone) {
     await ready();
     await act('#play');
     await $('[aria-label="Guard inspector"]').waitFor();
+    await btn('Forward').waitFor();
+    await page.getByText('Growing the trees…').waitFor({ state: 'hidden' });
     await shot('play');
     await collect();
     await shot('gold');
@@ -219,13 +222,23 @@ async function audit(phone) {
     await page.context().setOffline(true);
     await page.goto(pathToFileURL(html).href);
     const data = readFileSync(html, 'utf8').split('id="data">')[1].split('</script>')[0];
-    const { layout } = JSON.parse(data);
-    const pines = layout.nodes.filter(n => n.prop === 'pine').map(n => String(n.position));
+    const { layout, models } = JSON.parse(data);
+    const trees = layout.nodes.filter(n => n.name === 'Pine');
+    const pines = trees.map(n => String(n.position));
+    assert.ok(trees[0].model && trees.every(n => n.model === trees[0].model));
+    const pine = Buffer.from(models[trees[0].model].bytes, 'base64');
+    const tree = JSON.parse(pine.subarray(20, 20 + pine.readUInt32LE(12)).toString());
+    assert.equal(tree.asset.extras.fresnelTree.recipe.preset, 'pine_small');
+    const triangles = tree.accessors[tree.meshes[0].primitives[0].indices].count / 3;
+    console.log('Pine', triangles, 'triangles,', pine.length, 'bytes');
+    assert.ok(triangles > 0 && triangles < 1500);
+    assert.ok(readFileSync(html).length < 5059464 + 500000);
     assert.equal(layout.nodes.find(n => n.patrolPath).patrolPath.length, 2);
     assert.equal(new Set(pines).size, 3, JSON.stringify(pines));
     console.log('opening offline', pines);
     await act('#start');
-    await $('[aria-label="Watch"]').waitFor();
+    await btn('Forward').waitFor();
+    assert.equal(await $('[aria-label="Watch"]').count(), 0);
     await collect('offline-');
     await shot('offline');
     if (kit) {

@@ -54,7 +54,7 @@ export function stand(nodes: Item[], models: ModelCatalog, storm: boolean, note:
     if (!tree) continue;
     // The tree may have grown since it was planted.
     if (n.collider && painted(n.collider)) n.collider = structuredClone(tree.trunk) ?? undefined;
-    if (!tree.current) continue;
+    if (!tree.current || tree.fixedDetail) continue;
     const { recipe } = tree;
     const key = JSON.stringify(recipe);
     if (!designs.has(key)) designs.set(key, { recipe, plants: [] });

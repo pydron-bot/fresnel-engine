@@ -107,7 +107,10 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
           const glb = await prepareModel(data, file);
           heavy += glb.byteLength - data.byteLength;
           if (heavy > GAME_LIMIT) throw Error('The built models and recordings exceed 200 MB.');
-          if(!hasTrees)hasTrees=!!(parseGlb(glb).doc.asset as {extras?:{fresnelTree?:unknown}})?.extras?.fresnelTree;
+          if (!hasTrees) {
+            const tree = (parseGlb(glb).doc.asset as {extras?: {fresnelTree?: {fixedDetail?: boolean}}})?.extras?.fresnelTree;
+            hasTrees = !!tree && tree.fixedDetail !== true;
+          }
           models[ref] = { name: record.name, bytes: encodeAsset(glb) };
           if (file) {
             used.push({ name: m.documents[file.id].path, bytes: new TextEncoder().encode(await source.text(file.id)).length });

@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { getMaterialRecipe } from '../../../src/experimental/materialsShelf/recipes';
 import type { Item } from './document';
 
 type Shape = 'gold' | 'apple' | 'key' | 'gate' | 'goal';
@@ -53,7 +54,7 @@ function makeShape(kind: Shape) {
 export function dressKit(items: Item[], find: (id: string) => T.Object3D | undefined) {
   const shapes = new Map<Shape, T.BufferGeometry>();
   const restore: (() => void)[] = [];
-  let paint: T.MeshStandardMaterial | undefined;
+  let paint: T.MeshStandardMaterial | undefined, coin: T.MeshStandardMaterial | undefined;
   for (const n of items) {
     const shape = n.opensAt ? 'gate' : n.winText ? 'goal' : n.prize;
     if (!shape || shape === 'model') continue;
@@ -62,12 +63,18 @@ export function dressKit(items: Item[], find: (id: string) => T.Object3D | undef
     const { geometry, material } = obj;
     if (!shapes.has(shape)) shapes.set(shape, makeShape(shape));
     obj.geometry = shapes.get(shape)!;
-    obj.material = paint ??= new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .15 });
+    if (shape === 'gold') {
+      const metal = getMaterialRecipe('brushed_aluminum');
+      coin ??= new T.MeshStandardMaterial({ vertexColors: true, roughness: metal.roughness,
+        metalness: metal.metalness, emissive: 0x945800 });
+      obj.material = coin;
+    } else obj.material = paint ??= new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .15 });
     restore.push(() => { obj.geometry = geometry; obj.material = material; });
   }
   return () => {
     for (const reset of restore) reset();
     for (const shape of shapes.values()) shape.dispose();
     paint?.dispose();
+    coin?.dispose();
   };
 }
