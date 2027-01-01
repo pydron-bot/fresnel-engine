@@ -1,0 +1,4 @@
+feet: not as they were drawn, 26 % missing and 0 % too much   NOT GOOD
+legs: 13 % missing and 0 % too much beside its drawing
+trunk and back: 5 % missing and 0 % too much beside its drawing
+head and shoulders: 10 % missing and 3 % too much beside its drawing

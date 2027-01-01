@@ -1,0 +1,11 @@
+{
+  "pieces": [
+    {
+      "name": "hat",
+      "kind": "hat",
+      "on": "Head",
+      "made_of": "cloth",
+      "paint": { "picture": "source/hat.png" }
+    }
+  ]
+}

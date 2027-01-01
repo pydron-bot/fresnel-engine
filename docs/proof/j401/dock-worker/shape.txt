@@ -1,0 +1,4 @@
+feet: 25 % missing and 0 % too much beside its drawing
+legs: 8 % missing and 0 % too much beside its drawing
+trunk and back: 5 % missing and 1 % too much beside its drawing
+head and shoulders: 6 % missing and 1 % too much beside its drawing

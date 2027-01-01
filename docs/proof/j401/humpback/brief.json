@@ -1,0 +1,9 @@
+{
+  "identity": "A large dark slate-blue humpback whale with pale white bumpy pectoral flippers, pleated throat grooves, small dorsal fin, and wide flat horizontal tail flukes.",
+  "line": "a dark blue and white humpback whale",
+  "animal": "whale",
+  "swims": true,
+  "long": 14.0,
+  "kilos": 28000,
+  "spin": "--straight --unturned --no-eyes"
+}
