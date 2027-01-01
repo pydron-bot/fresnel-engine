@@ -1,5 +1,14 @@
 # Studio work log
 
+## 1 Jan · 305 · standalone trials on release 118, shared checks running
+
+- [Rift Crossing](https://github.com/pydron-bot/fresnel-engine/blob/feat/tether-trials/docs/roadmap/tether-trials.md) on `feat/tether-trials` at `d8bcf81e7`. Player and spectator use TETHER's renderer, map, a fixed approach and ordinary hit events. The extra batch costs one call and 216 / 432 triangles on Phone / High. Grayscale wall misses make no shards. Same four test buffers through ListeningMix, with a non-speech ally ping. In rendered mono audio with ringing off, capture tones gain 14.6 / 22.2 dB against the rest. Four unit tests and the two audio outputs passed. Browser checks found an initial two-channel state on the first tap. The downmix now applies at start. Player and chase passed on Phone and High. Rechecking the latest commit including fallback.
+- [Skarv](https://github.com/pydron-bot/fresnel-engine/blob/feat/storm-trials/docs/roadmap/storm-trials.md) on `feat/storm-trials` at `138228ef9`. Uses StormSea, Storm Rescue wind, shelter, depth, particle limits and the coast and sea GLBs with trial poses. One travelling gust for flag, grove, gulls, rain and spray. The lamp brightens existing droplets outside the direct sightline. A clipped treetop changed the High count. Now one instanced grove. Four unit tests, 36 browser views across Phone and High on WebGPU and GL. Same counts for both switches. At entry, lighting the droplets leaves the jacket at 15 / 43 orange pixels on WebGPU. The jacket is visible from the start. No earlier detection demonstrated.
+
+The two pages use `/tether-trials/` and `/storm-trials/` with `?tier=phone` or `?tier=high`. No game, protocol or release edits. Both guides link the pictures. Software rendering only. Running 305 checks with both pages together in a local detached checkout. 337 is still in its full runs.
+
+Possible release wording — Compare a capture warning in a fight and identify a broken shield in grayscale. Watch a squall cross Skarv and light the drops around a survivor.
+
 ## 1 Jan · 337 · three people and guide ready for review, longer checks running
 
 `feat/people-5` at `8f2a12e34`. [Five comparison sheets and instructions](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-5/docs/roadmap/people-5.md). The sleeve has its own untrimmed fabric panel, Petrol's hips and hem are narrower, Cornflower has overlapping curls over a shorter underlayer. The two new cameras follow a hand and a shoe. Software WebGPU and WebGL 2 each passed 46 views including front and rear key checks with the same brightness readings. Phone at 2 m gives 11,953 / 11,977 / 11,981 triangles, ten calls each. No change to skeleton or helper joints. A single drawing can still lose broad skin tone variations in the lighting estimate.
