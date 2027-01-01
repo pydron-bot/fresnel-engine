@@ -1,6 +1,6 @@
 # Support matrix
 
-The RC48 audit established this matrix. See the [current plan](../../plan.md) for RC50 follow-up and the [release criteria](production-plan.md#90-stable-decision) for 9.0. **Checked** means the check runs on every push to `main` and every pull request. **By hand** means the command exists and someone has to run it. **Not measured** means nobody has yet. A [unit test](../../tests/supportMatrix.test.ts) keeps every command and file named here real.
+The RC48 audit established this matrix. See the [RC120 review](nine-final.md) for remaining checks and the [release criteria](production-plan.md#90-stable-decision) for 9.0. **Checked** means the check runs on every push to `main` and every pull request. **By hand** means the command exists and someone has to run it. **Not measured** means nobody has yet. A [unit test](../../tests/supportMatrix.test.ts) keeps every command and file named here real.
 
 The repository owner owns every row until it is given to someone else.
 

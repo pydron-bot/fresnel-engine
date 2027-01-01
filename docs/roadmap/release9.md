@@ -1,6 +1,6 @@
 # Fresnel 9.0 integration and phone walkthrough
 
-[Current plan](../../plan.md) · [Support matrix](support.md) · [RC19 snapshot](../archive/roadmap/release9.md)
+[Release review](nine-final.md) · [Current plan](../../plan.md) · [Support matrix](support.md) · [RC19 snapshot](../archive/roadmap/release9.md)
 
 Use the scenes below for a quick functional check. For release qualification, [record a device session](support.md#measure-a-device) and follow the [hardware procedure](production-plan.md#hardware-and-release-checks).
 

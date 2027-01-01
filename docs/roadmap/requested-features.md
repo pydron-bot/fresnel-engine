@@ -4,6 +4,8 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 
 **Rules.** A thing is done when it is on `main`, has a page or a place in Studio where the owner can try it, and works on a phone, in a smaller form if need be. "It isn't worth it" is an answer too, with its numbers, written here. Whoever finishes a line changes it here in the same commit. Nothing new begins while a line above "Live" is open.
 
+[RC120 release review](nine-final.md) groups the outstanding decisions by what blocks 9.0, what can follow it and what to drop. The release column below records earlier targets as well as deliveries.
+
 ## On its way
 
 | Asked for | Where it is | What is left | Who | Release |
@@ -33,7 +35,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 
 | Asked for | Branch | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
-| Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 116 |
+| Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | All seven are in the [catalog](../../examples/features/catalog.ts) at RC120 | Check the first ten seconds at both sizes and match Live light cameras | Graphics | 116 |
 | A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 118 |
 | Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 118 |
 | Real hair, second pass: springy guide hairs, ten thousand drawn, color from pigment, hair shading hair, loose single hairs (after a page the owner sent; its code is not used) | To do | On the chosen woman beside the old hair, then the strand hair page | Graphics (Job 353) | 121 |
@@ -63,9 +65,9 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Motion from a video: a clip's joints on our own character (clips made by the owner, December 31, 2026) | rc.119: into a low car, in Curbside. rc.122: Studio's Joint motion, with cutting, pins and a hand check | The owner's word on getting out of a car and into a van, both made and not in the game | – | 122 |
 | A thorough review of the whole engine (asked for on January 1, 2027) | – | Starts when every feature on this list is in | After that | – |
 | Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 116 |
-| Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 116 |
+| Quality levels side by side on every feature page, with what each costs | [Compare](feature-compare.md) at RC120 has 64 of 67 sets, including 15 measured sets | Integrate Burning, Game Feel and Decals pictures. Review the phone controls, then refresh old measurements on hardware | Studio, measured by Graphics | 114, 116 |
 | three.js r188 (go-ahead given on December 30) | rc.118 | – | Graphics and Studio | 118 |
-| Very dense scenery | Feature page on `feat/dense-r188` (r188 `MeshletDrawingPipeline`: `8.22M → 542k` tris, `-32%` frame time on P1000, zero shadow bugs) | The page opens by its address but isn't listed until it has real scanned rock (Job 323) | Graphics | 119 |
+| Very dense scenery | Feature page on `feat/dense-r188` (r188 `MeshletDrawingPipeline`: `8.22M → 542k` tris, `-32%` frame time on P1000, zero shadow bugs) | Listed at RC120. Review the replacement cliff and refresh the measured comparison on hardware | Graphics | 119 |
 | Water that keeps its height when it is thrown about | Fixed on `feat/liquids-volume` (`0.3942 → 0.3765 → 0.3959 m`, `+0.4%` vs `-30.7%`) | – | Graphics | 118 |
 
 ## Then: the engine's features in the games
