@@ -1,3 +1,4 @@
+import { attachOutfit } from '../dress/attach';
 import { aimKeys, orbitKeys } from '../viewKeys';
 import { listen } from './placeSound';
 import { inView } from './found';
@@ -278,6 +279,7 @@ export async function viewport(
   let trip:ReturnType<typeof journey>|undefined;
   let switching=false;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
+  const worn: ReturnType<typeof attachOutfit>[] = [];
   let undress: (() => void) | undefined;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
@@ -286,7 +288,7 @@ export async function viewport(
     // Ordinary layout changes in a flat scene need no GPU resource churn.
     // The specialized views below own their own terrain, lighting, poses and decals.
     const flat = (d: Layout) => !('tiles' in d) && !d.terrain && !d.marks && !d.sea && !d.storm && !d.evening &&
-      !nodes(d).some(n => kitItem(n) || n.soundPoint || n.guard || n.person || n.instance || n.visualOf);
+      !nodes(d).some(n => kitItem(n) || n.outfit || n.soundPoint || n.guard || n.person || n.instance || n.visualOf);
     if (!reset && doc && doc !== data && !('tiles' in data) && flat(doc) && flat(data) && view.moveBoxes(data.nodes)) {
       doc = data;
       selected = ids;
@@ -314,6 +316,13 @@ export async function viewport(
     });
     const items = nodes(doc);
     posed.push(dressKit(items, id => objects.get(id)));
+    for (const n of items) {
+      const person = objects.get(n.id);
+      if (n.model && n.outfit && person) {
+        try { posed.push(attachOutfit(person, n.outfit, models).dispose); }
+        catch (e) { log(String(e), n.id, 'warning'); }
+      }
+    }
     if(cast)for(const n of items){
       if (n.guard) {
         try {
@@ -528,6 +537,9 @@ export async function viewport(
       copy.music = score;
       play = new PlaySession(copy, models, canvas);
       undress = dressKit(nodes(copy), id => play!.object(id));
+      for (const n of nodes(copy)) {
+        if (n.model && n.outfit) worn.push(attachOutfit(play.object(n.id)!, n.outfit, models));
+      }
       begin = { ...play.sim.player };
       activeScene = play.scene;
       playWeather = weather(activeScene, copy);
@@ -653,6 +665,7 @@ export async function viewport(
     guards = undefined;
     behaviors?.dispose(); behaviors=undefined;
     actors?.dispose(); actors=undefined;
+    for (const outfit of worn.splice(0)) outfit.dispose();
     undress?.(); undress = undefined;
     play?.dispose();
     walk?.dispose();
@@ -752,6 +765,7 @@ export async function viewport(
         }
         else {
           tick();
+          for (const outfit of worn) outfit.step(1 / 60);
           if (guards?.step()) respawned = true;
           behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined, guards?.sees);
           if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
@@ -902,6 +916,10 @@ export async function viewport(
     },
     mark,
     models,
+    canDress(id: string) {
+      const root = objects.get(id);
+      return !!root && ['head', 'neck', 'hips', 'chest', 'gripL', 'gripR'].every(key => root.getObjectByName(key));
+    },
     modelPosition(ref: string, near?: [number, number]) {
       const box = models.metadata(ref)?.bounds;
       if (!box || box.empty || 'tiles' in doc) return;
