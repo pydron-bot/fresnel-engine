@@ -7,6 +7,7 @@
 **New to try**
 - **[TETHER · Break test](https://deeek.org/fresnel-engine/tether-trials/index.html):** replay a hit, tell a shield from armor by the shape of its pieces, and hear the capture signal through the noise. The game itself is unchanged.
 - **[Storm Rescue · Out of shelter](https://deeek.org/fresnel-engine/storm-trials/index.html):** one gust that runs through flag, trees, gulls, spray and sea, and rain that lights up in the rescue lamp. The game itself is unchanged.
+- **[Phone test](https://deeek.org/fresnel-engine/memory-test/index.html):** the shader test now also asks whether several workers make shaders side by side.
 
 **Studio and docs**
 - The three new people in the person study: no hard line down the face on a phone, no loose lock, and hair that ends in a proper hairline at the nape.

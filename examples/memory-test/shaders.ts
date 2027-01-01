@@ -125,7 +125,7 @@ export async function shaderTest(canvas: HTMLCanvasElement, book: ShaderBook, te
       said = `failed: ${String(e).slice(0, 90)}`;
     }
     const held = await still.told(), error = await device.popErrorScope().catch(() => null);
-    tell(`${what}: ${said}; ${held}${error ? ` [${error.message.slice(0, 90)}]` : ''}`, (share += 1 / 7));
+    tell(`${what}: ${said}; ${held}${error ? ` [${error.message.slice(0, 90)}]` : ''}`, (share += 1 / 9));
   };
   const timed = async (run: () => Promise<unknown>): Promise<number> => {
     const t = performance.now();
@@ -146,15 +146,22 @@ export async function shaderTest(canvas: HTMLCanvasElement, book: ShaderBook, te
       return s(await timed(async () => { device.createRenderPipeline(d); await device.queue.onSubmittedWorkDone(); }));
     });
     const aside = salted(one, ++n);
-    await step('One in a worker', () => new Promise((resolve, reject) => {
+    const beside = (p: Page): Promise<number> => new Promise((resolve, reject) => {
       const w = new Worker(new URL('./shaderWorker.ts', import.meta.url), { type: 'module' });
       const over = (fn: () => void): void => { clearTimeout(patience); w.terminate(); fn(); };
       const patience = setTimeout(() => over(() => reject(new Error('no answer'))), 30_000);
-      w.onmessage = (e: MessageEvent<number | string>) => over(() => (typeof e.data === 'number' ? resolve(s(e.data)) : reject(new Error(e.data))));
+      w.onmessage = (e: MessageEvent<number | string>) => over(() => (typeof e.data === 'number' ? resolve(e.data) : reject(new Error(e.data))));
       w.onerror = (e) => over(() => reject(new Error(e.message || 'no worker')));
-      w.postMessage(aside);
-    }));
+      w.postMessage(p);
+    });
+    await step('One in a worker', async () => s(await beside(aside)));
     await step('That one again on the page', async () => s(await compile(device, aside)));
+    // Each worker has a device of its own: do they wait for each other?
+    for (const [name, many] of [['Two', 2], ['Four', 4]] as const) await step(`${name} in ${many} workers at once`, async () => {
+      let each: number[] = [];
+      const all = await timed(async () => { each = await Promise.all(pages.slice(0, many).map((p) => beside(salted(p, ++n)))); });
+      return `${s(all)} for all (${each.map(s).join(', ')})`;
+    });
   } finally {
     still.end();
     device.destroy();

@@ -188,3 +188,19 @@ export function baseline() {
   const random = people.createSeededRng(27);
   return { dimensions: mean.length, draw: random() };
 }
+
+/** Give a rig that was built without them its helper joints, and bend an elbow. */
+export function helpers() {
+  const dims = people.humanoidDims({ height: 1.7 });
+  const rig = people.buildHumanoidRig(dims);
+  const extra = people.attachHumanoidHelpers(rig.root, dims);
+  rig.bones.lowerArmL.rotation.x = -1.2;
+  extra.update();
+  return { joints: extra.list.length };
+}
+
+/** Body shapes of ordinary size, for a guard that keeps the hands out of a model nobody measured. */
+export function handRoom() {
+  const capsules = people.defaultBodyCapsules();
+  return capsules.map(({ boneName, rx, rz }) => ({ boneName, wide: rx * 2, deep: rz * 2 }));
+}
