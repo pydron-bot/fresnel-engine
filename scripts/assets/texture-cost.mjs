@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { launchGpuBrowser } from '../headless-gpu.mjs';
-import { root, cache } from './inventory.mjs';
+import { createHash } from 'node:crypto';
+import { read } from '../models-table.mjs';
+import { root, cache, embedded } from './inventory.mjs';
+const each = process.argv.includes('--each');
 const js = (
   await build({
     stdin: {
@@ -20,7 +23,20 @@ const js = (
   const rows=[];
   try{for(const name of names){
    const start=performance.now(), t=await loader.loadAsync('/'+name+(ktx?'.ktx2':'')+'?run='+performance.now());
-   rows.push({name,ms:Math.round(performance.now()-start),format:t.format});
+   const ms=performance.now()-start;
+   let bytes=0;
+   if(ktx){
+    for(const m of t.mipmaps)bytes+=m.data.byteLength;
+    if(!bytes)throw Error('No mip data for '+name);
+   }else{
+    let {width:w,height:h}=t.image;
+    for(;;){
+      bytes+=w*h*4;
+      if(w===1&&h===1)break;
+      w=Math.max(1,w>>1);h=Math.max(1,h>>1);
+    }
+   }
+   rows.push({name,ms:Math.round(ms),format:t.format,bytes});
    t.dispose();
   }}finally{if(ktx)loader.dispose()}
   return rows;
@@ -34,20 +50,33 @@ const js = (
   })
 ).outputFiles[0].contents;
 const pictures = JSON.parse(readFileSync(join(cache, 'pictures.json')));
-const groups = [
-  ['asphalt', 'grass', 'soil'].map((k) => 'curbside/materials/' + k + '-1024.webp'),
-  ['room', 'burn', 'weather'].map((k) => 'signoff/' + k + '-light.png'),
-  ['grating', 'plate'].map((k) => 'tethered/tex/' + k + '_albedo.jpg'),
-];
+const aliases = new Map();
+const groups = each
+  ? []
+  : [
+      ['asphalt', 'grass', 'soil'].map((k) => 'curbside/materials/' + k + '-1024.webp'),
+      ['room', 'burn', 'weather'].map((k) => 'signoff/' + k + '-light.png'),
+      ['grating', 'plate'].map((k) => 'tethered/tex/' + k + '_albedo.jpg'),
+    ];
+// Give each embedded image a standalone URL. A hash in a GLB slot name
+// would otherwise be interpreted as a fragment and dropped from the URL.
 const resources = new Map();
-for (const name of groups.flat()) {
-  const row = pictures.find((p) => p.name === name);
-  if (!row || row.error) throw Error(name);
-  resources.set('/' + name, gzipSync(readFileSync(join(root, name)), { level: 9 }));
-  resources.set(
-    '/' + name + '.ktx2',
-    gzipSync(readFileSync(join(cache, 'textures', row.key + '.ktx2')), { level: 9 }),
-  );
+for (const [index, row] of pictures.entries()) {
+  const { name, key } = row;
+  if (!each && !groups.some((group) => group.includes(name))) continue;
+  if (row.error) throw Error(name);
+  const [file, slot] = name.split('#');
+  const source =
+    slot === undefined ? readFileSync(join(root, file)) : embedded(read(join(root, file)))[Number(slot)].data;
+  const ext = source[0] === 137 ? 'png' : source[0] === 255 ? 'jpg' : 'webp';
+  const url = each ? 'slot-' + index + '.' + ext : name;
+  if (each) {
+    if (index % 12 === 0) groups.push([]);
+    groups.at(-1).push(url);
+  }
+  aliases.set(url, name);
+  resources.set('/' + url, gzipSync(source, { level: 9 }));
+  resources.set('/' + url + '.ktx2', gzipSync(readFileSync(join(cache, 'textures', key + '.ktx2')), { level: 9 }));
 }
 for (const file of ['basis_transcoder.js', 'basis_transcoder.wasm'])
   resources.set('/basis/' + file, gzipSync(readFileSync(join(root, 'render-lab/basis', file)), { level: 9 }));
@@ -94,14 +123,31 @@ try {
     uploadThroughput: 250000,
   });
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  const data = [];
+  // A completed pass is reusable after a browser interruption only when both
+  // the inputs and measurement code still match. The default starts fresh.
+  const id = createHash('sha256')
+    .update(readFileSync(new URL(import.meta.url)))
+    .update(readFileSync('package-lock.json'))
+    .update(js);
+  for (const [name, blob] of resources) id.update(name).update(blob);
+  const stamp = id.digest('hex');
+  const path = join(cache, each ? 'texture-slots.json' : 'texture-cost.json');
+  let data = [];
+  if (each && process.argv.includes('--resume')) {
+    const old = JSON.parse(readFileSync(path));
+    if (old.stamp !== stamp) throw Error('The trial changed. Run again without --resume.');
+    data = old.data;
+  }
+  let pass = 0;
   for (const names of groups)
     for (let i = 0; i < 3; i++)
       for (const ktx of i === 1 ? [true, false] : [false, true]) {
+        if (pass++ < data.length) continue;
         const rows = await p.evaluate(([list, k]) => window.run(list, k), [names, ktx]);
+        for (const row of rows) row.name = aliases.get(row.name);
         data.push({ ktx, rows });
-        console.log(ktx, JSON.stringify(rows));
-        writeFileSync(join(cache, 'texture-cost.json'), JSON.stringify(data));
+        console.log(pass, '/', groups.length * 6, ktx ? 'KTX2' : 'native', rows.length);
+        writeFileSync(path, JSON.stringify(each ? { stamp, data } : data));
       }
 } finally {
   await browser.close();

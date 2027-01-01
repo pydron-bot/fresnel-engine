@@ -25,6 +25,8 @@ function decode(data, src, preview) {
     const start = performance.now();
     let rgba = 0,
       blocks = 0,
+      changed = 0,
+      maxDelta = 0,
       squared = 0;
     for (let mip = 0; mip < f.getLevels(); mip++) {
       const buf = new Uint8Array(f.getImageTranscodedSizeInBytes(mip, 0, 0, 13));
@@ -34,7 +36,16 @@ function decode(data, src, preview) {
       if (!mip) {
         if (preview) preview.push(buf);
         if (buf.length !== src.data.length) throw Error('Unexpected pixel count');
-        for (let i = 0; i < buf.length; i++) squared += (buf[i] - src.data[i]) ** 2;
+        for (let i = 0; i < buf.length; i += 4) {
+          let delta = 0;
+          for (let channel = 0; channel < 4; channel++) {
+            const d = Math.abs(buf[i + channel] - src.data[i + channel]);
+            squared += d * d;
+            delta = Math.max(delta, d);
+          }
+          if (delta) changed++;
+          maxDelta = Math.max(maxDelta, delta);
+        }
       }
     }
     return {
@@ -43,6 +54,8 @@ function decode(data, src, preview) {
       mips: f.getLevels(),
       rgba,
       blocks,
+      changed,
+      maxDelta,
       rms: +Math.sqrt(squared / src.data.length).toFixed(2),
       checkMs: Math.round(performance.now() - start),
     };
@@ -70,9 +83,7 @@ async function picture(name, data, role) {
   };
   try {
     const src = await pixels(data);
-    const out = existsSync(dest)
-      ? readFileSync(dest)
-      : await encode(data, { color: role === 'color', normal, detail });
+    const out = existsSync(dest) ? readFileSync(dest) : await encode(data, { color: role === 'color', normal, detail });
     const proof =
       process.argv.includes('--proof') &&
       /LeePerrySmith|street_furniture_normal_1024|room-light|dale.glb#0|grass-1024|grating_albedo/.test(name)

@@ -1,5 +1,7 @@
 # Curbside model delivery
 
+See the [texture measurements](texture-slots.md) for the separate PNG and KTX2 checks on Three r188.
+
 The [inventory](model-inventory.md) starts with all 19 opening models. I tested the ten with over 10,000 bytes of potential gzip savings from rounding. Their archive stays ordinary glTF. No new decoder or extra request is needed. The authored GLBs and development server keep full precision. Both production builds pair an approved source digest with its measured output digest. A changed model falls back to source until it passes again.
 
 Each row compares four uncached, alternating downloads per variant with a fresh Three.js parse, in Chromium at 390 × 844, 4× CPU slowdown, 10 Mbit/s and 45 ms latency. The parse column is included in total time. Median milliseconds are for this desktop simulation, with each file loaded separately. Parallel game startup will differ.
