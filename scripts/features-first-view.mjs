@@ -90,13 +90,15 @@ async function visit(browser, base, name, device) {
     const shot = async (suffix) => page.screenshot({ path: prefix + suffix + '.jpg', quality: 85, timeout });
     // The loader can finish while the compositor waits for GPU work.
     const atDeadline = page
-      .evaluate(() => document.querySelector('#lab-loader, #loading:not(.hidden)')?.textContent?.trim().slice(-120))
+      .evaluate(() =>
+        document.querySelector('#lab-loader, #loading:not(.hidden):not([hidden])')?.textContent?.trim().slice(-120),
+      )
       .catch(() => undefined);
     await shot('');
     const captureMs = Date.now() - start;
     const screen = () =>
       page.evaluate(() => {
-        const loading = document.querySelector('#lab-loader:not(.ll-hide), #loading:not(.hidden)');
+        const loading = document.querySelector('#lab-loader:not(.ll-hide), #loading:not(.hidden):not([hidden])');
         const clipped = [];
         for (const el of document.querySelectorAll('button,select,label,h1,h2,p,a,.pill,output')) {
           const box = el.getBoundingClientRect();
@@ -129,7 +131,7 @@ async function visit(browser, base, name, device) {
     initial.loading ??= await atDeadline;
     if (initial.loading !== undefined || process.argv.includes('--ready')) {
       await page
-        .waitForSelector('#lab-loader, #loading:not(.hidden)', { state: 'detached', timeout })
+        .waitForSelector('#lab-loader, #loading:not(.hidden):not([hidden])', { state: 'hidden', timeout })
         .catch(() => {});
       await page.waitForTimeout(400);
       await shot('-ready');

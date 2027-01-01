@@ -26,10 +26,21 @@
     input[type="range"] { flex: 1; accent-color: #38bdf8; }
     input[type="number"] { width: 64px; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 5px; padding: 3px 5px; font-size: 11px; }
     .note { margin-top: 6px; font-size: 10.5px; color: #94a3b8; line-height: 1.35; }
-    @media (max-width: 560px) { #panel { width: calc(100vw - 24px); top: auto; bottom: 8px; } }
+    #stormControls, .quality-open { top: max(10px, env(safe-area-inset-top)) !important; }
+    #stormControls { position: fixed; left: max(10px, env(safe-area-inset-left)); min-height: 44px; font-size: 14px; z-index: 11; }
+    #stormControls:not([hidden]) + #panel {
+      width: min(360px, calc(100vw - 24px)); top: auto; bottom: max(8px, env(safe-area-inset-bottom));
+      max-height: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto;
+    }
+    #stormControls:not([hidden]) + #panel button { min-height: 44px; font-size: 13px; }
+    @media (max-width: 560px) {
+      #panel .note { display: none; }
+      #panel input[type=range] { min-width: 0; min-height: 40px; }
+    }
   </style>
 </head>
 <body>
+  <button id="stormControls" type="button" aria-controls="panel" aria-expanded="false" hidden>Storm controls</button>
   <div id="panel">
     <h1>A Living Storm <span id="backend" style="color:#38bdf8"></span></h1>
     <div id="stats">initializing…</div>

@@ -16,6 +16,7 @@ import {
 } from '../../../src/experimental/furnishings';
 import { getMaterialRecipe } from '../../../src/experimental/materialsShelf/recipes';
 import { watchGraphics } from '../graphicsStopped';
+import { fitCanvas } from '../fitCanvas';
 
 const params = new URLSearchParams(location.search);
 let activeKind: FurnishingKind | 'rooms' = (FURNISHING_KINDS.includes(params.get('kind') as FurnishingKind)
@@ -25,14 +26,7 @@ const phoneMode = params.has('phone') ? params.get('phone') === '1' : Math.min(w
 const SEEDS = [11, 29, 53] as const;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, powerPreference: 'high-performance' });
-// Preserve the phone pixel ceiling while following the real viewport on rotation.
-function fitCanvas() {
-  const cap = phoneMode ? 1.5 : 2;
-  const area = phoneMode && !measuring ? Math.sqrt((390 * 844) / (innerWidth * innerHeight)) : 1;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * Math.min(1, area));
-  renderer.setSize(innerWidth, innerHeight);
-}
-fitCanvas();
+fitCanvas(renderer, phoneMode, measuring);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = !phoneMode;
@@ -57,7 +51,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.495;
 window.addEventListener('resize', () => {
-  fitCanvas();
+  fitCanvas(renderer, phoneMode, measuring);
   fitRow();
 });
 
