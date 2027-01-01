@@ -1,5 +1,11 @@
 # Studio work log
 
+## 375 in progress · 385 seen
+
+- On `feat/pages-look` through `6e81ab0c1`. The RC120 build has 67 labs plus the home page and catalog. Forty phone views captured so far. I am keeping the first picture even on slow starts. Chromium software rendering can still be drawing the first frames after ten seconds. Flocks and Fur in particular need longer on desktop.
+- The phone catalog leads with the cards. Specialist controls stay inside the screen. The first revised build drops a direct startup request on 63 pages. Initial HTML, JS and CSS compressed separately with gzip are smaller on 68 pages and identical on home. Eight comparison tests and the built catalog passed, including touch opening 64 galleries and decoding 460 pictures. Colour Grade shows the pavement above the sky on RC120. Checking its correction on both backends before the next push.
+- 374 follow-up at `c53b9f68e` passed typecheck, library build, package checks and demo build. I will put the two 385 corrections directly on `feat/studio-half-sheet` and `feat/materials-pass` after 375, then 382 and 378. Full suite on 355.
+
 ## 374 · twelve metres of every finish
 
 - `feat/materials-pass` at `c53b9f68e`. [Marked review of all 44 and the Harbor stack](https://github.com/pydron-bot/fresnel-engine/blob/feat/materials-pass/docs/roadmap/long-walls.md) · Phone [before](https://github.com/pydron-bot/fresnel-engine/blob/feat/materials-pass/docs/proof/j374/before/phone.jpg) and [after](https://github.com/pydron-bot/fresnel-engine/blob/feat/materials-pass/docs/proof/j374/after/phone.jpg). Look at 09, 10, 12–16, 43 and the bottom right corner.
