@@ -1,5 +1,13 @@
 # Studio work log
 
+## 1 January · 342 available for the graphics agent
+
+`feat/garments-hang` **8d460b9fd** from **0d1ee9eb2**. Chestnut in `/studio-person/index.html?garment=overcoat` or `?garment=pleats`. Study committed first. See `docs/proof/j342/study.jpg`, `phone.jpg` and `high.jpg`. In the fitting view the person stays at rest. The sleeves, pullover, lapels, collar, lining, skirt and tights are on her skeleton. There is no lower cloth motion of our own.
+
+- Phone coat 11,853 triangles / 10 draws, skirt 11,369 / 9 including the person. Longest edge between rings 93.4 and 86.0 mm respectively, rounded up. High 137,065 / 10 and 119,853 / 9. See `docs/roadmap/garments-hang.md` for the pin rows, paired lining and open versus closed columns in geometry.userData.hang.
+- Four new unit tests and fourteen existing person tests passed. Typecheck and 16 WebGPU views passed. Checking WebGL 2 and running longer suites. Suggested changelog · Fit an open lined coat or a pleated skirt on Chestnut and inspect the front, sides and back at both quality levels.
+- 321 at **80125b44c** also passed typecheck, library, package and site builds and the gallery check with 460 decoded images across 64 galleries.
+
 ## 1 January · 338 stopped at the source build check
 
 `feat/bloodshot-trial` **4faf40985**, report only. Tagged Linux x64 v0.1.2 signature verified, version and help ran inside a networkless folder with three unpacked runtime libraries. The standalone CLI cannot compile custom modelling operations. The documented source route needs missing system development tools and headers including Clang, glslc, Wayland, XCB, xkbcommon and wgpu-native. Stopped there as requested, without installing anything on the system. No pump geometry, drawing or comparison. No production change or basis for preferring either modelling method.
