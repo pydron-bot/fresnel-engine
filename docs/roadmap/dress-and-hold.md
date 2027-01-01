@@ -23,7 +23,7 @@ The places are measured once on the skin of each person: width and height of the
 ## Four parts
 
 1. **Places and things.** `dress(person, thing)` and `undress()`. Hard things hang on one bone and cost one draw. A hat is as wide as the head it sits on, and hair under it gives way, so that nothing pokes through.
-2. **Hands.** Carved people have closed fists today. Each hand gets three small bones, for the fingers in two halves and for the thumb, with the poses open, relaxed, fist, hold, pinch and point. A thing says which pose it wants and how thick its handle is.
+2. **Hands.** Done. Each hand has five small bones, two for the index finger, two for the other fingers together and one for the thumb, with the poses open, relaxed, fist, hold, pinch and point. A thing says which pose it wants and how thick its handle is.
 3. **Taking and giving.** Pick up from the ground or a table, put down, carry in two hands, pass on, drop when falling. The arm reaches by the engine's existing arm solver, and the walk keeps its legs.
 4. **Clothes.** The owner's idea: model people as mannequins and dress them. See below.
 
