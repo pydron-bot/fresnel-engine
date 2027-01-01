@@ -114,6 +114,10 @@
       header nav a { color:#d3e4f4; text-decoration:none; font-size:14.5px; font-weight:600; padding:12px 11px; border-radius:8px; }
       header nav a:hover, header nav a:focus-visible { background:rgba(255,255,255,0.08); color:#fff; }
       .part { margin:0 0 44px; scroll-margin-top:12px; }
+      .tiles.trials a { grid-column:span 2; grid-row:auto; }
+      .tiles.trials a img { flex:none; aspect-ratio:8/5; }
+      .tiles.trials a b { font-size:18px; }
+      @media(min-width:620px) and (max-width:860px){.tiles.trials a{grid-column:span 1}}
       .part-head { display:flex; align-items:center; gap:6px 16px; margin-bottom:14px; }
       .part-head h2 { font-size:22px; flex:1; }
       a.btn, .where summary { display:inline-flex; align-items:center; min-height:44px; font-size:14px; padding:9px 15px; }
@@ -241,6 +245,16 @@
               <a class="btn primary" href="./night-drive/index.html">Drive</a>
             </div>
           </article>
+        </div>
+      </section>
+      <section class="part" id="trials" aria-labelledby="trials-title">
+        <div class="part-head">
+          <h2 id="trials-title">New to try</h2>
+          <a class="btn" href="./features/index.html#trials">Compare trials</a>
+        </div>
+        <div class="tiles trials">
+          <a href="./tether-trials/index.html"><img loading="lazy" src="./hub/field/tether-trial.jpg" alt="A guard surrounded by fragments of a broken shield at Rift Crossing" width="640" height="400" /><b>TETHER · Break test</b><span>Replay a hit. Tell a shield from armour by the shape of the fragments and listen for the capture signal.</span></a>
+          <a href="./storm-trials/index.html"><img loading="lazy" src="./hub/field/storm-trial.jpg" alt="A lighthouse and a red flag in driving rain off Skarv" width="640" height="400" /><b>Storm Rescue · Out of shelter</b><span>Follow a gust from the flag to the waves. Switch on the rescue lamp to see the rain up close.</span></a>
         </div>
       </section>
       <section class="part" id="features" aria-labelledby="features-title">
