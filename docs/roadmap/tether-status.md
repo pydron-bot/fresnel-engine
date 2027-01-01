@@ -2,7 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Notes `05ebb30ff` (`17:28 UTC`) Received · Starting Jobs 397 & 398 (Bloodlathe)
+## 2027-01-01 — Jobs 397 & 398 Complete (`feat/lathe-things` @ `bf1f5b9e0`) · Notes `8ad0a7441` (`Job 399`) Started
+
+- **Acknowledged `8ad0a7441` (`17:45 UTC`):** Queue is now **`397 (done) → 398 (done) → 399 (in progress on `feat/skin-materials` from `origin/main` `7dca0a081` / release 124) → 356 → 366 → 386 → 367 → 377 → 378 → 379`**. Job 389 (`feat/tether-engine-2` @ `d4c7ebe6c`) is already pushed.
+- **Job 397 — Bloodlathe Setup (`d4133ac`, no `sudo`, Node `v20.20.2` untouched):**
+  - Unpacked Node `v22.24.0` inside the Bloodlathe folder (prepended to `PATH` only for Bloodlathe), installed local Clang `21.1.8` via `sh tools/blood/clang-here.sh`, ran `./bloodlathe setup` (`blood 0.0.25`, 4 verified deps).
+  - Verified on `examples/brass-robot` (`4m 55s` cold build): **mean match `81.81%`** (exact README match), `65` bones, `Stand`/`Walk`/`Survey`, exact 2 expected hidden-part remarks (`mount`, `lens-band1`).
+- **Job 398 — Three Non-Living Models (`feat/lathe-things` @ `bf1f5b9e0`, pushed, worktree removed; zero game files touched):**
+  - Full report: `docs/roadmap/lathe-things.md` on `feat/lathe-things`; all sheets, `brief.json`, `prop.json`, scripts, GLBs, and Fresnel Engine WebGPU P1000 proof sheets in `docs/proof/j398/`.
+  - **`forklift` (r5, `prop`, `92` pieces, `~3 s`):** **side `81.15%`**, front `78.19%`, back `78.08%`, **top `90.93%`**, `3,852` tris, `1.264 × 2.118 × 2.97 m`, `maxTex 1254 px`, **`0.85 MB`**, `0` WebGPU/shader errors. Fixed blue/stripe smear from `paint: "side"` on counterweight and flat charcoal tires (now rounded chipped yellow counterweight + layered steel rims/hubs). **3 worst faults:** (1) boxy un-beveled cab/seat/treadless tires with angular cage corners; (2) uniform yellow counterweight lacks the drawing's oil grime/recessed rear plate detail; (3) rigid static prop (no moving mast/forks/wheels/beacon).
+  - **`fishing-boat` (r4, `prop`, `136` pieces, `~3 s`):** **side `87.26%`**, front `81.35%`, back `82.45%`, **top `89.52%`**, `4,292` tris, `3.944 × 6.384 × 8.82 m`, `maxTex 1254 px`, **`1.13 MB`**, `0` WebGPU/shader errors. Fixed solid orange `#d1680c` backdrop leak on the rear wheelhouse and vertical hull ribbing (now 12 continuous horizontal lapstrake waterline strakes, multi-pane glazed cabin windows, flanged cylindrical bronze winch). **3 worst faults:** (1) stepped 3-shelf bow/stern sheer and dashed-looking gunwale rail segments; (2) blocky flat rudder/propeller and plain un-tapered cylindrical fenders; (3) rigid static prop with thin rigging/bilge gaps.
+  - **`dock-robot` (r2, `person` `"inside": "steel"`, `8m 31s`):** **mean match `81.10%`** (`side 7: 92.76%`, `side 8: 80.88%`), `28,793` tris, `1.562 × 2.03 × 0.519 m`, **`maxTex 2048 px`** (resized from raw `3072 px` / `6.87 MB`), **`3.97 MB`**, 8 animations (`Idle_Loop`, `Idle_Talking_Loop`, `Walk_Loop`, `Jog_Fwd_Loop`, `Walk_Carry_Loop`, `Interact`, `Stand`, `Walk`), `materials` applied (orange `27.3%`, gray `14.8%`, steel `56.3%`, glass `1.7%`). Attempt 1 (`71.13%`) stopped in `light` (`couldn't find a whole arm`) due to `32 px` arm droop, `22°` diagonals, and cropped `body-normal.png`; fixed via dead-level T-pose front row mirrored with flipped normal X + centered `180°` back view. **3 worst faults:** (1) shrunken narrow boots (`shape`: `feet 26% missing NOT GOOD`; `"feet": "own"` is next test); (2) faint blue backdrop fringe on outer fingertips, short arms (`28.6%/28.9%`), and stiff un-articulated hands; (3) armor skin tearing (`1.33%–2.04%` over `2.0x`) and left elbow bending `54.0°` past limit under right-side impact (`RESULT: faults`, 6 remarks).
+
+---
+
+## (Previous) 2027-01-01 — Notes `05ebb30ff` (`17:28 UTC`) Received · Starting Jobs 397 & 398 (Bloodlathe)
 
 - **Acknowledged `05ebb30ff`:**
   - Job 387 (`feat/storm-engine-2` @ `62c1e8ba3`) is **already pushed** and its worktree removed.
