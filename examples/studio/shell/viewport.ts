@@ -774,8 +774,20 @@ export async function viewport(
       terrain: () => view.terrainMeshes(),
       show: highlight,
       toggle: cancel,
-      brush(on: boolean) {
+      brush(on: boolean, spacing = 0) {
         cancel();
+        // After framing a sapling the entire phone screen can be narrower than one brush step.
+        // Keep the orbit and target, but leave room for at least two intervals across the view.
+        if (on && spacing > 0 && canvas.clientWidth && canvas.clientHeight) {
+          const aspect = canvas.clientWidth / canvas.clientHeight;
+          const distance = spacing / (Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV() / 2)) * aspect);
+          const offset = camera.position.clone().sub(controls.target);
+          if (offset.length() < distance) {
+            camera.position.copy(controls.target).add(offset.setLength(distance));
+            controls.update();
+            invalidate();
+          }
+        }
         brushing = on;
         controls.touches.ONE = on ? null : T.TOUCH.ROTATE;
         controls.mouseButtons.LEFT = on ? null : T.MOUSE.ROTATE;
