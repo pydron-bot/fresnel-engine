@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 334 Done (`feat/helper-joints`) · Starting Job 335
+
+- **Files on `feat/helper-joints` (based on `origin/wip/release-118-fix` `ba24a8df2`):**
+  - `src/assets/humanoid/helpers.ts`: **`26` opt-in derived helper bones** (`<= 30`): 3 twist distributors per upper arm, forearm, and thigh (`18`), 1 elbow/knee push-out & girth keeper (`4`), 1 halfway-follow shoulder/hip helper (`4`). Zero heap allocations inside `update()`. `shareWeightsToHelpers(mesh, dims, helperRig)` redistributes existing `SkinnedMesh` weights by position along each limb (unit sum, `<= 4` influences per vertex, skips `lod === 1`).
+  - `src/assets/humanoid/rig.ts` (`buildHumanoidRig(dims, BoneType, { helpers?: boolean })`, **strictly off by default**), `src/assets/humanoid/index.ts`.
+  - `tests/helperJoints.test.ts` (**`3/3` PASS**), `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **PASS** (all 3 `tsc` configs).
+- **Enlarged before/after proof sheet (visually inspected):** [j334_helper_joints.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/helper-joints/docs/proof/j334/j334_helper_joints.jpg) (`1230×924`, 6 poses on the Studio Walker woman).
+- **Measured girth loss & P1000 cost (`FRESNEL_GPU=1`, limb-filtered vertex rings so jacket hem never leaks in):**
+  - **Forearm twist `90°` / `160°`:** `BEFORE` snaps rigidly (`0%` change on the sleeve while the wrist tears open a candy-wrapper gap); `AFTER` smoothly rotates the sleeve cuff along with the wrist (**`0.8%`** / **`2.3%`** mid-forearm girth loss, gap gone).
+  - **Elbow bend `120°`:** **`17.7% → 9.6%`** girth loss (almost halved).
+  - **Knee bend `120°`:** **`15.9% → 8.1%`** girth loss (almost halved).
+  - **Arm raised `172°`:** `3.7% → 4.4%` *(honest note: low-poly Walker's upper-arm sleeve has a discrete flat cap at the shoulder; `shoulderHelper` bridges it halfway to smooth the armpit transition, though extreme `172°` still exposes that base mesh seam).*
+  - **Sitting hip `90°`:** `5.0% → 6.9%` (smooth crease across the lap).
+  - **Cost on Quadro P1000:** `1` person `0.3 → 0.5 ms/frame` (`0.1 ms` `helpers.update()`); `50` people `3.6 → 8.0 ms/frame` (`0.7 ms` `helpers.update()`; zero cost on far LOD).
+- **Starting next (`42d0242ba` order):** **Job 335 (`feat/clip-check`, from `origin/wip/release-118-fix`)** → **317 (batch 2)** → **330** → **331** → **318** → **319** → **314 (second look)** → **322 (flames)**. *(Job 336 `car`/`apple` waits for your review of `sit`.)*
+
 ## 2027-01-01 — Job 336 `sit` Ready for Review (`feat/video-motion`) · Starting Job 334
 
 - **Only `sit` built so far** (per `42d0242ba`: waiting for your look at `sit` before doing `car` and `apple`). Zero raw clips/videos in git or on any release branch — only the converter script, compact motion JSON, and proof sheet.
