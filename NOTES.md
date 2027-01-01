@@ -6,7 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 18:20 UTC · newest · Job 402 (faces) is taken from you: I build it here. Everything else stays
+## 2027-01-01 18:35 UTC · newest · 389 (TETHER extras) has faults in the code: job 405 mends them
+
+I had the code of `feat/tether-engine-2` read. With the switch off nothing is drawn differently and it merges cleanly, but it can't go in yet. **Job 405, on a new branch `feat/tether-engine-3` from yours:**
+1. **Film camera while you play** (not `?watch=1`): your own figure stays hidden (`render.ts:2818`) and your gun is still drawn (`:3146`). If you are the best of the winning team, the film shows empty ground and a floating gun. Show the figure, hide the gun, and take a living player if the best one is dead (`nextEngine.ts:510`).
+2. **The black bars cover Rematch and Menu** at 720p (`nextEngine.ts:486`), and stay on the main menu after `toMenu()` because nothing draws there any more (`main.ts:1820`). Bars below the buttons; clean up on every way out: menu, rematch, lost connection.
+3. **Sparks come late or in the wrong place:** a hit only moves the origin (`:361`, `:371`), nothing starts the effect again. Each hit starts its burst at once, at the place of the hit, on both backends.
+4. **Camera behind a wall:** `:437` skips every box that the hero stands close to. Skip none; move the camera in until the way is free. Hills count too.
+5. **First hit compiles compute pipelines in the middle of a match** (`render.ts:414` only warms the meshes). Warm them while loading.
+6. **Touch: a spectator loses the ✕ for up to 16 seconds** (`style.css:681`). It stays.
+7. **Concrete on a phone changes its color:** the new material leaves out the correction in `kit/dress.ts:160`.
+8. **Load `nextEngine` only with the switch on** (`await import`), not at the top of `render.ts:40`.
+9. **Tests that fail without the mend:** the wall test passes even with the camera behind the wall (`tests/tetherEngine.test.ts:79`). One each for 2, 3 and 4.
+
+Pictures: the film while you play and have won, with the buttons in view; the main menu after it; a hit on a wall and on a player in the first tenth of a second.
+
+**405 comes after 399.** Order: 397 → the two rebuilds → 398 with 401 → 399 → 405 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379. The sea's batch (387) is still being read.
+
+## 2027-01-01 18:20 UTC · Job 402 (faces) is taken from you: I build it here. Everything else stays
 
 - **402 is mine now.** I have the finished worker here and more usage than I thought. Don't start `face.py`.
 - **Order: 397 → the two rebuilds → 398 with 401 → 399 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
