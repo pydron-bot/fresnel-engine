@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { WIND, gust, scatter } from './squall';
+import { attenuation, WIND, gust, scatter } from './squall';
 
 // Each drop and spray mote has one slot. Both switches reuse the buffer.
 export class Weather {
@@ -58,7 +58,9 @@ export class Weather {
         dy = y - eye.y,
         dz = z - eye.z;
       const along = dx * aim.x + dy * aim.y + dz * aim.z;
-      const lit = beam ? scatter(along, dx * dx + dy * dy + dz * dz - along * along, range) : 0;
+      const lit = beam
+        ? scatter(along, dx * dx + dy * dy + dz * dz - along * along, range) * attenuation(along, range)
+        : 0;
       if (lit > 0.01) this.lit++;
       const w = spray ? 0.015 : 0.009,
         h = spray ? 0.035 : 0.2 + s[o + 3] * 0.21,

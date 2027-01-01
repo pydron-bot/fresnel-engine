@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Vector3 } from 'three/webgpu';
-import { arrival, duration, gust, route, scatter, survivor, WIND } from '../examples/storm-trials/squall';
+import { attenuation, arrival, duration, gust, route, scatter, survivor, WIND } from '../examples/storm-trials/squall';
 import { Weather } from '../examples/storm-trials/weather';
 import { TIERS } from '../external/storm-rescue/src/tiers';
 import { shelterAt } from '../external/storm-rescue/src/layout';
@@ -37,4 +37,11 @@ it.each([TIERS.phone, TIERS.high])('keeps $name particle geometry identical when
   fx.update(3, eye, dir, range, false, true);
   expect(fx.position.array.some((n, i) => n !== before[i])).toBe(true);
   fx.dispose();
+});
+
+it('feathers the spray on both sides and lowers the contrast of distant rain', () => {
+  expect(scatter(10, 0.3, 32)).toBeLessThan(scatter(10, 1, 32));
+  expect(scatter(10, 1, 32)).toBeGreaterThan(scatter(10, 2.5, 32));
+  expect(attenuation(20, 32)).toBeLessThan(attenuation(10, 32));
+  expect(attenuation(10, 50)).toBeLessThan(0.2);
 });

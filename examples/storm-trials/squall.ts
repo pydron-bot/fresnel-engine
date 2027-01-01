@@ -20,10 +20,15 @@ export function gust(t: number, x: number, z: number) {
 export function scatter(along: number, radial2: number, range: number) {
   if (along < 1 || along >= range) return 0;
   const angular = radial2 / (along * along);
-  return (
-    clamp((angular - 0.0016) / 0.003) *
-    clamp((0.04 - angular) / 0.013) *
-    clamp((range - along) / 4) *
-    clamp((along - 1) / 4)
-  );
+  // A smooth shoulder on either side of the lobe. Avoid a band of
+  // constant brightness at a single screen radius.
+  const inner = clamp((angular - 0.0004) / 0.0096);
+  const edge = clamp((0.04 - angular) / 0.03);
+  return inner * (2 - inner) * edge * edge * clamp((range - along) / 4) * clamp((along - 1) / 4);
+}
+
+// Distance from the lamp limits the energy in each droplet. At long
+// throws the column of lit mist is longer, so reduce its contrast too.
+export function attenuation(along: number, range: number) {
+  return 1 / ((1 + (along / 13) ** 2) * (1 + (range / 24) ** 2));
 }

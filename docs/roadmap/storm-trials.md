@@ -22,6 +22,9 @@ the travelling gust. The next two isolate the lamp at pickup and entry.
 2. Press **Pickup**. Toggle **Light the rain and spray**. The lamp
    stays on. Its cone brightens particles already in the batch, leaving
    a clear central angle and fading to zero before the survivor.
+   Drops lose contrast towards both the axis and the edge. The light
+   also falls off along the beam and with the distance to the target.
+   At entry this removes the bright ring around the jacket.
 3. Drag back to zero. The jacket is already visible in both versions.
    There is no evidence here of earlier detection. Try steering by the
    buoy and identifying the jacket in the real game before adopting this.
@@ -35,10 +38,12 @@ figures cannot establish a hardware speedup or a GPU frame time.
 
 | Tier and switch | CPU off / on | Draws either way | Triangles either way | Lit particles on |
 |---|---:|---:|---:|---:|
-| Phone gust at 3 s | 0.229 / 0.367 | 37 | 25,642 | lamp trial off |
-| High gust at 3 s | 1.525 / 0.508 | 38 | 63,412 | lamp trial off |
-| Phone beam at 8.4 s | 0.288 / 0.212 | 22 | 20,845 | 46 |
-| High beam at 8.4 s | 0.904 / 0.712 | 22 | 57,896 | 138 |
+| Phone gust at 3 s | 0.583 / 0.329 | 37 | 25,642 | lamp trial off |
+| High gust at 3 s | 0.621 / 0.567 | 38 | 63,412 | lamp trial off |
+| Phone beam at 8.4 s | 0.488 / 0.554 | 22 | 20,845 | 42 |
+| High beam at 8.4 s | 1.617 / 2.754 | 22 | 57,896 | 118 |
+| Phone beam at entry | 0.183 / 0.217 | 46 | 26,099 | 72 |
+| High beam at entry | 0.900 / 0.908 | 46 | 57,052 | 322 |
 
 Phone retains 960 rain and 290 spray slots. High retains 3,600 and
 780. A moving treetop initially changed the count by one draw on High.
