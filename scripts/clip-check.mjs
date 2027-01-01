@@ -8,13 +8,14 @@
  *
  * Usage:
  *   node scripts/clip-check.mjs --selftest [--out=DIR]
- *   node scripts/clip-check.mjs --all [--steps=8] [--out=DIR]
+ *   node scripts/clip-check.mjs --all [--steps=8] [--guard=1] [--compare=1] [--out=DIR]
  *   node scripts/clip-check.mjs --glb=examples/public/assets/curbside/player_f.glb [--motion=Walk] [--steps=12]
  */
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { buildSync } from 'esbuild';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const require = createRequire(import.meta.url);
@@ -29,6 +30,8 @@ const args = Object.fromEntries(
 const outDir = resolve(args.out ?? 'docs/proof/j335');
 const steps = Math.max(3, Number(args.steps ?? 8));
 const doSelfTest = args.selftest === 'true' || args.all === 'true';
+const useGuard = args.guard === 'true' || args.guard === '1';
+const doCompare = args.compare === 'true' || args.compare === '1';
 const glbList = args.all === 'true'
   ? ['player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pike', 'tuna', 'vex'].map(
       (n) => ({ name: n, url: `/assets/curbside/${n}.glb` }),
@@ -37,6 +40,19 @@ const glbList = args.all === 'true'
     ? [{ name: args.glb.split('/').pop().replace(/\.glb$/i, ''), url: `/${args.glb.replace(/^examples\/public\//, '')}` }]
     : [];
 const onlyMotion = args.motion ?? null;
+
+// Bundle the real `src/assets/humanoid/keepHandsOut.ts` once (external `three`) so `--guard=1` / `--compare=1`
+// always measure the exact engine implementation with zero duplication.
+const handGuardBundle = (useGuard || doCompare)
+  ? buildSync({
+      entryPoints: [resolve('src/assets/humanoid/keepHandsOut.ts')],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      external: ['three'],
+      write: false,
+    }).outputFiles[0].text
+  : 'export function createHandGuard() { throw new Error("guard not built"); }';
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -58,6 +74,7 @@ const PAGE_HTML = `<!doctype html>
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createHandGuard } from '/__keepHandsOut.mjs';
 
 const HUMANOID_BONES = [
   'root','hips','spine','chest','neck','head',
@@ -470,9 +487,10 @@ window.__runSelfTest = () => {
   };
 };
 
-window.__scanGlb = async (name, url, steps, onlyMotion) => {
+window.__scanGlb = async (name, url, steps, onlyMotion, useGuard = false) => {
   const gltf = await new GLTFLoader().loadAsync(url);
   const { root, skinned } = prepareCharacterLikeGame(gltf.scene, false);
+  const guard = useGuard ? createHandGuard(root) : null;
   const mixer = new THREE.AnimationMixer(root);
   const summary = [];
   const worst = [];
@@ -485,6 +503,7 @@ window.__scanGlb = async (name, url, steps, onlyMotion) => {
       const u = steps === 1 ? 0 : s / (steps - 1);
       mixer.setTime(u * clip.duration);
       root.updateMatrixWorld(true);
+      if (guard) guard.apply(0);
       const r = checkSkinnedFrame(skinned, false);
       if (r.wristGapCm > maxWristGapCm) maxWristGapCm = r.wristGapCm;
       if (r.count > maxHits || (r.count === maxHits && r.maxDepthMm > maxDepthMm)) {
@@ -499,16 +518,71 @@ window.__scanGlb = async (name, url, steps, onlyMotion) => {
   return { summary, top: worst.slice(0, 3) };
 };
 
-window.__renderGlbFrame = async (url, motionName, u, mode = 'check') => {
+window.__benchGuard = async (url, motionName, u, iters = 400) => {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  const { root } = prepareCharacterLikeGame(gltf.scene, false);
+  const clip = gltf.animations.find((c) => c.name === motionName) ?? gltf.animations[0];
+  const mixer = new THREE.AnimationMixer(root);
+  mixer.clipAction(clip).reset().play();
+  mixer.setTime(u * clip.duration);
+  root.updateMatrixWorld(true);
+  const guard = createHandGuard(root);
+  for (let i = 0; i < 40; i++) { mixer.setTime(u * clip.duration); guard.apply(1 / 60); }
+  const t0 = performance.now();
+  for (let i = 0; i < iters; i++) {
+    mixer.setTime(u * clip.duration);
+    guard.apply(1 / 60);
+  }
+  const dt = performance.now() - t0;
+  const t1 = performance.now();
+  for (let i = 0; i < iters; i++) mixer.setTime(u * clip.duration);
+  const base = performance.now() - t1;
+  return { totalMs: +(dt / iters).toFixed(4), baseMs: +(base / iters).toFixed(4), guardMs: +((dt - base) / iters).toFixed(4), capsules: guard.capsules.length };
+};
+
+window.__renderGlbFrame = async (url, motionName, u, mode = 'check', useGuard = false) => {
   const gltf = await new GLTFLoader().loadAsync(url);
   const { root, skinned } = prepareCharacterLikeGame(gltf.scene, mode === 'game');
+  const guard = useGuard ? createHandGuard(root) : null;
   const clip = gltf.animations.find((c) => c.name === motionName);
   const mixer = new THREE.AnimationMixer(root);
   mixer.clipAction(clip).reset().play();
   mixer.setTime(u * clip.duration);
   root.updateMatrixWorld(true);
+  if (guard) guard.apply(0);
   const r = checkSkinnedFrame(skinned, false);
   return { count: r.count, maxDepthMm: r.maxDepthMm, wristGapCm: r.wristGapCm, imgs: renderSixSides(root, r.hits, mode) };
+};
+
+window.__renderLoop = async (url, motionName, frames = 28, useGuard = false) => {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  const { root, skinned } = prepareCharacterLikeGame(gltf.scene, true);
+  const guard = useGuard ? createHandGuard(root) : null;
+  const clip = gltf.animations.find((c) => c.name === motionName);
+  const mixer = new THREE.AnimationMixer(root);
+  mixer.clipAction(clip).reset().play();
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xdde3ec);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 1.35));
+  const dl = new THREE.DirectionalLight(0xfff5e8, 1.8);
+  dl.position.set(2, 4, 3);
+  scene.add(dl);
+  scene.add(root);
+  const cam = new THREE.PerspectiveCamera(34, 1, 0.05, 20);
+  cam.position.set(1.25, 1.38, 2.35);
+  cam.lookAt(0, 0.96, 0);
+  const out = [];
+  const dt = clip.duration / frames;
+  if (guard) guard.reset();
+  for (let i = 0; i < frames; i++) {
+    mixer.setTime(i * dt);
+    root.updateMatrixWorld(true);
+    if (guard) guard.apply(i === 0 ? 0 : dt);
+    renderer.render(scene, cam);
+    const r = checkSkinnedFrame(skinned, false);
+    out.push({ dataUrl: canvas.toDataURL('image/png'), hits: r.count, depth: r.maxDepthMm });
+  }
+  return { frames: out, durationMs: Math.round(clip.duration * 1000) };
 };
 window.__ready = true;
 </script></body></html>`;
@@ -519,6 +593,10 @@ const server = createServer((req, res) => {
   if (p === '/' || p === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html' });
     return void res.end(PAGE_HTML);
+  }
+  if (p === '/__keepHandsOut.mjs') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript' });
+    return void res.end(handGuardBundle);
   }
   const cand = p.startsWith('/node_modules/')
     ? join(rootDir, p)
@@ -572,18 +650,104 @@ try {
     if (st.clean.count !== 0 || st.badBody.count === 0 || st.badHand.count === 0) {
       throw new Error('clip-check self-test FAILED');
     }
-    await saveSixSideSheet([
-      { title: 'Clean (expect 0)', count: st.clean.count, imgs: st.clean.imgs },
-      { title: 'Fault: skin out', count: st.badBody.count, imgs: st.badBody.imgs },
-      { title: 'Fault: hand in torso', count: st.badHand.count, imgs: st.badHand.imgs },
-    ], join(outDir, 'j335_selftest.jpg'));
+    if (!doCompare) {
+      await saveSixSideSheet([
+        { title: 'Clean (expect 0)', count: st.clean.count, imgs: st.clean.imgs },
+        { title: 'Fault: skin out', count: st.badBody.count, imgs: st.badBody.imgs },
+        { title: 'Fault: hand in torso', count: st.badHand.count, imgs: st.badHand.imgs },
+      ], join(outDir, 'j335_selftest.jpg'));
+    }
   }
 
-  if (glbList.length) {
+  if (glbList.length && doCompare) {
+    const beforeSum = [], afterSum = [], beforeTop = [];
+    for (const g of glbList) {
+      const rb = await pg.evaluate(([n, u, s, m]) => window.__scanGlb(n, u, s, m, false), [g.name, g.url, steps, onlyMotion]);
+      const ra = await pg.evaluate(([n, u, s, m]) => window.__scanGlb(n, u, s, m, true), [g.name, g.url, steps, onlyMotion]);
+      beforeSum.push(...rb.summary);
+      afterSum.push(...ra.summary);
+      for (const t of rb.top) beforeTop.push({ ...t, url: g.url });
+      const fb = rb.summary.filter((x) => x.maxHits > 0).length;
+      const fa = ra.summary.filter((x) => x.maxHits > 0).length;
+      console.log(`  compare ${g.name.padEnd(12)} · ${fb} -> ${fa} / ${rb.summary.length} flagged`);
+    }
+    const totalPairs = beforeSum.length;
+    const beforeFlagged = beforeSum.filter((x) => x.maxHits > 0);
+    const afterFlagged = afterSum.filter((x) => x.maxHits > 0);
+    const newlyFlagged = afterFlagged.filter((a) => !beforeFlagged.some((b) => b.person === a.person && b.motion === a.motion));
+    const benchThrow = await pg.evaluate(() => window.__benchGuard('/assets/curbside/tuna.glb', 'Throw', 0.43, 400));
+    const benchIdle = await pg.evaluate(() => window.__benchGuard('/assets/curbside/player.glb', 'Idle', 0.25, 400));
+    console.log(`SUMMARY: ${beforeFlagged.length}/${totalPairs} -> ${afterFlagged.length}/${totalPairs} flagged (new: ${newlyFlagged.length})`);
+    console.log(`PERF tuna Throw: guard=${benchThrow.guardMs}ms/person (total=${benchThrow.totalMs}, mixer=${benchThrow.baseMs}, caps=${benchThrow.capsules})`);
+    console.log(`PERF player Idle: guard=${benchIdle.guardMs}ms/person (total=${benchIdle.totalMs}, mixer=${benchIdle.baseMs}, caps=${benchIdle.capsules})`);
+
+    beforeTop.sort((a, b) => b.maxHits - a.maxHits || b.maxDepthMm - a.maxDepthMm);
+    const fiveWorst = beforeTop.slice(0, 5);
+    const sheetRows = [];
+    for (const w of fiveWorst) {
+      const rb = await pg.evaluate(([u, m, frac]) => window.__renderGlbFrame(u, m, frac, 'check', false), [w.url, w.motion, w.worstU]);
+      const ra = await pg.evaluate(([u, m, frac]) => window.__renderGlbFrame(u, m, frac, 'check', true), [w.url, w.motion, w.worstU]);
+      sheetRows.push({ title: `BEFORE ${w.person} · ${w.motion} (u=${w.worstU.toFixed(2)})`, count: rb.count, imgs: rb.imgs });
+      sheetRows.push({ title: `AFTER  ${w.person} · ${w.motion} (u=${w.worstU.toFixed(2)})`, count: ra.count, imgs: ra.imgs });
+    }
+    if (sheetRows.length) await saveSixSideSheet(sheetRows, join(outDir, 'j339_five_worst_before_after.jpg'));
+
+    // Animated WebP loop: tuna · Throw before (left) beside after (right), <= 2 MB.
+    const loopB = await pg.evaluate(() => window.__renderLoop('/assets/curbside/tuna.glb', 'Throw', 28, false));
+    const loopA = await pg.evaluate(() => window.__renderLoop('/assets/curbside/tuna.glb', 'Throw', 28, true));
+    const fw = 240, fh = 240;
+    const rawFrames = [];
+    const delays = [];
+    const stepMs = Math.max(40, Math.round(loopB.durationMs / loopB.frames.length));
+    for (let i = 0; i < loopB.frames.length; i++) {
+      const bBuf = Buffer.from(loopB.frames[i].dataUrl.split(',')[1], 'base64');
+      const aBuf = Buffer.from(loopA.frames[i].dataUrl.split(',')[1], 'base64');
+      const lblL = Buffer.from(`<svg width="${fw}" height="24"><rect width="${fw}" height="24" fill="rgba(15,23,42,0.72)"/><text x="6" y="16" font-family="sans-serif" font-size="11" fill="#fda4af">Before (${loopB.frames[i].hits} hits)</text></svg>`);
+      const lblR = Buffer.from(`<svg width="${fw}" height="24"><rect width="${fw}" height="24" fill="rgba(15,23,42,0.72)"/><text x="6" y="16" font-family="sans-serif" font-size="11" fill="#86efac">After (${loopA.frames[i].hits} hits)</text></svg>`);
+      const frameRaw = await sharp({
+        create: { width: fw * 2, height: fh, channels: 4, background: { r: 221, g: 227, b: 236, alpha: 1 } },
+      }).composite([
+        { input: bBuf, left: 0, top: 0 },
+        { input: aBuf, left: fw, top: 0 },
+        { input: lblL, left: 0, top: 0 },
+        { input: lblR, left: fw, top: 0 },
+      ]).raw().toBuffer();
+      rawFrames.push(frameRaw);
+      delays.push(i === 0 ? 180 : stepMs);
+    }
+    const loopPath = join(outDir, 'j339_tuna_throw_loop.webp');
+    await sharp(Buffer.concat(rawFrames), {
+      raw: { width: fw * 2, height: fh * rawFrames.length, channels: 4, pageHeight: fh },
+    }).webp({ loop: 0, delay: delays, quality: 72, effort: 4 }).toFile(loopPath);
+    const loopBytes = readFileSync(loopPath).length;
+    console.log(`SAVED ${loopPath} (${(loopBytes / 1024).toFixed(1)} KB, limit 2048 KB)`);
+
+    const mdLines = [
+      '# Job 339 — `keepHandsOut` Hand Guard Results (Before vs After)',
+      '',
+      `Checked ${glbList.length} GLBs × ${steps} frames/motion (${totalPairs} pairs). Threshold > 15 mm; waist-hem tuck excluded.`,
+      '',
+      `- **Before:** \`${beforeFlagged.length} / ${totalPairs}\` pairs clip > 15 mm`,
+      `- **After:** \`${afterFlagged.length} / ${totalPairs}\` pairs clip > 15 mm (**new:** \`${newlyFlagged.length}\`)`,
+      `- **CPU cost (Quadro P1000 headless Chrome, 400 warm iters):** \`${benchThrow.guardMs} ms/person\` on \`tuna · Throw\` (\`${benchThrow.capsules}\` capsules), \`${benchIdle.guardMs} ms/person\` on \`player · Idle\``,
+      '',
+      '| Person | Motion | Before Hits | Before Depth (mm) | After Hits | After Depth (mm) | New? |',
+      '|---|---|---:|---:|---:|---:|---|',
+    ];
+    for (const a of afterSum) {
+      const b = beforeSum.find((x) => x.person === a.person && x.motion === a.motion);
+      if ((b?.maxHits ?? 0) === 0 && a.maxHits === 0) continue;
+      mdLines.push(`| ${a.person} | ${a.motion} | ${b?.maxHits ?? 0} | ${b?.maxDepthMm ?? 0} | ${a.maxHits} | ${a.maxDepthMm} | ${(b?.maxHits ?? 0) === 0 && a.maxHits > 0 ? 'YES' : 'no'} |`);
+    }
+    if (!beforeFlagged.length && !afterFlagged.length) mdLines.push('| (none) | - | 0 | 0 | 0 | 0 | no |');
+    writeFileSync(join(outDir, 'j339_table.md'), mdLines.join('\n') + '\n');
+    writeFileSync(join(outDir, 'j339_compare.json'), JSON.stringify({ beforeFlagged, afterFlagged, newlyFlagged, benchThrow, benchIdle }, null, 2));
+    console.log(`WROTE ${join(outDir, 'j339_table.md')}`);
+  } else if (glbList.length) {
     const allSummary = [];
     const allTop = [];
     for (const g of glbList) {
-      const r = await pg.evaluate(([n, u, s, m]) => window.__scanGlb(n, u, s, m), [g.name, g.url, steps, onlyMotion]);
+      const r = await pg.evaluate(([n, u, s, m, ug]) => window.__scanGlb(n, u, s, m, ug), [g.name, g.url, steps, onlyMotion, useGuard]);
       allSummary.push(...r.summary);
       for (const t of r.top) allTop.push({ ...t, url: g.url });
       const flagged = r.summary.filter((x) => x.maxHits > 0).length;
@@ -591,10 +755,9 @@ try {
       console.log(`  scanned ${g.name.padEnd(12)} · ${r.summary.length} motions · ${flagged} flagged · maxWristGap=${maxGap.toFixed(2)}cm`);
     }
 
-    // Parity proof: real game-skinned `tuna` in `Throw` (u=0.43) from clip-check beside the exact same frame rendered normally!
     if (args.all === 'true') {
-      const chk = await pg.evaluate(() => window.__renderGlbFrame('/assets/curbside/tuna.glb', 'Throw', 0.43, 'check'));
-      const gm = await pg.evaluate(() => window.__renderGlbFrame('/assets/curbside/tuna.glb', 'Throw', 0.43, 'game'));
+      const chk = await pg.evaluate(([ug]) => window.__renderGlbFrame('/assets/curbside/tuna.glb', 'Throw', 0.43, 'check', ug), [useGuard]);
+      const gm = await pg.evaluate(([ug]) => window.__renderGlbFrame('/assets/curbside/tuna.glb', 'Throw', 0.43, 'game', ug), [useGuard]);
       console.log(`PARITY tuna Throw u=0.43: hits=${chk.count} depth=${chk.maxDepthMm}mm wristGap=${chk.wristGapCm}cm`);
       await saveSixSideSheet([
         { title: 'clip-check (skinned) · tuna Throw u=0.43', count: chk.count, imgs: chk.imgs },
@@ -607,17 +770,16 @@ try {
     if (fiveWorst.length) {
       const rows = [];
       for (const w of fiveWorst) {
-        const rendered = await pg.evaluate(([u, m, frac]) => window.__renderGlbFrame(u, m, frac, 'check'), [w.url, w.motion, w.worstU]);
+        const rendered = await pg.evaluate(([u, m, frac, ug]) => window.__renderGlbFrame(u, m, frac, 'check', ug), [w.url, w.motion, w.worstU, useGuard]);
         rows.push({ title: `${w.person} · ${w.motion} (u=${w.worstU.toFixed(2)})`, count: rendered.count, imgs: rendered.imgs });
       }
       await saveSixSideSheet(rows, join(outDir, 'j335_five_worst.jpg'));
     }
 
-    // Write fresh skinned report table (discarding the old rigid-part table completely).
     const mdLines = [
       '# Job 335 — Clip Check Results (Skinned like `avatar.ts`, All Curbside People × 26 Motions)',
       '',
-      `Checked ${glbList.length} GLBs × ${steps} frames/motion (${allSummary.length} person×motion pairs). Depth threshold > 15 mm; waist-hem tuck excluded. No test limits enforced yet.`,
+      `Checked ${glbList.length} GLBs × ${steps} frames/motion (${allSummary.length} person×motion pairs). Depth threshold > 15 mm; waist-hem tuck excluded. Guard: ${useGuard ? 'ON' : 'OFF'}.`,
       '',
       '| Person | Flagged Motions | Worst Motion | Max Hits | Max Depth (mm) | Max Wrist Gap (cm) | Garments |',
       '|---|---|---|---:|---:|---:|---|',

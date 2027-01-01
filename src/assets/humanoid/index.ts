@@ -28,6 +28,7 @@ export * from './afloat';
 export * from './clips';
 export * from './glb';
 export * from './avatar';
+export * from './keepHandsOut';
 
 export interface HumanoidAssetSpec extends HumanoidBodySpec, HumanoidClipOptions {
   /** Armature node name (default: the body's name). */
