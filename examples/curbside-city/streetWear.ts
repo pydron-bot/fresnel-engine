@@ -55,7 +55,7 @@ export function harborWear(sites: HarborSites) {
         lane,
         4.3 + rand() * 2,
         2.6 + rand() * 1.1,
-        rand() * 0.18 - 0.09,
+        rand() * 0.1 - 0.05,
         0.86,
         0.072,
         ground,
@@ -65,12 +65,18 @@ export function harborWear(sites: HarborSites) {
       stamp('asphalt_crack', x + 2.2, mid + side * 4.8, 3.8, 2.3, -0.4 + rand() * 0.6, 0.98);
       stamp('asphalt_crack', x - 5 - rand() * 4, mid + side * 5.45, 5 + rand(), 1.7, 0.15, 0.91);
       stamp('oil_spots', x + 6, mid - side * 3.5, 2.7 + rand(), 3.4, rand() * 3, 0.97);
-      if (i % 3 !== 1) stamp('tire_scuff', x - 3, lane, 5.6, 2.7, -0.44 + rand() * 0.12, 0.88);
+      if (i % 3 !== 1) {
+        // Two lengths feather together across the repair. The tracks start
+        // and finish well beyond the tar, on the old road.
+        const drift = rand() * 0.06 - 0.03;
+        for (const offset of [-3.52, 3.52])
+          stamp('tire_scuff', x + offset, lane - offset * drift, 9.85, 3.15, drift, 0.79);
+      }
     }
     for (const junction of [-300, -140, 0, 140, 300]) {
       for (const side of [-1, 1]) {
         if (Math.abs(junction + side * 21) > 290) continue;
-        stamp('tire_scuff', junction + side * 22, mid + side * 3.3, 6.3, 3.2, -0.45 + rand() * 0.18, 0.96);
+        stamp('tire_scuff', junction + side * 22, mid + side * 3.3, 9.45, 3.2, -0.055 + rand() * 0.11, 0.96);
         stamp('asphalt_crack', junction + side * 18.5, mid - side * 4.9, 2.7 + rand(), 2.4, 0.18 - rand() * 0.4, 0.94);
       }
     }
@@ -120,9 +126,22 @@ export function harborWear(sites: HarborSites) {
         0.09,
         3,
       );
-    stamp('moss', end, z - 0.12, 1.98, 1.03, rand() * 0.16 - 0.08, 0.96, 0.51, wall, 0.06, 2);
+    // The damp fringe follows the lower sill into the left jamb.
+    stamp('moss', end, z + side * 0.18, 1.49, 0.88 + rand() * 0.08, 0, 0.92, 0.66, wall, 0.06, 2);
     stamp('oil_spots', x + side * 3.5, z - bank * 4.1, 3.4 + rand(), 3.9, rand() * 6, 0.98, 0.07);
-    stamp('tire_scuff', x - 2, z - bank * 6.5, 6, 3.7, rand() * 0.6 - 0.74, 0.9, 0.07);
+    // A reversing lorry comes off the apron towards the loading stripe.
+    const skew = bank * (rand() * 0.1 - 0.05);
+    for (const run of [6, 12.3])
+      stamp(
+        'tire_scuff',
+        x + side * 2.6 + run * skew,
+        z - bank * run,
+        9.2,
+        3.9,
+        bank * (Math.PI / 2 - skew),
+        0.84,
+        0.07,
+      );
     stamp('hatching', x - side * 4.5, z - bank * 3.5, 3.2 + rand(), 1.9, 0, 0.8, 0.07, ground, 0.49);
   }
   // The shipped harbor has parking but no gas_pump props. Support pumps in the same map data.
@@ -130,7 +149,13 @@ export function harborWear(sites: HarborSites) {
     if (kind === 'gas_pump')
       stamp('oil_spots', x + 1.6 * Math.cos(heading), z - 1.6 * Math.sin(heading), 2.2, 2.7, heading, 0.96, 0.07);
   for (const { x, z } of sites.parking ?? [])
-    if (Math.abs(Math.abs(z) - 95) === 8)
+    if (Math.abs(Math.abs(z) - 95) === 8) {
       stamp('oil_spots', x + rand() - 0.5, z, 2.7, 1.62, rand() * 0.2 - 0.1, 0.95, 0.066);
+      // The parking pockets face east. Come across from the outer lane,
+      // then straighten under the parked car. Keep clear of the footway.
+      const bank = Math.sign(z);
+      stamp('tire_scuff', x - 5.5, z - bank * 2.05, 8.8, 2.88, -bank * 0.4, 0.78, 0.066);
+      stamp('tire_scuff', x - 0.45, z - bank * 0.29, 5.4, 2.88, -bank * 0.087, 0.64, 0.066);
+    }
   return marks;
 }

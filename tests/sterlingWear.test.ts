@@ -24,6 +24,38 @@ describe('Sterling working harbor', () => {
         expect(Math.abs(x - j) - Math.hypot(w, h) / 2, m.id).toBeGreaterThan(13);
     }
   });
+  it('runs parallel tire pairs through the repair, from the apron and into parked bays', () => {
+    const marks = harborWear(port);
+    const tracks = marks.filter((m) => m.kind === 'tire_scuff');
+    const repairs = marks.filter((m) => m.kind === 'road_patch');
+    const crossed = repairs.filter(({ position: [x, y, z], size: [w] }) => {
+      const near = tracks.filter(
+        (m) =>
+          m.position[1] === y &&
+          Math.abs(m.position[2] - z) < 0.2 &&
+          Math.abs(m.position[0] - x) < 4 &&
+          Math.abs(m.angle ?? 0) < 0.04,
+      );
+      return [-1, 1].every((side) => near.some((m) => side * (m.position[0] - x) + m.size[0] / 2 > w / 2 + 4));
+    });
+    expect(crossed.length).toBeGreaterThan(repairs.length / 2);
+    for (const { x, z } of port.parking.filter((p) => Math.abs(p.z) === 103)) {
+      for (const approach of [0.45, 5.5]) {
+        expect(
+          tracks.some((m) => Math.abs(m.position[0] - (x - approach)) < 0.01 && Math.abs(m.position[2] - z) < 2.1),
+        ).toBe(true);
+      }
+    }
+    const loading = tracks.filter((m) => m.position[1] === 0.07);
+    expect(loading).toHaveLength(36);
+    expect(loading.every((m) => Math.abs(m.angle ?? 0) > 1.5)).toBe(true);
+  });
+  it('keeps moss at the base of the door, out of the poster', () => {
+    for (const m of harborWear(port).filter((m) => m.kind === 'moss')) {
+      expect(m.position[1] - m.size[1] * 0.38).toBeGreaterThan(0.29);
+      expect(m.position[1] + m.size[1] / 2).toBeLessThan(1.15);
+    }
+  });
   it('adds spills beside fuel pumps when present', () => {
     const pumps = harborWear({ props: [{ kind: 'gas_pump', x: 10, z: 20 }] });
     expect(pumps.at(-1)).toMatchObject({ kind: 'oil_spots', position: [11.6, 0.07, 20] });
