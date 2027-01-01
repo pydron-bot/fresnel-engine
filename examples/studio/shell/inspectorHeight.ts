@@ -7,6 +7,8 @@ const preference = 'fresnel.studio.inspectorHeight';
 export function inspectorHeight(panel: HTMLElement, compact: MediaQueryList) {
   const title = panel.querySelector('h2')!;
   const fields = panel.querySelector<HTMLElement>('#fields')!;
+  const caption = make('span', 'Inspector', 'fieldCaption');
+  title.firstChild!.replaceWith(caption);
   const bar = make('div', '', 'heights');
   bar.setAttribute('role', 'group');
   bar.setAttribute('aria-label', 'Inspector height');
@@ -23,16 +25,24 @@ export function inspectorHeight(panel: HTMLElement, compact: MediaQueryList) {
     if (!(e.target instanceof Element)) return;
     const field = e.target.closest('label')?.querySelector('[aria-label]') ?? e.target;
     const name = field.getAttribute('aria-label');
-    if (name) last = name;
+    if (name) {
+      last = name;
+      if (level === 0 && compact.matches) caption.textContent = last;
+    }
   }
   fields.addEventListener('pointerdown', remember, true);
   fields.addEventListener('focusin', remember);
   function reveal() {
+    caption.textContent = 'Inspector';
     if (!compact.matches || !panel.classList.contains('open')) return;
     const field =
       fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(last) + '"]') ??
-      (level === 0 ? fields.querySelector<HTMLElement>('[aria-label="Rotation Y"], .number input') : null);
+      (level === 0
+        ? (fields.querySelector<HTMLElement>('[aria-label="Rotation Y"]') ??
+          fields.querySelector<HTMLElement>('.number input'))
+        : null);
     if (!field?.getClientRects().length) return;
+    if (level === 0) caption.textContent = field.getAttribute('aria-label') ?? 'Inspector';
     const y = field.getBoundingClientRect().top - title.getBoundingClientRect().bottom;
     const available = panel.clientHeight - title.offsetHeight;
     if (level === 0 || y < 0 || y + field.offsetHeight > available)
@@ -74,6 +84,15 @@ export function inspectorHeight(panel: HTMLElement, compact: MediaQueryList) {
   title.onpointercancel = () => {
     drag = undefined;
   };
+  // Moving between rows in the strip can hide the group heading (X, Y and Z repeat).
+  panel.addEventListener('scroll', () => {
+    if (level !== 0 || !compact.matches) return;
+    const box = panel.getBoundingClientRect();
+    const y = (title.getBoundingClientRect().bottom + box.bottom) / 2;
+    const row = document.elementFromPoint(box.x + box.width / 2, y)?.closest('.line, label');
+    const current = row?.querySelector('[aria-label="' + CSS.escape(last) + '"]') ?? row?.querySelector('[aria-label]');
+    caption.textContent = current?.getAttribute('aria-label') ?? 'Inspector';
+  });
   new ResizeObserver(reveal).observe(panel);
   return reveal;
 }

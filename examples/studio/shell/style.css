@@ -795,6 +795,7 @@ body.playing #play {
     background: #7f90a6;
     border-radius: 3px;
   }
+  .fieldCaption { flex: 0 1 30%; line-height: 1.15; overflow-wrap: anywhere; overflow: hidden; max-height: 3.45em; }
   .heights { display: flex; gap: 2px; }
   .heights button {
     font-size: 13px;

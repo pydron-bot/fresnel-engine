@@ -105,6 +105,7 @@ try {
       const initial = await canvas.screenshot();
       await swipe(y, 90, 0, async () => {
         assert.equal(Number(await y.inputValue()), before + 30);
+        assert.equal(await page.locator('.fieldCaption').textContent(), 'Rotation Y');
         assert.ok(!(await canvas.screenshot()).equals(initial), 'transform visible before release');
         await shot(width + '-turn');
       });
