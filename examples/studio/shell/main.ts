@@ -725,7 +725,7 @@ async function boot() {
       line(button('Duplicate', duplicateSelection), button('Copy', copySelection, 'Copy selection'), pasteHere),
     );
     if (ids.size === 1) {
-      if (n.soundPoint) return properties(fields, p, layout, n, edit, view.previewTransform);
+      if (n.soundPoint || kitItem(n)) return properties(fields, p, layout, n, edit, view.previewTransform);
       if (n.model) {
         fields.append(button('Turn 90°', () => {
           edit('Turn model', (d) => {
@@ -1473,7 +1473,7 @@ async function boot() {
       n.position = view.boxPosition(n, [x, z - distance < -19 ? z + distance : z - distance])!;
       if (n.prize) n.position[1] += .5;
       add([n]);
-      warn(n.prize ? 'Gold coin added. Choose Apple or Key in Inspect.' : n.opensAt
+      warn(n.prize ? 'Use Inspect to choose a coin, apple or key.' : n.opensAt
         ? 'Gate added. Set how many to find in Inspect.' : 'Goal added. Write a message in Inspect.');
       return;
     }

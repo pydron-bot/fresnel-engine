@@ -259,13 +259,13 @@ export function playBehaviors(
       }
       if (item.opensAt) {
         if (keys.size >= item.opensAt) {
-          if (!s.lift) {
-            s.lift = 2.6;
+          const before = node.position.y - s.y;
+          node.position.y = Math.min(s.y + 2.6, node.position.y + 0.065);
+          // Sound as the opening clears the player, after the last pickup's click.
+          if (before < 1.8 && node.position.y - s.y >= 1.8) {
+            moved.add(s);
             channel?.sound('bass');
           }
-          const before = node.position.y - s.y;
-          node.position.y = Math.min(s.y + s.lift, node.position.y + 0.065);
-          if (before < 1.8 && node.position.y - s.y >= 1.8) moved.add(s);
         } else if (distance < 3 && time > until) show('Gate · Find ' + (item.opensAt - keys.size) + ' more', 1);
         continue;
       }

@@ -8,6 +8,7 @@ import { createServer, preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 const root = process.env.ROADMAP_SHOTS || mkdtempSync(join(tmpdir(), 'studio-first-hour-'));
 mkdirSync(root, { recursive: true });
+const kit = process.argv.includes('--kit');
 const prod = process.argv.includes('--preview');
 const host = prod
   ? await preview({ preview: { host: '127.0.0.1', port: 0 } })
@@ -37,6 +38,12 @@ async function audit(phone) {
   });
   page.setDefaultTimeout(35000);
   await page.addInitScript(() => {
+    window.notes = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      window.notes.push(this.frequency.value);
+      return start.apply(this, args);
+    };
     if (location.pathname.endsWith('/shell.html')) {
       const url = new URL(location.href);
       url.searchParams.set('backend', 'webgl');
@@ -73,7 +80,7 @@ async function audit(phone) {
     }
     console.log('added', name);
   }
-  async function collect() {
+  async function collect(prefix = '') {
     const forward = btn('Forward');
     const session = await page.context().newCDPSession(page);
     if (phone) {
@@ -85,6 +92,15 @@ async function audit(phone) {
     } else await page.keyboard.down('w');
     try {
       await page.getByText(/^Collected Gold/).waitFor({ timeout: 16000 });
+      if (kit) {
+        await shot(prefix + 'first');
+        await page.getByText('Found 2 / 2', { exact: true }).waitFor();
+        await shot(prefix + 'gate-up');
+        await page.getByText('Welcome to Pine Hill!', { exact: true }).waitFor();
+        const notes = await page.evaluate(() => window.notes);
+        console.log('Play notes (Hz)', notes);
+        assert.deepEqual(notes.slice(-4), [440, 440, 196, 784]);
+      }
     } finally {
       if (phone) await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       else await page.keyboard.up('w');
@@ -139,6 +155,24 @@ async function audit(phone) {
     await add('Collectible');
     await open('inspector');
     await shot('collect');
+    if (kit) {
+      await add('Collectible');
+      await open('inspector');
+      await page.getByLabel('Collectible', { exact: true }).selectOption('apple');
+      await ready();
+      await shot('apple');
+      await add('Gate');
+      await open('inspector');
+      assert.equal(await page.getByLabel('Open after', { exact: true }).inputValue(), '2');
+      await shot('gate');
+      await add('Goal');
+      await open('inspector');
+      const message = page.getByLabel('Finish message', { exact: true });
+      await message.fill('Welcome to Pine Hill!');
+      await message.press('Enter');
+      await ready();
+      await shot('goal');
+    }
     await add('Sound point');
     await open('inspector');
     await act(btn('Listen'));
@@ -153,10 +187,29 @@ async function audit(phone) {
     await shot('play');
     await collect();
     await shot('gold');
+    if (kit) {
+      await act(btn('Again'));
+      await page.getByText('Found 0 / 2', { exact: true }).waitFor();
+    }
     await act('#play');
     await ready();
     await act('#project');
-    await download(btn('Export'), '.zip');
+    const archive = await download(btn('Export'), '.zip');
+    if (kit) {
+      // A fresh profile has no previous copy of the cottage or the scene.
+      const fresh = await browser.newPage({ hasTouch: phone, isMobile: phone, viewport: page.viewportSize() });
+      try {
+        await fresh.goto(home);
+        const [picker] = await Promise.all([fresh.waitForEvent('filechooser'), fresh.locator('#project-import')[phone ? 'tap' : 'click']()]);
+        await picker.setFiles(archive);
+        await fresh.waitForURL('**/project.html*');
+        await fresh.getByRole('button', { name: 'Edit in Studio', exact: true }).click();
+        await fresh.waitForURL('**/shell.html*');
+        await fresh.locator('#play').click();
+        await fresh.getByText('Found 0 / 2', { exact: true }).waitFor();
+        console.log('ZIP opened in a new profile');
+      } finally { await fresh.close(); }
+    }
     await act(btn('Publish game'));
     await act(page.locator('dialog button', { hasText: 'Single file' }));
     await page.getByText(/Open the downloaded HTML/).waitFor();
@@ -173,8 +226,12 @@ async function audit(phone) {
     console.log('opening offline', pines);
     await act('#start');
     await $('[aria-label="Watch"]').waitFor();
-    await collect();
+    await collect('offline-');
     await shot('offline');
+    if (kit) {
+      await act('#start');
+      await page.getByText('Found 0 / 2', { exact: true }).waitFor();
+    }
     assert.deepEqual(errors, []);
   } catch (e) {
     console.log((await page.locator('body').innerText()).slice(0, 500));
