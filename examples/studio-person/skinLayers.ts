@@ -10,18 +10,18 @@ export function diffuseSkin(map: T.Texture, neck = false) {
     const raw = texture(map, coord).rgb;
     const wide = texture(map, coord).level(float(4.8)).rgb;
     const medium = texture(map, coord).level(float(3.1)).rgb;
-    const illumination = dot(mix(wide, medium, .42), vec3(.2126,.7152,.0722));
-    const factor = clamp(pow(float(.112).div(illumination.max(.018)),.91),.48,1.86);
+    const illumination = dot(mix(wide, medium, 0.42), vec3(0.2126, 0.7152, 0.0722));
+    const factor = clamp(pow(float(0.112).div(illumination.max(0.018)), 0.91), 0.48, 1.86);
     return raw.mul(factor).min(1);
   };
   if (neck) return project(uv());
-  const side = attribute('portraitSide','vec3');
-  return mix(project(uv()),project(side.xy),side.z);
+  const side = attribute('portraitSide', 'vec3');
+  return mix(project(uv()), project(side.xy), side.z);
 }
 
 export function facialRelief() {
-  const side = attribute('portraitSide','vec3');
+  const side = attribute('portraitSide', 'vec3');
   const map = relief('face').normalMap;
-  const samples = mix(texture(map,uv()),texture(map,side.xy),side.z);
-  return { shade: samples.a, normal: normalMap(samples.rgb, vec2(.78,.78)) };
+  const samples = mix(texture(map, uv()), texture(map, side.xy), side.z);
+  return { shade: samples.a, normal: normalMap(samples.rgb, vec2(0.78, 0.78)) };
 }

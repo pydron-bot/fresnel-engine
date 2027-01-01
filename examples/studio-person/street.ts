@@ -260,7 +260,8 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         const knuckle = hand && (h === 748 || h === 728 || h === 774);
         const cloth = look && tint === blue ? look.trousers : look && tint === pine ? look.top : tint;
         const shade = hand && !adult ? (knuckle ? 0xbb775c : 0xc9896b) : tint === peach ? skin : cloth;
-        const light = hand ? 0.89 + 0.17 * Math.sin(a) - 0.08 * Math.cos(a) : 0.92 - 0.08 * Math.cos(a);
+        const welt = !hand && near && look && h === 36*.95;
+        const light = welt ? 1.48 : hand ? 0.89 + 0.17 * Math.sin(a) - 0.08 * Math.cos(a) : 0.92 - 0.08 * Math.cos(a);
         return {
           p: new T.Vector3(
             sign * (201 + (x - 201 + (w + pleat) * Math.sin(a)) * scale),
@@ -353,7 +354,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
       sign,
       palm.map(([y, w, d, x, z]) => [y, w, d, x, z, peach]),
       (h) => [s === 'L' ? 'lowerArmL' : 'lowerArmR', hand, 1 - smooth(h, 783, 848)],
-      near ? 6 : 6,
+      6,
       true,
     );
     if (near) {
