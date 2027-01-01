@@ -251,6 +251,11 @@ export function face(phone: boolean, street = false, ears = false) {
   // The short crop exposes the ear from the front. Lift the rim off the
   // profile, rolling both edges into the head, and use the side UV throughout.
   if (ears) {
+    // At the jaw a frontal projection stretches the whiskers horizontally.
+    for (const v of g.vertices) if (v.side && v.uv) {
+      const across = Math.abs(v.uv[0] * 1536 - 350);
+      v.side[2] = Math.max(v.side[2], smooth(across,90,154) * smooth((1-v.uv[1])*1024,525,628));
+    }
     for (const sign of [-1, 1]) {
       g.grid(phone ? 9 : 20, phone ? 8 : 22, (u, v) => {
         const t = 2 * v - 1;

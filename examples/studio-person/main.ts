@@ -137,7 +137,8 @@ function render(
   const phone = tier.value === 'Phone';
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
   const wind = Number(windSlider.value) / 100;
-  const distance = view.selectedIndex - 5;
+  const close = view.selectedIndex >= 9;
+  const distance = close ? 0 : view.selectedIndex - 5;
   motion.hidden = distance < 0;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
@@ -157,6 +158,14 @@ function render(
     const aim = (inspection ? 1.32 : 0.865) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
+    if (close) {
+      const shoe = view.selectedIndex === 10;
+      const point = visible.focus(shoe);
+      point.y -= shoe ? .03 : .045;
+      if (shoe) point.z += .045;
+      camera.position.copy(point).add(new T.Vector3(.31, .075, shoe ? .24 : .12));
+      camera.lookAt(point);
+    }
   } else {
     camera.setFocalLength(85);
     const bk = `${phone}:${outfit}`;

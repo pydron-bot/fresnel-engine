@@ -729,5 +729,9 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       hair.needsUpdate = true;
     }
   }
-  return { group, play };
+  function focus(shoe: boolean) {
+    const bone = shoe ? rig.bones.footL : rig.bones.handL;
+    return bone.getWorldPosition(new T.Vector3());
+  }
+  return { group, play, focus };
 }

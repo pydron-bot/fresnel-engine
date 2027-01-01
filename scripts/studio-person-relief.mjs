@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
@@ -20,6 +21,7 @@ try {
     await page.goto(server.resolvedUrls.local[0]+'studio-person/index.html?person='+id+(gl?'&webgl':''));
     await page.waitForFunction(()=>!!window.portrait);
     for (const phone of [true,false]) {
+      const cheeks = {};
       const views = {
         fit:['streetView',0,'Rest',0,0.12], walk:['streetView',0,'Walk',.33,.63],
         back:['hairline',1.32,2.74,false], coat:['halfFigure',.37],
@@ -29,6 +31,7 @@ try {
         left:['portrait',0,{},5],right:['portrait',0,{},6],rear:['portrait',0,{},7],
         cheek:['hairline',.84,.72,false,6], front:['portrait',0,{}],
         distant:['streetView',1,'Walk',.33,.63],
+        hand:['streetView',4,'Rest',0,0],shoe:['streetView',5,'Rest',0,0],
       });
       for(const [view, [fn,...args]] of Object.entries(views)) {
         if (process.argv.includes('--face') && !['left','right','rear','cheek','front'].includes(view)) continue;
@@ -37,7 +40,26 @@ try {
         const name = [id,phone?'phone':'high',view].join('-');
         console.log(name,stats.triangles,stats.drawCalls);
         if (phone && (view==='fit'||view==='walk')) assert.ok(stats.triangles<12000);
-        if (dest) await page.locator('canvas').screenshot({path:join(dest,name+'.png')});
+        const pixels = await page.locator('canvas').screenshot(dest ? {path:join(dest,name+'.png')} : {});
+        if (['left','right','rear'].includes(view)) {
+          const { data, info: { width:w, height:h } } = await sharp(pixels).removeAlpha().raw().toBuffer({resolveWithObject:true});
+          cheeks[view] = [.36,.64].map(x=>{
+            let sum=0,count=0;
+            for (let i=Math.round(w*(x-.033)); i<w*(x+.033);i++) for (let j=Math.round(h*.499);j<h*.553;j++) {
+              const offset=3*(j*w+i);
+              sum+=.2126*data[offset]+.7152*data[offset+1]+.0722*data[offset+2];
+              count++;
+            }
+            return Math.round(sum/count);
+          });
+        }
+      }
+      if (id==='sienna') {
+        const {left,right,rear} = cheeks;
+        console.log('Cheeks',phone?'Phone':'High',JSON.stringify(cheeks));
+        assert.ok(left[0] > left[1]+20 && right[1] > right[0]+20);
+        assert.ok(Math.max(...rear) < Math.min(left[0],right[1]) - 20);
+        assert.ok(Math.abs(rear[0]-rear[1]) < 8);
       }
     }
     await page.close();

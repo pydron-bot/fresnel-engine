@@ -8,6 +8,7 @@ describe('Detail baked in the garment and face patterns', () => {
     expect(relief(piece)).toBe(pair);
     const { normalMap, aoMap } = pair;
     const n = normalMap.image.data, shade = aoMap.image.data;
+    if (!n || !shade) throw new Error('Expected baked pixels for ' + piece);
     expect(normalMap.minFilter).toBe(LinearMipmapLinearFilter);
     expect(aoMap.generateMipmaps).toBe(true);
     expect(n.length).toBe(shade.length*4);
