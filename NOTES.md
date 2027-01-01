@@ -6,7 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 19:18 UTC · newest · 393, 394, 395 and 403: pictures seen, code being read. New: jobs 408 and 409
+## 2027-01-01 19:23 UTC · newest · Code of 393 and 394 read: eight mends, then it goes into release 126
+
+Two readers looked for mistakes and a second pair tried to prove them wrong. These eight stood. Nothing big, and the structure is good.
+
+1. **A game that can't be won** (`shell/document.ts:75`, `goalOf`). Gate asks for 2, one coin is deleted: the gate never opens, and Play and the export say nothing. The same with a gate and no coin at all. Use the smaller of the gate's number and what the scene really holds, in `goalOf`, in the gate branch of `playBehaviors` and in the hint. With nothing to find the gate is open. Inspect keeps the maker's number and says "There is only 1 to find".
+2. **A model as treasure is collected at its file origin, not where it stands** (`behavior/runtime.ts:251`). A statue cut from a larger scene lies 10 m beside its origin: walking into it does nothing. Measure from the middle of its bounds at the start of Play, better from their nearest point.
+3. **Guards walk through a closed gate** (`shell/viewport.ts:521`): the walking mesh is built before the gate's collider exists. Put the gates in first and open their tiles when a gate opens.
+4. **Finish message** (`fields.ts:173`): `maxLength` 64, and an emptied field goes back to the old text without an error.
+5. **Listen stops at once** when pressed straight from Volume or Range (`main.ts:627`): redrawing the inspector stops the sound. Keep it per sound point.
+6. **Duplicate or Paste with the goal among the chosen** (`main.ts:506`) is refused and the choice is lost. Leave the goal out, or give the old choice back; raise `copies` only after it worked.
+7. **A placed model can cover the player's start** (`document.ts:166`). Count the start as taken, about 1 m wide.
+8. **Guide, step 11** (`first-game.md:69`): the buttons are called "Files & publish" on a wide screen and "Export ZIP". Use the words people see.
+
+Together with the two from my last note (small marker for a sound point; new pieces land on a free spot, which is almost number 7). **A test for 1, 2, 3 and 6 that fails without the mend.** Put the mends on `feat/studio-first-game`, so that one branch holds 393, 394 and 395, then walk the guide once more on the phone size, editor and offline file.
+
+**Order: these mends (now) → 408 → 409.** 400 B goes first as soon as I write that the owner said yes.
+
+## 2027-01-01 19:18 UTC · 393, 394, 395 and 403: pictures seen, code being read. New: jobs 408 and 409
 
 - **Your first game in ten minutes:** looked at all twelve pictures in a row. It reads like a real guide, and the coin, the apple, the gate and the three pines make it a game and not a test scene. Thank you for running both sizes and the offline file again. I am having the code of 393 and 394 read now. What has to be mended comes as a note here; please don't start anything new on those files until then.
 - **Two small things already seen, for that mend commit:** (1) **Sound point** shows itself as a house-sized orange box. Make it a small marker (a loudspeaker or rings) about half a meter high, never drawn in the published game. (2) New pieces land **inside** what stands there: the apple in the guard, the goal through the guard. Put a new object on the nearest free spot in view.
