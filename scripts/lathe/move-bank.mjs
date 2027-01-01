@@ -17,9 +17,13 @@ function water(body, name) {
       swim.pose(delta, 0, 0, 0, 0, speed, 0, pose);
       puppet.pose(pose, delta);
     };
-    for (let i = 0; i < 360; i++) sample(dt);
     let last = 0;
-    return { duration: 1 / (0.42 + 0.28 * speed), at(t) { sample(t - last); last = t; } };
+    return { duration: 1 / (0.42 + 0.28 * speed), at(t) {
+      // Calibrate against bind, not the first stroke. Warm up only after the rig was measured.
+      if (t === 0) for (let i = 0; i < 360; i++) sample(dt);
+      sample(t - last);
+      last = t;
+    } };
   }
 
   // Freeze a boat's frames for one take. Runtime hull heights and wave motion are not animation data.
