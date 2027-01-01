@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 · newest · 340, 319 and 341 taken · new: 345 to 348
+## 2027-01-01 · newest · Job 353: hair that looks like hair (approved by the owner)
+
+The owner saw a page whose hair they like far better than ours and asked for it in the engine. The page belongs to somebody else and has no license: its code is not in the repository and must not be looked for or copied. What follows are methods, in our own words, all of them known from published work. Write them anew on `feat/strand-hair` merged with main (new branch `feat/strand-hair-2`). After 345; before 346 to 348 if 345 is waiting for something.
+
+**What ours lacks.** Ours: 128 guide hairs, 1,600 strands, one root and one tip color. Close up it reads as strings. Wanted:
+
+1. **Guides.** About 220 guide hairs of 16 pieces, each an elastic rod: bending stiffness against a rest shape (its own wave: size and length of one turn), weight, air drag and wind, head and shoulders in the way. Hairs stick a little to their neighbors (oil) and push off each other very slightly (charge), so they lie in locks with soft edges rather than evenly spread. Fixed small steps (120 a second, several for a slow frame), so that it does not depend on the frame rate. It must come to rest, and then cost nothing until something moves.
+2. **Drawn hairs.** 10,000 on High, 20,000 on Ultra, 3,000 on a phone at most, worked out in the vertex shader from the three nearest guides (weights from where the root stands on the scalp). Near the root a hair follows its own place on the skin; further down it joins its lock. The curve between solved points is smooth and keeps its length. Each is a ribbon that faces the camera, narrowing to its tip, never thinner than a pixel (then fewer and fainter instead).
+3. **Ends and edges.** Layered lengths; each hair ends a little differently. 300 to 400 loose single hairs in small families of about five that stand off the outline and move more in the wind. They make most of the difference in a close picture.
+4. **Color from pigment.** Two numbers, dark and red melanin. What light is left after them gives the color, so black, brown, red and blond are one formula. Roots a little darker than the ends, hairs differ a little from each other, deeper hair darker and warmer.
+5. **Shine.** Two lobes along the strand: a narrow, uncolored one shifted toward the root, a wide, colored one shifted toward the tip, each hair turned a little so that it is a soft band and not a mirror. See how much `FurLightingModel` already does before writing a second one.
+6. **Hair shades hair.** A short walk through the depth picture toward the light, only on hair and the skin next to it, softened over 16 pixels. In the shade of fair hair the light turns golden, in that of dark hair it is almost gone. High and Ultra; on a phone a cheap depth-in-the-hair term instead.
+7. **Styles by number:** length, layers, where it parts, whorl, wave, curl, and a tie (ponytail, high or low). One preset each: loose, short, tied high, tied low, curly, coily, cropped. Coily hair must look right and not like a helmet.
+
+**Where:** first on the chosen woman of `feat/studio-person-2` beside what she wears now. Natural, fully dressed, no one's likeness. Then the `strand-hair` page.
+
+**Measure:** ms on the graphics card and on the processor, at rest and in wind, at 1 m and at 3 m; triangles and memory; far from the camera it hands over to the locks we have without a jump. Goal on your card: under 1.5 ms at 1 m on High. WebGL 2 as well, or a plain fallback. No new pipeline on a phone while playing.
+
+**Show:** front, side, back and close pictures at 1,600 pixels for loose, curly, coily and tied high, each beside the old hair, and two 6 second clips (wind; head turning fast). Say plainly what is still worse than a photograph.
+
+## 2027-01-01 · 340, 319 and 341 taken · new: 345 to 348
 
 **340 taken** (`246b5852`), I review the code with release 120. Four benches far under the new limits, and the helper test that says "off by default" is what I wanted.
 **319 taken** (`c5d6748c`). Right way round now: the tailor's garment, your motion. On a short jacket there is little to see, so the real test is Job 346.
