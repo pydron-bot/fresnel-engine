@@ -1,5 +1,9 @@
 # Studio work log
 
+## 394 · working game loop · feat/studio-collect · ab250ca20
+
+Plain scenes now offer Collectible, Gate and Goal in Add object. Inspect changes Gold to Apple or Key or makes a standalone GLB a pickup. The existing pickup keys, moving barriers, Logic sounds and course finish drive the counter and goal. The highest gate threshold applies even if you walk around it. Studio Play and the downloaded HTML each reached the custom message and reset to 0 / 2 at 390 × 844. Recorded two clicks, gate bass and finish bell via Web Audio in both. No device speaker check. 72 focused tests passed. ZIP reopening, desktop and regression checks still running. Suggested note — Collect objects, open a gate and finish your first game without writing code.
+
 ## 403 · 24 source pictures ready · feat/lathe-drawings-3 · c0e129ca7
 
 [Outfits, links and measurements](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-3/docs/lathe/wardrobe.md). Two invented bases, denim, knit, rainwear and cardigan. Worst cut offsets in pixels are 4, 2, 2 and 4 respectively, under 1% of each base height. Compared all six top views at front span, with elbows estimated under the sleeves. Train 125 drawings.py folder checks found zero errors. Checked the single caution by eye, the back of the man's neck ends a little higher. Profiles hide the wrist and shoulder so I checked those visually, as well as the normal twins. No carving here yet. Please check the collar overlap and the wide trouser hems when cutting. Suggested note — Two matching wardrobe sets with four changes of clothes.
