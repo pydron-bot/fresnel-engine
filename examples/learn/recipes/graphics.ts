@@ -164,6 +164,25 @@ export async function layers() {
   }
 }
 
+/** Build a post chain a piece at a time, with a frame of the game between two pieces. Ended early, it gives back what it made. */
+export async function postInSteps() {
+  const { renderer } = await g.createGpuRenderer({ forceWebGL: true });
+  try {
+    const steps = g.buildPostSteps(g.createWorldQuery(), renderer, new t.Scene(), new t.PerspectiveCamera(), { ...g.DEFAULTS });
+    const done: string[] = [];
+    let step = steps.next();
+    while (!step.done) {
+      done.push(step.value);
+      await new Promise(requestAnimationFrame);
+      step = steps.next();
+    }
+    step.value.dispose();
+    return { done };
+  } finally {
+    await g.releaseGpuRenderer(renderer);
+  }
+}
+
 /** Prepare a motion-aware post graph. A real frame needs colour, depth and velocity from the same camera. */
 export function optics() {
   const image = texture(new t.Texture()),
