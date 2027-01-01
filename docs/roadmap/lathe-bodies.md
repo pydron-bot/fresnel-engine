@@ -21,7 +21,21 @@ Works on BOTH pre-`ours.py` (65-joint Bloodlathe rig: `dock-worker`) AND post-`o
 ## Cross-Build Garment Fit (`docs/proof/j418/garment_fit_morphed.jpg`, `errs: []`)
 Morphed Job 415 `mannequin.glb`, `shirt.glb`, `overalls.glb`, and `boots.glb` together with identical flags on **Broad Athletic (`1.06/0.40/0.15`)** and **Older Heavy (`0.96/0.65/age 0.75`)** across `Idle`, `Walk`, and `Ride` — zero thigh/knee/hip/butt poke-through, arms hang cleanly, faces/hands/boots keep 1:1 proportions.
 
+## Honest Answer: Do Feet Still Stand on the Ground When Walking? (per `8960266d3`)
+
+**Not yet without `soles.py` — especially on the pre-`ours.py` `dock-worker` rigs.** Measured lowest skinned vertex across 10 moments of `Walk` / `Walk_Loop` in Three.js on the Quadro P1000 (`hat` mesh hidden in the proof sheets):
+
+| Build | Clip | `minY` (mm) | `maxY` (mm) | Status |
+| --- | --- | ---: | ---: | --- |
+| `1_dw_tall_broad` (`tall=1.10`) | `Walk_Loop` | **`-97.1`** | `-88.5` | **Sinks ~9.5 cm** |
+| `2_dw_stocky` (`tall=0.95`) | `Walk_Loop` | **`+33.2`** | `+52.3` | **Floats ~4 cm** |
+| `3_dw_older_lean` (`tall=0.92`) | `Walk_Loop` | **`+76.1`** | `+85.4` | **Floats ~8 cm** |
+| `4_co_short_light` (`tall=0.90`) | `Walk` | `-19.2` | `-1.0` | Slight sink (`-19 mm`) |
+| `5_co_broad_ath` (`tall=1.06`) | `Walk` | `-0.5` | `+16.5` | Good |
+| `6_co_older_heavy` (`tall=0.96`) | `Walk` | `-34.8` | `+6.7` | Slight sink (`-35 mm`) |
+
+*Why:* `bodies.py` scaled the bones, but did **not** scale `Walk_Loop`/`Walk` root `translation.y` proportionally to `tall` across every keyframe (plus `dock-worker` has `Root`/`Pelvis` animation height baked). Running `soles.py` after `bodies.py` is required for grounded walks.
+
 ## Honest Notes
-- `dock-worker.glb`'s own pre-redo `hat` mesh renders tall/oversized (`y=[1.70..1.983]` in source GLB; `bodies.py` translates it 1:1 with `Head`).
-- `dock-worker` `tall=0.95`/`0.92` frames show slight boot elevation during `Idle_Loop` stride (`soles.py` re-grounding clears this).
-- On `garment_fit_morphed.jpg`, a faint wrist cuff edge from `mannequin` peeks beside the shirt sleeve edge, plus the same small pinky-toe rim sliver noted in Job 415 v2.
+- `dock-worker.glb`'s own old tall `hat` mesh is now hidden in `six_bodies_front_side.jpg` (until Job 414's wide low hat replaces it).
+- On `garment_fit_morphed.jpg`, note the pre-pass-3 `mannequin` wrist cuff & pinky-toe sliver (both resolved on `feat/lathe-garment-1` @ `98905b3c3`).
