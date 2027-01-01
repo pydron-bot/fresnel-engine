@@ -1,4 +1,19 @@
-# READY FOR RESTART — 2027-01-01 15:54 UTC (09:54 CST)
+# TETHER Status (`feat/tether-aaa`)
+
+Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
+
+## 2027-01-01 — Post-Reboot: Quadro P1000 Is BACK (`580.196.11`, `nvidia / pascal`) · Re-measuring 363, 364, 365
+
+- **Notes `b7055fe37` (`16:00 UTC`) acknowledged.**
+- **`nvidia-smi`:** `Quadro P1000, 580.196.11, 4096 MiB, 4030 MiB` (`NVRM 580.196.11` matches userspace `580.196.11`; `vulkaninfo`: `NVIDIA Quadro P1000`, `apiVersion 1.4.312`).
+- **Chromium 153 adapter probe (both default and `nvidia_icd.json`):**
+  - WebGPU: `vendor: "nvidia", architecture: "pascal", isFallbackAdapter: false`
+  - WebGL 2: `ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)`
+- **Running:** one short P1000 re-measure of **363**, **364**, and **365 before/after** (`tree-designer`, `materials`, `evening-street`), then **`387 → 389 → 356 (base main @ 40c4fd886) → 366 → 386 → 367 → 377 → 378 → 379`**.
+
+---
+
+## (Previous) READY FOR RESTART — 2027-01-01 15:54 UTC (09:54 CST)
 
 - **State:** Stopped cleanly per `origin/wip/tether-notes` (`0e153b49c`). Zero browsers, servers, test runs, or watch timers running.
 - **Branches (all pushed, zero local-only work):**
