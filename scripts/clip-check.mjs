@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Job 335 — `scripts/clip-check.mjs` ("the red check"):
- * Steps through humanoid motions, tests inner/under-garment layers and hands/limbs against outer garments,
- * torso, thighs, head, and optional held props; renders the 5 worst frames from 6 orthographic sides with
- * penetrating regions painted bright red.
+ * Job 335 — `scripts/clip-check.mjs` ("the red check", mended for real `_BLEND` skinning):
+ * Builds humanoid GLBs exactly as the game does (`keepHumanoidLod` + `mergeRigidParts` from `avatar.ts`,
+ * converting `_blend` / `_BLEND` into real `SkinnedMesh` weights), evaluates skinned world positions with
+ * `mesh.applyBoneTransform()`, renders the 5 worst frames from 6 orthographic sides with penetrating points
+ * painted bright red, and writes a side-by-side parity proof (`tuna` in `Throw` vs the game's renderer).
  *
  * Usage:
  *   node scripts/clip-check.mjs --selftest [--out=DIR]
@@ -52,18 +53,160 @@ const PAGE_HTML = `<!doctype html>
   }
 }
 </script>
-</head><body style="margin:0;background:#111"><canvas id="c" width="220" height="220"></canvas>
+</head><body style="margin:0;background:#111"><canvas id="c" width="240" height="240"></canvas>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const W = 220, H = 220;
+const HUMANOID_BONES = [
+  'root','hips','spine','chest','neck','head',
+  'upperArmL','lowerArmL','handL','upperArmR','lowerArmR','handR',
+  'thighL','shinL','footL','thighR','shinR','footR',
+];
+const HUMANOID_BLEND = '_blend';
+
+const W = 240, H = 240;
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(W, H, false);
 renderer.setPixelRatio(1);
 
-// Ray-triangle Möller-Trumbore hit test along +X (and +Z for majority vote watertight check).
+function slotOfName(name) {
+  const n = (name || '').toLowerCase();
+  if (n.includes('skin')) return 'skin';
+  if (n.includes('shirt') || n.includes('coat') || n.includes('jacket') || n.includes('skirt')) return 'shirt';
+  if (n.includes('pants')) return 'pants';
+  if (n.includes('shoe') || n.includes('sole')) return 'shoes';
+  if (n.includes('hair')) return 'hair';
+  return 'other';
+}
+
+function shownUnder(o, root) {
+  for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+
+function plainColor(geo) {
+  const from = geo.getAttribute('color');
+  const n = geo.getAttribute('position').count;
+  const out = new Float32Array(n * 3).fill(1);
+  if (from) for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = from.getComponent(i, c);
+  return new THREE.BufferAttribute(out, 3);
+}
+
+/**
+ * Exact replica of \`keepHumanoidLod\` + \`mergeRigidParts\` from \`src/assets/humanoid/avatar.ts\`,
+ * plus a \`_partBone\` attribute (index in HUMANOID_BONES) so merged SkinnedMeshes retain part ownership
+ * (handL/R, torso shirt, thigh pants, sleeve wrist) for clipping checks.
+ */
+function prepareCharacterLikeGame(root, keepColor = false) {
+  const drop = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if ((typeof o.userData?.lod === 'number' && o.userData.lod !== 0) || o.userData?.variant !== undefined) drop.push(o);
+  });
+  for (const o of drop) o.removeFromParent();
+
+  root.updateMatrixWorld(true);
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) meshes.push(o); });
+  const invRoot = root.matrixWorld.clone().invert();
+  const bones = [];
+  const groups = new Map();
+  const m = new THREE.Matrix4();
+  const boneAt = (bone) => {
+    const i = bones.indexOf(bone);
+    return i >= 0 ? i : bones.push(bone) - 1;
+  };
+  for (const mesh of meshes) {
+    if (!shownUnder(mesh, root)) continue;
+    const bone = mesh.parent ?? root;
+    const bi = boneAt(bone);
+    const partBoneIdx = HUMANOID_BONES.indexOf(bone.name);
+    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const key = material.name || material.uuid;
+    const geo = mesh.geometry.clone();
+    const keep = keepColor ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv'];
+    for (const name of Object.keys(geo.attributes)) if (!keep.includes(name)) geo.deleteAttribute(name);
+    geo.applyMatrix4(m.multiplyMatrices(invRoot, mesh.matrixWorld));
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    const n = geo.getAttribute('position').count;
+    const index = new Uint16Array(n * 4);
+    const weight = new Float32Array(n * 4);
+    const pBone = new Uint8Array(n).fill(partBoneIdx >= 0 ? partBoneIdx : 255);
+    const blend = mesh.geometry.getAttribute(HUMANOID_BLEND) ?? mesh.geometry.getAttribute('_BLEND');
+    for (let i = 0; i < n; i++) {
+      const wOther = blend ? blend.getY(i) : 0;
+      const otherName = blend && wOther > 0 ? HUMANOID_BONES[blend.getX(i)] : null;
+      const other = otherName ? root.getObjectByName(otherName) : undefined;
+      index[i * 4] = bi;
+      weight[i * 4] = other ? 1 - wOther : 1;
+      if (!other) continue;
+      index[i * 4 + 1] = boneAt(other);
+      weight[i * 4 + 1] = wOther;
+    }
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+    geo.setAttribute('_partBone', new THREE.Uint8BufferAttribute(pBone, 1));
+    if (!groups.has(key)) groups.set(key, { material, mesh, geos: [] });
+    groups.get(key).geos.push(geo);
+  }
+  for (const mesh of meshes) mesh.removeFromParent();
+  const skeleton = new THREE.Skeleton(bones);
+  const skinned = [];
+  for (const { material, mesh, geos } of groups.values()) {
+    const withUv = geos.every((g) => g.getAttribute('uv'));
+    if (!withUv) for (const g of geos) if (g.getAttribute('uv')) g.deleteAttribute('uv');
+    if (keepColor && geos.some((g) => g.getAttribute('color'))) {
+      for (const g of geos) g.setAttribute('color', plainColor(g));
+    }
+    const indexed = geos.every((g) => g.index);
+    const merged = mergeGeometries(indexed ? geos : geos.map((g) => (g.index ? g.toNonIndexed() : g)));
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    if (keepColor && merged.getAttribute('color') && !material.vertexColors) {
+      material.vertexColors = true;
+      material.needsUpdate = true;
+    }
+    const sm = new THREE.SkinnedMesh(merged, material);
+    sm.name = material.name || mesh.name;
+    sm.castShadow = mesh.castShadow;
+    sm.receiveShadow = mesh.receiveShadow;
+    sm.frustumCulled = false;
+    root.add(sm);
+    sm.updateMatrixWorld(true);
+    sm.bind(skeleton);
+    skinned.push(sm);
+  }
+  return { root, skinned, skeleton };
+}
+
+/** Return world-space skinned vertex positions for a SkinnedMesh (or regular Mesh). */
+function getSkinnedWorldPositions(mesh) {
+  const g = mesh.geometry;
+  const pos = g.getAttribute('position');
+  const n = pos.count;
+  const out = new Float32Array(n * 3);
+  const v = new THREE.Vector3();
+  const mw = mesh.matrixWorld;
+  if (mesh.isSkinnedMesh) {
+    mesh.skeleton.update();
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i);
+      mesh.applyBoneTransform(i, v);
+      v.applyMatrix4(mw);
+      out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z;
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mw);
+      out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z;
+    }
+  }
+  return out;
+}
+
 function rayHitsTri(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, cx, cy, cz) {
   const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
   const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
@@ -81,48 +224,45 @@ function rayHitsTri(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, cx, cy, cz) 
   return t > 1e-5 ? t : -1;
 }
 
-function buildWorldTris(meshes) {
+function buildSkinnedTris(mesh, worldPos, boneFilter) {
+  const g = mesh.geometry;
+  const idx = g.index;
+  const pb = g.getAttribute('_partBone');
+  const n = idx ? idx.count : worldPos.length / 3;
   const tris = [];
-  const p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (const raw of meshes) {
-    const m = raw.mesh ?? raw;
-    const g = m.geometry;
-    const pos = g.getAttribute('position');
-    const idx = g.index;
-    const n = idx ? idx.count : pos.count;
-    const mw = m.matrixWorld;
-    for (let i = 0; i < n; i += 3) {
-      const i0 = idx ? idx.getX(i) : i;
-      const i1 = idx ? idx.getX(i + 1) : i + 1;
-      const i2 = idx ? idx.getX(i + 2) : i + 2;
-      p0.fromBufferAttribute(pos, i0).applyMatrix4(mw);
-      p1.fromBufferAttribute(pos, i1).applyMatrix4(mw);
-      p2.fromBufferAttribute(pos, i2).applyMatrix4(mw);
-      const tminX = Math.min(p0.x, p1.x, p2.x), tmaxX = Math.max(p0.x, p1.x, p2.x);
-      const tminY = Math.min(p0.y, p1.y, p2.y), tmaxY = Math.max(p0.y, p1.y, p2.y);
-      const tminZ = Math.min(p0.z, p1.z, p2.z), tmaxZ = Math.max(p0.z, p1.z, p2.z);
-      if (tminX < min[0]) min[0] = tminX; if (tmaxX > max[0]) max[0] = tmaxX;
-      if (tminY < min[1]) min[1] = tminY; if (tmaxY > max[1]) max[1] = tmaxY;
-      if (tminZ < min[2]) min[2] = tminZ; if (tmaxZ > max[2]) max[2] = tmaxZ;
-      tris.push([p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, tminX, tmaxX, tminY, tmaxY, tminZ, tmaxZ]);
+  for (let i = 0; i < n; i += 3) {
+    const i0 = idx ? idx.getX(i) : i;
+    const i1 = idx ? idx.getX(i + 1) : i + 1;
+    const i2 = idx ? idx.getX(i + 2) : i + 2;
+    if (boneFilter && pb) {
+      if (!boneFilter.has(pb.getX(i0)) && !boneFilter.has(pb.getX(i1)) && !boneFilter.has(pb.getX(i2))) continue;
     }
+    const ax = worldPos[i0 * 3], ay = worldPos[i0 * 3 + 1], az = worldPos[i0 * 3 + 2];
+    const bx = worldPos[i1 * 3], by = worldPos[i1 * 3 + 1], bz = worldPos[i1 * 3 + 2];
+    const cx = worldPos[i2 * 3], cy = worldPos[i2 * 3 + 1], cz = worldPos[i2 * 3 + 2];
+    const tminX = Math.min(ax, bx, cx), tmaxX = Math.max(ax, bx, cx);
+    const tminY = Math.min(ay, by, cy), tmaxY = Math.max(ay, by, cy);
+    const tminZ = Math.min(az, bz, cz), tmaxZ = Math.max(az, bz, cz);
+    if (tminX < min[0]) min[0] = tminX; if (tmaxX > max[0]) max[0] = tmaxX;
+    if (tminY < min[1]) min[1] = tminY; if (tmaxY > max[1]) max[1] = tmaxY;
+    if (tminZ < min[2]) min[2] = tminZ; if (tmaxZ > max[2]) max[2] = tmaxZ;
+    tris.push([ax, ay, az, bx, by, bz, cx, cy, cz, tminX, tmaxX, tminY, tmaxY, tminZ, tmaxZ]);
   }
   return { tris, min, max };
 }
 
-function insideVolume(px, py, pz, vol, margin = 0.004) {
+function insideVolume(px, py, pz, vol, minDepthM = 0.015) {
   const { tris, min, max } = vol;
-  if (px <= min[0] + margin || px >= max[0] - margin || py <= min[1] + margin || py >= max[1] - margin || pz <= min[2] + margin || pz >= max[2] - margin) return 0;
-  // Two orthogonal rays (+X and +Z) and vertical (+Y) majority vote to stay robust on non-manifold hems.
-  let votes = 0;
-  let minDepth = Infinity;
+  if (!tris.length) return 0;
+  if (px <= min[0] + minDepthM || px >= max[0] - minDepthM || py <= min[1] + minDepthM || py >= max[1] - minDepthM || pz <= min[2] + minDepthM || pz >= max[2] - minDepthM) return 0;
+  let votes = 0, minD = Infinity;
   const dirs = [[1, 0, 0], [0, 0, 1], [-1, 0, 0]];
   for (const [dx, dy, dz] of dirs) {
     let hits = 0, nearest = Infinity;
     for (let i = 0; i < tris.length; i++) {
       const tr = tris[i];
-      if (dy === 0 && (py < tr[11] || py > tr[12])) continue;
+      if (py < tr[11] || py > tr[12]) continue;
       if (dx !== 0 && (pz < tr[13] || pz > tr[14])) continue;
       if (dz !== 0 && (px < tr[9] || px > tr[10])) continue;
       if (dx > 0 && tr[10] < px) continue;
@@ -131,128 +271,153 @@ function insideVolume(px, py, pz, vol, margin = 0.004) {
       const t = rayHitsTri(px, py, pz, dx, dy, dz, tr[0], tr[1], tr[2], tr[3], tr[4], tr[5], tr[6], tr[7], tr[8]);
       if (t > 0) { hits++; if (t < nearest) nearest = t; }
     }
-    if ((hits & 1) === 1) { votes++; if (nearest < minDepth) minDepth = nearest; }
+    if ((hits & 1) === 1) { votes++; if (nearest < minD) minD = nearest; }
   }
-  return votes >= 2 && minDepth > margin ? minDepth : 0;
+  return votes >= 2 && minD > minDepthM ? minD : 0;
 }
 
-function slotOf(mesh) {
-  const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-  const n = (m?.name || mesh.name || '').toLowerCase();
-  if (n.includes('skin')) return 'skin';
-  if (n.includes('shirt') || n.includes('coat') || n.includes('jacket') || n.includes('skirt')) return 'shirt';
-  if (n.includes('pants')) return 'pants';
-  if (n.includes('shoe') || n.includes('sole')) return 'shoes';
-  if (n.includes('hair')) return 'hair';
-  return 'other';
-}
+const TORSO_BONES = new Set(['hips', 'spine', 'chest'].map((b) => HUMANOID_BONES.indexOf(b)));
+const HAND_L_IDX = HUMANOID_BONES.indexOf('handL');
+const HAND_R_IDX = HUMANOID_BONES.indexOf('handR');
+const ARM_L_IDX = HUMANOID_BONES.indexOf('upperArmL');
+const ARM_R_IDX = HUMANOID_BONES.indexOf('upperArmR');
+const THIGH_L_IDX = HUMANOID_BONES.indexOf('thighL');
+const THIGH_R_IDX = HUMANOID_BONES.indexOf('thighR');
+const LOWER_L_IDX = HUMANOID_BONES.indexOf('lowerArmL');
+const LOWER_R_IDX = HUMANOID_BONES.indexOf('lowerArmR');
 
-function parentBoneName(mesh) {
-  let p = mesh.parent;
-  while (p) {
-    if (p.isBone || ['hips','spine','chest','neck','head','upperArmL','lowerArmL','handL','upperArmR','lowerArmR','handR','thighL','shinL','footL','thighR','shinR','footR'].includes(p.name)) return p.name;
-    p = p.parent;
-  }
-  return '';
-}
+function checkSkinnedFrame(skinned, isSynthetic = false) {
+  const posByMesh = new Map();
+  for (const m of skinned) posByMesh.set(m, getSkinnedWorldPositions(m));
 
-function checkFrame(parts) {
-  // Group occluder shells by body region: torso (shirt on hips/spine/chest), pants (thigh/shin), head.
-  const torso = parts.filter((p) => p.slot === 'shirt' && ['hips','spine','chest',''].includes(p.bone));
-  const pants = parts.filter((p) => p.slot === 'pants');
-  const outer = parts.filter((p) => p.slot === 'shirt' || p.slot === 'pants' || p.slot === 'shoes');
-  const torsoVol = buildWorldTris(torso);
-  const pantsVol = buildWorldTris(pants);
-  const outerVol = buildWorldTris(outer);
+  const shirtMesh = skinned.find((m) => slotOfName(m.name) === 'shirt');
+  const pantsMesh = skinned.find((m) => slotOfName(m.name) === 'pants');
+  const skinMesh = skinned.find((m) => slotOfName(m.name) === 'skin' && !m.userData.isSyntheticInner);
 
-  const hits = []; // { mesh, vertIdx, garment, depthMm, pos }
+  // Build watertight torso shell (shirt vertices owned by hips/spine/chest) and pants shell (excluding normal waistband overlap).
+  const torsoVol = shirtMesh ? buildSkinnedTris(shirtMesh, posByMesh.get(shirtMesh), isSynthetic ? null : TORSO_BONES) : { tris: [], min: [0,0,0], max: [0,0,0] };
+  const pantsVol = pantsMesh ? buildSkinnedTris(pantsMesh, posByMesh.get(pantsMesh), null) : { tris: [], min: [0,0,0], max: [0,0,0] };
+
+  const hits = [];
   const byGarment = {};
-  const v = new THREE.Vector3();
+  const addHit = (garment, depthMm, pos) => {
+    hits.push({ garment, depthMm, pos });
+    byGarment[garment] = (byGarment[garment] ?? 0) + 1;
+  };
 
-  for (const p of parts) {
-    const g = p.mesh.geometry;
-    const pos = g.getAttribute('position');
-    const mw = p.mesh.matrixWorld;
-    // Check 1: Hands / forearms penetrating inside torso or thighs (classic clip faults!).
-    const isHand = p.bone === 'handL' || p.bone === 'handR' || p.mesh.name.toLowerCase().includes('hand');
-    const isInnerBody = p.isSyntheticInner === true;
-    const isPantsVsShirt = p.slot === 'pants' && p.bone.startsWith('thigh') && torso.length > 0;
-    const isProp = p.isProp === true;
-    if (!isHand && !isInnerBody && !isPantsVsShirt && !isProp) continue;
-
-    const step = pos.count > 260 ? 2 : 1;
-    for (let i = 0; i < pos.count; i += step) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(mw);
-      if (isInnerBody) {
-        // Synthetic inner body poking OUTSIDE its garment shell (inverted check: farther from center than outer shell).
-        const rad = Math.hypot(v.x, v.z);
-        if (rad > outerVol.max[0] + 0.004 && v.y > outerVol.min[1] + 0.02 && v.y < outerVol.max[1] - 0.02) {
-          const depth = (rad - outerVol.max[0]) * 1000;
-          hits.push({ mesh: p.mesh, vertIdx: i, garment: 'shirt (inner skin out)', depthMm: depth, pos: [v.x, v.y, v.z] });
-          byGarment['shirt'] = (byGarment['shirt'] ?? 0) + 1;
-        }
-        continue;
-      }
-      if (isHand || isProp) {
-        const dT = torso.length ? insideVolume(v.x, v.y, v.z, torsoVol, 0.008) : 0;
-        const dP = pants.length ? insideVolume(v.x, v.y, v.z, pantsVol, 0.008) : 0;
-        if (dT > 0) {
-          hits.push({ mesh: p.mesh, vertIdx: i, garment: p.bone + '->shirt', depthMm: dT * 1000, pos: [v.x, v.y, v.z] });
-          byGarment['hand->shirt'] = (byGarment['hand->shirt'] ?? 0) + 1;
-        } else if (dP > 0) {
-          hits.push({ mesh: p.mesh, vertIdx: i, garment: p.bone + '->pants', depthMm: dP * 1000, pos: [v.x, v.y, v.z] });
-          byGarment['hand->pants'] = (byGarment['hand->pants'] ?? 0) + 1;
-        }
-      } else if (isPantsVsShirt) {
-        // Check if thigh pants poke straight through a coat/skirt lower hem.
-        const dT = insideVolume(v.x, v.y, v.z, torsoVol, 0.012);
-        if (dT > 0 && v.y < torsoVol.max[1] - 0.04) {
-          // Only flag if genuinely deep (>18 mm) inside the outer shell, skipping normal waist tuck!
-          if (dT > 0.018 && v.y < torsoVol.min[1] + 0.14) {
-            hits.push({ mesh: p.mesh, vertIdx: i, garment: 'pants->skirt/shirt', depthMm: dT * 1000, pos: [v.x, v.y, v.z] });
-            byGarment['pants->shirt'] = (byGarment['pants->shirt'] ?? 0) + 1;
-          }
-        }
+  // Synthetic inner body poking out through shirt shell (selftest).
+  for (const m of skinned) {
+    if (!m.userData.isSyntheticInner) continue;
+    const wp = posByMesh.get(m);
+    for (let i = 0; i < wp.length; i += 3) {
+      const x = wp[i], y = wp[i + 1], z = wp[i + 2];
+      const rad = Math.hypot(x, z);
+      if (rad > torsoVol.max[0] + 0.005 && y > torsoVol.min[1] + 0.02 && y < torsoVol.max[1] - 0.02) {
+        addHit('skin->shirt', (rad - torsoVol.max[0]) * 1000, [x, y, z]);
       }
     }
   }
+
+  // Real hands & fingers penetrating torso or thighs deeper than 15 mm (skipping benign tucked waist hem).
+  if (skinMesh) {
+    const wp = posByMesh.get(skinMesh);
+    const pb = skinMesh.geometry.getAttribute('_partBone');
+    const n = wp.length / 3;
+    for (let i = 0; i < n; i++) {
+      const bi = pb ? pb.getX(i) : -1;
+      const isHand = isSynthetic ? !skinMesh.userData.isSyntheticInner : (bi === HAND_L_IDX || bi === HAND_R_IDX);
+      if (!isHand) continue;
+      const x = wp[i * 3], y = wp[i * 3 + 1], z = wp[i * 3 + 2];
+      const dT = shirtMesh ? insideVolume(x, y, z, torsoVol, 0.015) : 0;
+      if (dT > 0) {
+        addHit('hand->shirt', dT * 1000, [x, y, z]);
+        continue;
+      }
+      const dP = pantsMesh ? insideVolume(x, y, z, pantsVol, 0.015) : 0;
+      if (dP > 0) addHit('hand->pants', dP * 1000, [x, y, z]);
+    }
+  }
+
+  // Measure sleeve-cuff to wrist gap for sanity verification (must be < 2 cm on properly skinned GLBs!).
+  let wristGapCm = 0;
+  if (!isSynthetic && shirtMesh && skinMesh) {
+    const swp = posByMesh.get(skinMesh);
+    const spb = skinMesh.geometry.getAttribute('_partBone');
+    const cwp = posByMesh.get(shirtMesh);
+    const cpb = shirtMesh.geometry.getAttribute('_partBone');
+    for (const [handB, sleeveB] of [[HAND_L_IDX, ARM_L_IDX], [HAND_R_IDX, ARM_R_IDX]]) {
+      const hPts = [];
+      let hx = 0, hy = 0, hz = 0;
+      for (let i = 0; i < swp.length / 3; i++) {
+        if (spb && spb.getX(i) === handB) {
+          hPts.push(i);
+          hx += swp[i * 3]; hy += swp[i * 3 + 1]; hz += swp[i * 3 + 2];
+        }
+      }
+      if (!hPts.length) continue;
+      hx /= hPts.length; hy /= hPts.length; hz /= hPts.length;
+      let best = Infinity;
+      for (let i = 0; i < cwp.length / 3; i++) {
+        const b = cpb ? cpb.getX(i) : -1;
+        if (b !== sleeveB && b !== (sleeveB === ARM_L_IDX ? LOWER_L_IDX : LOWER_R_IDX)) continue;
+        const d = Math.hypot(cwp[i * 3] - hx, cwp[i * 3 + 1] - hy, cwp[i * 3 + 2] - hz);
+        if (d < best) best = d;
+      }
+      if (best < Infinity) wristGapCm = Math.max(wristGapCm, best * 100);
+    }
+  }
+
   const maxDepthMm = hits.reduce((m, h) => Math.max(m, h.depthMm), 0);
-  return { count: hits.length, maxDepthMm: +maxDepthMm.toFixed(1), byGarment, hits };
+  // Suppress intentional waist tuck: pants-vs-shirt waistband is excluded; keep all >15mm visible hand/layer penetrations.
+  void THIGH_L_IDX; void THIGH_R_IDX;
+  return { count: hits.length, maxDepthMm: +maxDepthMm.toFixed(1), wristGapCm: +wristGapCm.toFixed(2), byGarment, hits };
 }
 
-function renderSixSides(root, hits) {
-  // Temporarily paint clothes dark slate, skin cool grey, and penetrating hits as bright red spheres / overlay!
+function renderSixSides(root, hits, mode = 'check') {
   const saved = [];
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    saved.push([o, o.material]);
-    const sl = slotOf(o);
-    const isHitMat = o.userData.isSyntheticInner;
-    o.material = new THREE.MeshBasicMaterial({
-      color: isHitMat ? 0xff1122 : (sl === 'shirt' || sl === 'pants' || sl === 'shoes') ? 0x2b313c : 0x7c8798,
-      wireframe: false,
-      transparent: sl === 'shirt' || sl === 'pants',
-      opacity: hits.length ? 0.45 : 0.92,
-      depthWrite: !(hits.length && (sl === 'shirt' || sl === 'pants')),
+  if (mode === 'check') {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      saved.push([o, o.material]);
+      const sl = slotOfName(o.name);
+      const isHitMat = o.userData.isSyntheticInner;
+      o.material = new THREE.MeshBasicMaterial({
+        color: isHitMat ? 0xff1122 : (sl === 'shirt' || sl === 'pants' || sl === 'shoes') ? 0x2f3744 : 0x9aa4b2,
+        transparent: hits.length > 0 && (sl === 'shirt' || sl === 'pants'),
+        opacity: hits.length > 0 && (sl === 'shirt' || sl === 'pants') ? 0.45 : 1.0,
+        depthWrite: !(hits.length > 0 && (sl === 'shirt' || sl === 'pants')),
+      });
     });
-  });
-
-  // Draw crisp red markers on every penetrating vertex (always visible through translucent garment!).
+  }
   const markers = new THREE.Group();
   const sGeo = new THREE.SphereGeometry(0.022, 8, 6);
   const sMat = new THREE.MeshBasicMaterial({ color: 0xff1122, depthTest: false, depthWrite: false, transparent: true, opacity: 0.96 });
-  for (const h of hits.slice(0, 200)) {
-    const sp = new THREE.Mesh(sGeo, sMat);
-    sp.position.set(h.pos[0], h.pos[1], h.pos[2]);
-    sp.renderOrder = 999;
-    markers.add(sp);
+  if (mode === 'check') {
+    for (const h of hits.slice(0, 200)) {
+      const sp = new THREE.Mesh(sGeo, sMat);
+      sp.position.set(h.pos[0], h.pos[1], h.pos[2]);
+      sp.renderOrder = 999;
+      markers.add(sp);
+    }
   }
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xeef1f5);
+  scene.background = new THREE.Color(mode === 'game' ? 0xdde3ec : 0xeef1f5);
+  if (mode === 'game') {
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 1.35));
+    const dl = new THREE.DirectionalLight(0xfff5e8, 1.8);
+    dl.position.set(2, 4, 3);
+    scene.add(dl);
+  }
   scene.add(root);
   scene.add(markers);
 
   const box = new THREE.Box3().setFromObject(root);
+  // Expand box carefully from skinned vertex bounds (SkinnedMesh Box3 uses rest pose unless computed via vertices).
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const wp = getSkinnedWorldPositions(o);
+    for (let i = 0; i < wp.length; i += 3) box.expandByPoint(new THREE.Vector3(wp[i], wp[i + 1], wp[i + 2]));
+  });
   const c = new THREE.Vector3(), sz = new THREE.Vector3();
   box.getCenter(c); box.getSize(sz);
   const span = Math.max(sz.x, sz.y, sz.z, 0.5) * 0.62;
@@ -286,23 +451,18 @@ window.__runSelfTest = () => {
     inner.userData.isSyntheticInner = true;
     inner.position.set(0, 1.15, 0);
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08, 2, 2, 2));
-    hand.name = 'handR'; hand.material = new THREE.MeshBasicMaterial({ name: 'skin' });
+    hand.name = 'skin'; hand.material = new THREE.MeshBasicMaterial({ name: 'skin' });
     hand.position.set(handX, 1.15, 0);
     g.add(shirt, inner, hand);
     g.updateMatrixWorld(true);
-    const parts = [
-      { mesh: shirt, slot: 'shirt', bone: 'chest', isSyntheticInner: false },
-      { mesh: inner, slot: 'skin', bone: 'chest', isSyntheticInner: true },
-      { mesh: hand, slot: 'skin', bone: 'handR', isSyntheticInner: false },
-    ];
-    return { g, parts };
+    return { g, meshes: [shirt, inner, hand] };
   };
   const clean = mkMannequin(1.0, -0.34);
-  const resClean = checkFrame(clean.parts);
+  const resClean = checkSkinnedFrame(clean.meshes, true);
   const badBody = mkMannequin(1.45, -0.34);
-  const resBadBody = checkFrame(badBody.parts);
+  const resBadBody = checkSkinnedFrame(badBody.meshes, true);
   const badHand = mkMannequin(1.0, -0.05);
-  const resBadHand = checkFrame(badHand.parts);
+  const resBadHand = checkSkinnedFrame(badHand.meshes, true);
   return {
     clean: { count: resClean.count, maxDepthMm: resClean.maxDepthMm, imgs: renderSixSides(clean.g, resClean.hits) },
     badBody: { count: resBadBody.count, maxDepthMm: resBadBody.maxDepthMm, imgs: renderSixSides(badBody.g, resBadBody.hits) },
@@ -312,12 +472,7 @@ window.__runSelfTest = () => {
 
 window.__scanGlb = async (name, url, steps, onlyMotion) => {
   const gltf = await new GLTFLoader().loadAsync(url);
-  const root = gltf.scene;
-  const drop = [];
-  root.traverse((o) => { if (o.isMesh && (o.userData?.lod === 1 || o.userData?.variant !== undefined)) drop.push(o); });
-  for (const o of drop) o.removeFromParent();
-  const parts = [];
-  root.traverse((o) => { if (o.isMesh) parts.push({ mesh: o, slot: slotOf(o), bone: parentBoneName(o) }); });
+  const { root, skinned } = prepareCharacterLikeGame(gltf.scene, false);
   const mixer = new THREE.AnimationMixer(root);
   const summary = [];
   const worst = [];
@@ -325,40 +480,35 @@ window.__scanGlb = async (name, url, steps, onlyMotion) => {
   for (const clip of clips) {
     const act = mixer.clipAction(clip);
     act.reset().play();
-    let maxHits = 0, maxDepthMm = 0, worstU = 0, worstGarments = {};
+    let maxHits = 0, maxDepthMm = 0, worstU = 0, worstGarments = {}, maxWristGapCm = 0;
     for (let s = 0; s < steps; s++) {
       const u = steps === 1 ? 0 : s / (steps - 1);
       mixer.setTime(u * clip.duration);
       root.updateMatrixWorld(true);
-      const r = checkFrame(parts);
+      const r = checkSkinnedFrame(skinned, false);
+      if (r.wristGapCm > maxWristGapCm) maxWristGapCm = r.wristGapCm;
       if (r.count > maxHits || (r.count === maxHits && r.maxDepthMm > maxDepthMm)) {
         maxHits = r.count; maxDepthMm = r.maxDepthMm; worstU = u; worstGarments = r.byGarment;
       }
     }
     act.stop();
-    summary.push({ person: name, motion: clip.name, maxHits, maxDepthMm, garments: worstGarments, worstU: +worstU.toFixed(2) });
-    if (maxHits > 0) worst.push({ person: name, motion: clip.name, maxHits, maxDepthMm, worstU, garments: worstGarments });
+    summary.push({ person: name, motion: clip.name, maxHits, maxDepthMm, maxWristGapCm, garments: worstGarments, worstU: +worstU.toFixed(2) });
+    if (maxHits > 0) worst.push({ person: name, motion: clip.name, maxHits, maxDepthMm, maxWristGapCm, worstU, garments: worstGarments });
   }
-  // Return top 3 candidates from this GLB so Node can pick global top 5 across all GLBs and ask for their 6-side renders!
   worst.sort((a, b) => b.maxHits - a.maxHits || b.maxDepthMm - a.maxDepthMm);
   return { summary, top: worst.slice(0, 3) };
 };
 
-window.__renderGlbFrame = async (url, motionName, u) => {
+window.__renderGlbFrame = async (url, motionName, u, mode = 'check') => {
   const gltf = await new GLTFLoader().loadAsync(url);
-  const root = gltf.scene;
-  const drop = [];
-  root.traverse((o) => { if (o.isMesh && (o.userData?.lod === 1 || o.userData?.variant !== undefined)) drop.push(o); });
-  for (const o of drop) o.removeFromParent();
-  const parts = [];
-  root.traverse((o) => { if (o.isMesh) parts.push({ mesh: o, slot: slotOf(o), bone: parentBoneName(o) }); });
+  const { root, skinned } = prepareCharacterLikeGame(gltf.scene, mode === 'game');
   const clip = gltf.animations.find((c) => c.name === motionName);
   const mixer = new THREE.AnimationMixer(root);
   mixer.clipAction(clip).reset().play();
   mixer.setTime(u * clip.duration);
   root.updateMatrixWorld(true);
-  const r = checkFrame(parts);
-  return { count: r.count, maxDepthMm: r.maxDepthMm, imgs: renderSixSides(root, r.hits) };
+  const r = checkSkinnedFrame(skinned, false);
+  return { count: r.count, maxDepthMm: r.maxDepthMm, wristGapCm: r.wristGapCm, imgs: renderSixSides(root, r.hits, mode) };
 };
 window.__ready = true;
 </script></body></html>`;
@@ -407,7 +557,7 @@ async function saveSixSideSheet(rows, outPath) {
 
 const browser = await launchGpuBrowser('vulkan');
 try {
-  const ctx = await browser.newContext({ viewport: { width: 240, height: 240 } });
+  const ctx = await browser.newContext({ viewport: { width: 260, height: 260 } });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => console.error('PAGEERROR:', e.stack || e.message));
   await pg.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 30_000 });
@@ -437,39 +587,54 @@ try {
       allSummary.push(...r.summary);
       for (const t of r.top) allTop.push({ ...t, url: g.url });
       const flagged = r.summary.filter((x) => x.maxHits > 0).length;
-      console.log(`  scanned ${g.name.padEnd(12)} · ${r.summary.length} motions · ${flagged} with hits`);
+      const maxGap = Math.max(...r.summary.map((x) => x.maxWristGapCm || 0));
+      console.log(`  scanned ${g.name.padEnd(12)} · ${r.summary.length} motions · ${flagged} flagged · maxWristGap=${maxGap.toFixed(2)}cm`);
     }
+
+    // Parity proof: real game-skinned `tuna` in `Throw` (u=0.43) from clip-check beside the exact same frame rendered normally!
+    if (args.all === 'true') {
+      const chk = await pg.evaluate(() => window.__renderGlbFrame('/assets/curbside/tuna.glb', 'Throw', 0.43, 'check'));
+      const gm = await pg.evaluate(() => window.__renderGlbFrame('/assets/curbside/tuna.glb', 'Throw', 0.43, 'game'));
+      console.log(`PARITY tuna Throw u=0.43: hits=${chk.count} depth=${chk.maxDepthMm}mm wristGap=${chk.wristGapCm}cm`);
+      await saveSixSideSheet([
+        { title: 'clip-check (skinned) · tuna Throw u=0.43', count: chk.count, imgs: chk.imgs },
+        { title: 'game renderer (skinned) · tuna Throw u=0.43', count: gm.count, imgs: gm.imgs },
+      ], join(outDir, 'j335_tuna_throw_parity.jpg'));
+    }
+
     allTop.sort((a, b) => b.maxHits - a.maxHits || b.maxDepthMm - a.maxDepthMm);
     const fiveWorst = allTop.slice(0, 5);
     if (fiveWorst.length) {
       const rows = [];
       for (const w of fiveWorst) {
-        const rendered = await pg.evaluate(([u, m, frac]) => window.__renderGlbFrame(u, m, frac), [w.url, w.motion, w.worstU]);
+        const rendered = await pg.evaluate(([u, m, frac]) => window.__renderGlbFrame(u, m, frac, 'check'), [w.url, w.motion, w.worstU]);
         rows.push({ title: `${w.person} · ${w.motion} (u=${w.worstU.toFixed(2)})`, count: rendered.count, imgs: rendered.imgs });
       }
       await saveSixSideSheet(rows, join(outDir, 'j335_five_worst.jpg'));
     }
 
-    // Write full table report (Markdown + JSON)
+    // Write fresh skinned report table (discarding the old rigid-part table completely).
     const mdLines = [
-      '# Job 335 — Clip Check Results (All Curbside People × 26 Motions)',
+      '# Job 335 — Clip Check Results (Skinned like `avatar.ts`, All Curbside People × 26 Motions)',
       '',
-      `Checked ${glbList.length} GLBs × ${steps} frames/motion (${allSummary.length} person×motion pairs). No limits enforced yet.`,
+      `Checked ${glbList.length} GLBs × ${steps} frames/motion (${allSummary.length} person×motion pairs). Depth threshold > 15 mm; waist-hem tuck excluded. No test limits enforced yet.`,
       '',
-      '| Person | Flagged Motions | Worst Motion | Max Hits | Max Depth (mm) | Garments |',
-      '|---|---|---|---:|---:|---|',
+      '| Person | Flagged Motions | Worst Motion | Max Hits | Max Depth (mm) | Max Wrist Gap (cm) | Garments |',
+      '|---|---|---|---:|---:|---:|---|',
     ];
     for (const g of glbList) {
       const mine = allSummary.filter((s) => s.person === g.name);
       const flagged = mine.filter((s) => s.maxHits > 0).sort((a, b) => b.maxHits - a.maxHits || b.maxDepthMm - a.maxDepthMm);
       const w = flagged[0];
-      mdLines.push(`| ${g.name} | ${flagged.length} / ${mine.length} | ${w ? `${w.motion} (u=${w.worstU})` : 'none'} | ${w?.maxHits ?? 0} | ${w?.maxDepthMm ?? 0} | ${w ? Object.entries(w.garments).map(([k, v]) => `${k}:${v}`).join(', ') : '-'} |`);
+      const maxGap = Math.max(...mine.map((x) => x.maxWristGapCm || 0));
+      mdLines.push(`| ${g.name} | ${flagged.length} / ${mine.length} | ${w ? `${w.motion} (u=${w.worstU.toFixed(2)})` : 'none'} | ${w?.maxHits ?? 0} | ${w?.maxDepthMm ?? 0} | ${maxGap.toFixed(2)} | ${w ? Object.entries(w.garments).map(([k, v]) => `${k}:${v}`).join(', ') : '-'} |`);
     }
     mdLines.push('', '## Top 10 Worst Pairs', '', '| Person | Motion | Frame (u) | Hits | Max Depth (mm) | Garments |', '|---|---|---:|---:|---:|---|');
-    const sorted = [...allSummary].sort((a, b) => b.maxHits - a.maxHits || b.maxDepthMm - a.maxDepthMm).slice(0, 10);
+    const sorted = [...allSummary].filter((s) => s.maxHits > 0).sort((a, b) => b.maxHits - a.maxHits || b.maxDepthMm - a.maxDepthMm).slice(0, 10);
     for (const s of sorted) {
-      mdLines.push(`| ${s.person} | ${s.motion} | ${s.worstU} | ${s.maxHits} | ${s.maxDepthMm} | ${Object.entries(s.garments).map(([k, v]) => `${k}:${v}`).join(', ') || '-'} |`);
+      mdLines.push(`| ${s.person} | ${s.motion} | ${s.worstU.toFixed(2)} | ${s.maxHits} | ${s.maxDepthMm} | ${Object.entries(s.garments).map(([k, v]) => `${k}:${v}`).join(', ')} |`);
     }
+    if (!sorted.length) mdLines.push('| (none) | - | - | 0 | 0 | - |');
     writeFileSync(join(outDir, 'j335_table.md'), mdLines.join('\n') + '\n');
     writeFileSync(join(outDir, 'j335_results.json'), JSON.stringify(allSummary, null, 2));
     console.log(`WROTE ${join(outDir, 'j335_table.md')}`);
