@@ -129,18 +129,23 @@ export function subtree(doc: Layout, ids: Set<string>) {
   return all.filter((n) => found.has(n.id));
 }
 export function duplicate(doc: Layout, ids: Set<string>) {
-  const group = subtree(doc, ids);
+  return paste(doc, subtree(doc, ids));
+}
+export function paste(doc: Layout, group: Item[], offset = 0.6) {
+  const existing = new Set(nodes(doc).map(n => n.id));
+  const chosen: string[] = [];
   const keys = new Map(group.map((n) => [n.id, uid()]));
   const copies = structuredClone(group);
   for (const n of copies) {
     n.id = keys.get(n.id)!;
     if (n.parent !== null && keys.has(n.parent)) n.parent = keys.get(n.parent)!;
     else {
-      n.position[0] += 0.6;
-      n.name = label(n) + ' copy';
+      if (n.parent !== null && !existing.has(n.parent)) throw Error('The original parent was removed. Copy the group again.');
+      chosen.push(n.id);
+      n.position[0] += offset;
+      n.name = label(n).slice(0, 58) + ' copy';
     }
   }
-  const chosen = roots(doc, ids).map((n) => keys.get(n.id)!);
   setNodes(doc, [...nodes(doc), ...copies]);
   return chosen;
 }
