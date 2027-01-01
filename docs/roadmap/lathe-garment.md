@@ -1,5 +1,39 @@
 # Job 415 · Mannequin, Separate Garments & Triangle Zones (`feat/lathe-garment-1`)
 
+## Second Pass (`scripts/lathe/garment_v2.py` — per `c8b266926`)
+
+Rebuilt all three garments directly from the **clothed** `crane-operator.glb` (preserving real folds, pockets, collar, rolled sleeves, and sculpted solid-sole work boots), keeping the approved `mannequin.glb` and `crane-operator-skin-mask.png` untouched:
+
+- **(a) Clothed source:** `shirt.glb`, `overalls.glb`, and `boots.glb` are cut from `docs/proof/j412/crane-operator/crane-operator.glb` aligned onto `mannequin.glb` (`scale=0.99463`, `Δ=[1.0, 0.0, -4.9] mm`), with vertex skinning weights synced to nearest mannequin vertices via `cKDTree` so `Walk`, `Run`, `Ride`, and `Cheer` deform in lockstep (zero knee/thigh/hip poke-through!).
+- **(b) Smooth iso-contour cutting:** per-vertex scalar mask fields smoothed 2–3 Laplacian passes over welded XYZ topology and cut **through triangles at `0.5`** (marching triangles, zero jagged whole-triangle teeth).
+- **(c) Folded `8.5–9.0 mm` open edges:** `385` boot collar edges, `352` overalls hem/bib/cuff edges, `505` clothed shirt edges + `2,014` under-bib fill edges folded inward along welded normals for real solid thickness.
+- **(d) Separate smooth X-straps:** painted shoulder-strap remnants stripped; added two closed Catmull-Rom indigo denim webbing straps (`38 × 7 mm`) crossing into an X on the upper back, with front brass buckles & rivet buttons bound to `chest`/`spine`.
+- **(e) Plain shirt fill under bib:** filled from mannequin `body` + `body-skin` (`+5.5 mm`, zero bandeau peek on `Shirt alone`), textured with a calm flat uniform gray cotton swatch (zero woven stripes, flat normal map).
+- **(f) Solid-sole boots:** sculpted work boots cut at `y ≈ 0.184 m` with flat rubber lug sole (`+12 mm` forward toe-box clearance, stray denim pixels scrubbed to worn brown leather).
+
+| File | Size | Tris | `hides` |
+| --- | ---: | ---: | --- |
+| `boots.glb` | `486.9 KB` | `4,093` | `['footL', 'footR']` |
+| `overalls.glb` | `939.7 KB` | `14,708` | `['thighLowerL', 'thighLowerR', 'thighUpperL', 'thighUpperR']` |
+| `shirt.glb` | `999.1 KB` | `17,638` | `[]` |
+
+### Proof Sheets (`docs/proof/j415/`, Quadro P1000 WebGPU, `errs: []`)
+- `whole_vs_dressed.png` — `Idle`, `Walk`, `Run`, `Ride`, `Cheer` (front + side, zero thigh/knee/hip poke-through!).
+- `garments_and_hems.png` — `Mannequin`, `Shirt`, `Overalls`, `Boots`, `Overalls + Boots`, plus hem/sit close-ups.
+- `closeups_06m.png` — **0.6 m close-ups:** Straps Front, Straps Back X, Sleeve Edge, Ankle Cuff, Boot Front-3/4, Boot Sole Side.
+- `skin_tones_mask.png` — CPU-only skin-tone swap (unchanged).
+
+### Honest Remaining `0.6 m` Minor Nits
+- `Boot Front-3/4` & `Boot Sole Side (0.6m)`: a tiny orange sliver of the mannequin's pinky toe peeks right at the lower front-outer sole rim (the toe-box push was `+Z` only, and `render_j415.mjs` renders without applying `hides: ['footL', 'footR']`).
+- `Straps Front (0.6m)`: a small folded denim/shirt seam crease shows at center-top of the front bib between the brass buckles; slightly higher collar curve on the flat shirt fill sits above the sculpted collar notch.
+- `Straps Back X (0.6m)`: faint thin pale seam line beside the upper back shoulder blades where the flat fill meets the clothed shirt.
+- `Overalls alone`: small bandeau top edge remains visible above the bib when worn with no shirt (`coverAlwaysOn: true`).
+- Cross-build transfer pending Job 418 (`bodies.py`).
+
+---
+
+## First Pass (`scripts/lathe/garment.py`)
+
 Built with `scripts/lathe/garment.py` from `crane-operator-skin` (`docs/lathe/crane-operator-skin` on `feat/lathe-drawings-5`, approved in `413 A3` handoff) and `crane-operator.glb` (`feat/lathe-people-1` @ `127aa1caf`).
 
 ## Assets (`examples/public/assets/garments/crane-operator/`)
