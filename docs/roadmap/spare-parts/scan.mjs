@@ -55,6 +55,16 @@ for (const [entrypoint, path] of entry) {
     if (!decls.length) throw new Error(entrypoint + ' unresolved ' + name);
     if (seen.has(name) || seen.has(impl.name)) continue;
     const elsewhere = (owners.get(impl.name) ?? []).filter((f) => !decls.some((d) => loc(d).startsWith(f + ':')));
+    for (const f of new Set(decls.map((d) => d.getSourceFile()))) {
+      let hit;
+      const visit = (n) => {
+        if (hit || decls.includes(n)) return;
+        if (ts.isIdentifier(n) && n.text === impl.name && checker.getSymbolAtLocation(n) === impl) hit = loc(n);
+        else ts.forEachChild(n, visit);
+      };
+      visit(f);
+      if (hit) elsewhere.unshift(hit);
+    }
     const kind = impl.flags & ts.SymbolFlags.Value ? 'value' : 'type';
     const sizeBytes = decls.reduce((n, d) => n + size(d.getText()), 0);
     exports.push([
@@ -77,7 +87,7 @@ save(
     consumers +
     ' tracked text files outside src, including games, guides, tests, tools, archive and comments. Two inventories are excluded (scripts/api/api.json and scripts/codemod-7.0/symbol-map.json). The API snapshot test still protects public names. The package table counts name and entry-point pairs. Byte counts measure UTF-8 declarations, including overloads and bodies. Types erase. Rows may overlap.\n',
   table('Entry points', ['Path', 'Barrel', 'Names', 'No mention'], counts),
-  'Internal matches below are other non-index files in src with the same spelling. All public names could have external clients. A match can be a comment or an unrelated identifier. Dynamic lookups, uses within the declaring file and projects outside the repository are unknown.\n',
+  'An internal path with a line is a TypeScript symbol reference elsewhere in the declaring file. Other internal matches are non-index files in src with the same spelling. All public names could have external clients. A match can be a comment or an unrelated identifier. Dynamic lookups, uses within a declaration and projects outside the repository are unknown.\n',
   table(
     'No outside mention',
     ['Path', 'Name', 'Kind', 'Declaration', 'Bytes', 'Possible internal readers or clients', 'Confidence'],
