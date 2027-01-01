@@ -1,5 +1,7 @@
 # Layered surfaces in Studio
 
+[How the finishes and Harbor wall read across twelve metres](long-walls.md)
+
 Select an object in a scene. Open **Material shelf → Layers**. Choose **Snowy bench** on a box and rotate it in the scene. Snow settles on the surface facing up. Choose **Old pickup** for rust at the edges, **Harbor wall** for growth in the corners or **Painted door** for a height boundary. These are material presets, so the object and collision shape stay yours.
 
 | Preset on a real mesh | Phone | High |
