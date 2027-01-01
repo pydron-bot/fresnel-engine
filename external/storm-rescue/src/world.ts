@@ -6,7 +6,7 @@ import {
   buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, seaFoamTexture, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp, type StormSeaProExtension,
 } from 'fresnel-engine/webgpu';
 import {
-  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, WATER_TYPES,
+  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, ShoreSprayEmitter, WATER_TYPES, type SprayBarrier,
 } from 'fresnel-engine/experimental';
 import { assemble, createCoastalGlass, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
@@ -54,6 +54,8 @@ export class World {
   readonly sea: StormSea;
   readonly fft: FftWaveCascades | null;
   readonly waterProActive: boolean;
+  readonly nextEnabled: boolean;
+  readonly spray: ShoreSprayEmitter | null;
   readonly foam: FoamField;
   readonly terrain: TerrainSystem;
   readonly skins: Skins;
@@ -127,6 +129,7 @@ export class World {
     await step(0.28);
 
     const q = new URLSearchParams(location.search);
+    const nextEnabled = q.get('next') === '1';
     const isGpu = Boolean((pipeline.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
     const usePro = (tier.name === 'high' || tier.name === 'ultra') && isGpu && q.get('waterPro') !== '0';
     const terrain = new TerrainSystem(scene, {
@@ -190,7 +193,32 @@ export class World {
     scene.add(sea.createMesh({ ...tier.sea, foam, radius: 1500, pro: proExt }));
     await step(0.75);
 
-    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea, fft, waterProActive: usePro });
+    let spray: ShoreSprayEmitter | null = null;
+    if (nextEnabled) {
+      const barriers: SprayBarrier[] = [];
+      for (const arm of L.BREAKWATERS) {
+        const outSign = Math.sign(arm[0].x) || 1;
+        for (let i = 0; i < arm.length - 1; i++) {
+          const a = arm[i], b = arm[i + 1];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const len = Math.hypot(dx, dz) || 1;
+          const nx = (dz / len) * outSign, nz = (-dx / len) * outSign;
+          const steps = Math.max(1, Math.round(len / 18));
+          for (let k = 0; k < steps; k++) {
+            const t = (k + 0.5) / steps;
+            barriers.push({ x: a.x + dx * t + nx * 3.5, z: a.z + dz * t + nz * 3.5, nx, nz, height: 0.4, width: 10 });
+          }
+        }
+      }
+      for (const s of L.STACKS.slice(0, 6)) {
+        barriers.push({ x: s.x, z: s.z + s.r * 0.9, nx: 0, nz: 1, height: 0.35, width: s.r });
+      }
+      spray = new ShoreSprayEmitter(barriers, tier.name === 'phone' ? 80 : 160);
+      const tmpS = { height: 0, normal: new THREE.Vector3(), foam: 0 };
+      spray.setWaveSampler((x, z) => sea.sample(x, z, tmpS).height, 0);
+      scene.add(spray.mesh);
+    }
+    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea, fft, waterProActive: usePro, nextEnabled, spray });
     await step(1);
     return world;
   }
@@ -200,7 +228,7 @@ export class World {
     readonly pipeline: GamePipeline,
     kit: Kit,
     private readonly tier: Tier,
-    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea; fft: FftWaveCascades | null; waterProActive: boolean },
+    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea; fft: FftWaveCascades | null; waterProActive: boolean; nextEnabled: boolean; spray: ShoreSprayEmitter | null },
   ) {
     this.sky = parts.sky;
     this.sheet = parts.sheet;
@@ -209,6 +237,8 @@ export class World {
     this.sea = parts.sea;
     this.fft = parts.fft;
     this.waterProActive = parts.waterProActive;
+    this.nextEnabled = parts.nextEnabled;
+    this.spray = parts.spray;
 
     const paint = paintMaterial(tier.name === 'phone' ? 'phone' : tier.engine, true);
     this.boatPaint = paintMaterial(tier.name === 'phone' ? 'phone' : tier.engine, false);
@@ -505,6 +535,10 @@ export class World {
     this.sea.setRain(n.rain);
     this.sea.update(0, camera.position);
     if (this.fft) this.fft.update(this.pipeline.renderer, this.sea.time, this.sea.state);
+    if (this.spray) {
+      this.spray.setLight(light.sunColor, light.horizon);
+      this.spray.update(dt, this.sea.time, this.sea.state);
+    }
     this.foam.update(dt, camera.position.x, camera.position.z);
 
     this.lens.rotation.y = this.beamYaw;

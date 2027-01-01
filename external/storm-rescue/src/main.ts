@@ -133,6 +133,8 @@ async function boot(): Promise<void> {
       get gpuMs() { return pipe.gpuTimer?.total ?? 0; },
       get renderScale() { return pipe.governor.budget.renderScale; },
       get waterPro() { return world.waterProActive; },
+      get next() { return world.nextEnabled; },
+      get rigging() { return play.rigging?.state ?? null; },
       get hdr() { return pipe.hdr; },
       get feel() { return play.feel?.state ?? null; },
       get state() {

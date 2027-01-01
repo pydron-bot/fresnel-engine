@@ -449,7 +449,7 @@ describe('the picture', () => {
     frame();
     const row = tableOf(view).image.data as Float32Array;
     expect(row[3]).toBe(0);
-    expect([row[20], row[21]]).toEqual([0, 9]);
+    expect([row[24], row[25]]).toEqual([0, 9]);
     s.remove(a);
     s.remove(b);
     frame();
@@ -464,7 +464,7 @@ describe('the picture', () => {
     view.update(CLOTH_STEP, eye);
     // All there is on the graphics chip is this table and the fixed net: both are kept here, and three sends them anew.
     const data = tableOf(view).image.data as Float32Array;
-    expect(data.length).toBe(6 * (5 + 96) * 4);
+    expect(data.length).toBe(6 * (6 + 96) * 4);
     expect(data.some((v) => !Number.isFinite(v))).toBe(false);
     expect(view.mesh.geometry.getAttribute('position').array.length).toBeGreaterThan(0);
     view.dispose();
