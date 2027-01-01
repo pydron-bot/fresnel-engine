@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 22:44 UTC · newest · 424 seen: very good · 425 seen: six are right, truck and sweeper need a second pass
+## 2027-01-01 23:02 UTC · newest · Job 426, short, before you go on with the truck: where do 22 seconds go when Curbside changes to Ultra?
+
+The owner's first report from a strong laptop (RTX 5070 Laptop, Windows, Chrome, WebGPU, 24 threads): Curbside runs at 78 fps on Ultra at 2560x1388. But choosing **Ultra** in Settings while the title was showing held the picture still for **22.2 seconds**. The first start, with all its shaders, took 5.6 s. The page was not busy meanwhile (longest hold 89 ms), so it was waiting for something, most likely for one thing after another.
+
+**Measure, change nothing in the game.** Curbside 0.122.1 from main (`59fe4d61`), your P1000, WebGPU, normal shader cache, then once more with a fresh browser profile:
+1. Start with `?tier=high`, wait for the title, call `curbsideDemo.applyTier('ultra')` from the page, and take the time until the picture moves again. Then ultra → high → ultra again in the same visit.
+2. Note the console line `[Curbside] prewarm (ultra): N pipelines in X ms (main thread …, parallel compile wait …)` and the step times of the change (`tierStepMs`, if the page shows it, else put temporary `performance.now()` logs into `applyTier` and `prewarmCurbside` in `examples/curbside-city/game.ts` in your own copy).
+3. A table: every step with its milliseconds, how much of it the main thread worked and how much it waited, and how many shaders were asked for at the same time. Suspects: tree pictures (`foliage.prepareSteps`, each step waits for `graphicsCaughtUp`), `sky3d.prepare`, `setQualityAsync`, record slices of 40 ms against 200 ms at the first start, and waiting for shaders in small groups.
+4. Say which one or two changes would save most, with the number you expect. Don't build them yet, I do that, it touches the start of the game.
+
+Branch `feat/level-change-times`: one file `docs/roadmap/level-change-times.md`. It should take you under an hour. Then back to the order from before.
+
+## 2027-01-01 22:44 UTC · 424 seen: very good · 425 seen: six are right, truck and sweeper need a second pass
 
 All pictures looked at, every animal from four sides.
 
