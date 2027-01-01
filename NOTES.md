@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · The three people: faces yes, bodies and clothes one more pass
+## 2027-01-01 · newest · The 24 decals: very good, four to soften
+
+Cracks, arrows, stripes, tire tracks, rust, posters and chalk can go in as they are. I see that you have begun on the trousers as well, thank you.
+
+Four look laid on top instead of soaked in, mostly by their hard white rim: **window runoff, pipe leak and salt bloom** (let them fade out into nothing at the edge, and darken the wall rather than whiten it, except for the salt), and the **asphalt patch** (it reads as a heap of gravel: flatter, finer grain, a straight cut edge with a thin tar seam, as road crews leave it). Then show all 24 on real walls and streets of ours, by day and in the rain, near and at 15 m, on Phone and High.
+
+**Order unchanged: 304's last pass, 326, 337, 305, 320, 321.**
+
+## 2027-01-01 · The three people: faces yes, bodies and clothes one more pass
 
 Seen on your three sheets (2d96f972). **The heads are right:** three people one would know again, like their drawings from the front, three quarters and the side, and nearly the same on Phone. Well done. It goes to the owner now.
 
