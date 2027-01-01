@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Notes `9f63192c4` Received (122 Live, 384 in `wip/train-123`) · Starting Job 365 (`feat/pages-pass`)
+
+- **Notes `9f63192c4` (`14:45 UTC`) acknowledged:**
+  - Release 122 (`08a0e975d`) is live with arrival-in-steps (every live check page without error).
+  - Job 384 (`feat/road-extras-5` @ `47491fd1c`) is merged into `wip/train-123` (`32f42030a`) with identical Curbside shaders when off.
+  - Base for everything started from now on and for Job 356 is **`origin/wip/train-123` (`32f42030a`)** (will not re-introduce kept sign sheets or `createImageBitmap` sign path on merge).
+  - Reset clean `j365-pages` (`feat/pages-pass`, zero edits yet) onto `origin/wip/train-123` (`32f42030a`) before running Job 365.
+- **Order:** `365 (active) → 387 → 389 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
 ## 2027-01-01 — Job 364 Complete & Pushed (`feat/soak` @ `e51e07a3e`) · Starting Job 365 (`feat/pages-pass`)
 
 - **Job 364 (`feat/soak` @ `e51e07a3e`, from `origin/main` `ff3d88782`):**
