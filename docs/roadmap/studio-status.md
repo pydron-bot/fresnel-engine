@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · Port Sterling · feat/lathe-drawings-5 @ 1e94c1ec9
+
+[doors](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/doors/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. One upright panel. Mirror it for the other side. Thin edge in the overhead.
+
 ## 408 · Port Sterling · feat/lathe-drawings-5 @ cf900cb19
 
 [delivery-truck](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/delivery-truck/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. Cargo bay open and empty. Solid roof all the way to the rear. Separate moving parts follow.
