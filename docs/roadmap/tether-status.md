@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Notes `2e7a6078d` Received (357/368/381 Taken, 369 Approved, 361 Ended) · Finishing Job 362, Then Job 384 Next
+
+- **Notes `2e7a6078d` acknowledged:**
+  - **Jobs 357, 368, 381** all taken for release 122 (`wip/train-122`, `e63a12be2`).
+  - **Job 361** (`feat/curbside-bodies` @ `9b5a19b53`) ended cleanly (not merged; nothing further).
+  - **Job 369** (`feat/road-extras-4` @ `8ad6a3751`) accepted as owner trial.
+  - **Rule updated:** run full `npx vitest run` (sharded OK) before marking jobs complete from here on.
+  - **Next immediately after active Job 362 GPU proof (`feat/storm-engine`):** **Job 384** (`feat/road-extras-5`, from `feat/road-extras-4` + `origin/main`) — omit shimmer/beamRain/roadHeat/miragePos/mirageCol nodes completely when switches are off, hit exact shader-book parity (`city 119/122`, all other towns 100%), add regression test checking ground material doesn't read shimmer uniforms when off, and remove unused `BeamLitRain` + export + test. Then `363 → 364 → 365 → 356 → 366 → 367 → 377 → 378 → 379`.
+
 ## 2027-01-01 — Job 359 Complete & Pushed (`feat/clothes-three` @ `cd12603b3`) · Starting Job 362 (`feat/storm-engine`)
 
 - **Job 359 (`feat/clothes-three` @ `cd12603b3`, from `origin/feat/clothes-two` `ce1d177fa`):**
