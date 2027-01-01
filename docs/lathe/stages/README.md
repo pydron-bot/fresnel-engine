@@ -1,6 +1,6 @@
 # Three views of the same model
 
-Open a picture at its natural size. The rows are **2, 8 and 25 metres** from the centre of the model. Each cell is 408 × 290 pixels, with the same camera and lighting across the row. Vertical field of view is 57° for the worker and dog, 78° for the wider cannon.
+Open a picture at its natural size. The rows are **2, 8 and 25 meters** from the centre of the model. Each cell is 408 × 290 pixels, with the same camera and lighting across the row. Vertical field of view is 57° for the worker and dog, 78° for the wider cannon.
 
 | Model | Full triangles | Phone triangles | Card | Stand | Walk |
 | --- | ---: | ---: | ---: | --- | --- |

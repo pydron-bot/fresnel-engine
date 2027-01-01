@@ -6,7 +6,7 @@ export interface GuardFigure {
   stand: number;
   walk: number;
   height: number;
-  /** Metres per loop at the chosen height. Omit to measure the walk. */
+  /** Meters per loop at the chosen height. Omit to measure the walk. */
   stride?: number;
 }
 

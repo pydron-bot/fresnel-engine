@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.122.2] - 2027-01-01 — Be the dock worker
+
+- To try in Port Sterling, on the web page only: `?visit=1&me=worker` makes the dock worker the player.
+
 ## [0.122.1] - 2027-01-01 — Visitors on the quay
 
 - To try in Port Sterling, on the web page only: `?visit=1` brings a dock worker who talks, his dog and an old cannon, made in a new way.

@@ -84,7 +84,7 @@ Asked for on December 30, 2026. It comes after the lists above, because the owne
 
 ## Models carved from drawings
 
-Asked for on January 1, 2027: try Bloodlathe with three models, then, after seeing them, remake as much as we can this way. Plan and batches: [Remaking our models](remake-with-bloodlathe.md). On trial in Port Sterling since 125 (`?visit=1`). Also asked for: several materials in one skin with fine detail, and depth on things (graphics card agent, job 399: first version read on January 1, the light and the depth need a second pass). Master pictures of the player, three rivals, sixteen animals and six pieces of Port Sterling are with the owner (`docs/lathe/masters/` on `feat/lathe-drawings-4`).
+Asked for on January 1, 2027: try Bloodlathe with three models, then, after seeing them, remake as much as we can this way. Plan and batches: [Remaking our models](remake-with-bloodlathe.md). On trial in Port Sterling since 125 (`?visit=1`), and as the player since 127 (`&me=worker`). Also asked for: several materials in one skin with fine detail, and depth on things (graphics card agent, job 399: first version read on January 1, the light and the depth need a second pass). Master pictures of the player, three rivals, sixteen animals and six pieces of Port Sterling were approved by the owner on January 1 (`docs/lathe/masters/` on `feat/lathe-drawings-4`).
 
 ## The finale: a demo for strong computers
 

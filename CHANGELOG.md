@@ -1,5 +1,20 @@
 # Changelog
 
+## 9.0.0-rc.127
+
+### Play as the dock worker
+
+**To try, off everywhere else:** [Port Sterling as the dock worker](https://deeek.org/fresnel-engine/curbside-city/index.html?map=sterling&visit=1&me=worker)
+- The worker carved from our own drawings is the player. He walks, runs, aims, falls and gets into cars with the game's own moves, and his face stays alive.
+
+**Carved models**
+- `scripts/lathe/ours.py` gives a carved person the engine's 18 bones in place of Bloodlathe's 65, and keeps the bones of the face. `moves.ts` then adds the engine's 26 standard moves, made for the length of these legs and arms. Foot placement, hands on a wheel and falls work without further files.
+- `soles.py` measures how each move stands on the ground.
+- `stages.mjs` makes two lighter stages of a carved model: about 6,000 triangles for the middle distance, and a flat card for far away. No game picks them by itself yet. Pictures at 2, 8 and 25 meters: `docs/lathe/stages/`.
+
+**Studio**
+- A guard can wear a model of your own. Pick a GLB with a standing and a walking move under **Guard figure**. Studio measures its stride, so the boots keep pace with the ground, and the downloaded game carries the model along. Guide: `docs/roadmap/guard-figures/`.
+
 ## 9.0.0-rc.126
 
 ### Your first game in ten minutes

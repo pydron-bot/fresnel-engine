@@ -44,7 +44,7 @@ export function figureFields(panel: HTMLElement, p: GameProject, models: ModelCa
   panel.append(
     make('small', 'Check both clips. Choosing the other clip swaps them.'),
     numberField('Height (m)', figure.height, height => change({ ...figure, height }), .01, 1.5, 2.1),
-    numberField('Metres per loop', figure.stride ?? 0, stride => {
+    numberField('Meters per loop', figure.stride ?? 0, stride => {
       const next = { ...figure };
       if (!stride) delete next.stride;
       else next.stride = Math.max(.2, stride);
