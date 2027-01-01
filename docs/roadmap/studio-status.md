@@ -1,5 +1,12 @@
 # Studio work log
 
+## 371 · shoulders · first checks
+
+- `feat/people-7` at `e9f7f403f` from `feat/people-6`. [Study first](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/proof/j371/study.png) at `add1df8ab`. In Studio Person choose the coat or pleats, then **Arm down**, **Arm raised** or **Arm forward**. Changing between the first four people keeps the fitting.
+- The sleeve begins inside the chest. Four rings turn down from the shoulder and the adjacent panel lifts with the arm. Same thirteen sleeve rings. The mesh tests check the original triangle counts at both levels, closure, attachment, reaching and a clean return to rest. All 70 tests in studioSleeves, studioGarments, studioHands, studioPersonFit and studioCast passed. In the first captures a camera change could precede the skeleton update by one pose. Added explicit frame updates and a repeated change test. Final browser checks and pictures to follow.
+- 370 · RC120 type check, library, Learn, package, production site and built `studio-takes-smoke.mjs` passed on both layouts. Saved and reopened the measured clip at 53 frames, zero uploads or page errors.
+- 351 · The previously timed out Studio project check passed unmodified in 367 s. Remaining scripts in progress. 354 · Types, library and package passed. Unit shards in progress.
+
 ## 370 · joint motion · review ready
 
 - `feat/studio-motion-clips` at `dc73306ba` from RC120. [Instructions and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-motion-clips/docs/roadmap/studio-motion.md#turn-joint-measurements-into-a-motion) · [Contact](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-motion-clips/docs/proof/j370/phone-pin.jpg) · [Overlap](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-motion-clips/docs/proof/j370/computer-red.jpg).
