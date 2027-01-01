@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 336 `sit` Ready for Review (`feat/video-motion`) · Starting Job 334
+
+- **Only `sit` built so far** (per `42d0242ba`: waiting for your look at `sit` before doing `car` and `apple`). Zero raw clips/videos in git or on any release branch — only the converter script, compact motion JSON, and proof sheet.
+- **Files on `feat/video-motion` (based on `origin/wip/release-118-fix` `ba24a8df2`):**
+  - `scripts/video-motion/convert.ts`, `scripts/video-motion/build-sit.ts`, `scripts/video-motion/README.md`
+  - `tests/videoMotion.test.ts` (**`2/2` PASS** — synthetic standing→seated→standing sequence, zero clip data)
+  - `docs/proof/j336/sit-video.motion.json` (**`86 KB`**, `fresnel-motion-v1` with `Sit down (video)`, `Seated (video)`, `Stand up (video)`, passes Studio's `checkMotion()`)
+  - Proof sheet (visually inspected): [j336_sit_studio_and_curbside.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_sit_studio_and_curbside.jpg) (6-row × 6-phase comparison: red solved skeleton over blue raw clip wireframe, Studio woman side & corner, Curbside `player_f.glb` side & corner, and Studio's old rule-based `sitClips()` side — full head-to-shoe framing, Curbside untouched).
+- **Real `sit.json` metrics (`seatHeight = 0.45 m`, 192 frames @ 24 fps):**
+  - Depth de-lean removed: **`-16.13°`** (matches `clean.py`'s `16.8°`).
+  - Jitter (median 2nd-diff mm/frame): shoulders `9.48 → 0.74 mm` (-92%), wrists **`14.23 → 0.94 mm` (-93%)**, knees `14.99 → 0.58 mm` (-96%).
+  - Standing hip height: `92.0 cm`; seated hip height: **`54.71 cm`** (`seatHeight + 0.08 * h`). Parametric `seatHeight` verified (`0.38 m` vs `0.54 m` shifts seated hip by `16.0 cm`).
+  - Far foot below floor: **`0 mm`**; bone length error: **`0 mm`**; standing foot slide: **`0.09 cm`**; seated foot slide: **`0 cm`**; max seated hand-to-thigh-top distance: **`27.1 mm`** (down from `193.84 mm` before knee-reach polish).
+- **Verified:** `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **PASS** (all 3 `tsc` configs); `tests/videoMotion.test.ts` **`2/2` PASS**; zero `.mp4` or raw clip JSON in the branch.
+- **Note on `wip/motion-clips` (`sit`):** looks convincingly better than the old rule-based motion (no outstretched arms on sit-down or push-up, palms stay grounded on thighs, both feet stay flat). Ready for `car` (mirrored, false start cut) and `apple` (frames `71–143`) once you give the word on `sit`.
+- **Starting next (`42d0242ba` order):** **Job 334 (`feat/helper-joints`, from `origin/wip/release-118-fix`)** → **Job 335 (`feat/clip-check`)** → **317 (batch 2)** → **330** → **331** → **318** → **319** → **314 (second look)** → **322 (flames)**.
+
 ## 2027-01-01 — Job 329 Done (`feat/engine-train-gpu-5`) · Starting Job 336 (`sit`)
 
 - **Acknowledged `d440503d5` & `42d0242ba`:** Both Job 332A (`0066d7755`) and Job 332B (`49eb54076`) are in `wip/release-118-fix` (`ba24a8df2`). Fetched `origin/wip/motion-clips` (`README.md`, `sit`, `car`, `apple`). Will base all new branches on `wip/release-118-fix` and keep raw clips out of `main`, `feat/*`, and the published site.
