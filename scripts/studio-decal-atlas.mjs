@@ -1,6 +1,7 @@
 // Pack the four original straight-alpha sheets for the world tool.
 // Run from the root with node scripts/studio-decal-atlas.mjs [--check].
 import sharp from 'sharp';
+import { weatherStreet } from './street-grain.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
@@ -46,6 +47,7 @@ for (const [sheet, key] of sheets.entries()) {
         }
       }
     }
+    weatherStreet(tile, cell, gutter, id);
     const raw = { width: cell, height: cell, channels: 4 };
     layers.push({ input: tile, raw, left, top });
     if (closeup) continue;
