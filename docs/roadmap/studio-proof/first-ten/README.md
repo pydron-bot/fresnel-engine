@@ -1,6 +1,6 @@
 # First ten minutes in Studio
 
-Job 393, unfinished. These are the **before** pictures on train 8 at `9935bf4f7`. No editor changes yet.
+Job 393. The first two visits used train 8 at `9935bf4f7`. [Compare the changes](#repeat-after-the-changes) at `e071d5f59`.
 
 I first opened the classic editor by mistake. Its New button emptied the grid, Raise made ground, and Export cleared an asterisk without explaining what I had saved. I set that run aside. Below are two clean starts at Studio Home. I used screen captures and coordinates in Chromium with software graphics, without looking up how to do the steps. These are observations from one operator who already knows Studio. The second run benefited from the first. No physical device or independent user was tested.
 
@@ -29,4 +29,21 @@ Other pauses included a short wait after tapping New project before its sheet ap
 
 ## Repeat after the changes
 
-Start with fresh storage at each size, build the same scene without a template, and compare the views above. Verify a visible pickup, patrol movement, chime playback and a local playable download. Keep each control usable with touch and keyboard.
+The repeat used fresh browser profiles and the same steps at each size. Both made Pine Hill, exported the editable ZIP and downloaded the single HTML game. I opened the file with the browser offline. Holding ↑ on the phone and W on desktop collected the gold in both Studio Play and the downloaded game. The desktop download was 5,059,468 bytes and the phone download 5,059,464 bytes. This is a local publishing check. No upload was needed.
+
+![The published game with one pine on the left and two on the right, clear of the cottage](after/d-offline.jpg)
+
+| # | Before | After |
+| --- | --- | --- |
+| 1 | [Projects below designers](p-start.jpg) | [New project first](after/p-start.jpg) |
+| 2 | [Unclear choice](p-choice.jpg) | [What Create and Start editing open](after/p-choice.jpg) |
+| 3 | [Desktop suggests Tree](d-blank.jpg) | [Build on open ground, then Add](after/d-blank.jpg) |
+| 4 | [Blank ground](p-ground.jpg) | [Tree → Add hint](after/p-ground.jpg) |
+| 5 | [Place below the fold](p-savehouse.jpg) | [Place beside the preview](after/p-savehouse.jpg) |
+| 6 | [Tree in doorway](d-play.jpg) | [Three distinct positions, clear door](after/d-offline.jpg) |
+| 7 | [Guard without a clue](p-guard.jpg) | [Choice](after/p-add.jpg), [how to start](after/p-guard.jpg) and [two stops](after/p-patrol.jpg) |
+| 8 | [Box only](p-collect.jpg) | [Add a prize](after/p-collect.jpg) and [collect it](after/p-gold.jpg) |
+| 9 | [No preview](p-sound.jpg) and [large inspector](p-play.jpg) | [Stop preview](after/p-sound.jpg) and [compact route summary](after/p-play.jpg) |
+| 10 | [Instructions for a link](d-single.jpg) | [Open the downloaded file](after/d-single.jpg) and [phone download](after/p-single.jpg) |
+
+Run `xvfb-run -a node scripts/studio-first-ten.mjs`. Set `ROADMAP_SHOTS` to an empty directory to keep the pictures and downloads. The repeat used headless Chromium with software graphics, touch emulation and an automated check for three distinct positions and two saved patrol stops. The preview reached its playing state. This cannot confirm physical speaker output or frame rate on a phone.

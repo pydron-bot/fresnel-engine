@@ -1,0 +1,198 @@
+// A complete first visit. Use a new profile per device and the normal picker, file chooser and download.
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer, preview } from 'vite';
+import { launchGpuBrowser } from './headless-gpu.mjs';
+const root = process.env.ROADMAP_SHOTS || mkdtempSync(join(tmpdir(), 'studio-first-hour-'));
+mkdirSync(root, { recursive: true });
+const prod = process.argv.includes('--preview');
+const host = prod
+  ? await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  : await createServer({
+      configFile: 'vite.config.ts',
+      cacheDir: join(root, '.vite'),
+      logLevel: 'error',
+      server: { hmr: false, host: '127.0.0.1', port: 0 },
+    });
+let browser;
+async function audit(phone) {
+  const device = phone ? 'phone' : 'desktop';
+  const page = await browser.newPage({
+    acceptDownloads: true,
+    hasTouch: phone,
+    isMobile: phone,
+    viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+  });
+  const errors = [];
+  page.on('requestfailed', (r) => console.log('Request failed', r.failure()?.errorText, r.url().slice(0, 180)));
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log('Browser error', m.text().slice(0, 240));
+  });
+  page.on('pageerror', (e) => {
+    console.log(e.message);
+    errors.push(e.message);
+  });
+  page.setDefaultTimeout(35000);
+  await page.addInitScript(() => {
+    if (location.pathname.endsWith('/shell.html')) {
+      const url = new URL(location.href);
+      url.searchParams.set('backend', 'webgl');
+      history.replaceState(null, '', url);
+    }
+  });
+  const home = host.resolvedUrls.local[0] + 'studio/home.html';
+  const $ = (s) => page.locator(s);
+  const act = async (target) => (typeof target === 'string' ? $(target) : target)[phone ? 'tap' : 'click']();
+  const btn = (name) => page.getByRole('button', { name, exact: true });
+  const ready = () =>
+    page.waitForFunction(
+      () =>
+        document.getElementById('saved')?.textContent === '✓ Saved' && !document.body.hasAttribute('aria-busy'),
+    );
+  const shot = async (name) => {
+    console.log(device, name);
+    if (!process.env.ROADMAP_SHOTS) return;
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.screenshot({ path: join(root, device[0] + '-' + name + '.jpg'), quality: 88 });
+  };
+  async function open(tab) {
+    if (phone && !await $('#' + tab).isVisible()) await act('[data-for=' + tab + ']');
+  }
+  async function add(name) {
+    await open('tree');
+    await act('#add');
+    if (name === 'Guard') await shot('add');
+    await act(page.getByRole('dialog').getByRole('button', { name, exact: true }));
+    if (name !== 'House') {
+      await $('dialog[open]').waitFor({ state: 'hidden' });
+      if (phone) await $('#tree').waitFor({ state: 'hidden' });
+      await ready();
+    }
+    console.log('added', name);
+  }
+  async function collect() {
+    const forward = btn('Forward');
+    const session = await page.context().newCDPSession(page);
+    if (phone) {
+      await forward.waitFor();
+      const b = await forward.boundingBox();
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
+        { x: b.x + b.width / 2, y: b.y + b.height / 2 },
+      ] });
+    } else await page.keyboard.down('w');
+    try {
+      await page.getByText(/^Collected Gold/).waitFor({ timeout: 16000 });
+    } finally {
+      if (phone) await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      else await page.keyboard.up('w');
+      await session.detach();
+    }
+  }
+  async function download(control, ext) {
+    const pending = page.waitForEvent('download');
+    await act(control);
+    const out = join(root, device + ext);
+    await (await pending).saveAs(out);
+    return out;
+  }
+  try {
+    await page.goto(home);
+    await $('#project-new').waitFor();
+    await shot('start');
+    await act('#project-new');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Pine Hill');
+    await shot('choice');
+    await act(btn('Start editing'));
+    await ready();
+    await shot('blank');
+    await act('#ground');
+    await ready();
+    await shot('ground');
+    await add('House');
+    await act('[data-kind=cottage]');
+    await act(btn('Save building'));
+    const place = btn('Place in scene');
+    await place.waitFor();
+    await shot('savehouse');
+    const rect = await place.boundingBox();
+    assert.ok(rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height);
+    await act(place);
+    await place.waitFor({ state: 'hidden' });
+    await ready();
+    for (let i = 0; i < 3; i++) await add('Pine');
+    await shot('trees');
+    await add('Guard');
+    await open('inspector');
+    await shot('guard');
+    await act(btn('Draw patrol'));
+    const canvas = $('#canvas');
+    for (const x of [.27, .76]) {
+      const b = await canvas.boundingBox();
+      await canvas[phone ? 'tap' : 'click']({ position: { x: b.width * x, y: b.height * .6 } });
+      await ready();
+    }
+    await shot('patrol');
+    await act(btn('Done'));
+    await add('Collectible');
+    await open('inspector');
+    await shot('collect');
+    await add('Sound point');
+    await open('inspector');
+    await act(btn('Listen'));
+    await btn('Stop preview').waitFor();
+    await shot('sound');
+    await act(btn('Stop preview'));
+    await ready();
+    await page.reload();
+    await ready();
+    await act('#play');
+    await $('[aria-label="Guard inspector"]').waitFor();
+    await shot('play');
+    await collect();
+    await shot('gold');
+    await act('#play');
+    await ready();
+    await act('#project');
+    await download(btn('Export'), '.zip');
+    await act(btn('Publish game'));
+    await act(page.locator('dialog button', { hasText: 'Single file' }));
+    await page.getByText(/Open the downloaded HTML/).waitFor();
+    await shot('single');
+    const html = await download('dialog button.primary', '.html');
+    console.log(device, readFileSync(html).length, 'bytes');
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(html).href);
+    const data = readFileSync(html, 'utf8').split('id="data">')[1].split('</script>')[0];
+    const { layout } = JSON.parse(data);
+    const pines = layout.nodes.filter(n => n.prop === 'pine').map(n => String(n.position));
+    assert.equal(layout.nodes.find(n => n.patrolPath).patrolPath.length, 2);
+    assert.equal(new Set(pines).size, 3, JSON.stringify(pines));
+    console.log('opening offline', pines);
+    await act('#start');
+    await $('[aria-label="Watch"]').waitFor();
+    await collect();
+    await shot('offline');
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    console.log((await page.locator('body').innerText()).slice(0, 500));
+    await shot('error');
+    throw e;
+  } finally {
+    await page.close();
+  }
+}
+try {
+  if (!prod) await host.listen();
+  browser = await launchGpuBrowser();
+  for (const phone of [true, false]) {
+    const device = phone ? 'phone' : 'desktop';
+    if (!process.env.VIEW || process.env.VIEW === device) await audit(phone);
+  }
+} finally {
+  await browser?.close();
+  if (prod) host.httpServer.close();
+  else await host.close();
+}
