@@ -2,12 +2,12 @@
 import { build } from 'esbuild';
 import { readFile, writeFile } from 'node:fs/promises';
 import { launchGpuBrowser } from '../headless-gpu.mjs';
-const [, , src, dst, body = 'Idle'] = process.argv;
+const [, , src, dst, body = 'Idle', detail] = process.argv;
 const js = await build({
   stdin: { contents: `
     import * as T from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    window.draw = async (base64, body) => {
+    window.draw = async (base64, body, detail) => {
       const {scene: model, animations} = await new GLTFLoader().parseAsync(Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer, '');
       const scene = new T.Scene(), renderer = new T.WebGLRenderer({antialias:true});
       renderer.setSize(240,240);
@@ -22,7 +22,7 @@ const js = await build({
       model.traverse(o => { if(o.isSkinnedMesh && /^eye[-_]/i.test(o.name)) eyes.push(o); });
       if(eyes.length !== 2 || !find(body)) throw Error('Missing eyes or body clip: '+body+' / '+eyes.length);
       const canvas = document.createElement('canvas');
-      canvas.width=7*240; canvas.height=510;
+      canvas.width=7*240; canvas.height=detail ? 820 : 510;
       const ctx=canvas.getContext('2d');
       ctx.fillStyle='#1d2d40'; ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.fillStyle='#fff';ctx.font='bold 17px sans-serif';ctx.textAlign='center';
@@ -51,6 +51,19 @@ const js = await build({
           ctx.drawImage(renderer.domElement,i*240,30+240*side);
         }
         ctx.fillText(name,i*240+120,21);
+        if(detail && (name==='Blink' || name==='Yawn')){
+          const profile=name==='Yawn', x=profile ? 840 : 0;
+          ctx.fillText(profile ? 'Yawn   /   profile' : 'Blink   /   front',x+420,531);
+          const aim=l.clone().lerp(r,.5).add(new T.Vector3(0,profile?-1.04:0,profile?.48:.1).multiplyScalar(span).applyQuaternion(rot));
+          const w=span*(profile ? 2.05 : 1.34);
+          const close=new T.OrthographicCamera(-w,w,w/3,-w/3,.001,100);
+          close.position.set(+profile,0,+!profile).applyQuaternion(rot).multiplyScalar(5).add(aim);
+          close.up.copy(camera.up);close.lookAt(aim);
+          renderer.setSize(840,280);
+          renderer.render(scene,close);
+          ctx.drawImage(renderer.domElement,x,540);
+          renderer.setSize(240,240);
+        }
       }
       return canvas.toDataURL('image/jpeg',.94).split(',')[1];
     };`, resolveDir: process.cwd() },
@@ -60,6 +73,6 @@ const browser = await launchGpuBrowser();
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: js.outputFiles[0].text });
-  const jpg = await page.evaluate(args => window.draw(...args), [(await readFile(src)).toString('base64'), body]);
+  const jpg = await page.evaluate(args => window.draw(...args), [(await readFile(src)).toString('base64'), body, detail === '--detail']);
   await writeFile(dst,Buffer.from(jpg,'base64'));
 } finally { await browser.close(); }

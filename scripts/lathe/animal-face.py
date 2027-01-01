@@ -144,6 +144,65 @@ def patch(mesh, p, normals, uv, joint):
     mesh.I = np.vstack((mesh.I, faces))
 
 
+def fur_lid(body, faces, c, radius, frame, lid, rim):
+    """Make a shallow cap in closed pose. Fold fur from either side of the
+    crease onto it, sampling one atlas island per quad even on a UV seam."""
+    back = rotate([1,0,0], -122).T @ frame.T
+    # Some carvings retain a raised, painted eye beneath the eyeball mesh.
+    # Clear that ridge too, including the chords between adjacent lid rows.
+    local = (body.P[:faces.max()+1]-c) @ frame/radius
+    x, y, z = local.T
+    core = x*x+y*y < .72**2
+    crown = np.clip(np.max((z+.43*x*x+.46*y*y)[core], initial=0)+.05, .86, .99)
+    def cap(x, y, offset=0):
+        z = crown-.43*x*x-.46*y*y
+        normal = np.stack([.86*x, .92*y, np.ones_like(x)], -1)
+        n = normal / np.linalg.norm(normal, axis=-1, keepdims=True)
+        return c + radius*np.stack([x,y,z+offset], -1) @ back, n @ back
+
+    triangles = local[faces]
+    centers = triangles.mean(1)
+    nearby = np.linalg.norm(centers-[0,0,.5], axis=1) < 2.2
+    if nearby.any():
+        faces, triangles, centers = faces[nearby], triangles[nearby], centers[nearby]
+    # Work in the tangent plane. Prefer the triangle containing each cell
+    # centre and keep its UV gradient across the complete cell. Clamping
+    # individual vertices to triangle edges makes a visible checkerboard.
+    xy = triangles[:,:,:2]
+    inv = np.linalg.pinv(xy[:,1:]-xy[:,:1])
+    unstable = np.linalg.norm(inv,axis=(1,2)) > 90
+    # Each row starts at the meeting line and moves towards its brow or cheek.
+    # Mirror a narrow band of the coat back into the socket, keeping its stripes.
+    for sign in (-1,1):
+        x, t = np.meshgrid(np.linspace(-1.2,1.2,13), np.linspace(0,1,6))
+        crease = -.19+.14*x*x
+        y = crease*(1-t)+sign*1.22*t
+        pos, norm = cap(x,y)
+        src = np.stack([x, sign*(1.43-.47*t)], -1)
+        stride = x.shape[1]
+        cells = np.arange(x.size).reshape(x.shape)[:-1,:-1].reshape(-1,1)+[0,1,stride,stride+1]
+        target = src.reshape(-1,2)[cells]
+        delta = target.mean(1)[:,None]-xy[:,0]
+        uvw = np.einsum('cfi,fij->cfj', delta, inv)
+        outside = np.maximum(-uvw,0).sum(2)+np.maximum(uvw.sum(2)-1,0)
+        score = outside+unstable*3+abs(centers[:,2]-.45)*.06+np.linalg.norm(delta,axis=2)*.01
+        pick = score.argmin(1)
+        bary = (target-xy[pick,:1]) @ inv[pick]
+        chart = body.T[faces[pick]]
+        uv = chart[:,:1]+bary @ (chart[:,1:]-chart[:,:1])
+        uv = np.clip(uv,0,1)
+        ids = cells.ravel()
+        weights = np.zeros((len(ids),128))
+        weights[:,lid] = 1
+        base = body.add(pos.reshape(-1,3)[ids], norm.reshape(-1,3)[ids], uv.reshape(-1,2), weights)
+        order = [0,1,2,2,1,3] if sign > 0 else [0,2,1,2,3,1]
+        body.I = np.vstack((body.I, (base+4*np.arange(len(cells))[:,None]+order).reshape(-1,3)))
+
+    x, edge = np.meshgrid(np.linspace(-1.03,1.03,19), [-1,1])
+    y = -.19+.14*x*x + edge*(.052-.032*x*x)
+    patch(body, *cap(x,y,.019), rim, lid)
+
+
 def cut_lips(body, mid, height, depth, gap):
     """Split the front of a closed muzzle at the lip line. Duplicate the line
     for the moving lip, including its UV seams. Keep the corners together."""
@@ -206,7 +265,11 @@ def line_mouth(g, body, head, jaw, tongue, cut, hinge, gap):
     dark, ivory, rose = color(48,20,20), color(225,211,191), color(182,84,101)
     n = len(arc)
     recess = arc.copy()
-    recess[:,2] -= gap*.32
+    # Roll the lining into the cheeks instead of a flat slot across the muzzle.
+    width = np.abs(arc[:,0]-hinge[0])
+    corner = smooth(.46,1,width/width.max())
+    recess[:,2] -= gap*(.32-.24*corner)
+    recess[:,0] += np.sign(arc[:,0]-hinge[0])*gap*.045*corner
     norm = np.tile([0.,0.,1.],(n,1))
     indices = []
     for points, weights in [(arc,body.W[upper]), (recess,(body.W[upper]+body.W[lower])/2),
@@ -260,15 +323,18 @@ def build(src, dst):
         p = body.P
         lower = rig.bone('jaw', head, hinge)
         width = abs(p[:,0]-center[0])/gap
-        front = smooth(.03,.54,(p[:,2]-hinge[2])/gap)
+        front = smooth(-.08,.44,(p[:,2]-hinge[2])/gap)
         throat = smooth(-.65,-.30,(p[:,1]-height)/gap)
         # Stop the opening before either end of the cut.
         extent = np.min([center[0]-p[cut[0],0].min(), p[cut[0],0].max()-center[0]])/gap
         if extent < .14:
             raise ValueError('The cut misses one side of the muzzle')
         # The chin below the split is wider than the parted lips.
-        chin = smooth(height,height-.24*gap,p[:,1])
-        take = body.W[:,head]*front*throat*cut[2]*smooth(extent+.29*chin,.038+.13*chin,width)
+        # Let the pad behind each corner stretch with the chin. The edge
+        # itself stays pinned at the two ends so a yawn cannot split the cheek.
+        chin = smooth(height-.04*gap,height-.21*gap,p[:,1])
+        chin[cut[1]] = 0
+        take = body.W[:,head]*front*throat*cut[2]*smooth(extent+.32*chin,.10+.13*chin,width)
         body.W[:,head] -= take
         body.W[:,lower] = take
     else:
@@ -302,7 +368,19 @@ def build(src, dst):
     # The eye spheres in the packed dog sit partly behind the painted skin.
     # Seat each at the local front surface, then close an upper lid over it.
     axes = {}
-    # Both eyes recede very slightly during a blink. Otherwise irregular
+    coat = body.I
+    # Use the dark nostril rather than the pink centre of a cat's nose.
+    mat = g.g['materials'][body.p['material']]
+    tex = g.g['textures'][mat['pbrMetallicRoughness']['baseColorTexture']['index']]
+    image = g.picture(tex['source'] if 'source' in tex else tex['extensions']['EXT_texture_webp']['source'])
+    lip = body.T[np.linalg.norm(p-tip,axis=1) < .23*gap]
+    if not len(lip):
+        lip = body.T[[np.argmin(np.linalg.norm(p-tip,axis=1))]]
+    size = np.array(image.shape[1::-1])
+    pixels = np.clip((lip*size).astype(int),0,size-1)
+    dark = np.argmin(image[pixels[:,1],pixels[:,0]].sum(1))
+    rim = (pixels[dark]+.5)/size
+    # Both eyes recede during a blink. Otherwise irregular
     # highlights poke through the moving lid near the outside corner.
     for m, c in zip(eyes, centers):
         sign = 1 if c[0] > center[0] else -1
@@ -319,20 +397,7 @@ def build(src, dst):
         m.W[:,retract] = m.W[:,head]
         m.W[:,head] = 0
         axes[side] = frame
-        # Reserve triangles for the lining when the mouth has to be cut.
-        steps = 10 if closed else 16
-        u, v = np.meshgrid(np.linspace(-1.54,1.54,steps+1), np.linspace(1.02,3.3,9 if closed else 11))
-        n = np.stack((np.sin(u), np.sin(v)*np.cos(u), np.cos(v)*np.cos(u)), -1) @ frame.T
-        uv = body.T[np.argmin(np.linalg.norm(p-(c+radius*np.array([0,1.15,.6])), axis=1))]
-        patch(body, c+n*radius*1.08, n, uv, lid)
-        # The edge of the lid curves downward at the centre. Tuck this narrow
-        # strip behind the brow with the lid open. Sample dark fur at the nose.
-        arc = np.linspace(-1.43,1.43,19)[None, :]
-        angle = 2.05 - .20*np.cos(arc) + np.array([[0],[.105]])
-        n = np.stack([np.broadcast_to(np.sin(arc), angle.shape),
-                      np.sin(angle)*np.cos(arc), np.cos(angle)*np.cos(arc)], -1) @ frame.T
-        rim = body.T[np.argmin(np.linalg.norm(p-tip, axis=1))]
-        patch(body, c+n*radius*1.102, n, rim, lid)
+        fur_lid(body, coat, c, radius, frame, lid, rim)
     tongue = rig.bone('tongue', lower, hinge)
     if closed:
         line_mouth(g, body, head, lower, tongue, cut, hinge, gap)
@@ -364,7 +429,8 @@ def clips(rig, gap, axes, closed):
     def pose(blink=0, ears=0, jaw=0, sniff=0, tongue=0, bias=0):
         zero = np.zeros(3)
         result = {
-            'jaw': (rotate([1,0,0], jaw*.94 if closed else jaw-7), zero),
+            'jaw': (rotate([1,0,0], jaw*.94 if closed else jaw-7),
+                    gap*np.array([0,0,-.14])*(jaw/36)**2 if closed else zero),
             'nose': (rotate([1,0,0], -sniff*5), gap*np.array([0,.062,.044])*sniff*(.62 if closed else 1)),
             'tongue': (rotate([1,0,0], tongue*5),
                        gap*np.array([0,.022,.14] if closed else [0,-.04,.17])*tongue),
@@ -372,7 +438,7 @@ def clips(rig, gap, axes, closed):
         for side, sign in [('l',1), ('r',-1)]:
             frame = axes[side]
             result['lid_'+side] = (rotate(frame[:, 0], 122*blink), zero)
-            result['retract_'+side] = (np.eye(3), -frame[:, 2]*gap*.058*blink**2)
+            result['retract_'+side] = (np.eye(3), -frame[:, 2]*gap*.132*blink)
             flick = (ears + bias*sign)*(.43 if closed else 1)
             result['ear_'+side] = (rotate([0,1,0], -sign*flick*12) @ rotate([0,0,1], sign*flick*29),
                                     gap*np.array([sign*.035,.13,.035])*flick)
