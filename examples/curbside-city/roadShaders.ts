@@ -7,8 +7,8 @@
  *  1. behind the loading screen, from the moment there is a GPU, while the town is still being downloaded and built: the
  *     few the first road's other end adds, for those who drive off at once; then this town's own; then those of the other
  *     towns its roads lead to, for as long as it is still loading anyway;
- *  2. what is left of those, and then the towns behind them, one at a time while nothing moves: the title, the pause
- *     menu, the map, a car or a player standing still, and nobody touching the screen.
+ *  2. what is left of those, and then the towns behind them, one at a time in a calm moment (`calmMoment.ts`): the title, the pause
+ *     menu, the map, standing about for a while, and nobody touching the screen.
  *
  * A town that is reached all the same before its shaders are there compiles them as before (`nextPlace.ts`). A book
  * that no longer fits the game (few of this town's pages were of use to it) is put away after the first town.

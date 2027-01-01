@@ -284,6 +284,7 @@ import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes, withLiveLinks } from './bridges';
 import { crossingRoads } from './crossing';
+import { CalmMoment } from './calmMoment';
 import { BOOKS } from './roadShaders';
 import { createCrossing, gateOf, handoffStores, playToTakeUp, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
 import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
@@ -12352,12 +12353,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   void prewarmCurbside();
 
-  const stood = { x: Infinity, z: Infinity };
+  const calm = new CalmMoment();
+  /** A moment in which the picture may stand still for a second, for a shader (`calmMoment.ts`). */
   function resting(): boolean {
-    const { x, z } = (onFoot ? player : car).position, still = Math.hypot(x - stood.x, z - stood.z) < 0.05;
-    stood.x = x;
-    stood.z = z;
-    return frontDoor.inTitle || paused || worldMap.open || (still && wantedDirector.stars === 0);
+    const { x, z } = (onFoot ? player : car).position;
+    return calm.now(performance.now(), {
+      x, z, menu: frontDoor.inTitle || paused || worldMap.open,
+      down: ended || perkCard.isOpen || (onFoot && player.ragdoll), chased: wantedDirector.stars > 0,
+    });
   }
 
   // Benchmark mode (`?bench`, `?bench=drive,combat`, `&benchTiers=phone,medium,high`, `&benchQuick`): see ./bench.ts.
