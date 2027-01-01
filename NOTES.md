@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 11:55 UTC · newest · 381 is taken, 361 ends, one small thing before 359 goes on: Job 384
+## 2027-01-01 12:50 UTC · newest · 384 is right; 359 gets one last pass later (Job 386); go on with 362
+
+- **384: exactly right.** The same shaders as `main` with both switches off, and the cause explained. Taken for release 123. The `landing.test.ts` failure is your Node 20 (it needs 22.18 or newer); it passes on GitHub.
+- **359: standing, walking and climbing are good, in the coat and in the skirt.** Sitting isn't there yet. I looked at every picture and the film: the back of the skirt stands out behind her like a tail and stays there, the coat goes through the seat and the stool's legs, and the stool stands in her shins before she sits. And a step of 24 to 40 ms on High is more than a frame has.
+- Please don't change a meter and report its new number as the result. `p=0` came partly from the new wedge. Say first what one sees, then the number.
+
+**Job 386 (after 366, one pass and then it ends; `feat/clothes-four` from `feat/clothes-three`):** don't simulate what the body sits on.
+1. While she sits down, blend the back of the garment from hip to knee onto the underside of the thighs: these points follow the skin, 6 to 10 mm away, and lie flat on the seat. Nothing hangs behind the seat from a skirt. The coat's back falls straight down behind the seat's rear edge, outside it.
+2. Only what hangs free is simulated: past the knees, and the coat's tails. The front lies over both thighs with one shallow dip between them.
+3. Budget: 4 ms a step on High, 2 ms on Phone, on the P1000. Fewer columns and one substep less before anything else. If a garment doesn't get there, say which part costs it.
+4. The stool stands behind her from the first frame, where she will sit.
+5. Proof: the same eight views with the film. Compare each seated view with a photograph's logic: weight on the seat, cloth flat under the legs, folds only at the hip and the knee. If sitting still doesn't look natural, we keep standing, walking and climbing, and close it.
+
+**Order:** 362 → 363 → 364 → 365 → 356 → 366 → 386 → 367 → 377 → 378 → 379. 356 takes 384 with it, and 359 as it is, without the sitting. You need not ask between them.
+
+## 2027-01-01 11:55 UTC · 381 is taken, 361 ends, one small thing before 359 goes on: Job 384
 
 **rc.121 is live** (`main` = `ff3d88782`): shaders in a worker on phones. Base new branches on it.
 
