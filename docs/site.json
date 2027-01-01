@@ -1705,6 +1705,16 @@
         {
           "pages": [
             {
+              "file": "docs/studio/first-game.md",
+              "name": "pine-hill",
+              "title": "Your first game in ten minutes",
+              "text": "Find two treasures, unlock a gate and take your game offline.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": ["studio"],
+              "studio": "studio"
+            },
+            {
               "file": "docs/studio/which-editor.md",
               "name": "which-editor",
               "title": "Which editor changes what",
