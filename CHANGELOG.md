@@ -1,14 +1,24 @@
 # Changelog
 
-## Unreleased (graphics train for 119 — `feat/engine-train-gpu-5`)
+## 9.0.0-rc.119
 
-- **Placed lit decals (`src/experimental/decals/`, `placedDecals`):** persistent surface-wrapping mesh-cut decals (corners, curbs, uneven ground) in 1 draw call per atlas with normal/roughness/wear/wetness/distance fade, shared v1 JSON schema (`docs/roadmap/decals.md`), `examples/features/decals/`, and Port Sterling `?decals=1` trial (strictly off by default, drop-in slot ready for Studio Job 326's real atlas).
-- **Burning sheet (`src/experimental/burning/`, `examples/features/burning/`):** neutral-lamp char/brown/ember/hole redo using engine `sfxlab/burning-128|256.webp` fire flipbooks along active blocks, matte glowing-rim scraps, weak local firelight, and shadow-acne fix.
-- **Game feel courtyard (`examples/features/game-feel/`):** playable 9-trick course exercising `src/experimental/gameFeel` unchanged with ON/OFF switches, slow-mo `T`, reduced motion support, touch/keyboard/gamepad.
-- **Dense scenery (`examples/features/dense-scenery/`):** 3 CC0 Poly Haven photogrammetry rock/cliff scans (`10.71 MB`, loaded only on that page) with fair `meshopt` normal-mapped reduced twins; cliff backs sunk/turned toward the canyon floor; stays `unlisted: true` in `catalog.ts`.
-- **Lean road shader & safe boot pacing (Job 313):** hoisted noise/UV terms (`breachScars.ts`, `islandPaving.ts`, `roadSurfaceDetail.ts`), `Promise.race` 1 s timeout in `gamePipeline.ts`, and `RoadShaders.begin` waits only when `GpuLag.behind > 250 ms`.
-- **Curbside normal maps trial (`?normalMaps=1`, Job 324):** kept strictly off by default (zero bytes/shader nodes when off, guarded by `tests/normalMapsOff.test.ts`); optional local-space clearcoat micro-normal in `carFinish.ts`.
-- **Real GPU memory measurement (Job 315):** `docs/roadmap/graphics-memory.md` and `docs/benchmarks/j315-graphics-memory.csv` (zero leaked WebGPU resources across 2 full town rounds; flagged triple-allocated `PMREM.cubeUv` `24 MiB`).
+### Decals in Studio, three more people, and paper that burns
+
+**Studio**
+- **Decals:** 24 marks to start with (posters, paint, cracks, oil, moss) or your own picture. Stamp one or scatter a trail. They follow walls and ground, wear off, get wet in the rain, and go into the published game. [How to](https://deeek.org/fresnel-engine/docs/studio/place-decals.html)
+- **Rim light** in the material editor: a soft glow along an object's edge, with its color, strength and width.
+- **Three more people** in the person study: a man of 40, a woman of 60 and a man of 23, with their own faces, hair and clothes. Under 12,000 triangles each on a phone at two meters.
+
+**New to try** (experimental)
+- **[Decals](https://deeek.org/fresnel-engine/features/decals/index.html):** pictures that wrap around corners and curbs, lit like the wall they are on.
+- **[Burning](https://deeek.org/fresnel-engine/features/burning/index.html):** a letter, cloth and leaves that blacken, curl, tear and leave embers. After [Burn After Viewing](https://github.com/nk412/burn) (MIT).
+- **[Game feel](https://deeek.org/fresnel-engine/features/game-feel/index.html):** a small course where nine tricks can be switched on and off, from forgiving jumps to hints only for the lost.
+
+**Engine**
+- `placedDecals`: lit decals cut to the surface, one draw call per picture sheet.
+- `gameFeel.KeptPress`: a press a moment too soon waits for its chance, then acts once.
+- While shaders are made on a loading screen, the engine goes on as soon as one is ready instead of looking every few milliseconds.
+- Clear coats can take a fine normal map (`coatNormal` in `finishCars`), off by default.
 
 ## 9.0.0-rc.118
 

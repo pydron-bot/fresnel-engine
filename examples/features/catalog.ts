@@ -148,7 +148,7 @@ vol?.trigger(x, y, z, { scale: 1 });`,
     title: 'Burning sheet (experimental)',
     summary: 'Scale-free heat, roasted brown scorch, matte black char, broken ember threads, curling scraps, fire-flipbook edge flames, and weak firelight on WebGPU & WebGL 2.',
     area: 'VFX',
-    layer: 'core',
+    layer: 'experimental',
     icon: '🔥',
     tint: 'linear-gradient(135deg,#c2410c,#18181b)',
     about: [
@@ -161,7 +161,8 @@ vol?.trigger(x, y, z, { scale: 1 });`,
       ['Target tier', 'Phone & desktop WebGPU / WebGL 2 (0 downloads in unrelated games)'],
       ['Attribution', 'Algorithmic inspiration: nk412/burn (MIT, ASSETS_CREDITS.md)'],
     ],
-    snippet: `const { BurningSheet } = await import('../../../src/experimental/burning');
+    snippet: `// Inside the repository for now, not in the package yet.
+const { BurningSheet } = await import('../../../src/experimental/burning');
 const sheet = new BurningSheet({ preset: 'paper', size: 'letter', texture });
 sheet.ignite(0.5, 0.08);
 sheet.update(dt);`,

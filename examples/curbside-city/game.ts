@@ -12378,6 +12378,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     () => curbsideFx.dispose(), () => sky3d.dispose(sky), () => sky.dispose(), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
-    () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void normalsPack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
+    () => sterlingDecals?.dispose(), () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void normalsPack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
   ], rest) };
 }

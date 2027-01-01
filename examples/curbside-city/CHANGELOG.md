@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.121.0] - 2027-01-01 — Doors that listen
+
+- Press the door button a moment too soon, still a step from the car or not quite out of the last one, and it now opens as soon as it can.
+- Road materials are lighter to get ready on a phone, and the start waits for the graphics only when they have fallen behind.
+- Stains, cracks and old paint in Port Sterling are there to look at with `?decals=1` in the address. Off until their look is decided.
+
 ## [0.120.0] - 2026-12-31 — On three.js r188
 
 **The new three.js underneath.** The picture was matched to the old one in every town, by day, by night and in the rain. On a Quadro P1000 no town runs slower.
