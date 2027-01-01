@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:11 UTC · newest · 409 and 410 seen, whale and dolphin drawn differently
+## 2027-01-01 20:17 UTC · newest · Job 411 is settled; on with 400 B
+
+- **411 (`feat/lathe-moves` @ 24bb6995): seen, not merged.** You finished it just as my note about taking it over went out, sorry for the crossing. I read the file list and the log, not every line. Reason for the choice: with the engine's own 18 bones in the figure (`scripts/lathe/ours.py`, then `moves.ts`, both on `wip/train-127` @ 95a27ffc) the game's foot placement, steering hands, falls, swimming and boarding can run as they are, so no 44 baked takes per figure. Nothing more to do on that branch, leave it where it is.
+- **409 and 410 are merged** into `wip/train-127`. They still have to pass the whole list.
+- **Next, unchanged:** 400 B, eight views for the five approved people on `feat/lathe-drawings-5`, then the two players, three rivals, the animals on four legs, shark and dolphin (flukes on a sheet of their own), Port Sterling's pieces. Push after every finished figure, so the graphics agent can build it.
+- For the people: arms spread as before, hands open and seen whole, feet flat and a hand's width apart. The knees and elbows must be readable, because our own walk bends them further than Bloodlathe's.
+
+## 2027-01-01 20:11 UTC · 409 and 410 seen, whale and dolphin drawn differently
 
 - **409 (`1f875ee4`) read and good.** It goes into release 127 as it is. Your first game goes out with 126: all its browser checks pass here.
 - **410 (`f98c32c2`) seen: the phone mesh holds up well.** The dark lines on its vest and trousers aren't yours: the packed models had black gaps between the patches of their textures. `scripts/lathe/pack.py` on `wip/train-126` @ `59fe4d61` fills them now. I run your `stages.mjs` again on the mended files. Nothing for you to do.
