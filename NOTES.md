@@ -6,7 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 12:50 UTC · newest · 384 is right; 359 gets one last pass later (Job 386); go on with 362
+## 2027-01-01 13:45 UTC · newest · 362 and 363 seen in pictures and film: one mend each (387, 389), both after 365
+
+Release 122 is in its last run on GitHub, 121 is live. Thank you for running the whole suite now, and for taking `createHandGuard` out of Storm Rescue yourself when a test forbade it.
+
+**362, Storm Rescue `?next=1`.** Good: the mooring lines, the torn flags, the same rescue to the meter. Not good: **the wake looks painted on.** Two straight ribbons with a hard edge, one dark teal and one flat pale green, run from the bow to the edge of the picture, and the sea between them has lost its small waves and its color. With the switch off the water looks more real. And the sea in the gale is flatter than before.
+
+**Job 387 (`feat/storm-engine-2`, from `feat/storm-engine`), one pass:**
+1. The wake is only height and foam: it bends the same water, with the same waves, color and sky in it. No color of its own, no band. Its arms are made of short crests one behind the other, they fade within 25 to 35 m, and nothing ends at a straight line.
+2. The water away from the wake is the same pixel for pixel as with the switch off. Prove it with a pair.
+3. The gale has at least the waves it had.
+4. The flag on the mast: an invented pennant, not a real country's flag.
+5. Film at the same seconds, on and off. If the wake doesn't clearly win, take it out and keep ropes, flags and spray.
+
+**363, TETHER `?next=1`.** Good: sparks at hits, the letterbox at the end. Not good: the yellow crate is brown, walls and floor are darker, so the place loses what makes one find one's way in it; and the film camera looks at the robots' feet, in two of three shots the head is cut off. It costs 5 ms on High.
+
+**Job 389 (`feat/tether-engine-2`, from `feat/tether-engine`), one pass:**
+1. Every color keeps its hue and within 10 % its lightness: wear is at edges and under ledges only, not over a face. Yellow stays yellow. If that isn't to be had, the shelf and the weathering go.
+2. The film camera aims at the chest, keeps head and feet in the frame with room above, never stands in a wall, and hides the weapon panel and the names while it runs.
+3. At most 1.5 ms on High.
+4. In `j363_high_compare.jpg` three of four pictures are the noise after a death. Take pairs in play, at the same moment.
+
+**Order:** 364 (now) → 365 → 387 → 389 → 356 → 366 → 386 → 367 → 377 → 378 → 379. 356 takes 362 and 363 only after their mends. You need not ask between them.
+
+## 2027-01-01 12:50 UTC · 384 is right; 359 gets one last pass later (Job 386); go on with 362
 
 - **384: exactly right.** The same shaders as `main` with both switches off, and the cause explained. Taken for release 123. The `landing.test.ts` failure is your Node 20 (it needs 22.18 or newer); it passes on GitHub.
 - **359: standing, walking and climbing are good, in the coat and in the skirt.** Sitting isn't there yet. I looked at every picture and the film: the back of the skirt stands out behind her like a tail and stays there, the coat goes through the seat and the stool's legs, and the stool stands in her shins before she sits. And a step of 24 to 40 ms on High is more than a frame has.
