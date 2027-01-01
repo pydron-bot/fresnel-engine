@@ -92,7 +92,47 @@ function rows(root: HTMLElement, report: Report) {
   view.onchange = rebuild;
   if (supported.length) root.replaceChildren(caption, view, scroll, legend, meta);
   else if (report.device.startsWith('This browser')) root.replaceChildren(legend);
-  else root.replaceChildren(el('p', 'Not measured yet. Test it on this device.'), legend, meta);
+  else root.replaceChildren(el('p', 'Hardware timing · Not measured yet.'), legend, meta);
+}
+
+function pictureCounts(root: HTMLElement, report: Report) {
+  const sides = (['on', 'off'] as const).filter((side) => report.rows.phone?.[side]?.frame);
+  if (!sides.length) return;
+  const heading = el('h3', 'Software preview · one frame');
+  const view = choices(sides, 'Picture counts', 'on');
+  view.hidden = sides.length < 2;
+  const scroll = el('div');
+  scroll.className = 'quality-scroll';
+  const table = el('table');
+  table.setAttribute('aria-label', 'Software frame counts');
+  scroll.append(table);
+  const rebuild = () => {
+    const side = view.value === 'off' ? 'off' : 'on';
+    const available = (['draws', 'triangles', 'memory', 'shaders'] as const).filter((k) =>
+      levels.some((tier) => report.rows[tier]?.[side]?.frame?.[k] !== undefined),
+    );
+    table.replaceChildren();
+    const head = table.createTHead().insertRow();
+    for (const text of ['Tier', ...available.map((k) => captions[k]), 'Pixels', 'Renderer'])
+      head.append(el('th', text));
+    const body = table.createTBody();
+    for (const tier of levels) {
+      const frame = report.rows[tier]?.[side]?.frame;
+      const tr = body.insertRow();
+      tr.append(el('th', tier));
+      for (const k of available) tr.insertCell().textContent = label(frame?.[k]);
+      tr.insertCell().textContent = frame?.resolution ?? '';
+      tr.insertCell().textContent = frame?.backend ?? '';
+    }
+  };
+  view.onchange = rebuild;
+  rebuild();
+  root.append(
+    heading,
+    view,
+    scroll,
+    el('small', 'Counts describe the pictured frame. Use the test below to measure speed on your device.'),
+  );
 }
 
 export function comparison(slug: string, title: string, base = '../../quality/') {
@@ -104,6 +144,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
  <div class="quality-pair"><div><img alt=""></div><div><img alt=""></div><i></i><input type="range" aria-label="Image divider" min="0" max="100" value="50"></div>
  <button data-more hidden>Compare side by side</button>
  <p role="status">Loading pictures…</p>
+ <div data-counts></div>
  <div data-reference></div>
  <p data-reading hidden>No reference numbers come from a phone. Feature share subtracts the off pass at the same tier. Empty cells mean unmeasured. Light is under 1 ms, Medium under 4 ms, Heavy 4 ms or more, using the larger measured time.</p>
  <section class="quality-controls"><button data-test>Test on this device</button><button data-copy disabled>Copy result</button></section>
@@ -177,7 +218,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
     more.hidden = !single;
     pair.classList.toggle('single', !!single);
     cue.hidden = !pictures;
-    cue.textContent = single ? 'Phone shown. All five levels look similar here.' : (shots[slug]?.[2] ?? '');
+    cue.textContent = (single ? 'Phone shown. All five levels look similar here. ' : '') + (shots[slug]?.[2] ?? '');
     if (!pictures) {
       pair.hidden = true;
       get('header small').textContent = 'LOCAL TEST';
@@ -269,6 +310,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
         if (detail && !similarSteps(report.rows)) {
           magnify(1 / detail.w, (100 * detail.x) / (1 - detail.w), (100 * detail.y) / (1 - detail.h));
         }
+        pictureCounts(get('[data-counts]'), report);
         rows(get('[data-reference]'), report);
         get('[data-reading]').hidden = !columns(report.rows, 'whole page').length;
       }

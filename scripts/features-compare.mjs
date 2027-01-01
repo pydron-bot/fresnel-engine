@@ -61,7 +61,20 @@ try {
   if (built) await modules.close();
   const request = option('page', 'all');
   const slugs = FEATURES.map((f) => f.slug);
-  const pages = request === 'all' ? slugs : request === 'first' ? first : request.split(',');
+  const softwarePages = () => {
+    if (publish || realGpu) throw Error('Use --page=software for software previews only');
+    const file = 'examples/public/quality/index.json';
+    const current = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+    return slugs.filter((slug) => Object.values(current[slug] ?? {}).every((pair) => pair.on?.software));
+  };
+  const pages =
+    request === 'all'
+      ? slugs
+      : request === 'first'
+        ? first
+        : request === 'software'
+          ? softwarePages()
+          : request.split(',');
   if (!pages.every((s) => slugs.includes(s))) throw Error('Unknown feature');
   const tiers = publish ? levels : option('levels', levels.join(',')).split(',');
   if (!tiers.every((s) => levels.includes(s))) throw Error('Unknown quality');
@@ -87,6 +100,7 @@ try {
           .update(readFileSync(join('dist-demo/features', slug, 'index.html')))
           .update(
             JSON.stringify([
+              'frame-counts-1',
               width,
               height,
               version,
@@ -117,7 +131,7 @@ try {
         if (resume && existsSync(checkpoint)) {
           const cached = JSON.parse(readFileSync(checkpoint, 'utf8'));
           if (cached.buildKey === buildKey) {
-            save(Buffer.from(cached.data, 'base64'), cached.sample, {});
+            save(Buffer.from(cached.data, 'base64'), cached.sample, cached.reading);
             console.log(slug, tier, key, 'resumed');
             continue;
           }
@@ -200,9 +214,15 @@ try {
             )
               throw Error('Hardware WebGPU required');
           }
-          const reading = publish || process.argv.includes('--time') ? await run('test') : {};
+          // Software previews can describe the work in the exact captured frame.
+          // Keep the hardware-only publishing path and all clock readings separate.
+          const { backend, resolution, draws, triangles, memory, shaders } = photo;
+          const reading =
+            publish || process.argv.includes('--time')
+              ? await run('test')
+              : { backend, resolution, draws, triangles, memory, shaders };
           save(buffer, sample, reading);
-          if (resume) json(checkpoint, { buildKey, sample, data });
+          if (resume) json(checkpoint, { buildKey, sample, data, reading });
           console.log(
             slug,
             tier,

@@ -11,6 +11,15 @@ export const captions: Record<Metric, string> = {
   shaders: 'Shaders',
   compile: 'Compile ms',
 };
+// Static counts in one software picture stay separate from timed benchmark rows.
+export type FrameCounts = {
+  backend: string;
+  resolution: string;
+  draws?: number;
+  triangles?: number;
+  memory?: number;
+  shaders?: number;
+};
 export type Reading = Partial<Record<Metric, number>> & {
   backend?: string;
   frames?: number;
@@ -18,9 +27,22 @@ export type Reading = Partial<Record<Metric, number>> & {
   resolution?: string;
   picture?: string;
   software?: boolean;
+  frame?: FrameCounts;
   same?: string;
   error?: string;
 };
+export function frameCounts(reading: Reading): FrameCounts | undefined {
+  const { software, backend, resolution, draws, triangles, memory, shaders } = reading;
+  if (!software || !backend || !resolution || !/^\d+ × \d+$/.test(resolution)) return;
+  // A time trial returns averages, which do not describe a particular frame.
+  if (reading.frames !== undefined || reading.cpu !== undefined || reading.gpu !== undefined) return;
+  for (const n of [draws, triangles, shaders]) {
+    if (n !== undefined && (!Number.isSafeInteger(n) || n < 0)) return;
+  }
+  if (memory !== undefined && (!Number.isFinite(memory) || memory < 0)) return;
+  return { backend, resolution, draws, triangles, memory, shaders };
+}
+
 export type Pair = { on?: Reading; off?: Reading };
 export interface Report {
   device: string;
@@ -106,77 +128,77 @@ export const offSwitch: Record<string, string> = {
 };
 // Scene query, fixed step to photograph, and the cue shown beside the divider.
 export const shots: Record<string, [string, number, string]> = {
-  'active-ragdoll': ['auto=blast', 16, 'Watch the shoulders after the blast.'],
-  animals: ['mode=lineup', 6, 'Compare the outlines of the animals.'],
-  animation: ['', 12, 'Look at the shadow on the pavement by the rear wheel.'],
-  'baked-light': ['time=dusk&view=garage&freeze=1', 5, 'Compare the indirect light under the car at dusk.'],
-  burning: ['', 24, 'Compare the charred edge and the flames along it.'],
-  buildings: ['evening=1', 6, 'Check the roofline and windows.'],
-  cloth: ['', 14, 'Follow the folds as the fabric settles.'],
-  'clustered-lighting': ['', 6, 'Compare the overlapping pools of light.'],
-  'colour-grade': ['split=0', 6, 'Look at the dark tones and bright edges.'],
-  'deep-surfaces': ['', 6, 'Compare the cobbles in front of the brick wall. Phone shades them and higher settings add relief.'],
-  'dense-scenery': ['', 6, 'Compare silhouette detail and cluster culling against the regular baseline.'],
-  drawings: ['preset=all', 6, 'Look at the edges of the strokes.'],
-  'dream-passage': ['p=0.44', 6, 'Look at the edges of the little paper peaks in the opening.'],
-  'effects-system': ['mode=grid', 14, 'Compare the particle shapes across the grid.'],
-  'evening-street': ['look=warm&age=28', 7, 'Compare the street finish and reflected highlights.'],
-  explosions: ['auto=car', 15, 'Compare the fireball, debris and haze.'],
-  faces: ['view=face', 6, 'Look for soft light around the ears.'],
-  'film-camera': ['split=0', 6, 'Compare the opening shot with Off for the plain chase camera behind the car.'],
-  'fire-volume': ['', 24, 'Look inside the plume.'],
-  flocks: ['scene=lake&warm=12', 6, 'Compare the density of the flock.'],
-  'foliage-wind': ['', 10, 'Compare the crowns against the sky.'],
-  fracture: ['break=1', 16, 'Compare the falling pieces after the cut.'],
-  fur: ['', 6, 'Look along the edge of the coat.'],
-  furnishings: ['mode=rooms', 5, 'Compare the small fittings.'],
-  'game-feel': ['', 6, 'Compare the shadows in the courtyard and the trees behind it.'],
-  glass: ['scene=bar', 6, 'Follow the bar lights through the bottles and prism. Try Off for flat glass.'],
-  grass: ['', 6, 'Compare the near blades and the distant ground.'],
-  decals: ['', 6, 'Follow the paint across the curb and the stains around the wall corner.'],
-  'ground-tracks': ['', 18, 'Follow the tracks behind the wheels.'],
-  'hyper-foliage': ['scene=tropical&atmo=golden', 6, 'Compare the canopy and ground cover.'],
-  'lens-light': ['moment=sunset', 8, 'Look around the sun at the edge of the frame.'],
-  liquids: ['tilt=15&drop=duck', 12, 'Follow the duck over the edge of the cascade.'],
-  materials: ['light=rain&wetness=0.75', 6, 'Look at highlights in the wet finish.'],
-  'night-streets': ['', 8, 'Check the lamps and their streaks.'],
-  'open-water': ['', 6, 'Compare wave crests at the horizon.'],
-  paper: ['phase=0.62', 6, 'Look at the edges of the fold.'],
-  physics: ['at=sensor', 15, 'Compare the edges of the shadows cast by the poles.'],
-  planet: ['', 8, 'Check the surface toward the horizon.'],
-  portals: ['view=door', 6, 'Look through the snowy doorway at the beach umbrella. Choose Off for static panels.'],
-  'post-optics': ['', 8, 'Compare the highlights and out-of-focus detail.'],
-  rewind: ['at=1.78', 6, 'Compare the cars just after impact.'],
-  roadmap: ['', 14, 'Follow the fragments as the scout starts across the gap.'],
-  rooms: ['', 6, 'The walk starts inside the diner.'],
-  ropes: ['', 14, 'Look at the curves between anchors.'],
-  'rt-trial': ['cam=hero&freeze=1', 6, 'Compare wet street reflections and soft shadows on Ultra WebGPU.'],
-  scans: ['reveal=1', 8, 'Compare the density of the reconstructed scene.'],
-  'shadows-gi': ['', 9, 'Check contact shadows and bounced light.'],
-  'sky-day-night': ['', 6, 'Check the clouds and distant haze.'],
-  'sound-space': ['', 6, 'This view shows the source positions. Listen on the page to compare the sound.'],
-  'street-minds': ['', 9, 'Watch the market crowd. Try the horn in the live lab to see who notices.'],
-  'world-roads': ['s=40', 5, 'Look down the first stretch of the road from Port Sterling.'],
-  'living-sound': ['hour=7&go=0', 6, 'Only the display is measured. Listen at dawn in the live lab.'],
-  'listening-mix': ['', 6, 'Only the display is measured. Try the mix in the live lab.'],
-  'live-light': ['scene=street', 6, 'On High, look above the coffee sign. Phone uses direct light on both sides.'],
-  'many-shadows': ['', 6, 'Check the pool of light around the car near the crossing. Off removes the local shadows.'],
-  'room-sound': ['', 6, 'Only the display is measured. Listen to the same sound in each room.'],
-  'material-sound': ['', 6, 'Only the display is measured. Strike different surfaces in the live lab.'],
-  'sound-studio': ['', 5, 'The mixer is silent until you press Play. This test times the display only.'],
-  storm: ['intensity=1', 10, 'Compare the funnel against the cloud base.'],
-  subsurface: ['', 6, 'Compare the glow where the material is thin.'],
-  terrain: ['', 7, 'Check the ground texture in the distance.'],
-  towns: ['view=main', 4, 'Look down Main Street from the same junction.'],
-  'tree-designer': ['forest=200', 6, 'Compare gaps in the leaves.'],
-  vehicles: ['kind=crossover', 5, 'The vehicle lab sets mesh detail separately. Check the panel edges.'],
+  'active-ragdoll': ['auto=blast', 16, 'Phone uses a simpler floor. High adds surface detail and stronger shadows by the steps. Ultra changes the lighting subtly.'],
+  animals: ['mode=lineup', 6, 'Phone, High and Ultra draw the same animals. Look along the line from the horse to the smallest animal.'],
+  animation: ['', 12, 'All three settings use the same character and car. The pose and silhouette barely change from Phone to Ultra.'],
+  'baked-light': ['time=dusk&view=garage&freeze=1', 5, 'Phone, High and Ultra use the same ramp. Switch to Off to see where light reflected from the ceiling warms the concrete.'],
+  burning: ['', 24, 'Watch the torn edge. Phone softens the print and the fire. High sharpens both and Ultra keeps the same sheet.'],
+  buildings: ['evening=1', 6, 'Look at the beams and thatch. The same cottage geometry runs on Phone, High and Ultra.'],
+  cloth: ['', 14, 'Phone shows one flag. High adds two flags and more folds in the canopy. Ultra keeps those folds.'],
+  'clustered-lighting': ['', 6, 'High picks up more of the coloured lights than Phone. Look for extra pools of light on the floor at Ultra.'],
+  'colour-grade': ['split=0', 6, 'The neon grade looks alike on Phone, High and Ultra. Use Off to see the glow disappear around the windows.'],
+  'deep-surfaces': ['', 6, 'Look along the paving. High reveals more relief than Phone. Ultra looks much like High at this angle.'],
+  'dense-scenery': ['', 6, 'This older capture shows the test shapes. Phone reduces the geometry. High and Ultra use clusters on WebGPU.'],
+  drawings: ['preset=all', 6, 'Phone outlines the cat in broad strokes. High smooths its edges and adds a contact shadow. Ultra makes a small refinement.'],
+  'dream-passage': ['p=0.44', 6, 'Phone, High and Ultra fold the same paper peaks. Zoom into the opening below the moon.'],
+  'effects-system': ['mode=grid', 14, 'Phone keeps the sparks sparse. High fills in the fountain and Ultra adds particles around the bright burst.'],
+  'evening-street': ['look=warm&age=28', 7, 'High fills out the Phone trees and sharpens the wet paving. Ultra looks similar. Off shows the clean street.'],
+  explosions: ['auto=car', 15, 'Phone draws the flash between two trucks. High adds sparks and haze. Ultra adds a few more fragments.'],
+  faces: ['view=face', 6, 'Look at the cheek and ear in the foreground. Phone, High and Ultra look similar. Off removes the warm light through the skin.'],
+  'film-camera': ['split=0', 6, 'High rounds out the Phone car silhouettes. Ultra keeps the same chase shot. Try Off for the plain camera.'],
+  'fire-volume': ['', 24, 'Phone and High draw particles. WebGPU Ultra gives the flame a body you can see through.'],
+  flocks: ['scene=lake&warm=12', 6, 'Phone shows a small knot of birds. High spreads the flock over the lake. Ultra packs more birds into the same eight draws.'],
+  'foliage-wind': ['', 10, 'Phone thins the foreground grass. High adds many more blades. Ultra keeps that cover. Try Off to stop the breeze.'],
+  fracture: ['break=1', 16, 'High breaks the Phone crate and vase into smaller pieces. Ultra adds finer shards. Off shows both before impact.'],
+  fur: ['', 6, 'Phone keeps the coat short. High adds visible strands. Ultra fills out the chest and the tip of the tail.'],
+  furnishings: ['mode=rooms', 5, 'Phone leaves out small details. High adds fittings to the rooms and Ultra uses the same furniture.'],
+  'game-feel': ['', 6, 'Phone thins the trees on the course. High fills out their crowns and Ultra keeps the same canopy.'],
+  glass: ['scene=bar', 6, 'Phone, High and Ultra look close here. Follow the light through the prism and switch to Off for plain glass.'],
+  grass: ['', 6, 'Phone leaves the field sparse. High fills in the blades. Ultra adds more flowers and distant cover.'],
+  decals: ['', 6, 'Phone, High and Ultra keep the same marks. Choose Off to see what the single extra draw adds to the curb and brickwork.'],
+  'ground-tracks': ['', 18, 'The car takes the same bend at every level. High sharpens the tire marks over Phone and Ultra adds haze in the distance.'],
+  'hyper-foliage': ['scene=tropical&atmo=golden', 6, 'High fills the gaps in the Phone palm grove with more fronds and bushes. Ultra keeps that density.'],
+  'lens-light': ['moment=sunset', 8, 'Look around the lighthouse. High softens the Phone sun into a wider glow. Ultra adds rays over the water.'],
+  liquids: ['tilt=15&drop=duck', 12, 'Compare the water pouring over the lip. High smooths the surface and Ultra resolves finer strands than Phone.'],
+  materials: ['light=rain&wetness=0.75', 6, 'Look at the highlights on the spheres. High refines the Phone shapes and reflections. Ultra adds a finer finish.'],
+  'night-streets': ['', 8, 'Phone, High and Ultra draw the same lamps. Switch to Off to remove their long reflections from the road.'],
+  'open-water': ['', 6, 'Look at the wake. High adds clouds and sharper waves than Phone. Ultra puts more detail into the crests.'],
+  paper: ['phase=0.62', 6, 'High adds cranes, boats and shadows to the Phone scene. Ultra shows the same folds.'],
+  physics: ['at=sensor', 15, 'The poles and swinging gate stay the same across Phone, High and Ultra. Look at the edges of their shadows.'],
+  planet: ['', 8, 'High fills out the Phone shoreline and sky. Ultra puts a stronger glow around the low sun.'],
+  portals: ['view=door', 6, 'High fills in the trees around the Phone doorway. Ultra looks similar. Choose Off to freeze the view through the door.'],
+  'post-optics': ['', 8, 'High turns the Phone floor into a mirror and adds light through the air. Ultra refines the highlights. Off removes the effects.'],
+  rewind: ['at=1.78', 6, 'Phone and High stop at the same impact. High adds detail around the junction and Ultra keeps it.'],
+  roadmap: ['', 14, 'Phone shows the first break in the wall. High adds shadows around the falling blocks. Ultra changes the finish slightly.'],
+  rooms: ['', 6, 'Phone, High and Ultra keep the same diner. Follow the tiles through the doorway to the counter.'],
+  ropes: ['', 14, 'Phone, High and Ultra keep the same lines between the mooring posts and the boat. Look along each curve.'],
+  'rt-trial': ['cam=hero&freeze=1', 6, 'Phone and High paint broad light on the road. WebGPU Ultra shows the car and the signs in the reflection.'],
+  scans: ['reveal=1', 8, 'Phone uses fewer points in the garden. High fills in the foliage and paving. Ultra keeps the same detail in this view.'],
+  'shadows-gi': ['', 9, 'Compare the shadows of the roof beams. High softens the Phone edges. Ultra adds a subtle change in the corners.'],
+  'sky-day-night': ['', 6, 'Phone shows the sun through haze. High adds scattered cloud and Ultra softens the light near the horizon.'],
+  'sound-space': ['', 6, 'The listener and walls stay the same from Phone to Ultra. Walk around a corner in the lab to hear the sound change.'],
+  'street-minds': ['', 9, 'High adds detail to the Phone crowd. Ultra keeps the same market. Compare Off to see how people cross the road.'],
+  'world-roads': ['s=40', 5, 'High draws more detail along the roadside than Phone. Ultra keeps the same stretch of road.'],
+  'living-sound': ['hour=7&go=0', 6, 'High adds geometry around the Phone pond. Ultra keeps the same view. Listen for the wildlife in the live scene.'],
+  'listening-mix': ['', 6, 'Phone, High and Ultra keep the street fixed. Listen in the live scene to hear the change in the mix.'],
+  'live-light': ['scene=street', 6, 'The Phone picture uses the narrow street view. High shows the full junction. Ultra increases its render resolution.'],
+  'many-shadows': ['', 6, 'High adds definition to the car and its shadows over Phone. Ultra looks close to High on this stretch.'],
+  'room-sound': ['', 6, 'Phone, High and Ultra trace the same reflections. Move around in the live room to hear the echo change.'],
+  'material-sound': ['', 6, 'High draws the test objects in more detail than Phone. Ultra looks similar. Tap an object in the lab to hear it.'],
+  'sound-studio': ['', 5, 'All five levels use the same 2D equalizer. Try a drum or a key in the lab to hear the sliders work.'],
+  storm: ['intensity=1', 10, 'High adds trees and detail to the Phone farmhouse. Ultra keeps the same view of the funnel.'],
+  subsurface: ['', 6, 'High sharpens the shapes on the Phone shelf. Ultra looks similar here. Off removes the glow through the spheres.'],
+  terrain: ['', 7, 'Phone, High and Ultra keep the same valley and lake outline. Look at the grass on the near slope.'],
+  towns: ['view=main', 4, 'The street keeps its lamp posts and fire escapes on Phone, High and Ultra. All three draw the same buildings.'],
+  'tree-designer': ['forest=200', 6, 'Phone thins the branches. High fills in the crowns. Ultra keeps the same trees at this distance.'],
+  vehicles: ['kind=crossover', 5, 'Phone, High and Ultra keep the same wheels and bodywork. Compare the edges of the grille.'],
   'water-interaction': [
     'extra=21&orbit=1.7',
     27,
-    'Look for the wake beside the blue ball. The simulation follows the nearest 4, 6, 10, 16 or 24 bodies as the tier rises.',
+    'Watch the wake beside the blue ball. Phone tracks four nearby bodies, High tracks 16 and Ultra tracks 24.',
   ],
-  'weather-wet-streets': ['', 9, 'Look at reflections on the street.'],
-  weathering: ['split=0&age=65', 6, 'Compare the bricks and the red car at 65 years with Off at year zero.'],
+  'weather-wet-streets': ['', 9, 'Look at the road under the lamps. Phone, High and Ultra show similar patches of wet pavement.'],
+  weathering: ['split=0&age=65', 6, 'High frames the aged brickwork and trees in more detail than Phone. Ultra looks similar here. Off shows the new house.'],
 };
 export function runQuery(slug: string, tier: string, off: boolean, mode: 'photo' | 'test') {
   const q = new URLSearchParams(shots[slug]?.[0]);

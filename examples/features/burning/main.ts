@@ -5,6 +5,7 @@
  * URL switches: `?preset=paper|cloth|dryLeaf`, `?size=letter|poster|flag`, `?tier=phone|high`,
  * `?backend=webgpu|webgl`, `?autoBurn=1`, `?dark=0..1`, `?worker=0|1`.
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { EngineLoop } from '../../../src/index';
 import { GamePipeline, tierFromUrlOrDevice } from '../../../src/webgpu';
@@ -79,7 +80,7 @@ const burning = new BurningSheet({
   showFlames,
   fireLightScale,
   flameAtlas,
-  useWorker: params.get('worker') !== '0',
+  useWorker: !measuring && params.get('worker') !== '0',
 });
 scene.add(burning.group);
 
@@ -107,6 +108,8 @@ const lab = createLab('burning', [
     value: presetId,
     options: Object.values(BURN_PRESETS).map((p) => ({ value: p.id, label: p.label })),
     onChange: (v: string) => {
+      // lab.apply also calls this during boot. Respect autoBurn=0 until a real change.
+      if (v === presetId) return;
       presetId = v as BurnPresetId;
       burning.setPreset(presetId, getArt(presetId));
       burning.ignite(0.5, 0.08, 0.11, 1.45);
@@ -119,6 +122,7 @@ const lab = createLab('burning', [
     value: sizeId,
     options: Object.values(BURN_SIZES).map((s) => ({ value: s.id, label: s.label })),
     onChange: (v: string) => {
+      if (v === sizeId) return;
       sizeId = v as BurnSizeId;
       burning.setSize(sizeId);
       placeCamera();
@@ -213,6 +217,12 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if (measuring) {
+  // A worker can finish a different number of steps before each photograph.
+  meter(pipeline)!(() => {
+    burning.update(1 / 30);
+    pipeline.render(1 / 30);
+  });
+} else loop.start();
 await load.done();
 addEventListener('beforeunload', () => { loop.stop(); flameAtlas?.dispose(); burning.dispose(); pipeline.dispose(); });
