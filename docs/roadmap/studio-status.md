@@ -1,5 +1,9 @@
 # Studio work log
 
+## 354 · towns passed
+
+`feat/street-marks` at `3234ecc71`. `STERLING_MARKS=1 node scripts/memory-check.mjs webgpu towns` passed in 655 s with the original thresholds. Phone on software WebGPU. City → Sterling loaded all 356 marks in two draws and reached 114.9% of its cold total. Sterling → Palmera had no marks and reached 111.8%. **Zero old roots after both crossings**, including the tagged marks group, geometries and materials. No physical GPU timing claimed.
+
 ## 352 · three walkthroughs · first pass, browser checks running
 
 - `feat/docs-4` at `dfbdb6ec9` from a fresh checkout of release 120. The starter was about 13 MB and its engine RC119. All ten files match 120. Replayed the fenced snippets against the preceding steps and compared the result without comments or indentation. Passed all ten. Installed in a fresh folder, started dev, put step 10 in src, built, served with preview and pressed Start. Both launches gave an 844 × 390 canvas and no page errors. Running the automated round and offline checks on that download now. No external deployment.
