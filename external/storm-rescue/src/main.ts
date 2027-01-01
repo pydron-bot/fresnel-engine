@@ -102,6 +102,8 @@ async function boot(): Promise<void> {
   play.prepareFrame(STEP, 1, width, height);
   load.complete('world');
   load.begin('warm');
+  // Pace the sky's PMREM light bake before compiling shaders so neither piles behind the other on phones.
+  await world.sky.prepareEnvironment(yieldToPaint);
   await pipe.prewarm({ includeHidden: true, sliceMs: 60, onProgress: (done, total) => load.set('warm', done / Math.max(1, total)) });
   play.render(STEP, 1, width, height);
   load.finish();

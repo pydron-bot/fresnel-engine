@@ -1,0 +1,35 @@
+{
+  "measuredAt": "2027-01-01T01:36:01.035Z",
+  "gpu": "Quadro P1000 (not an iPhone)",
+  "results": [
+    {
+      "id": "open-water",
+      "url": "http://localhost:4380/features/open-water/index.html?tier=low",
+      "inFlightAtEnd": 0,
+      "bootMs": 3467,
+      "maxInFlight": 46,
+      "start": {
+        "submits": 116,
+        "maxWaitMs": 2366,
+        "maxDepth": 46,
+        "pipes": 25,
+        "maxPipeMs": 207.6
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    }
+  ]
+}

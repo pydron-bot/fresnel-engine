@@ -9,6 +9,19 @@ import { Fn, clamp, cubeTexture, max, positionLocal, select, vec3, vec4 } from '
 import { CheckedEnvironment } from '../core/checkedEnvironment';
 import { holdShadows } from '../core/world';
 
+/** r188 PMREM internals used to pace `fromCubemap` across frames without changing its output (matches `EnvironmentBake`). */
+interface ProbePmremPasses {
+  _cubeMapGenerator: { _boxMesh: THREE.Mesh; fromTexture(tex: THREE.Texture, target: THREE.CubeRenderTarget): void; render(target: THREE.CubeRenderTarget, lod: number, material: THREE.Material): void };
+  _setSize(size: number): void;
+  _allocateTarget(): THREE.CubeRenderTarget;
+  _getSourceTarget(depthBuffer?: boolean): THREE.CubeRenderTarget;
+  _applyPMREM(target: THREE.CubeRenderTarget): void;
+}
+const PROBE_SAMPLES = 256;
+const PROBE_ROUGH_SAMPLES = 3 * 16 * 16;
+const PROBE_ROUGH_LEVELS = 3;
+const PROBE_STEP_SAMPLES = 128 * 128 * PROBE_SAMPLES;
+
 export interface Probe {
   /** Bake the whole cube now at `at` and make it the scene's environment. */
   bake(renderer: THREE.WebGPURenderer, at: THREE.Vector3): void;
@@ -78,10 +91,13 @@ export function buildProbe(opts: ProbeOptions): Probe {
   let env: CheckedEnvironment | null = null;
   const origin = new THREE.Vector3();
   let captures = 0;
-  let stage = 0; // 0..5 = draw face, 6 = run PMREM prefilter on its own frame (never stacked with a cube draw)
+  let stage = 0; // 0..5 = draw face, 6 = stepped PMREM prefilter across frames (never one whole _applyPMREM burst)
+  let filterQueue: (() => void)[] = [];
+  let filterTarget: THREE.CubeRenderTarget | null = null;
   let stepTick = 0;
   let lastCaptureTime = 0;
   const lastCapturePos = new THREE.Vector3(1e9, 1e9, 1e9);
+  const eyes = new THREE.CubeCamera(0.3, 6000, null as unknown as THREE.CubeRenderTarget);
   const su = opts.sky ?? null;
 
   /** Render faces [from, to) with the probe's simplifications, then restore the scene. */
@@ -139,13 +155,91 @@ export function buildProbe(opts: ProbeOptions): Probe {
     }
   }
 
-  /** False while the last one is still being checked on the GPU (`now` doesn't wait for that). */
+  function faceFilter(renderer: THREE.WebGPURenderer, p: ProbePmremPasses, target: THREE.CubeRenderTarget, level: number, i: number): void {
+    if (eyes.coordinateSystem !== renderer.coordinateSystem) {
+      eyes.coordinateSystem = renderer.coordinateSystem;
+      eyes.updateCoordinateSystem();
+    }
+    const prevTarget = renderer.getRenderTarget(), prevFace = renderer.getActiveCubeFace(), prevMip = renderer.getActiveMipmapLevel();
+    const prevXr = renderer.xr.enabled;
+    const own = p._cubeMapGenerator;
+    const box = own._boxMesh;
+    renderer.xr.enabled = false;
+    p._cubeMapGenerator = {
+      _boxMesh: box,
+      fromTexture: own.fromTexture.bind(own),
+      render: (into, lod, material) => {
+        if (lod !== level) return;
+        box.material = material;
+        renderer.setRenderTarget(into, i, lod);
+        renderer.render(box as unknown as THREE.Scene, eyes.children[i] as THREE.Camera);
+      },
+    };
+    try {
+      p._applyPMREM(target);
+    } finally {
+      p._cubeMapGenerator = own;
+      renderer.xr.enabled = prevXr;
+      renderer.setRenderTarget(prevTarget, prevFace, prevMip);
+    }
+  }
+
+  function queueFilter(renderer: THREE.WebGPURenderer, target: THREE.CubeRenderTarget): void {
+    pmrem ??= new THREE.PMREMGenerator(renderer);
+    const p = pmrem as unknown as ProbePmremPasses;
+    p._setSize(size);
+    p._cubeMapGenerator.fromTexture(cubeRT.texture, p._getSourceTarget(false));
+    filterTarget = target;
+    filterQueue = [];
+    const levels = target.texture.mipmaps!.length;
+    let batch: (() => void)[] = [];
+    let samples = 0;
+    const close = () => {
+      if (!batch.length) return;
+      const all = batch;
+      filterQueue.push(() => { for (const f of all) f(); });
+      batch = [];
+      samples = 0;
+    };
+    for (let lod = 0; lod < levels; lod++) {
+      const each = (size >> lod) ** 2 * (lod === 0 ? 1 : lod < levels - PROBE_ROUGH_LEVELS ? PROBE_SAMPLES : PROBE_ROUGH_SAMPLES);
+      for (let i = 0; i < 6; i++) {
+        if (samples + each > PROBE_STEP_SAMPLES) close();
+        batch.push(() => faceFilter(renderer, p, target, lod, i));
+        samples += each;
+      }
+    }
+    close();
+  }
+
+  /** False while the last one is still being checked on the GPU or stepping through PMREM levels (`now` runs all steps at once). */
   function filter(renderer: THREE.WebGPURenderer, now = false): boolean {
     pmrem ??= new THREE.PMREMGenerator(renderer);
-    const filterInto = pmrem;
-    // Prefilter into the same two CubeRenderTargets by turns (no allocation per refresh), one of them always the one in use.
-    env ??= new CheckedEnvironment(renderer, (into) => filterInto.fromCubemap(cubeRT.texture, into as THREE.CubeRenderTarget | null));
-    if (!env.bake(now)) return false;
+    const p = pmrem as unknown as ProbePmremPasses;
+    p._setSize(size);
+    if (now) {
+      filterQueue = [];
+      env ??= new CheckedEnvironment(renderer, (into) => p._allocateTarget && ((into as THREE.CubeRenderTarget | null) ?? p._allocateTarget()));
+      const into = env.begin(() => p._allocateTarget(), true);
+      if (!into) return false;
+      queueFilter(renderer, into as THREE.CubeRenderTarget);
+      while (filterQueue.length) filterQueue.shift()!();
+      env.finish();
+      scene.environment = env.texture;
+      captures++;
+      return true;
+    }
+    env ??= new CheckedEnvironment(renderer, (into) => (into as THREE.CubeRenderTarget | null) ?? p._allocateTarget());
+    if (!filterQueue.length) {
+      const into = env.begin(() => p._allocateTarget(), false);
+      if (!into) return false;
+      queueFilter(renderer, into as THREE.CubeRenderTarget);
+    }
+    const next = filterQueue.shift();
+    if (next) next();
+    if (filterQueue.length) return false;
+    if (filterTarget) env.finish();
+    filterTarget = null;
     scene.environment = env.texture;
     captures++;
     return true;

@@ -1,0 +1,330 @@
+{
+  "measuredAt": "2027-01-01T01:28:46.466Z",
+  "gpu": "Quadro P1000 (not an iPhone)",
+  "results": [
+    {
+      "id": "tether",
+      "bootMs": 7269,
+      "maxInFlight": 56,
+      "start": {
+        "submits": 47,
+        "maxWaitMs": 1001.7,
+        "maxDepth": 47,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 249,
+        "maxWaitMs": 375.7,
+        "maxDepth": 49,
+        "pipes": 55,
+        "maxPipeMs": 565.2
+      },
+      "setting": {
+        "submits": 1091,
+        "maxWaitMs": 203.1,
+        "maxDepth": 56,
+        "pipes": 10,
+        "maxPipeMs": 490.4
+      },
+      "errors": []
+    },
+    {
+      "id": "night-drive",
+      "bootMs": 3662,
+      "maxInFlight": 55,
+      "start": {
+        "submits": 55,
+        "maxWaitMs": 1786.1,
+        "maxDepth": 55,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 6,
+        "maxWaitMs": 204.4,
+        "maxDepth": 6,
+        "pipes": 4,
+        "maxPipeMs": 224.8
+      },
+      "setting": {
+        "submits": 16,
+        "maxWaitMs": 90,
+        "maxDepth": 5,
+        "pipes": 39,
+        "maxPipeMs": 397.2
+      },
+      "errors": []
+    },
+    {
+      "id": "towns",
+      "bootMs": 2318,
+      "maxInFlight": 7,
+      "start": {
+        "submits": 7,
+        "maxWaitMs": 642.3,
+        "maxDepth": 7,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "grass",
+      "bootMs": 0,
+      "maxInFlight": 613,
+      "start": {
+        "submits": 45,
+        "maxWaitMs": 2642.3,
+        "maxDepth": 45,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "open-water",
+      "bootMs": 0,
+      "maxInFlight": 44,
+      "start": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "shadows-gi",
+      "bootMs": 0,
+      "maxInFlight": 59,
+      "start": {
+        "submits": 70,
+        "maxWaitMs": 470.9,
+        "maxDepth": 59,
+        "pipes": 5,
+        "maxPipeMs": 428.5
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "clustered-lighting",
+      "bootMs": 0,
+      "maxInFlight": 52,
+      "start": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "materials",
+      "bootMs": 0,
+      "maxInFlight": 50,
+      "start": {
+        "submits": 50,
+        "maxWaitMs": 480.2,
+        "maxDepth": 50,
+        "pipes": 3,
+        "maxPipeMs": 208.4
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "explosions",
+      "bootMs": 0,
+      "maxInFlight": 47,
+      "start": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "lens-light",
+      "bootMs": 0,
+      "maxInFlight": 81,
+      "start": {
+        "submits": 122,
+        "maxWaitMs": 400.7,
+        "maxDepth": 81,
+        "pipes": 10,
+        "maxPipeMs": 335
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "ground-tracks",
+      "bootMs": 0,
+      "maxInFlight": 99,
+      "start": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    },
+    {
+      "id": "fire-volume",
+      "bootMs": 0,
+      "maxInFlight": 53,
+      "start": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "play": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "setting": {
+        "submits": 0,
+        "maxWaitMs": 0,
+        "maxDepth": 0,
+        "pipes": 0,
+        "maxPipeMs": 0
+      },
+      "errors": []
+    }
+  ]
+}
