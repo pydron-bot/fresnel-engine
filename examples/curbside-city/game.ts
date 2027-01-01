@@ -3449,6 +3449,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const playerNow: PlayerNow = { x: 0, y: 0, z: 0, yaw: 0, on: 'ground', aims: false, hold: null, kneels: false, led: null, lift: 0, seat: null };
   const playerSeatAt = { on: scene as THREE.Object3D, x: 0, y: 0, z: 0 };
   let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
+  /** On trial: somebody else's body for the player (visitors.ts). */
+  let playerFigure: import('./visitors').Figure | undefined;
   /** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
   let playerCarRoot: THREE.Object3D | null = null;
   /** The player's car's GLB instance (its wear-shader input: `wear`), or null on the procedural car. */
@@ -3773,43 +3775,47 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function applyPlayerAvatar(idx: number): void {
     playerAvatarIdx = idx % 2;
     const name = playerAvatarIdx === 0 ? 'player' : 'player_f';
-    const sk = charAssets.cloneSkinned(name, { cloneMaterials: true, castShadow: true, receiveShadow: true });
+    const own = playerFigure, clips = own?.clips ?? charAssets.getAnimations(name);
+    const sk = own?.body() ?? charAssets.cloneSkinned(name, { cloneMaterials: true, castShadow: true, receiveShadow: true });
     if (!sk) return;
-    // The player is always close to the camera: the near model only (people.glb's `lod` 1 parts are for the crowd).
-    keepHumanoidLod(sk, 0);
-    applyCharacterLook(sk, name, { hair: 0, hat: 0, back: 0, shades: true });
-    // Crisp street outfit palette + woven twill fabric PBR texture on player model!
-    sk.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      ensureMeshBoxUvs(m.geometry, 3.2);
-      const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.name.endsWith('_shirt')) { mat.color.setHex(playerAvatarIdx === 0 ? 0x0ea5e9 : 0xec4899); applyFabricPbr(mat); }
-      else if (mat.name.endsWith('_pants')) { mat.color.setHex(0x1e293b); applyFabricPbr(mat); }
-      else if (mat.name.endsWith('_shoes')) { mat.color.setHex(0xe2e8f0); applyFabricPbr(mat); }
-      else if (mat.name.endsWith('_accent')) { mat.color.setHex(0xf59e0b); applyFabricPbr(mat); }
-      else if (mat.name.endsWith('_skin')) { mat.color.setHex(0xe2b494); mat.roughness = 0.68; }
-      else if (mat.name.endsWith('_hair')) { mat.color.setHex(0x261c15); mat.bumpMap = fabricMaps.bumpMap; mat.bumpScale = 0.02; mat.roughness = 0.84; }
-      else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x0b0f17); mat.roughness = 0.08; mat.metalness = 0.9; }
-    });
-    // One skinned mesh per material instead of a mesh per body part: ~7 draws for the player, not ~30.
-    mergeRigidParts(sk);
+    if (!own) {
+      // The player is always close to the camera: the near model only (people.glb's `lod` 1 parts are for the crowd).
+      keepHumanoidLod(sk, 0);
+      applyCharacterLook(sk, name, { hair: 0, hat: 0, back: 0, shades: true });
+      // Crisp street outfit palette + woven twill fabric PBR texture on player model!
+      sk.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        ensureMeshBoxUvs(m.geometry, 3.2);
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat.name.endsWith('_shirt')) { mat.color.setHex(playerAvatarIdx === 0 ? 0x0ea5e9 : 0xec4899); applyFabricPbr(mat); }
+        else if (mat.name.endsWith('_pants')) { mat.color.setHex(0x1e293b); applyFabricPbr(mat); }
+        else if (mat.name.endsWith('_shoes')) { mat.color.setHex(0xe2e8f0); applyFabricPbr(mat); }
+        else if (mat.name.endsWith('_accent')) { mat.color.setHex(0xf59e0b); applyFabricPbr(mat); }
+        else if (mat.name.endsWith('_skin')) { mat.color.setHex(0xe2b494); mat.roughness = 0.68; }
+        else if (mat.name.endsWith('_hair')) { mat.color.setHex(0x261c15); mat.bumpMap = fabricMaps.bumpMap; mat.bumpScale = 0.02; mat.roughness = 0.84; }
+        else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x0b0f17); mat.roughness = 0.08; mat.metalness = 0.9; }
+      });
+      // One skinned mesh per material instead of a mesh per body part: ~7 draws for the player, not ~30.
+      mergeRigidParts(sk);
+    }
     // Falls, seats and everything the game does with the player move bones nobody sees; the body follows them.
-    const bones = charAssets.cloneSkinned(name)!, drawn: THREE.Object3D[] = [];
+    const bones = own?.bones() ?? charAssets.cloneSkinned(name)!, drawn: THREE.Object3D[] = [];
     bones.traverse((o) => { if ((o as THREE.Mesh).isMesh) drawn.push(o); });
     for (const o of drawn) o.removeFromParent();
     playerBones = bones;
     player.attachSkinnedModel(bones);
-    let library = playerLibraries.get(name);
-    if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
+    const kept = own ? 'figure' : name;
+    let library = playerLibraries.get(kept);
+    if (!library) playerLibraries.set(kept, (library = playerLibrary(sk, clips)));
     playerBody?.dispose();
     playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)), playerDoor);
     playerModel?.removeFromParent();
     sk.visible = false;
     scene.add(sk);
     // A skeleton of their own to climb in and out of boats with, and to swim.
-    const climber = (boats || waterQuery) && charAssets.cloneSkinned(name);
-    boarding = climber ? new BoatBoarding({ rig: climber, clips: charAssets.getAnimations(name) }, {
+    const climber = (boats || waterQuery) && (own?.bones() ?? charAssets.cloneSkinned(name));
+    boarding = climber ? new BoatBoarding({ rig: climber, clips }, {
       dry: dryAt, ground: treadHeight, water: (x, z) => seaField?.heightAt(x, z) ?? 0, raised: raisedAt,
     }, RIDE_HIP, (x, z) => {
       splashAt(x, z, 0.6, 1);
@@ -8057,9 +8063,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       })
     : undefined;
   // models on trial, only with the switch and never in the installed game (visitors.ts)
-  const visitors = place.life.visitors && !CURBSIDE_STANDALONE && urlParams.get('visit') === '1' ? import('./visitors').then((m) => m.inviteVisitors(scene, streetHeight)) : undefined;
+  const visitors = place.life.visitors && !CURBSIDE_STANDALONE && urlParams.get('visit') === '1' ? import('./visitors').then((m) => m.inviteVisitors(scene, streetHeight, urlParams.get('me'))) : undefined;
   let guests: Awaited<typeof visitors>;
-  const visitorsIn = visitors?.then((v) => { guests = v; collision.addBoxCenter('visitor-cannon', v.cannon.x, v.cannon.z, v.cannon.wide, v.cannon.deep, 'prop', v.cannon.tall); }, (error) => console.warn('The visitors stayed away', error));
+  const visitorsIn = visitors?.then((v) => { guests = v; playerFigure = v.figure; if (playerFigure && playerModel) applyPlayerAvatar(playerAvatarIdx); collision.addBoxCenter('visitor-cannon', v.cannon.x, v.cannon.z, v.cannon.wide, v.cannon.deep, 'prop', v.cannon.tall); }, (error) => console.warn('The visitors stayed away', error));
   await rest('the aim');
   /** The road repeats itself from the next frame on (`Crossing`): by how much. */
   let moveAhead: { dx: number; dz: number; x: number; z: number } | null = null;

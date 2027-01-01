@@ -1,8 +1,10 @@
 /**
  * Visitors on trial (`?visit=1`, Port Sterling, the web page only): models carved and turned by Bloodlathe from our own drawings,
  * walking about beside the quay so that they can be judged in the game's light. Nothing here is loaded without the switch.
+ * `&me=worker`: the worker is the player instead. He has our own bones and moves (`scripts/lathe/ours.py`, `moves.ts`).
  */
 import { AnimationMixer, Box3, Group, LoopRepeat, MathUtils, Mesh, type AnimationAction, type AnimationClip, type BufferGeometry, type Material, type Object3D, type Scene } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { worldSkylight } from '../../src/world/skylight';
@@ -83,6 +85,28 @@ export function inOnePiece(model: Object3D): Mesh {
   return new Mesh(whole, first!.material);
 }
 
+/** Somebody to play as: new copies of the body, or of its bones alone, with the moves that fit it. */
+export class Figure {
+  private face?: AnimationMixer;
+  constructor(private readonly scene: Object3D, readonly clips: AnimationClip[]) {}
+  body(): Object3D {
+    const body = clone(this.scene), idle = this.clips.find((c) => c.name === 'Face_Idle');
+    this.face?.stopAllAction();
+    this.face = new AnimationMixer(body);
+    if (idle) this.face.clipAction(idle).play();
+    return body;
+  }
+  bones(): Object3D {
+    const bones = clone(this.scene), drawn: Object3D[] = [];
+    bones.traverse((o) => { if (o instanceof Mesh) drawn.push(o); });
+    for (const o of drawn) o.removeFromParent();
+    return bones;
+  }
+  update(dt: number) {
+    this.face?.update(dt);
+  }
+}
+
 const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Whether the dog runs to catch up: it begins far off and ends close by, or it would change its mind with every step. */
@@ -94,7 +118,8 @@ const PACE = { man: 1.03, dog: 0.78, run: 3 };
 const ROUND: Spot[] = [{ x: -243, z: -79.5 }, { x: -226, z: -79.5 }, { x: -226, z: -70 }, { x: -243, z: -70 }];
 const CANNON = { x: -235, z: -62, yaw: 0 };
 
-export async function inviteVisitors(scene: Scene, height: Height) {
+/** `me`: who the player is, if it is one of them. */
+export async function inviteVisitors(scene: Scene, height: Height, me?: string | null) {
   const loader = new GLTFLoader(), load = (name: string) => loader.loadAsync(curbsideAssetUrl(`visitors/${name}.glb`));
   const [man, dog, turned] = await Promise.all([load('dock-worker'), load('harbor-dog'), load('harbor-cannon')]);
   const cannon = inOnePiece(turned.scene);
@@ -114,16 +139,20 @@ export async function inviteVisitors(scene: Scene, height: Height) {
   cannon.rotation.y = CANNON.yaw;
   const all = new Group();
   all.name = 'visitors';
-  all.add(worker.group, pet.group, cannon);
+  const figure = me === 'worker' ? new Figure(man.scene, man.animations) : undefined;
+  all.add(pet.group, cannon);
+  // nobody meets himself: the dog keeps to the player then
+  if (!figure) all.add(worker.group);
   scene.add(all);
   const stands = new Box3().setFromObject(cannon);
   let goal = 1, pause = 0, dogMoves = false, running = false, rest = 0;
   return {
-    worker, pet,
+    worker, pet, figure,
     /** Where the cannon stands in the way. */
     cannon: { x: (stands.min.x + stands.max.x) / 2, z: (stands.min.z + stands.max.z) / 2, wide: stands.max.x - stands.min.x, deep: stands.max.z - stands.min.z, tall: stands.max.y - stands.min.y },
     /** `you`: where the player is. `onFoot`: on dry land, so that one can be walked up to. */
     update(dt: number, you: Spot, onFoot: boolean) {
+      figure?.update(dt);
       all.visible = far(you, ROUND[0]!) < 160;
       if (!all.visible) return;
       // the worker walks his round, and stops for a word with whoever comes up to him
@@ -142,7 +171,7 @@ export async function inviteVisitors(scene: Scene, height: Height) {
         if (far(worker.at, to) < 0.5) { goal = (goal + 1) % ROUND.length; if (goal % 2) pause = 2.5; }
       }
       // the dog keeps to the player when there is one about, otherwise to the worker
-      const friend = onFoot && far(you, pet.at) < 14 ? you : worker.at, gap = far(friend, pet.at);
+      const friend = figure || (onFoot && far(you, pet.at) < 14) ? you : worker.at, gap = far(friend, pet.at);
       dogMoves = gap > (dogMoves ? 1.9 : 3);
       if (dogMoves) {
         running = runs(gap, running);

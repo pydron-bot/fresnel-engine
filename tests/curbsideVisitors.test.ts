@@ -1,14 +1,39 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { AnimationClip, BoxGeometry, Group, Mesh, MeshStandardMaterial, NumberKeyframeTrack } from 'three';
+import { AnimationClip, AnimationMixer, BoxGeometry, Group, Mesh, MeshStandardMaterial, NumberKeyframeTrack, Object3D, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import { describe, expect, it } from 'vitest';
-import { inOnePiece, Mover, runs } from '../examples/curbside-city/visitors';
+import { playerLibrary } from '../examples/curbside-city/people/playerBody';
+import { bodySkeleton } from '../examples/curbside-city/people/skeleton';
+import { Figure, inOnePiece, Mover, runs } from '../examples/curbside-city/visitors';
+import { HUMANOID_BONES } from '../src/assets/humanoid/rig';
+
+/** The bones and moves of a model file, without its skin. */
+function bones(path: string) {
+  const file = readFileSync(path), length = file.readUInt32LE(12), g = JSON.parse(file.subarray(20, 20 + length).toString());
+  const nodes: Object3D[] = g.nodes.map((n: { name: string; translation?: number[]; rotation?: number[] }) => {
+    const o = new Object3D();
+    o.name = n.name;
+    if (n.translation) o.position.fromArray(n.translation);
+    if (n.rotation) o.quaternion.fromArray(n.rotation as [number, number, number, number]);
+    return o;
+  });
+  g.nodes.forEach((n: { children?: number[] }, i: number) => n.children?.forEach((c) => nodes[i].add(nodes[c])));
+  const numbers = (i: number) => {
+    const a = g.accessors[i], at = 28 + length + g.bufferViews[a.bufferView].byteOffset + (a.byteOffset ?? 0), n = a.count * ({ SCALAR: 1, VEC3: 3, VEC4: 4 } as Record<string, number>)[a.type];
+    return Array.from({ length: n }, (_, k) => file.readFloatLE(at + k * 4));
+  };
+  const clips = g.animations.map((a: { name: string; samplers: { input: number; output: number }[]; channels: { sampler: number; target: { node: number; path: string } }[] }) => new AnimationClip(a.name, -1, a.channels.map((c) => {
+    const s = a.samplers[c.sampler], name = nodes[c.target.node].name;
+    return c.target.path === 'rotation' ? new QuaternionKeyframeTrack(`${name}.quaternion`, numbers(s.input), numbers(s.output)) : new VectorKeyframeTrack(`${name}.position`, numbers(s.input), numbers(s.output));
+  })));
+  return { root: nodes[g.scenes[0].nodes[0]], clips: clips as AnimationClip[] };
+}
 
 /** Models on trial in Port Sterling (`?visit=1`): only there, and never in the installed game. */
 describe('the visitors on trial in Port Sterling', () => {
   const game = readFileSync('examples/curbside-city/game.ts', 'utf8');
 
   it('come only when asked for, and not in the installed game', () => {
-    const line = game.split('\n').find((l) => l.includes("import('./visitors')"))!;
+    const line = game.split('\n').find((l) => l.includes("? import('./visitors')"))!;
     expect(line).toContain('place.life.visitors');
     expect(line).toContain('!CURBSIDE_STANDALONE');
     expect(line).toContain("urlParams.get('visit') === '1'");
@@ -55,6 +80,30 @@ describe('the visitors on trial in Port Sterling', () => {
     }
     expect(changes).toBeGreaterThan(0);
     expect(changes).toBeLessThan(12);
+  });
+
+  it('have a worker with our own bones, who can be the player', () => {
+    const { root, clips } = bones('examples/public/assets/visitors/dock-worker.glb');
+    expect(bodySkeleton(root).names).toEqual([...HUMANOID_BONES]); // no fingers, no grips, and the face left to itself
+    for (const name of HUMANOID_BONES) expect(Math.abs(root.getObjectByName(name)!.quaternion.w)).toBeCloseTo(1, 5);
+    expect(() => playerLibrary(root, clips)).not.toThrow();
+    // his own legs carry him: the foot that stands is on the ground all through the walk
+    const mixer = new AnimationMixer(root), ankle = root.getObjectByName('footL')!.getWorldPosition(new Vector3()).y, p = new Vector3();
+    mixer.clipAction(clips.find((c) => c.name === 'Walk')!).play();
+    for (let i = 0; i < 24; i++) {
+      mixer.setTime(i / 24);
+      root.updateMatrixWorld(true);
+      const low = Math.min(...['footL', 'footR'].map((n) => p.setFromMatrixPosition(root.getObjectByName(n)!.matrixWorld).y));
+      expect(low).toBeGreaterThan(ankle - 0.025); // lower where he stands on his heel
+      expect(low).toBeLessThan(ankle + 0.05);
+    }
+  });
+
+  it('give the player a body, and bones without one for what nobody sees', () => {
+    const scene = new Group();
+    scene.add(new Object3D(), new Mesh());
+    const figure = new Figure(scene, []), count = (o: Object3D) => { let n = 0; o.traverse((x) => { if (x instanceof Mesh) n++; }); return n; };
+    expect([count(figure.body()), count(figure.bones()), count(scene)]).toEqual([1, 0, 1]);
   });
 
   it('draw a thing of many pieces at once, each where it was', () => {
