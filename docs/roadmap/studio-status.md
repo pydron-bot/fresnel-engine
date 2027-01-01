@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ 49249a622
+
+[elk](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/elk/source) ready. drawings.py 0 wrong, inspected by eye. Front and rear head outlines now agree after thickening the tines. Check the exact tine count against the full-body view when carving.
+
 ## 408 · animals · feat/lathe-drawings-5 @ 9e520898f
 
 [buck](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/buck/source) ready. drawings.py 0 wrong, inspected by eye. Antlers included on both turnarounds and overhead.
