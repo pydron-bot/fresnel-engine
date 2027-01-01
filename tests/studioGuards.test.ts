@@ -11,7 +11,7 @@ import { tick } from '../examples/studio/behavior/runtime';
 import { course } from '../examples/studio/shell/course';
 import { checkGuards, coverAt, simulation, stops, type Guard } from '../examples/studio/guards/simulation';
 import { nightWatch } from '../examples/studio/guards/sample';
-import { saved, type Item } from '../examples/studio/shell/document';
+import { guardAt, saved, type Item } from '../examples/studio/shell/document';
 
 const guard = (options: Partial<Guard> = {}, id = 'g'): Item => ({
   ...box(id),
@@ -81,6 +81,23 @@ it('keeps patrols relative and strips transient guard data from plain scenes', (
   saved({ version: 1, nodes: [g] });
   expect(g.guard).toBeUndefined();
 });
+it('saves only a known guard style and can return to the original boxes', async () => {
+  const p = await workspaceStore(new MemoryProjectBackend()).create('Gate');
+  const parts = guardAt([2, -0.5, 0]);
+  const doc = { version: 1 as const, nodes: parts };
+  parts[0].watchStyle = 'station';
+  await p.commit('Watch', async (d) =>
+    d.set({ entry: projectRef('scene', await d.add('scene', 'Gate', doc)) }),
+  );
+  const game = await prepareGame(p.contents());
+  expect(game.hasMotion).toBe(true);
+  expect(JSON.parse(game.json).layout.nodes[0].guard.uniform).toBe('station');
+  delete parts[0].watchStyle;
+  expect(saved(doc).nodes[0].guard?.uniform).toBeUndefined();
+  Object.assign(parts[0], { watchStyle: 'absent' });
+  expect(() => saved(doc)).toThrow(/uniform/);
+});
+
 it('exports two patrols, supports undo, and lets a walker slip between their screens', async () => {
   const p = await workspaceStore(new MemoryProjectBackend()).create('Night');
   const editor = new EntityEditor(p, studioTypes);
@@ -105,6 +122,16 @@ it('exports two patrols, supports undo, and lets a walker slip between their scr
   }
   expect(play.player.z).toBeLessThan(-15);
   expect(finished).toBe(true);
+  expect(original.hasMotion).toBe(false);
+  await editor.edit('Jacket', (e) => e.open(ids.scene).set(ids.guard, 'guard.uniform', 'harbour'));
+  const dressed = await prepareGame(p.contents());
+  expect(dressed.hasMotion).toBe(true);
+  const actors = JSON.parse(dressed.json).layout.nodes as Item[];
+  const person = actors.find((n) => n.guard?.uniform === 'harbour')!;
+  expect(person).toBeDefined();
+  expect(actors.some((n) => n.parent === person.id && n.name === 'Boot')).toBe(false);
+  await p.undo();
+  expect((await prepareGame(p.contents())).json).toBe(original.json);
   await editor.edit('Change route', (e) => e.open(ids.scene).set(ids.guard, 'guard.patrol', [[1, 2]]));
   expect((await prepareGame(p.contents())).json).not.toBe(original.json);
   await p.undo();

@@ -1,4 +1,5 @@
 import {targets,type Stages} from '../logic/session';
+import { isUniform } from '../guards/styles';
 import { checkGuards } from '../guards/simulation';
 import {parseGlb} from '../../../src/experimental/glb';
 import { bind } from '../behavior/bind';
@@ -271,7 +272,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     hasBehaviors: !!game.behaviors,
     hasTrees,
     hasMission: !!game.mission,
-    hasMotion: [layout,...Object.values(stages).map(s=>s.layout)].some(l=>nodes(l).some(n=>!!n.person)),
+    hasMotion: [layout,...Object.values(stages).map(s=>s.layout)].some(l=>nodes(l).some(n=>!!n.person || isUniform(n.guard?.uniform))),
     used,
     overrides,
     skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length,

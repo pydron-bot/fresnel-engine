@@ -1,4 +1,5 @@
 import { component, ComponentTypes, field, projectRef, type EntitiesEdit, type EntityEdit } from 'fresnel-engine/experimental';
+import { guardStyles } from '../guards/styles';
 import { installedExtensions } from './extensions';
 import { HANDLING_GRIP_RANGE } from '../../../src/physics/handlingTuning';
 
@@ -30,6 +31,7 @@ export const builtins = new ComponentTypes([
   component('guard', {
     label: 'Guard',
     fields: {
+      uniform: field.choice([...guardStyles], 'boxes', { label: 'Night uniform', hint: 'Boxes load fastest. A custom model takes priority.' }),
       patrol: field.list(field.vector2([0, 0], { min: -40, max: 40 }), [], { label: 'Patrol', max: 16 }),
       sight: field.number(9, { label: 'Sight', min: 0, max: 60, unit: 'm' }),
       angle: field.number(100, { label: 'View angle', min: 10, max: 360, unit: '°' }),

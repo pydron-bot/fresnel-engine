@@ -50,8 +50,8 @@ export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<st
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
     if (c.guard) {
-      root.guard = c.guard as unknown as Item['guard'];
-      if (!c.prop?.model) parts.push(...uniform(c.paint ? paint : undefined));
+      root.guard = { ...c.guard, uniform: c.prop?.model ? 'boxes' : c.guard.uniform } as unknown as Item['guard'];
+      if (!c.prop?.model && (!root.guard?.uniform || root.guard.uniform === 'boxes')) parts.push(...uniform(c.paint ? paint : undefined));
     }
     if (c.behavior?.barrier && c.block) root.barrier = c.block.size as Triple;
     else if (c.behavior && c.block && parent === null && !angle('pitch') && !angle('roll'))

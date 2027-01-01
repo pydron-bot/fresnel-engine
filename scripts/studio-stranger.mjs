@@ -165,6 +165,20 @@ async function visit(phone) {
     await add('Guard');
     await ready();
     await inspect();
+    if (process.argv.includes('--night')) {
+      const style = field('Night uniform');
+      assert.equal(await style.inputValue(), 'boxes');
+      await style.selectOption('harbour');
+      await ready();
+      await id('#undo');
+      await ready();
+      await inspect();
+      await page.waitForFunction(() => document.querySelector('[aria-label="Night uniform"]')?.value === 'boxes');
+      await style.selectOption('station');
+      await ready();
+      await inspect();
+      await page.waitForFunction(() => document.querySelector('[aria-label="Night uniform"]')?.value === 'station');
+    }
     await shot('guard');
     await tap('Draw patrol');
     const canvas = page.locator('#canvas');

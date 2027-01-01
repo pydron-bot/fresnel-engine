@@ -3,6 +3,7 @@ import { stand } from '../trees/stand';
 import { EditorRaycaster } from '../../../tools/editor/picking';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
 import { applyPoses } from '../../../tools/editor/surfacePlacement';
+import { isUniform } from '../guards/styles';
 import { cast } from '../motion/runtime';
 import { Components } from './entities';
 import { Designer } from './designer';
@@ -541,6 +542,14 @@ async function boot() {
         });
       }, 'Draw patrol', 'primary'));
       if (!components.active) {
+        fields.append(choice('Night uniform', [
+          ['boxes', 'Boxes · quickest'], ['harbour', 'Harbour · deck jacket'],
+          ['station', 'Station · night shift'], ['gatehouse', 'Gatehouse · peaked cap'],
+        ], guard.watchStyle ?? 'boxes', value => edit('Change guard uniform', d => {
+          const item = nodes(d).find(n => n.id === guard.id)!;
+          if (isUniform(value)) item.watchStyle = value;
+          else delete item.watchStyle;
+        })));
         const count = guard.patrolPath!.length;
         fields.append(make('p', count ? count + ' of 16 stops. Returns home after the last stop.' :
           'Standing watch. Draw stops on the ground to start a round.'));
