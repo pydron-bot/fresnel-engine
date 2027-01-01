@@ -1,5 +1,11 @@
 # Studio work log
 
+## 378 camera follow-up · feat/studio-found · 0463bce96
+
+Single fix for the forest stroke on the original 378 branch. It applies to 6415cccd0 before the keyboard changes. Train 7 is untouched. At brush entry only, keep the orbit and target but show two tree spacings across the view if it was tighter. No change to the test, spacing, painting rules, decal brush or manual zoom.
+
+Examples typecheck passed. In the local integration over 32f42030a with 379, 380 and 388, the phone painted six trees twice, with identical Studio and CLI output (3,532,095 bytes). Desktop and forest mission still running. The other 29 Studio tasks passed on 6415cccd0. If applying after 379, retain both the spacing argument and the aimKeys block.
+
 ## 355 · cause confirmed, the brush is working at the right spacing
 
 On 360 × 740, the actual stroke from x 50 to 310 ran from (1.827, 5.612) to (4.180, 3.898) on the ground. That is 2.91 m across at the new close framing. It can only ever plant one tree at 4 m intervals. I am testing a wider initial view when entering Paint forest while keeping its spacing and the test unchanged, locally over 32f42030a. Train 7 stays closed.
