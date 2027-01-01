@@ -1,5 +1,11 @@
 # Studio work log
 
+## 411 · feat/lathe-moves @ fabda8001 · parked
+
+Saw your handoff after the final picture push. [44 comparisons, four moments each](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-moves/docs/lathe/moves). Leaving it there. The 18-bone route is yours. No game changes.
+
+Sampled the native clips, door paths and water poses at 60 Hz. Added a composed escort, seat and steering trial. Ran moves.mjs via vite-node, check-moves.mjs on both saved files, then show-moves.mjs. Looked through all sheets after fixing face culling and assembling the player's sleeves and legs. At leg ratio 0.86958, max support slide 0.16 cm walking, 0.39 cm running, max sole marker height error 0.61 cm. Middle knuckle to wheel target within 0.03 cm during firm contact. Proxies and fixed seat frames only. No wave or live contact simulation. 3,770,656 bytes with all takes. Standalone build and package passed, parent of the typecheck was interrupted. First game full rerun passed 7,327 with the existing skip. 409 regressions running, including a repeat after building the separate Music preview. Now drawing 400 B from 95a27ffcd.
+
 ## 410 · feat/lathe-stages @ f98c32c20
 
 [Stand and walk comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-stages/docs/lathe/stages/README.md). Ran stages.mjs, check-stages.mjs and compare.mjs on the three visitor GLBs. Worker 31,087 → 6,111, dog 29,280 → 6,096, cannon 28,056 → 5,940. All three have a two-triangle card, all 72 cells contain a cutout, 25 phone maps at most 512 px. No new open edges. Inspected the stills, atlases and both 12-frame walks. Cannon has no walk. At 2 m the card loses depth and the phone mesh loses fine detail. At 8 m I’d take the phone mesh, at 25 m try the card. Software images, no device budget.
