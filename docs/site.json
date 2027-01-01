@@ -2286,6 +2286,36 @@
               "text": "Publish one page with a live example, compiled code and a check for the phone layout.",
               "kind": "reference",
               "reader": "engine"
+            },
+            {
+              "file": "docs/engine/source-map.md",
+              "name": "source-map",
+              "title": "Find the code behind a page",
+              "text": "Match a source change to a package, a page and a check.",
+              "kind": "reference",
+              "reader": "engine"
+            },
+            {
+              "file": "docs/engine/add-an-export.md",
+              "name": "add-an-export",
+              "title": "Add a public export",
+              "text": "Choose an entry point and check the names that reach the package.",
+              "kind": "how-to",
+              "reader": "engine",
+              "live": [
+                "starter"
+              ]
+            },
+            {
+              "file": "docs/engine/add-a-feature.md",
+              "name": "add-a-feature",
+              "title": "Add a feature page",
+              "text": "Give one effect a page with controls, costs and a repeatable view.",
+              "kind": "how-to",
+              "reader": "engine",
+              "live": [
+                "cloth"
+              ]
             }
           ]
         }
@@ -2348,6 +2378,14 @@
               "name": "release-candidates",
               "title": "Move between 9.0 release candidates",
               "text": "Upgrade a copy, check the public imports and saves, and keep a way back.",
+              "kind": "reference",
+              "reader": "engine"
+            },
+            {
+              "file": "docs/reference/addresses.md",
+              "name": "addresses",
+              "title": "Address options by page",
+              "text": "Open a sample, choose a tier or watch a match from a link.",
               "kind": "reference",
               "reader": "engine"
             }
