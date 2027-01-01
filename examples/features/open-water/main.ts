@@ -170,7 +170,7 @@ css.textContent = `
 #ow button i{position:absolute;left:0;bottom:0;height:3px;width:100%;background:#17a3a8;transform-origin:left;transform:scaleX(0)}
 #ow button:focus-visible{outline:2px solid #7fe3ea;outline-offset:-2px}
 #ow-dark{position:fixed;inset:0;background:#02090e;pointer-events:none;z-index:3}
-@media(max-width:480px){#ow button{padding:0 10px;font-size:13.5px}#ow p{font-size:13.5px}#ow div{gap:2px}}
+@media(max-width:480px){#ow button{min-width:44px;padding:0 clamp(2px,calc(7vw - 21px),10px);font-size:clamp(12px,3.4vw,13.5px);white-space:normal}#ow p{font-size:13.5px}#ow div{gap:2px}}
 @media(max-height:480px){#ow p{display:none}}`;
 const bar = document.createElement('div'), says = document.createElement('p'), row = document.createElement('div'), shade = document.createElement('div');
 bar.id = 'ow';
