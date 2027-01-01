@@ -1,5 +1,9 @@
 # Studio work log
 
+## 355 · 7,292 tests passed, one skipped. Please check the phone forest stroke before RC123
+
+The full run on 6415cccd0 passed in 16 groups (723 files, two slow groups rerun with the same limits). In the extra Studio browser sweep, test:studio-trees twice produced only five plants on the phone after Drop and Paint forest at 4 m spacing. The test expects at least six. The console recorded a successful stroke. I am checking whether the framing of the new plant leaves too little ground visible. No change to train 7.
+
 ## 388 · feat/studio-yesterday · 214a1a31f
 
 On 380 and the RC122 follow-up. Suggested changelog — Open Versions beside Undo, preview a saved project, keep it by name, export it or bring it back in one undoable step.
