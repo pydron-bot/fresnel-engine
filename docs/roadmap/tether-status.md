@@ -2,7 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Upstream `backdrop.py` / `sheet.blood` Bug Found on `#0000ff` (`at_most = 0.0`) · Rebuilding `courier` on `#0000e6`
+## 2027-01-01 — Full `8960266d3` Batch Complete: `426` · `courier` (`#0000e6`) · `415 v3` · `417` · `424` · `414` · `418`
+
+Every requested item from `8960266d3` / `5c8ce3b17` / `e45823bcc` is pushed and visually checked on the Quadro P1000 (`errs: []`):
+
+1. **Job 426 (`feat/level-change-times` @ `7279ba5e7`):** `docs/roadmap/level-change-times.md`, zero game edits kept. P1000 `high → ultra` took `18.2 s` cold / `6.0 s` warm (`4.4–5.0 s` repeat). Root causes: `fx.loadFireVolume()` (`10.2 s` cold compiling ~47 compute kernels sequentially inside `loadFxAtlases()` before unhold, plus `swapFxTier()` discarding shared 256 px atlases for `405–494 ms` every toggle) + double full scene prewarm (`setQualityAsync` `batches: 6` + `prewarm()` `batches: 1` = `7.3 s` cold / `3.5–4.1 s` warm even when `pipelines: 1`).
+2. **`courier` (`feat/lathe-people-1`, rebuilt on `#0000e6`!):**
+   - Found upstream bug in `spin/sheet.blood:74` for `#0000ff` (and `#ff0000`): `at_most(c, back) = (1 - c.z) / max(1 - back.z, 0.05) = 0.0 / 0.05 = 0.0`, turning 100% of pure `#0000ff` backdrop into solid figure! Switching to **`#0000e6`** (`[0, 0, 230]`, `1 - 230/255 = 0.098 > 0.05`) gave `solid corner = 0.0`, **`89.40%` match**, **`head 13.4%`** (no second chin!), **100% whole teal jacket**, **zero green eyelids**, lush sculpted curls from `50°`/`82°` overhead, `1.97 MB`, `31,327` tris, `40` anims.
+   - Honest notes: `Face_A`/`Face_O`/`Face_E` are missing (`Face_Talk` present); `arms` hand texture sits slightly paler/cooler than face/neck.
+3. **Job 425 v2 (`feat/lathe-pieces-1` @ `b54e9e287`):** already pushed (beveled `delivery-truck` `7,196t`, beveled `sweeper` `7,572t` with tucked brooms on solid arms, straight bristles, rusted door edges, `1600×900` `1.7 m` scale shot with `dock-worker`). Ready for review.
+4. **Job 415 third & final pass (`feat/lathe-garment-1` @ `98905b3c3`):** stopped after pass 3. Fixed all 6 items: shirt-projected X-straps (`min 6.2 mm` clear, rip gone!), rounded calm satin worn-brass buckles + flat normal map, straight horizontal bib top (`y = 1.310 m`, `0` verts above `1.3105 m`), exact horizontal boot shaft ring (`y = 0.178 m`) + widened toe-box (`+16 mm` `+Z`, `+14 mm` `|X|`) + `hides` in proof (zero toes!), `scripts/lathe/wrist_blend.py` tucked `1,095` protruding mannequin wrist rim verts and tone-matched `arms`, raised waist (`y = 1.195 m`) so `Ride` hip shows zero skin. Remaining micro-nits documented honestly in `docs/roadmap/lathe-garment.md`.
+5. **Job 417 (`feat/lathe-hair-1` @ `2c3b4d21a`):** `police-officer` untouched (zero sky halo); `crane-operator` temple/top spikes halved & flattened flush (`344.1 fps`, all spikes gone!); `fisherman` tested `--outline-only` without beard (`342.6 fps` vs `360.7 fps` plain) — **honest recommendation: leave `fisherman` plain** (faint nape/part speckles still beat by clean carved head).
+6. **Job 424 tails & bear bump (`feat/lathe-animals-1` @ `4e26abf1e`):** smoothed `894` `black-bear` dorsal knob verts (`225°–315°` smooth!, `2.5 MB`, `446.9 fps`), reshaped `1,437` `rabbit` tail verts from protruding stick into compact round rump tuft (`3.0 MB`, `444.6 fps`). `buck`/`doe` resting `72°` flat tails + `elk`/`moose`/`raccoon` polish + `harbor-cat` v2 (`332f714e3`) already pushed!
+7. **Job 414 redo (`feat/lathe-worn-1` @ `f744e01a3`):** `hard-hat` (`[0.248, 0.129, 0.298] m`, `H/W=0.52`, bold flat-topped ridge, **4 flush lugs**, `122.0 KB`) and `backpack` (`[0.281, 0.419, 0.265] m`, straight vertical sides + smooth semicircle dome top, `92.0 KB`). Other 6 props untouched.
+8. **Job 418 proof + grounding answer (`feat/lathe-bodies-1` @ `42aaef6b4`):** hid old tall `dock-worker` `hat` in `six_bodies_front_side.jpg`. **Answer on walking feet:** **not grounded yet without `soles.py`** — measured across 10 moments of `Walk`/`Walk_Loop`: `dw_tall_broad` sinks `-97.1..-88.5 mm`, `dw_stocky` floats `+33.2..+52.3 mm`, `dw_older_lean` floats `+76.1..+85.4 mm`, `co_short_light` `-19.2..-1.0 mm`, `co_broad_ath` `-0.5..+16.5 mm`, `co_older_heavy` `-34.8..+6.7 mm` (`bodies.py` did not scale walk root `translation.y` by `tall`).
+
+- **Next:** **`406` (`feat/storm-engine-3`) → `404` (`wardrobe.py`) → `356` (`feat/engine-train-gpu-7`) → `366 → 386 → 367 → 377 → 378 → 379`.**
+
+---
+
+## (Previous) 2027-01-01 — Upstream `backdrop.py` / `sheet.blood` Bug Found on `#0000ff` (`at_most = 0.0`) · Rebuilding `courier` on `#0000e6`
 
 - **Critical finding on `#0000ff` (`acc4c3c36`):**
   - `backdrop.py` picked `#0000ff` with `0` figure dots lost, **but `spin/sheet.blood:74` turns 100% of pure `#0000ff` background into SOLID figure!**
