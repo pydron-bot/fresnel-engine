@@ -87,8 +87,9 @@ const nyquistFade = (uvP: N, cyclesPerTile: number): N => {
 
 // The fraction of a pixel inside a repeating joint, integrated along its own axis.
 // Rows and columns cover very different numbers of pixels on a receding floor.
-const joint = (coord: N, width: number, axis: N = coord): N => {
-  const span = max(fwidth(axis), 0.0001);
+const joint = (coord: N, width: number, axis: N = coord, filter = false): N => {
+  const pixel = max(fwidth(axis), 0.0001);
+  const span = filter ? pixel.mul(smoothstep(width * 0.65, width * 1.4, pixel).add(1)) : pixel;
   const coverage = (x: N) => floor(x).mul(width).add(min(fract(x), float(width)));
   const start = coord.add(width * 0.5).sub(span.mul(0.5));
   return clamp(coverage(start.add(span)).sub(coverage(start)).div(span), 0, 1);
@@ -266,12 +267,18 @@ export function createShelfMaterial(
     const bRow = floor(byScale);
     const course = bxScale.add(fract(bRow.mul(0.5)));
     const brickVar = h21(vec2(floor(course), bRow));
-    const brickEdge = joint(course, 0.076, bxScale).oneMinus().mul(joint(byScale, 0.15).oneMinus());
-    // Below one row per pixel the stagger has no meaningful phase.
-    const courseFade = smoothstep(0.32, 0.86, fwidth(byScale)).oneMinus();
-    const mortar = mix(float(0.215), brickEdge.oneMinus(), courseFade);
+    // A box filter conserves mortar coverage but still aliases its narrow peaks.
+    // Approach the area mean as the head joint drops below one pixel. Use the
+    // continuous coordinate for derivatives, never the half-brick row offset.
+    const courseFade = smoothstep(0.106, 0.42, fwidth(byScale)).oneMinus();
+    const headFade = smoothstep(0.046, 0.142, fwidth(bxScale)).oneMinus().mul(courseFade);
+    const head = mix(float(0.076), joint(course, 0.076, bxScale, true), headFade);
+    const bedJoint = mix(float(0.15), joint(byScale, 0.15, byScale, true), courseFade);
+    const brickEdge = head.oneMinus().mul(bedJoint.oneMinus());
+    const mortar = brickEdge.oneMinus();
     const tile = p.mul(3.0);
-    const tileEdge = joint(tile.x, 0.067).oneMinus().mul(joint(tile.y, 0.067).oneMinus());
+    const groutLine = (axis: N) => mix(float(0.067), joint(axis, 0.067, axis, true), smoothstep(0.043, 0.166, fwidth(axis)).oneMinus());
+    const tileEdge = groutLine(tile.x).oneMinus().mul(groutLine(tile.y).oneMinus());
     const grout = tileEdge.oneMinus();
     const stain = drift.sub(0.5).mul(0.34);
     const is1 = vSel(1);

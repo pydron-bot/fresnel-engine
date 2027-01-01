@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
+const joints = process.argv.includes('--joints');
 const out = process.env.ROADMAP_SHOTS;
 assert(out, 'Set ROADMAP_SHOTS to an output directory');
 mkdirSync(out, { recursive: true });
@@ -28,13 +29,13 @@ try {
     );
     await page.goto(host.resolvedUrls.local[0] + 'walls.html');
     const { image, counts, backend } = await page.evaluate(
-      async ({ phone, root }) => {
-        return (await import('/@fs/' + root + '/scripts/studio-wall-view.mjs')).render(phone);
+      async ({ phone, root, joints }) => {
+        return (await import('/@fs/' + root + '/scripts/studio-wall-view.mjs')).render(phone, joints);
       },
-      { phone, root: process.cwd() },
+      { phone, root: process.cwd(), joints },
     );
     assert.equal(backend, phone ? 'WebGL' : 'WebGPU');
-    assert.equal(Object.keys(counts).length, 45);
+    assert.equal(Object.keys(counts).length, joints ? 2 : 45);
     assert.deepEqual(errors, []);
     writeFileSync(join(out, tier + '.jpg'), Buffer.from(image.split(',')[1], 'base64'));
     writeFileSync(join(out, tier + '.json'), JSON.stringify(counts, null, 2) + '\n');
@@ -43,7 +44,13 @@ try {
       for (const [name, reads] of Object.entries(counts))
         assert(reads <= before[name], tier + ' ' + name + ' samples increased');
     }
-    console.log(tier, backend, '45 wall/floor pairs, maximum shader texture calls', Math.max(...Object.values(counts)));
+    console.log(
+      tier,
+      backend,
+      Object.keys(counts).length,
+      'wall/floor pairs, maximum shader texture calls',
+      Math.max(...Object.values(counts)),
+    );
     await page.close();
   }
 } finally {

@@ -7,6 +7,15 @@ Each cell shows a 12 × 4.6 m upright wall and a 12 × 12 m floor. The join is a
 | Phone, WebGL 2 | [Original](../proof/j374/before/phone.jpg) | [Revised](../proof/j374/after/phone.jpg) | [Original](../proof/j374/before/phone.json) · [Revised](../proof/j374/after/phone.json) |
 | High, WebGPU | [Original](../proof/j374/before/high.jpg) | [Revised](../proof/j374/after/high.jpg) | [Original](../proof/j374/before/high.json) · [Revised](../proof/j374/after/high.json) |
 
+## Brick and tile at distance
+
+The first revision still showed bright vertical bands along the right side of cell 10. These closer checks show the original wide framing, then the same wall at eye height from 12 m and 4 m. A wider filter and a gradual blend to average coverage take over as a joint falls below one pixel. Only the material calculation changes. Texture reads stay the same.
+
+| Path | First revision | Final filter |
+| --- | --- | --- |
+| Phone · WebGL 2 | [Before](../proof/j385/before/phone.jpg) | [After](../proof/j385/after/phone.jpg) |
+| High · WebGPU | [Before](../proof/j385/before/high.jpg) | [After](../proof/j385/after/high.jpg) |
+
 ## Reading the sheets
 
 Numbers match both sheets. **Yes** marks an obvious repeated pattern on the original. **Fine** means regular detail at this scale, with no conspicuous large repeat. **No** includes finishes whose small details disappear at this distance. The last cell is a stack, outside the 44.
@@ -51,6 +60,7 @@ Run from the project root after installing locked dependencies and the Playwrigh
 
 ```sh
 BASELINE=docs/proof/j374/before ROADMAP_SHOTS=/tmp/long-walls node scripts/studio-long-walls.mjs
+BASELINE=docs/proof/j374/after ROADMAP_SHOTS=/tmp/joints node scripts/studio-long-walls.mjs --joints
 node scripts/layered-materials.mjs
 npm test -- tests/materialsShelf.test.ts tests/studioMaterials.test.ts tests/layeredMaterials.test.ts
 ```
