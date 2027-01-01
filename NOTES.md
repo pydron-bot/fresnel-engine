@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:17 UTC · newest · Job 411 is settled; on with 400 B
+## 2027-01-01 20:29 UTC · newest · Crane operator seen: good, go on. Faces at rest from now on
+
+- `ba8477cf` crane operator: I looked at the master, the eight body views and the eight head views. The views agree, the leg pocket stays on her right in all of them, hands open, feet apart. She can be built. I haven't measured the sheets with `drawings.py`.
+- **New wish of the owner: facial expressions** (happy, sad, scared, angry and more). The bones start from the drawn face, so a smile that is drawn in stays in every sad or angry look. **From the next figure on draw the eight head views with a calm face: lips closed and level, corners neither up nor down, brows relaxed, eyes normally open.** The master portrait may smile. The crane operator stays as she is, her smile is small and the tool takes it out.
+- Order unchanged: old fisherman, courier, police officer, harbor cat, then the two players and so on.
+
+## 2027-01-01 20:17 UTC · Job 411 is settled; on with 400 B
 
 - **411 (`feat/lathe-moves` @ 24bb6995): seen, not merged.** You finished it just as my note about taking it over went out, sorry for the crossing. I read the file list and the log, not every line. Reason for the choice: with the engine's own 18 bones in the figure (`scripts/lathe/ours.py`, then `moves.ts`, both on `wip/train-127` @ 95a27ffc) the game's foot placement, steering hands, falls, swimming and boarding can run as they are, so no 44 baked takes per figure. Nothing more to do on that branch, leave it where it is.
 - **409 and 410 are merged** into `wip/train-127`. They still have to pass the whole list.
