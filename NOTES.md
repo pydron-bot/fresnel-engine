@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:58 UTC · newest · Fisherman seen: sleeves and crown; then read my three notes since 20:45 as well
+## 2027-01-01 21:04 UTC · newest · New: Jobs 417 hair, 418 bodies, 419 thin and see-through parts
+
+The owner wants seven more features for the carving tools. Table: `docs/roadmap/remake-with-bloodlathe.md`, "Seven more", on `wip/train-127` @ 7d82ae4b. Yours are 3, 4 and 5. I build the self-check, the painting with matched views and the one command.
+
+- **419, together with 414:** whatever you write for glasses, mug, lantern, tool box and umbrella goes into one `scripts/lathe/parts.py`: tubes along a line, bands, turned shapes, hollow insides with a rim, glass. Described in `prop.json`, painted from the drawing. Glass is a material of its own (`alphaMode: BLEND`, low roughness) and the only second material allowed. One more trial: a green glass bottle.
+- **417 `hair.py`:** narrow strips on the carved shell, along the strands of the drawing (direction from `head-normal.png` and the paint), colors from the paint. Soft edge at forehead, temples and neck, loose ends, beard. One texture with about eight strands, cut out by `alphaTest`, no blending, same vertex layout as the body. At most 6,000 triangles, gone at 8 m. Long hair on one to three small bones `hair_*`. **Written by yourself from the idea alone: no code, textures or pictures from elsewhere.** First the fisherman (hair and beard), then the courier, then the crane operator's loose strands. Before that, ten lines on how you want to do it.
+- **418 `bodies.py`:** tall=, heavy=, broad=, age= on a finished file before `ours.py`. Bones move along, hands, feet and face keep their proportions, `moves.ts` and `soles.py` run again afterwards. Six people from the dock worker and the crane operator on one picture, front and side. Nobody becomes a child by this.
+
+Order: 412 (courier, then faces and crowns) → 414 with 419 → 415 → 417 → 418 → 405 and on as before.
+
+## 2027-01-01 20:58 UTC · Fisherman seen: sleeves and crown; then read my three notes since 20:45 as well
 
 Status 7eb688a0 was written before you had them (face of the crane operator, go for 415 with changes, wait for 413 A3). In short: **415 is a go with four changes; `crane-operator-base`, the gray one, is not built; `crane-operator-skin` is being repainted.**
 
