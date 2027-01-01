@@ -51,6 +51,14 @@ try {
   }
   await page.selectOption('#outfit', 'default');
   assert.ok(await page.locator('#view').isVisible());
+  // A grip selected in day clothes must never travel into a fitting.
+  await page.selectOption('#tier', { label: 'Phone' });
+  await page.selectOption('#view', { label: 'Thumb · wheel' });
+  await page.selectOption('#outfit', 'overcoat');
+  assert.ok(await page.locator('#view').isHidden());
+  assert.equal((await page.evaluate(() => window.setOutfit('overcoat'))).triangles, counts[3]);
+  await page.selectOption('#outfit', 'default');
+  assert.equal(await page.locator('#view').inputValue(), 'Thumb · wheel');
   assert.deepEqual(errors, []);
   assert.ok(Math.max(...counts) <= 12000);
 } finally {

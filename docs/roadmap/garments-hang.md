@@ -1,6 +1,6 @@
 # Fitting two garments on Chestnut
 
-[Design study](../proof/j342/study.jpg) · [Phone fitting](../proof/j342/phone.jpg) · [High fitting](../proof/j342/high.jpg)
+[Design study](../proof/j342/study.jpg) · [Phone fitting](../proof/j349/garments-phone.jpg) · [High fitting](../proof/j349/garments-high.jpg)
 
 In Studio Person select **Chestnut · 31**, then **Open wool coat** or
 **Pleated skirt** under Clothes. These choices bring up a fitting view.
@@ -12,7 +12,7 @@ Try **Phone** and **High** under the same light.
 - `/studio-person/index.html?garment=pleats` shows the pullover,
   waistband, sixteen pressed folds and graphite tights.
 
-The fitting holds the rig at rest. Wind can still move the hair.
+The fitting holds the rig at rest with the [detailed hands](studio-hands.md) open, even after inspecting a grip. Wind can still move the hair.
 Returning to **Day clothes** restores the usual camera and motion controls.
 The coat and skirt have no cloth simulation yet. Do not use these
 measurements as evidence of clearance during a stride.
@@ -25,10 +25,10 @@ including the transition onto the pinned ring and both layers of the coat.
 
 | Outfit | Tier | Triangles | Draws | Maximum spacing |
 | --- | --- | ---: | ---: | ---: |
-| Coat | Phone | 11,853 | 10 | 93.4 mm |
-| Skirt | Phone | 11,369 | 9 | 86.0 mm |
-| Coat | High | 137,065 | 10 | 23.4 mm |
-| Skirt | High | 119,853 | 9 | 21.6 mm |
+| Coat | Phone | 11,863 | 10 | 93.4 mm |
+| Skirt | Phone | 11,459 | 9 | 86.0 mm |
+| Coat | High | 141,437 | 10 | 23.4 mm |
+| Skirt | High | 124,225 | 9 | 21.6 mm |
 
 The figures round spacing up to a tenth of a millimetre. The Phone
 coat saves triangles on the jeans under it, including the covered
