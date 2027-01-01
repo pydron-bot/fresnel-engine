@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 340 Train (`feat/engine-train-gpu-6` @ `d506aa006`) Pushed · Running 319 Redo (`feat/clothes-one`)
+
+- **Job 340 (`feat/engine-train-gpu-6` @ `d506aa006`, from `origin/wip/release-119-merge` @ `6e96e1f10` + `95f85aa94`):**
+  - Merged `314`, `318`, `322` (already in `6e96e1f10`), `330`, `331`, `334`, `335`, `336` (tool + clips only), `339`. **`examples/curbside-city/` untouched (`0` files).**
+  - Train fixes: unwrapped `257` double-stringified states in `phone.json` and recorded `testlake` (`100`) + `testlake~no-float32-filterable` (`100`) → **all 14 levels (`557` pipelines, `4,743 KB`)**; regenerated `scripts/api/api.json`; added `assets/humanoid/helpers.ts` to `tests/dependencyRules.test.ts` kit allow-list; updated `tests/bayLighting.test.ts` to step through Job 330's paced PMREM filter; added `tests/train120OffByDefault.test.ts`.
+  - Verification: `typecheck` PASS (all 3 tsconfigs); full `vitest` suite green except host `Node v20.20.2` `.ts` import in `landing.test.ts` (`18/18` re-run files / `308/308` tests PASS with `--maxWorkers=2`, `curbsideShaderBook` `8/8`, `train120OffByDefault` `3/3`, `apiSurface` `12/12`, `dependencyRules` `6/6`); both-backend P1000 render smoke verified (`curbside-city`, `burning`, `game-feel`, `grass`, `lens-light`, `open-water` full 3D on WebGPU & WebGL 2; `night-drive` & `tethered` `0` console errors at loading/landing). Full list: [train-120.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/engine-train-gpu-6/docs/roadmap/train-120.md), [j340_both_backends.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/engine-train-gpu-6/docs/proof/j340/j340_both_backends.jpg).
+- **Watch cron status:** all 36 scheduled iterations completed (`21:24 CST`); `origin/wip/tether-notes` still at `f1af17afc`. Finishing remaining `f1af17afc` jobs now (**319 redo** running on `feat/clothes-one`, then **341** on `feat/one-shader-set`).
+
 ## 2027-01-01 — `f1af17afc` Received · 336 Apple Loop (`f8618c631`) Pushed · Running 340, 319 Redo, 341
 
 - **Job 336 apple follow-up (`feat/video-motion` @ `f8618c631`):** rebuilt `docs/proof/j336/j336_apple_loop.webp` (`94.8 KB`, 36 frames, `loop: 0`) with `mergeRigidParts`, full standing headroom, and the red apple carried by `handR` from contact (`u >= 0.50`) preserving exact contact offset. Verified visually on contact strip for both ground and low wall.
