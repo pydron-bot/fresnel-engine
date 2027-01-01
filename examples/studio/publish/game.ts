@@ -1,5 +1,7 @@
 import {targets,type Stages} from '../logic/session';
 import { isUniform } from '../guards/styles';
+import { checkFigure } from '../guards/figure';
+import { extractGlbMetadata } from '../../../src/experimental/assetMetadata';
 import { checkGuards } from '../guards/simulation';
 import {parseGlb} from '../../../src/experimental/glb';
 import { bind } from '../behavior/bind';
@@ -78,6 +80,8 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const hashes = new Map<string, string>();
   const entities = new Map<string, EntitiesDocument>();
   let hasTrees=false;
+  const figureModels = new Set<string>();
+  const modelClips = new Map<string, ReturnType<typeof extractGlbMetadata>['animations']>();
   const models: Game['models'] = Object.create(null);
   const used: { name: string; bytes: number }[] = [];
   const setupFiles = await setups(source);
@@ -105,6 +109,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
         else {
           const file = setupFiles.get(ref);
           const glb = await prepareModel(data, file);
+          if (figureModels.has(ref)) modelClips.set(ref, extractGlbMetadata(glb).animations);
           heavy += glb.byteLength - data.byteLength;
           if (heavy > GAME_LIMIT) throw Error('The built models and recordings exceed 200 MB.');
           if (!hasTrees) {
@@ -131,6 +136,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       }
       documents.set(ref, data);
       used.push({ name: record.path, bytes: new TextEncoder().encode(text).length });
+      if (kind === 'scene') for (const n of nodes(data as Layout)) if (n.figure) figureModels.add(n.figure.model);
       for (const found of findProjectRefs(data)) if (!pending.has(found.ref)) pending.set(found.ref, id);
     } catch (e) {
       throw new PublishError('Check “' + record.name + '”. ' + (e as Error).message, m.documents[id] ? id : from);
@@ -202,7 +208,10 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     }
   }
   try {
-    for (const item of nodes(layout)) if (item.drive) spec(item.drive);
+    for (const item of nodes(layout)) {
+      if (item.drive) spec(item.drive);
+      if (item.figure) checkFigure(item.figure, modelClips.get(item.figure.model) ?? []);
+    }
     if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');
   } catch (e) {
     throw new PublishError((e as Error).message, start.id);

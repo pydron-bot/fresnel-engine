@@ -1,5 +1,7 @@
 import type { PlaySession } from '../../../tools/editor/play';
 import type { Item } from '../shell/document';
+import { dressModel } from './model';
+import type { ModelCatalog } from '../../../tools/editor/models';
 import { simulation } from './simulation';
 
 export function watch(
@@ -10,13 +12,16 @@ export function watch(
   focus?: string,
   dress?: typeof import('./person').dress,
   publishedDetails = false,
+  models?: ModelCatalog,
 ) {
   if (!items.some((n) => n.guard)) return;
   const { player, collision } = play.sim;
   const spawn = { ...player };
   const sim = simulation(items, collision);
   const rigs = sim.guards.map(({ state }, index) => {
-    const actor = dress?.(state.item, items, (id) => play.object(id), state.angle, (index * 0.618) % 1);
+    const object = (id: string) => play.object(id);
+    const actor = (models && dressModel(state.item, items, object, models)) ??
+      dress?.(state.item, items, object, state.angle, (index * 0.618) % 1);
     const root = play.object(state.item.id)!;
     const limbs = actor
       ? []
@@ -101,11 +106,12 @@ export function watch(
       }
       for (const rig of rigs) {
         const { agent, angle } = rig.state;
+        const travelled = Math.hypot(agent.x - rig.root.position.x, agent.z - rig.root.position.z);
         rig.root.position.set(agent.x, agent.y, agent.z);
         rig.root.rotation.set(0, angle, 0);
         const speed = Math.hypot(agent.vx, agent.vz);
         if (rig.actor) {
-          rig.actor.step(speed, angle, 1 / 60, rig.state.seen);
+          rig.actor.step(rig.state.item.figure ? travelled * 60 : speed, angle, 1 / 60, rig.state.seen);
           continue;
         }
         rig.phase += speed * 0.08;
