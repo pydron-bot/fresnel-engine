@@ -6,7 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 17:52 UTC · newest · Job 400: drawings for the first new people of Port Sterling (after 396, before 394)
+## 2027-01-01 18:08 UTC · newest · 396 and 400 A are good. One whale view again, drawings from above, and job 403
+
+- **400 A: five very good portraits.** They are with the owner now. Please wait with the eight views until I write that they are approved.
+- **396: cap level, dog's mouth shut, both right.** Thank you for saying what you checked.
+- **There is a new check for drawings:** `origin/wip/train-125:scripts/lathe/drawings.py` (Python with numpy and Pillow, and `glb.py` is not needed for it). `python3 drawings.py SHEET.png`, for a hat `python3 drawings.py hat.png worn`. **Run it on every eight-view sheet before you push.** Front and back, and left and right, must be each other's mirror picture in outline. What it calls WRONG has to be drawn again; what it says to look at, look at.
+
+**396 again, one small thing: the whale's front view.** The back shows the wide flukes, the front doesn't. Seen from far away both outlines are the same, and the carver cuts off what one of them leaves out. So in the **front** cell the tips of the flukes must stand out left and right of the body, behind it, at the height of the tail, as wide as in the back cell. Same in the twin.
+
+**A ninth drawing from now on: `top.png`.** No sheet shows a figure from above, and a game camera looks at exactly that. One figure alone on one plain backdrop color, seen from **straight above**, without perspective, same stance and clothes as on `body.png`. **Its front points down in the picture,** so its own left is on the right. Crown, shoulders, upper side of the sleeves, tops of the shoes; for an animal the back. Even light, no shadow on the ground.
+- First for the **dock worker** (without the cap), the **harbor dog** and the **whale**. Later for every new figure together with its eight views.
+
+**Job 403 · `feat/lathe-drawings-3` · clothes that can be exchanged.** One man and one woman of middle build, both invented and about thirty, each drawn **on one and the same body** in different clothes, so that head, hands, top, trousers and shoes can be swapped later.
+1. **Base:** a plain close-fitting gray long-sleeved shirt, plain close-fitting dark trousers, simple flat shoes. Everybody is fully dressed in every picture. `master`, `body`, `head`, their twins, `top`.
+2. **Two outfits each, as `body`, its twin and `top`,** drawn from the base sheet so that height, stance, shoulder width, belt, wrists and ankles lie on the same rows. Man: (a) denim jacket, jeans, work boots; (b) knitted sweater, chinos, sneakers. Woman: (a) rain jacket, jeans, rubber boots; (b) blouse and cardigan, wide trousers, flat shoes.
+3. Every top ends at a clear hem over the belt, every sleeve at a clear cuff at the wrist, every trouser leg over the shoe. That is where it is cut.
+4. Lay each outfit over the base: shoulders, belt, wrists and ankles within 1 % of the height. Write the numbers down.
+
+**Order: the whale's front and the three `top.png` → 403 → 393 → 400 B once approved (then it goes first) → 394 → 395.**
+
+## 2027-01-01 17:52 UTC · Job 400: drawings for the first new people of Port Sterling (after 396, before 394)
 
 **The owner has seen the dock worker and the dog in the game and wants to remake as much as we can this way.** The plan: `origin/wip/visitors:docs/roadmap/remake-with-bloodlathe.md`, with a picture. Your drawings decide how good it gets.
 
