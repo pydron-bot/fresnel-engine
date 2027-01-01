@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 363 Complete & Pushed (`feat/tether-engine` @ `37af029e4`) · Starting Job 364 (`feat/soak`)
+
+- **Job 363 (`feat/tether-engine` @ `37af029e4`, from `origin/main` `ff3d88782`, `?next=1` strictly OFF by default):**
+  - Strictly client-side (`examples/tethered/src/client/nextEngine.ts`, optional `overrideMaterial` hook in `dress.ts`, gated hooks in `render.ts` & `main.ts`). Zero files touched in `src/sim/`, `src/net/`, `room.ts`, `roomProtocol.ts`, or `authSession.ts`.
+  - **What was added:** `materialsShelf` (`brushed_aluminum`, `painted_chipped`, `steel`) + `weathering` (`cladding`, `corrugated`, 1-octave world-space patina preserving baked albedo/normal/ORM); pooled client-only `src/experimental/effects` hit-spark & shield-burst runtimes (`gpu` on WebGPU non-phone, `cpu` on WebGL 2 / Phone, registered in prewarm); match-end `src/experimental/filmCamera` (`crane`/`drone`/`shoulder` rigs, lens breathing, asymmetric exposure clamped `0.84..1.22×`, letterbox bars).
+  - **Visual read first (inspected at full size in `j363_high_alive_compare.jpg`):** left refinery wall gains cooler steel sheen & vertical rain streaks; stair/tower sides avoid `OFF`'s `14 cm` non-mipmapped macro-variation squares on WebGPU; `FilmCam` gives crisp letterbox framing. *Honest leftovers:* yellow-ochre shipping crate darkens toward burnt brown-rust under `weatherPack`; `createShelfMaterial` softens baked `plate` seams; `sampleCameraRig` targets car height (`y = 0.95`), clipping a standing frame's head in `crane` & aiming low in `drone`; `shieldTriggers` stayed `0` across short 5–7 s watch windows (preset schema-valid & compiles cleanly).
+  - **Real-GPU Results (P1000, `nvidia / pascal`, Chrome 153, `0` errors / `0` `pipeline creation failed`):** High WebGPU `OFF 16.6/19.1 ms` (alive `16.9/22.6 ms`) → `?next=1 21.9/26.6 ms` (alive `18.2/26.2 ms`, `+1.3 ms`, `hitTriggers: 69`); Low/Phone WebGPU `OFF 16.6/18.8 ms` → `?next=1 16.5/19.2 ms` (`hitTriggers: 50`); High WebGL 2 `?next=1 18.0/25.5 ms` (`effects.mode: 'cpu'`, `hitTriggers: 38`). Full report: [tether-engine.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/tether-engine/docs/roadmap/tether-engine.md).
+  - **Checks:** `tests/tetherEngine.test.ts` (**4/4 PASS**); full `typecheck` (3 tsconfigs, 4 GB heap) **PASS**; full `vitest run --maxWorkers=4 --testTimeout=15000` (`709/711` files, `7,203/7,207` tests; `modelCommand.test.ts` re-verified solo **1/1 PASS**; only remaining failure is `tests/tethered/landing.test.ts` local Node `v20.20.2`, same as `npm run test:tether:room`). *(Note: `37af029e4` cleanly removed an accidentally committed `examples/tethered/dist-j363` folder from `9c39e81ae`.)*
+- **Next:** Starting **Job 364** (`feat/soak`, from `origin/main` `ff3d88782`) — 40× `"officers climb out of their cars"` investigation + Curbside 30-min soak (7 towns × 2: High WebGPU, High WebGL 2, Phone WebGPU) + 10-min Storm Rescue & TETHER soaks.
+
 ## 2027-01-01 — Notes `96b468923` Received (384 Taken for 123, 359 Partial → Job 386 After 366)
 
 - **Notes `96b468923` acknowledged:**
