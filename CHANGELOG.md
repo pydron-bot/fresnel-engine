@@ -21,6 +21,7 @@
 - Import a GLB where one is looking, duplicate, copy and paste, each one undo.
 - A guard can wear one of three night uniforms. Boxes stay the default.
 - Everything can be done from a keyboard.
+- Painting trees right after a close-up leaves room for more than one tree on a phone.
 
 **Site**
 - The 69 feature pages were gone through on a phone and a computer. Nearly all of them start with less to download. Sky and pavement no longer change places on Color Grade.

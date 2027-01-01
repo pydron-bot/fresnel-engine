@@ -1,7 +1,7 @@
 import * as g from 'fresnel-engine/webgpu';
 import * as f from 'fresnel-engine';
 import * as t from 'three/webgpu';
-import { Fn, float, uniform, vec2, vec3, vec4, texture, uv, normalWorld } from 'three/tsl';
+import { Fn, cameraPosition, float, uniform, vec2, vec3, vec4, texture, uv, normalWorld, positionWorld } from 'three/tsl';
 
 /** Ask for limits before creating the renderer. On WebGL the texture unit count decides the budget. */
 export async function bindings() {
@@ -316,4 +316,25 @@ export function record() {
   g.downloadPerfRecording(trace, 'my-game');
   takeAway();
   return { recording, format: trace.format };
+}
+
+/** Heat over a dry road and rain that lights up in a car's headlights. Both start at zero and are fed once a frame. */
+export function roadWeather() {
+  const shimmer = g.createRoadShimmerUniforms();
+  const road = new t.MeshStandardNodeMaterial();
+  const feature = g.hotRoadShimmerFeature(shimmer, { camPos: cameraPosition, worldPos: positionWorld });
+  g.fx(road).add(feature);
+
+  const lamps = g.createHeadlightScatterUniforms(2);
+  const lit = g.headlightScatterNode(positionWorld, lamps);
+  const rain = new t.MeshBasicNodeMaterial({ transparent: true });
+  rain.colorNode = vec3(0.6, 0.7, 0.8).add(lit.rgb);
+
+  // Once a frame: how hot the road is, and where the nearest headlights point.
+  const heat = g.computeRoadHeat({ sunY: 0.9, rain: 0, snow: 0, wetness: 0 });
+  shimmer.update(1.5, heat);
+  lamps.setCones([
+    { x: 0, y: 0.7, z: 0, dx: 0, dy: -0.05, dz: 1, range: 28, cosOuter: Math.cos(0.45), r: 1, g: 0.95, b: 0.85, strength: 1 },
+  ]);
+  return { heat, feature: feature.id, headlights: lamps.maxCones, lit: lamps.uGain.value };
 }

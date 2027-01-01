@@ -9,7 +9,7 @@ interface View {
   camera: Camera;
   terrain(): Object3D[];
   /** While it is on, one finger or the left button paints. Two fingers, the other buttons and the wheel move the view. */
-  brush(on: boolean): void;
+  brush(on: boolean, spacing?: number): void;
 }
 /** The last choices, for the next time the brush is taken up. */
 let spacing = 4,
@@ -81,7 +81,7 @@ export function paintTrees(
   panel.append(count);
   reset();
   host.append(preview, panel);
-  view.brush(true);
+  view.brush(true, spacing);
   function sample(e: PointerEvent) {
     if (stroke.length >= 48) return;
     const at = aimAt(ray, canvas, camera, e).intersectObjects(view.terrain(), false)[0]?.point;
