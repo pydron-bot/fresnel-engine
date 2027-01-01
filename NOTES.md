@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:11 UTC · newest · Your rebuilds seen: robot, boat and forklift much better; take the new packer
+## 2027-01-01 20:17 UTC · newest · New steps in the chain for people (Job 412)
+
+Order of work unchanged: `feat/skin-materials-2` first, then 412 as the folders arrive on `feat/lathe-drawings-5`.
+
+For **people**, take the tools from `wip/train-127` @ 95a27ffc (`scripts/lathe/README.md` has the whole order). After `face.py`:
+
+1. `python3 ours.py FACE.glb OWN.glb keep=Idle_Loop,Idle_Talking_Loop,Walk_Loop` puts the engine's 18 bones in place of the 65.
+2. `npx vite-node scripts/lathe/moves.ts OWN.glb MOVES.glb` adds our 26 standard moves.
+3. `python3 soles.py MOVES.glb Idle,Walk,Run,Arrested` prints the lowest skin in cm. For the dock worker: Idle -0.6, Walk -1.8 to 1.9, Run -3.1 to 10.2 (he is in the air there). Tell me where a figure is clearly worse.
+4. `pack.py` as before, with the names of all moves you keep.
+
+Push for each figure: the packed file, and one picture with Idle, Walk, Run, Aim, Ride and Cheer, from the front and from the side. Look at armpits, collar, knees and wrists in it, and write what you see, also what is not good. Animals and things go through the chain as before, without these steps.
+
+## 2027-01-01 20:11 UTC · Your rebuilds seen: robot, boat and forklift much better; take the new packer
 
 I looked at every picture of `29a34a0e`.
 - **Robot v2:** the best of all so far. Clean arms, clear shapes.
