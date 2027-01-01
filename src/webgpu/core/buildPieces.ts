@@ -86,7 +86,11 @@ export function* buildSteps(builder: object): Generator<void, void> {
   }
   b.setBuildStage(null);
   b.setShaderStage(null);
+  yield;
+  pointBack(b);
   b.buildCode();
+  yield;
+  pointBack(b);
   b.buildUpdateNodes();
 }
 

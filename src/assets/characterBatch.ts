@@ -136,6 +136,8 @@ function constantAt(t: THREE.KeyframeTrack, rest: THREE.Vector3): boolean {
   return true;
 }
 
+const clipBankCache = new Map<string, ClipBank>();
+
 export class ClipBank {
   readonly bones: string[] = [];
   readonly restQ: THREE.Quaternion[] = [];
@@ -146,11 +148,15 @@ export class ClipBank {
   private readonly clips = new Map<string, ClipData>();
 
   constructor(rig: THREE.Object3D, clips: readonly THREE.AnimationClip[]) {
+    const byName = new Map<string, THREE.Object3D>();
+    rig.traverse((o) => {
+      if (o.name && !byName.has(o.name)) byName.set(o.name, o);
+    });
     for (const clip of clips) {
       for (const t of clip.tracks) {
         const [node, prop] = splitTrack(t);
         if (prop !== 'quaternion' || this.bones.includes(node)) continue;
-        const bone = rig.getObjectByName(node);
+        const bone = byName.get(node);
         if (!bone) continue;
         this.bones.push(node);
         this.restQ.push(bone.quaternion.clone());
@@ -904,7 +910,7 @@ export class CharacterBatch {
       (gltf) => {
         // Batch torn down while the GLB was in flight: never build GPU resources for it.
         if (this.disposed) return;
-        this.useModel(gltf.scene, gltf.animations);
+        this.useModel(gltf.scene, gltf.animations, url);
       },
       (err) => {
         if (!this.disposed) console.warn(`[CharacterBatch] Failed to load ${url}:`, err);
@@ -1060,7 +1066,7 @@ export class CharacterBatch {
   }
 
   /** Directly ingest a loaded/synthetic Object3D + clips (also useful for unit tests). */
-  useModel(scene: THREE.Object3D, clips: THREE.AnimationClip[]): void {
+  useModel(scene: THREE.Object3D, clips: THREE.AnimationClip[], cacheKey?: string): void {
     if (this.disposed) return;
     scene.updateMatrixWorld(true);
     const bones: THREE.Object3D[] = [];
@@ -1069,7 +1075,9 @@ export class CharacterBatch {
     const nearParts: THREE.BufferGeometry[] = [];
     const farParts: THREE.BufferGeometry[] = [];
     const meshes: THREE.Mesh[] = [];
+    const byName = new Map<string, THREE.Object3D>();
     scene.traverse((o) => {
+      if (o.name && !byName.has(o.name)) byName.set(o.name, o);
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
     if (meshes.length === 0) return;
@@ -1080,7 +1088,7 @@ export class CharacterBatch {
       return i >= 0 ? i : bones.push(bone) - 1;
     };
     const humanoidBone = (i: number): number => {
-      const o = scene.getObjectByName(HUMANOID_BONES[i]);
+      const o = byName.get(HUMANOID_BONES[i]);
       return o ? boneAt(o) : -1;
     };
     let hand: THREE.Vector3 | null = null;
@@ -1145,11 +1153,17 @@ export class CharacterBatch {
     const extras = scene.children[0]?.userData ?? {};
     const walkSpeed = typeof extras.walkSpeed === 'number' ? extras.walkSpeed : 1.6;
     const runSpeed = typeof extras.runSpeed === 'number' ? extras.runSpeed : 5.5;
+    const bankKey = cacheKey ? `${cacheKey}|${this.kind}|${this.moreClips ? 1 : 0}` : '';
+    let bank = bankKey ? clipBankCache.get(bankKey) : undefined;
+    if (!bank) {
+      bank = new ClipBank(scene, this.moreClips ? [...clips, ...this.moreClips(this.kind, scene)] : clips);
+      if (bankKey) clipBankCache.set(bankKey, bank);
+    }
     this.template = {
       rig: scene,
       boneNames: bones.map((b) => b.name),
       bindInverse: bones.map((b) => b.matrixWorld.clone().invert()),
-      bank: new ClipBank(scene, this.moreClips ? [...clips, ...this.moreClips(this.kind, scene)] : clips),
+      bank,
       walkSpeed,
       runSpeed,
       palette,

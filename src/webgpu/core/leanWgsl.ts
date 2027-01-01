@@ -66,16 +66,18 @@ function localizePrivateVars(code: string): string {
   if (braceIdx < 0) return code;
   const sig = entry.slice(0, braceIdx);
   const helperCode = pre.replace(/^var<private> ?[A-Za-z_]\w*:[^;]+;\n?/gm, '');
+  const used = new Set<string>();
+  const wordRe = /[A-Za-z_]\w*/g;
+  for (let m: RegExpExecArray | null; (m = wordRe.exec(helperCode)); ) used.add(m[0]);
+  wordRe.lastIndex = 0;
+  for (let m: RegExpExecArray | null; (m = wordRe.exec(sig)); ) used.add(m[0]);
   const kept: string[] = [];
   const moved: string[] = [];
   for (const line of pre.split('\n')) {
     const m = PRIV_VAR_DECL_RE.exec(line);
-    if (m) {
-      const idRe = new RegExp(`\\b${m[1]}\\b`);
-      if (!idRe.test(helperCode) && !idRe.test(sig)) {
-        moved.push(`var ${m[1]}:${m[2]};`);
-        continue;
-      }
+    if (m && !used.has(m[1])) {
+      moved.push(`var ${m[1]}:${m[2]};`);
+      continue;
     }
     kept.push(line);
   }

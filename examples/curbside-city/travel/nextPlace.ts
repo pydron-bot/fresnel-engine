@@ -269,11 +269,13 @@ export class NextPlace {
       await session.ready;
       page.leave();
       // Its first frames, unseen: what its code does for the first time, it has done; and then what the GPU draws
-      // for the first time, with the player where they will come in.
-      const step = () => page.run(() => session.loop.step(performance.now()));
+      // for the first time, with the player where they will come in. Use synthetic 16.67 ms steps so frame 1 doesn't
+      // run a burst of catch-up fixed sub-steps after waiting for the pacer.
+      const frameBase = performance.now();
+      const step = (i: number) => page.run(() => session.loop.step(frameBase + i * (1000 / 60)));
       for (let i = 0; i < 3 && !this.gone; i++) {
         await pacer.next();
-        step();
+        step(i);
         this.did('first frames');
       }
       if (this.gone) return;

@@ -783,6 +783,25 @@ export function buildPost(
   outputOpts: PostOutputOptions = {},
   late: LateLayer | null = null,
 ): Post {
+  const gen = buildPostSteps(world, renderer, scene, camera, s, volHide, topFallback, clouds, batchE, outputOpts, late);
+  for (;;) {
+    const step = gen.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * Step-by-step generator version of {@link buildPost} so a waiting world (`GamePipeline.fork` + `prewarm({ pace })`)
+ * can spread post-chain construction across frames without changing the node graph, shaders, or `Math.random()` order.
+ * Disposes any partially created GPU nodes if cancelled via `.return()` before finishing.
+ */
+export function* buildPostSteps(
+  world: WorldQuery, renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, s: Settings,
+  volHide: THREE.Object3D[] = [], topFallback: TopDownFallback | null = null, clouds: CloudSystem | null = null,
+  batchE: BatchEPostDeps | null = null,
+  outputOpts: PostOutputOptions = {},
+  late: LateLayer | null = null,
+): Generator<string, Post> {
   // Show → shader features is an overlay panel, world occlusion / water cascades / clusters / LOD error / terrain VT & LOD /
   // energy loss / material complexity are drawn by the materials themselves, and history length replaces the finished image at the end.
   const view = ['occlusion culling', 'shader features', 'history length', 'world occlusion', 'GI probes', 'probe variance', 'water cascades', 'clusters', 'LOD error', 'terrain VT pages', 'terrain LOD', 'energy loss', 'material complexity'].includes(String(s.view)) ? 'final' : String(s.view);
@@ -848,6 +867,8 @@ export function buildPost(
   // rebuild used to leak ~18 textures (bloom levels, the denoiser, DoF, SMAA, texture copies), until the tab ran
   // out of memory.
   const owned: { dispose(): void }[] = [];
+  let finished = false;
+  try {
   const own = <T>(n: T): T => { if (typeof (n as { dispose?: unknown })?.dispose === 'function') owned.push(n as unknown as { dispose(): void }); return n; };
   const scenePass = own(pass(scene, camera, { samples: s.aa === 'MSAA 4×' ? 4 : 0 }));
   (scenePass as N).diagName = 'scene pass';
@@ -976,6 +997,7 @@ export function buildPost(
   }
   if (view === 'wireframe') scenePass.overrideMaterial = own(new THREE.MeshBasicNodeMaterial({ color: 0x9fe8ff, wireframe: true }));
 
+  yield 'post: passes';
   const depthOf = (): N => (prePass ?? scenePass).getTextureNode('depth');
   // Raw prePass depth & normal textures (no PassNode.updateBefore hook) so depth-0 passes run completely flat before RenderPipeline!
   const flatPreDepth: N = prePass ? texture(prePass.renderTarget.depthTexture!) : null;
@@ -1042,6 +1064,7 @@ export function buildPost(
   // ---- screen-space reflections, refined (ssr.ts): Hi-Z closest-depth trace at half res, roughness-driven ray
   // length & smoothness early-out, variable ray count (VRRT), top-down height-map fallback on misses, firefly clamp
   // + L^0.625 luminance compression through TemporalHistory, then modulated here by analytic DFGApprox.
+  yield 'post: uniforms';
   let ssrRefinedNode: RefinedSSRNode | null = null;
   if (ssrOn && ssrRefined) {
     const surf = prePass!.getTextureNode('reflectivity') as N;
@@ -1153,6 +1176,7 @@ export function buildPost(
     })();
   }
 
+  yield 'post: ao and ssr';
   color = finite(color, cap);
 
   // ---- E5 (long-range terrain shadows beyond CSM) + E9 (half-res contact shadows) + v1.4.0 Virtual Shadow Maps (paged)
@@ -1389,6 +1413,7 @@ export function buildPost(
     })();
   }
 
+  yield 'post: lights and shadows';
   if (formation && !cloudsOn) {
     const background = color;
     color = Fn(() => {
@@ -1654,6 +1679,7 @@ export function buildPost(
   }
 
   /** 6.17.3: motion blur's texture pass (full size only while the blur is on). */
+  yield 'post: clouds and fog';
   let mbSrc: { renderTarget: THREE.RenderTarget } | null = null;
   const movers = moversOn ? own(new MoverVelocity(scene, camera, outputOpts.movers!, () => { installPrePassSlim(); return unlit(); }, outputOpts.spareMover)) : null;
   // ---- temporal anti-aliasing / temporal upsampling (TAAU): Halton jitter + native-resolution velocity history
@@ -1744,6 +1770,7 @@ export function buildPost(
   const lateComposite = color;
 
   // ---- I1: Depth of Field (`cinematic bokeh` physical f-stop + polygonal aperture vs three's built-in DoF, plus Show → CoC tiles)
+  yield 'post: late and temporal';
   let cinDofNode: CinematicDofNode | null = null;
   if ((dofMode === 'cinematic bokeh' && final) || cocTilesView) {
     const dofSrc = own(convertToTexture(color));
@@ -1881,6 +1908,7 @@ export function buildPost(
   }
   // Run SMAA / FXAA BEFORE lens chromatic aberration & film grain so edge detection isn't polluted by grain/CA,
   // and so lens can sample SMAA's existing PassTextureNode directly (eliminating 1 full-res RTTNode copy on Medium/High!).
+  yield 'post: bloom and grade';
   let smaaTex: N = null;
   if (s.aa === 'SMAA' && final) {
     // 6.21.0: the AA's input is display-referred (tone-mapped, encoded, graded): 8 bits a channel, as the canvas has.
@@ -2003,6 +2031,7 @@ export function buildPost(
     color = hdrExpandNode(color.rgb, color.a, hdrOpts.uK, hdrOpts.uSplit, hdrOpts.uSplitX);
   }
 
+  yield 'post: pipeline';
   const pipeline = new THREE.RenderPipeline(renderer, color);
   pipeline.outputColorTransform = false;
 
@@ -2011,6 +2040,7 @@ export function buildPost(
   let sceneScale: number | undefined;
   const ahead = new THREE.Vector3(), viewProj = new THREE.Matrix4(), lastViewProj = new THREE.Matrix4(), taauBufSize = new THREE.Vector2();
   let first = true;
+  finished = true;
   return {
     pipeline,
     scenePass,
@@ -2201,6 +2231,15 @@ export function buildPost(
       pipeline.dispose();
     },
   };
+  } finally {
+    if (!finished) {
+      dropRenderObjects(renderer, owned);
+      for (const n of owned) {
+        n.dispose();
+        for (const v of Object.values(n)) if ((v as N)?.isRenderTarget) (v as N).depthTexture?.dispose();
+      }
+    }
+  }
 }
 
 /**
