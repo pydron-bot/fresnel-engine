@@ -16,6 +16,8 @@ These small examples run on this site and leave your project alone.
 
 ## Curbside
 
+[How Curbside runs a town](../games/curbside-session.md) follows a drive through the source.
+
 These are in [Curbside's map editor](../../examples/studio/curbside.html). You can test drive every change, export the town, and [put it in the game](../games/change-a-town.md).
 
 | To change | In the map editor |
@@ -46,8 +48,8 @@ No editor changes these. Run `npm run dev` to see what you did:
 | --- | --- |
 | The extras in a job's scenes, what a person looks like | `content` in the town's file, under `examples/public/assets/curbside/maps/` |
 | A town in the game's menu, with a sky and roads to the others | [Add a place](../curbside-places.md#add-a-place), nine steps |
-| A car | `examples/curbside-city/vehicles.ts` |
-| A weapon | `examples/curbside-city/weapons.ts` |
+| A car | [Add a car](../games/curbside-car.md) |
+| A weapon | [Add a weapon slot](../games/curbside-slot.md) |
 | A song of the game | [Add a song](../roadmap/curbside-music.md) |
 | Something that happens in the street | [Add an event](../curbside-events.md) |
 | The HUD and the menus | `examples/curbside-city/ui/` |
@@ -66,6 +68,8 @@ Curbside has a small road editor of its own. On the game's title screen choose *
 Use **My maps** to try a road and drive it a moment later. Use Studio for a town that goes into the game.
 
 ## TETHER
+
+[Follow one match](../games/tether-match.md), [compare weapon settings](../games/tether-tuning.md) or [find the rules for vehicles, roles and music](../games/tether-systems.md).
 
 These are in [TETHER's map designer](../../examples/tethered/editor.html). You can play the arena, watch bots play it, keep it in your browser, and [send it to a friend](../games/make-an-arena.md).
 
@@ -100,9 +104,9 @@ Choose **New project** on Studio home, then **Edit in Studio**. The names in bol
 | --- | --- |
 | A place with objects, lights and a car or a walker | **Test track**, **Park walk** or **Blank scene** |
 | A large world to shape, paint and plant | **Trail valley** or **Coastal island** |
-| A town with houses along its roads, to walk and drive through | **Worlds**: **New town**, **Harbour town** or **Dockside**. [Walk, drive and publish a town](../roadmap/studio-town-play.md). It is separate from Curbside's towns |
+| A town with houses along its roads, to walk and drive through | **Worlds**: **New town**, [**Harbour town**](raise-a-ridge.md) or **Dockside**. [Walk, drive and publish a town](../roadmap/studio-town-play.md). It is separate from Curbside's towns |
 | A car, motorcycle or truck | **New** → [Vehicle designer](../roadmap/studio-vehicles.md). Test drive it, save a model or export a GLB |
-| A house, a shop, a tower | **Building designer**. It saves a model you can place |
+| A house, a shop, a tower | [**Building designer**](design-a-cottage.md). Lock a width and vary a cottage |
 | A tree, or a forest | [**Tree designer**](../roadmap/studio-trees.md) |
 | A HUD, a menu | [**HUD & menu**](../roadmap/studio-ui.md) |
 | How a person moves | [**Motion graph**](../roadmap/studio-motion.md) |
@@ -118,3 +122,13 @@ The project's page also lists the Curbside towns and TETHER arenas you keep in t
 - Use a model of your own in TETHER, or one that moves in Curbside.
 - Make a new car or weapon for either game without code.
 - Draw a whole TETHER arena on a phone. **Arena tools** works by touch, but walls, spawns and pickups want a mouse and keys.
+
+## Edit a file outside a project
+
+| File | Where to work |
+| --- | --- |
+| A single scene, including its models | [Classic Studio](edit-a-scene.md). Use **Open** and **Export** for scene JSON. |
+| A surface with a pattern and roughness | [Shader graph](edit-a-graph.md) in the Classic Studio inspector. **Export preset** saves the material alone. |
+| Many connected tiles | [Worlds](edit-a-world.md). **World ⋯** holds the import and export controls for a whole `.fworld`. |
+
+Files you download here do not update projects or replace a map in either game.
