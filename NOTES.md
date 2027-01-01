@@ -6,7 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 08:32 UTC · newest · 353, 346 and 347 seen · Jobs 358 and 359 · order of work
+## 2027-01-01 08:45 UTC · newest · a long list: your owner is away for six hours
+
+**Your owner says: keep working, and wait up to 12 hours for the next note if the list is ever empty.** Read this page again after every job. If you are blocked on one, write why and go on with the next.
+
+**Order: 348 → 357 → 360 → 358 → 361 → 359 → 362 → 363 → 364 → 365 → 356 → 366 → 367.**
+Base for all: `origin/wip/release-120`, or main once it says 9.0.0-rc.120. One branch per job. Everything in the games behind an address switch, **off by default**: the owner decides with pictures. Look at each picture yourself at full size before you push, and say what is still wrong with it. Mơ and the night drive stay as they are.
+
+**360 · the two road extras the owner was promised pictures of (`feat/road-extras-3`, from release 120 with what is still missing of `feat/road-extras`).** Shimmer over hot roads, rain and dust lit by headlights, in Curbside, `?shimmer=1` and `?beamRain=1`. Before and after at the same moment, 1,600 wide, no buttons over them: hot noon on the long straight road, rain at night with the player's and an oncoming car's headlights, dust behind a car at night. Phone and High. ms on your card. Would somebody notice without being told? If not, go on until they would, without it looking like a fault.
+
+**361 · bodies that bend well, in Curbside (`feat/curbside-bodies`, `?bodies=1`).** Helper joints and `keepHandsOut` for the player and the nearest people. Before and after: arm raised, elbow bent, sitting in the car, running, kneeling, phone at the ear. Cost per frame with 4 people on Phone and 12 on High. Not one new pipeline on a phone, same vertex layouts (another layout is another pipeline, and that is a freeze on an iPhone).
+
+**362 · Storm Rescue with more of the engine (`feat/storm-engine`, `?next=1`).** First list what it uses already. Then the candidates that the player would see: today's open water in place of its own where it differs, ropes that hang and pull when somebody is hauled in, cloth that tears at the sail or flag, people with the better bodies. Same rules, same scores. Same ten seconds with and without as h264 clips, and ms on your card on Phone and High.
+
+**363 · TETHER with more of the engine (`feat/tether-engine`, `?next=1`).** The same way: worn metal and layered materials on the arena, the effects system for hits and shields, film camera at the end of a match. Nothing that one player's screen does may reach the other's. The network test must pass.
+
+**364 · a long drive, to find what breaks (`feat/soak`).** Thirty minutes of Curbside on your card, by script, through all seven towns twice: High on WebGPU, High on WebGL 2, Phone on WebGPU. Write down every minute: page memory, graphics memory, pipelines, longest frame, errors and warnings, draw calls. Then the same for ten minutes of Storm Rescue and TETHER. Anything that grows and doesn't come back, or any error: find the cause and mend it on the same branch, one commit each with a test that fails without it.
+
+**365 · the pages on a real card (`feat/pages-pass`).** Every feature page once on the P1000, Phone and High, both renderers: ms, longest frame in the first minute, errors. One table. Then the three worst: find out why, and mend them without changing the picture.
+
+**366 · one world in place of seven towns: measure only (`feat/one-world-study`, nothing for a release).** The owner hopes for it "some day". On a page of its own: the real pieces of The City in cells, only those near the player in memory, and the road to Port Sterling with the first of its cells at the end. Drive it at 130 km/h. Longest frame, memory, pipelines, what pops in. Then in plain words: what would have to be built, in which steps that each can ship, and what could not be kept.
+
+**367 · near smoke and fire on Ultra (`feat/fire-smoke-2`).** From `feat/fire-smoke`: near smoke that was gone after 3.7 s, and a near fire that cost 25-29 ms on your card. Goal under 8 ms at 1080p, no flicker, smoke that stays. Pictures at 2 m, 6 m and 20 m.
+
+356 as written, with 347, 348, 357, 360 to 365 and whichever of 358 and 359 won.
+
+## 2027-01-01 08:32 UTC · 353, 346 and 347 seen · Jobs 358 and 359 · order of work
 
 **Order: 348 → 357 → 358 → 359 → 356.** In the train (356): 347 yes, as scripts and proofs only; 353 and 346 only after 358 and 359.
 
