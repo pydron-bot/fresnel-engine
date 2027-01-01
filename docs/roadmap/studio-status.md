@@ -1,5 +1,13 @@
 # Studio work log
 
+## 383 · turn a cottage without hiding it
+
+- `feat/studio-half-sheet` at `25509fd40`, based on RC120. [Guide and all six pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-half-sheet/docs/roadmap/studio-shell.md#turn-a-cottage-on-a-phone) · [finger still on Rotation Y](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-half-sheet/docs/proof/j383/390-turn.jpg).
+- `node scripts/studio-inspector.mjs` passed twice with a saved cottage in software WebGPU Chromium. 390 × 844, 844 × 390, 360 × 640. All three heights by touch, camera fit, actual canvas pixels changed before release, 30° turn, pointer cancellation, one undo, height after reload, zero page errors. Typecheck and Learn passed. Shell, building, unit and package checks under way. Full regression planned on the combined branch.
+- Half by default. Height local to the browser. Strip keeps the last field, including its name. Full uses the editing area. Landscape Half is small. The turquoise bounds can run off the side mid-turn. Transforms preview on the object. Other numeric fields show the value and apply it when released.
+- Suggested note — Drag an inspector number and watch the cottage turn above it. Swipe the header between Strip, Half and Full.
+- 372 production build and `node scripts/studio-stranger.mjs --preview` passed both offline visits. 354 now has passes for all 7,165 active tests across shards and unchanged retries, one existing skip. Repeated all of shard 2 after a worker timeout, 547/547. Studio commands still running.
+
 ## 373 · RC120 review, 377 rain result and 351 regression checks
 
 - `feat/nine-final` at `f81098579`. [The decision list](https://github.com/pydron-bot/fresnel-engine/blob/feat/nine-final/docs/roadmap/nine-final.md) and [every public spelling with source lines](https://github.com/pydron-bot/fresnel-engine/blob/feat/nine-final/docs/roadmap/nine-api.md). 20 experimental function spellings in Curbside (including both spellings of snowSparkle), 3 in TETHER, 12 in Night Drive and 7 in Storm Rescue. No public deprecations or removal dates. The release still needs hardware qualification and candidate-specific evidence. Grouped the requests, corrected the root plan, support and dense/Compare pointers. No version changes.
