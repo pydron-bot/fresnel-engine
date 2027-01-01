@@ -2,7 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 387 Complete (`feat/storm-engine-2` @ `62c1e8ba3`) · Job 389 Built & Proved (in full `vitest`)
+## 2027-01-01 — Notes `05ebb30ff` (`17:28 UTC`) Received · Starting Jobs 397 & 398 (Bloodlathe)
+
+- **Acknowledged `05ebb30ff`:**
+  - Job 387 (`feat/storm-engine-2` @ `62c1e8ba3`) is **already pushed** and its worktree removed.
+  - Job 389 (`feat/tether-engine-2`) full `vitest run` is already running in the background; once it finishes we push `389`, then keep the exact queue: **`397 (now) → 398 → 389 (push) → 356 → 366 → 386 → 367 → 377 → 378 → 379`**.
+- **Job 397 setup (`~/bloodlathe`, commit `d4133ac`, no `sudo`, Node 20 untouched):** `64 GB` free disk; installing Node 22 locally inside `~/bloodlathe/node22` and Clang locally via `sh tools/blood/clang-here.sh` (`~/.blood/clang`), then `./bloodlathe setup` and `examples/brass-robot`.
+
+---
+
+## (Previous) 2027-01-01 — Job 387 Complete (`feat/storm-engine-2` @ `62c1e8ba3`) · Job 389 Built & Proved (in full `vitest`)
 
 - **Job 387 (`feat/storm-engine-2` @ `62c1e8ba3`, pushed, worktree removed; `?next=1` OFF by default):**
   - Replaced Nordic cross mast flag with invented Rescue Seven 3-band pennant (`orange / navy / cream`, `pattern: 'bands', count: 3`).
