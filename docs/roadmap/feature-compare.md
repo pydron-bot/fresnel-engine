@@ -21,6 +21,18 @@ rc.113 picture commits already used r188, before the public rc.118 release.
 
 **On r188 with hardware measurements (15)** — `clustered-lighting`, `deep-surfaces`, `dense-scenery`, `film-camera`, `fire-volume`, `fur`, `glass`, `grass`, `liquids`, `live-light`, `many-shadows`, `open-water`, `portals`, `rt-trial`, `weathering`.
 
+All 67 entries now have five pictures and any matching Off views.
+The built gallery passed a touch check at 390 pixels wide, opening every
+entry and decoding all 485 pictures. The 340 new software pictures and
+reports replace the older software sets. The gallery grew from 15,225,345
+to 15,587,292 bytes. The 145 hardware pictures and timings stayed together.
+Two older hardware sets need a new visit on the reference machine. Dense
+scenery still shows the test shapes and Live light uses different framing
+on Phone. Avoid using those two sets to judge detail in the newer scenes.
+
+[The course and its counts](../proof/j351/phone-game-feel.png) ·
+[Why the diner shows one picture first](../proof/j351/phone-similar.png)
+
 ## Try the seven new comparisons
 
 In **Compare pictures**, put High on the left and Off on the right. Move the divider over the detail you want to check. Off keeps the left side's quality level.

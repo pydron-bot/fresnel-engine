@@ -84,6 +84,11 @@ try {
         assert.equal(tiers[tier].on.cpu, undefined);
         assert.equal(tiers[tier].on.gpu, undefined);
       }
+      if (process.env.ROADMAP_SHOTS && ['burning', 'game-feel', 'rooms'].includes(slug)) {
+        await dialog.locator('img').evaluateAll((images) => Promise.all(images.map((im) => im.decode())));
+        await counts.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/phone-' + slug + '.png' });
+      }
       if (tiers.phone.off) {
         await counts.getByLabel('Picture counts').selectOption('off');
         assert.ok((await counts.innerText()).includes(tiers.phone.off.frame.resolution));
