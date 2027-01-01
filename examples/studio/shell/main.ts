@@ -20,6 +20,7 @@ import {
 } from 'fresnel-engine/experimental';
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import type { MusicDef } from '../../../src/audio/musicTypes';
+import { Quaternion, Vector3 } from 'three';
 import { box } from '../../../src/experimental/scene';
 import { checkGuards, coverAt } from '../guards/simulation';
 import { islandWorld } from './island';
@@ -46,7 +47,7 @@ import {
   type Item,
   saved,
 } from './document';
-import { line, properties, choice, type Edit } from './fields';
+import { line, properties, choice, numberField, type Edit } from './fields';
 import { course as courseOf } from './course';
 import { viewport } from './viewport';
 import { Shelf, type Commit } from './assets';
@@ -186,6 +187,12 @@ async function boot() {
         const asset = bytes ? await draft.addAsset('model', n.name!, bytes, 'glb') : id;
         n.model = projectRef('model', asset);
         n.position = 'tiles' in doc ? lot(doc, plan.recipe) : view.modelPosition(projectRef('model', id)) ?? n.position;
+        // An empty floor normally starts the player 5 m from the
+        // origin. Leave room for either frontage after a quarter turn.
+        if (!('tiles' in doc) && !doc.spawn && !doc.nodes.length) {
+          const {width,depth} = plan.recipe;
+          doc.spawn = [0, Math.min(20, 8 + Math.max(width, depth) / 2)];
+        }
         const base = 'tiles' in doc ? footing(doc, n, plan.recipe, uid()) : [];
         setNodes(doc, [...nodes(doc), n, ...base]);
         await draft.write(at, doc);
@@ -573,6 +580,22 @@ async function boot() {
       ),
     );
     if (ids.size === 1) {
+      if (n.model) {
+        fields.append(button('Turn 90°', () => {
+          edit('Turn model', (d) => {
+            const target = nodes(d).find(o => o.id === n.id)!;
+            const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
+            target.rotation = turn.multiply(new Quaternion().fromArray(target.rotation)).normalize().toArray();
+          });
+          drawer();
+        }));
+        fields.append(numberField('Age original finish (%)', (n.variation?.wear ?? 0) * 100, percent => {
+          edit('Age original finish', (d) => {
+            const target = nodes(d).find(o => o.id === n.id)!;
+            target.variation = {tint:'#ffffff', brightness:1, ...target.variation, wear:percent/100};
+          });
+        },1,0,100));
+      }
       if (!n.group && !n.light) fields.append(button('Material shelf', () => {
         drawer();
         const doc = current;
@@ -1155,6 +1178,7 @@ async function boot() {
     });
   }
   el('sample').onclick = track;
+  el('ground').onclick = () => create('scene', 'Open ground', {version: 1, nodes: []});
   el('new').onclick = async () => {
     const kind = await choose('New document', '', [
       { label: 'Test track', value: 'track' },
@@ -1217,9 +1241,13 @@ async function boot() {
     const kind = await choose(
       'Add object',
       '',
-      ['Box', 'Car', 'Light', 'Pine', 'Rock'].map((label) => ({ label, value: label })),
+      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock'].map((label) => ({ label, value: label })),
     );
     if (!kind) return;
+    if (kind === 'House') {
+      drawer();
+      return design(undefined, true);
+    }
     if (kind === 'Car') {
       add(carAt([0, -0.45, 0]));
       return;

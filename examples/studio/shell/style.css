@@ -729,7 +729,7 @@ body.playing #play {
 #files .dropModel { outline: 2px solid #56e2ca; background: #113733; }
 
 .projectInfo { display: flex; gap: 10px; align-items: center; min-width: 0; }
-#project::before { content: '‹ Files · '; color: var(--accent); }
+#project::before { content: '‹ Files & publish · '; color: var(--accent); }
 #toolbar { gap: 5px; }
 #toolbar button { background: var(--panel); border-color: var(--line); white-space: nowrap; }
 #toolbar button:hover { border-color: var(--accent); }
