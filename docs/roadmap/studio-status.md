@@ -1,5 +1,13 @@
 # Studio work log
 
+## 370 · joint motion · review ready
+
+- `feat/studio-motion-clips` at `dc73306ba` from RC120. [Instructions and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-motion-clips/docs/roadmap/studio-motion.md#turn-joint-measurements-into-a-motion) · [Contact](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-motion-clips/docs/proof/j370/phone-pin.jpg) · [Overlap](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-motion-clips/docs/proof/j370/computer-red.jpg).
+- **＋ New → Motion graph → States → Joint motion**. Open JSON from local files or recut a saved clip. Reads MediaPipe metre landmarks, named joint frames, the vehicle paths including low seats and converted video motion graphs. Fit, trim, speed, timed hand and foot anchors, standing blends, undo, a hand scan with red dots and a jump to the next overlap. The character now stays centered horizontally. Saved graphs contain ordinary motion tracks. Import never needs a video.
+- Examples type check, Learn, 14 focused tests and `node scripts/studio-takes-smoke.mjs` with both paths from video-motion-2 passed. Touch at 390 × 844 and mouse at 1280 × 820. Malformed file refusal, imported van and exit, sit parts, sedan, pins and undo, retimed 53-frame cut saved and reopened at 1.44 s. No uploads or page errors. Checked the frames at full size. The left hand really intersects the trousers at frame 38. Twelve frames are marked. Full verification and built smoke pending.
+- Limits · WebGL 2 in this editor, software here. Red checks Studio clothing, no automatic correction. Out-of-reach pins report the gap. Raw landmarks assume one supporting foot on level ground. No airborne travel or exact wrist rotation from those points. Save keeps baked poses, so keep the input for later changes outside your cut.
+- Suggested release line — Turn local joint measurements into reusable character motions. Pin hands and feet, change the timing and find frames where a hand crosses clothing.
+
 ## 352 · verified walkthroughs · 351 unit reruns
 
 - `feat/docs-4` at `d9251deae`. [Night Round](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-4/docs/start/first-game/7-online.md) · [Add a feature](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-4/docs/engine/add-a-feature.md) · [Cottage](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-4/docs/studio/design-a-cottage.md). The list of stumbles is below. The placed cottage could be well below the visible tree rows so the guide now filters by name.
