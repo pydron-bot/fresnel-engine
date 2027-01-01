@@ -11,6 +11,15 @@ export const captions: Record<Metric, string> = {
   shaders: 'Shaders',
   compile: 'Compile ms',
 };
+// Static counts in one software picture stay separate from timed benchmark rows.
+export type FrameCounts = {
+  backend: string;
+  resolution: string;
+  draws?: number;
+  triangles?: number;
+  memory?: number;
+  shaders?: number;
+};
 export type Reading = Partial<Record<Metric, number>> & {
   backend?: string;
   frames?: number;
@@ -18,9 +27,22 @@ export type Reading = Partial<Record<Metric, number>> & {
   resolution?: string;
   picture?: string;
   software?: boolean;
+  frame?: FrameCounts;
   same?: string;
   error?: string;
 };
+export function frameCounts(reading: Reading): FrameCounts | undefined {
+  const { software, backend, resolution, draws, triangles, memory, shaders } = reading;
+  if (!software || !backend || !resolution || !/^\d+ × \d+$/.test(resolution)) return;
+  // A time trial returns averages, which do not describe a particular frame.
+  if (reading.frames !== undefined || reading.cpu !== undefined || reading.gpu !== undefined) return;
+  for (const n of [draws, triangles, shaders]) {
+    if (n !== undefined && (!Number.isSafeInteger(n) || n < 0)) return;
+  }
+  if (memory !== undefined && (!Number.isFinite(memory) || memory < 0)) return;
+  return { backend, resolution, draws, triangles, memory, shaders };
+}
+
 export type Pair = { on?: Reading; off?: Reading };
 export interface Report {
   device: string;

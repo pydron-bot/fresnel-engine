@@ -72,6 +72,22 @@ try {
     assert.equal(Object.keys(tiers).length, 5);
     if (tiers.phone.on.software) {
       assert.match(await row.innerText(), /Software preview/);
+      const counts = dialog.locator('[data-counts]');
+      assert.match(await counts.innerText(), /Software preview/);
+      assert.doesNotMatch(await counts.innerText(), /fps|frames per second|\bms\b/i);
+      assert.equal(await counts.locator('tbody tr').count(), 5);
+      for (const [i, tier] of Object.keys(tiers).entries()) {
+        const frame = tiers[tier].on.frame;
+        assert.ok(frame?.resolution && frame.backend);
+        const values = await counts.locator('tbody tr').nth(i).innerText();
+        assert.ok(values.includes(frame.resolution) && values.includes(frame.backend));
+        assert.equal(tiers[tier].on.cpu, undefined);
+        assert.equal(tiers[tier].on.gpu, undefined);
+      }
+      if (tiers.phone.off) {
+        await counts.getByLabel('Picture counts').selectOption('off');
+        assert.ok((await counts.innerText()).includes(tiers.phone.off.frame.resolution));
+      }
       assert.equal(await dialog.locator('[data-reference] table').count(), 0);
       assert.match(await dialog.locator('[data-reference]').innerText(), /Not measured yet/);
     } else {

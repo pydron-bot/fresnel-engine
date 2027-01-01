@@ -108,3 +108,40 @@ it('starts with Ultra only when the first visible change is there', () => {
   expect(rightTier({ ...same, ultra: { on: { picture: 'u' } } })).toBe('ultra');
   expect(rightTier({ ...same, high: { on: { picture: 'h' } } })).toBe('high');
 });
+
+import { frameCounts } from '../examples/features/compare/data';
+it('shows work in a software frame without ranking it as device performance', () => {
+  const sample = {
+    software: true,
+    draws: 3,
+    triangles: 140,
+    memory: 16,
+    shaders: 2,
+    resolution: '480 × 270',
+    backend: 'WebGPU',
+    compile: 99,
+  };
+  const frame = frameCounts(sample);
+  expect(frame).toEqual({
+    draws: 3,
+    triangles: 140,
+    memory: 16,
+    shaders: 2,
+    resolution: '480 × 270',
+    backend: 'WebGPU',
+  });
+  expect(columns({ phone: { on: { software: true, frame } } }, 'whole page')).toEqual([]);
+  for (const invalid of [
+    { cpu: 0 },
+    { gpu: 1 },
+    { frames: 3 },
+    { software: false },
+    { draws: 1.1 },
+    { memory: NaN },
+    { resolution: '?' },
+  ])
+    expect(frameCounts({ ...sample, ...invalid })).toBeUndefined();
+  expect(frameCounts({ software: true, backend: 'Canvas 2D', resolution: '320 × 160' })).toMatchObject({
+    resolution: '320 × 160',
+  });
+});
