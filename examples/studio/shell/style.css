@@ -818,3 +818,17 @@ body.playing #play {
 }
 #versions { display: grid; place-items: center; width: 44px; padding: 0; }
 body.playing #versions { display: none; }
+
+.dress {
+  padding: 0 10px 10px;
+  margin-block: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.dress summary { padding: 13px 0; cursor: pointer; font-weight: 650; }
+.dress:not([open]) { padding-bottom: 0; }
+.dress .places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-block: 10px; }
+.dress .places button { font-size: 13px; min-height: 44px; padding: 0 3px; }
+.dress .occupied { box-shadow: inset 0 -3px var(--accent); }
+.dress .fitting { display: grid; gap: 5px; }
+.dress .line > * { min-width: 0; }

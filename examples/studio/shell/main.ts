@@ -6,6 +6,8 @@ import { stand } from '../trees/stand';
 import { EditorRaycaster } from '../../../tools/editor/picking';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
 import { applyPoses } from '../../../tools/editor/surfacePlacement';
+import { DressPanel, setPart } from '../dress/panel';
+import { fresh, places } from '../dress/outfit';
 import { figureFields, fromProject } from '../guards/inspectFigure';
 import { isUniform } from '../guards/styles';
 import { cast } from '../motion/runtime';
@@ -632,6 +634,7 @@ async function boot() {
     if (!buttons.length)
       rows.append(make('p', needle ? 'No objects match “' + query + '”.' : unread ? 'Nothing to show.' : !layout && !designer.active ? 'Choose a scene first.' : 'Choose ＋ Add above to place your first object.', 'inset'));
   }
+  const dressPanel = new DressPanel();
   function inspect() {
     const point = layout && selected.size === 1 && nodes(layout).find(n => selected.has(n.id) && n.soundPoint);
     stopSoundPreview(point ? point.id : undefined);
@@ -642,6 +645,32 @@ async function boot() {
     }
     const id = selected.values().next().value;
     const guard = selected.size === 1 && nodes(layout).find(n => n.id === id && n.guard);
+    const wearer = !components.active && !('tiles' in layout) && selected.size === 1 &&
+      nodes(layout).find(n => n.id === id && (n.figure || (n.model && !n.prize)));
+    if (wearer && (wearer.outfit || view.canDress(wearer.id))) {
+      const at = current;
+      dressPanel.show(fields, p, wearer, view.models,
+        (key, part) => edit((part ? 'Dress ' : 'Remove from ') + places[key], d => {
+          setPart(nodes(d).find(n => n.id === wearer.id)!, key, part);
+        }),
+        (key, file) => run(async () => {
+          if (!file.size || file.size > (256 << 20) || !/\.glb$/i.test(file.name)) throw Error('Choose a GLB model.');
+          const data = await file.arrayBuffer();
+          const name = (file.name.slice(0, -4).trim() || 'Accessory').slice(0, 100);
+          const temp = 'dress-' + uid();
+          await view.models.add(temp, { name, data });
+          try {
+            await commit('Dress ' + places[key], async draft => {
+              const d = await draft.read(at) as Layout;
+              const target = nodes(d).find(n => n.id === wearer.id);
+              if (!target || !(target.figure || target.model)) throw Error('Select the person again.');
+              const asset = await draft.addAsset('model', name, data, 'glb');
+              setPart(target, key, fresh(projectRef('model', asset)));
+              await draft.write(at, d);
+            });
+          } finally { view.models.remove(temp); }
+        }));
+    }
     if (guard) {
       fields.append(button('Draw patrol', () => {
         surface.off();
@@ -671,7 +700,7 @@ async function boot() {
             const target = nodes(d).find(n => n.id === guard.id);
             if (!target?.patrolPath) throw Error('Select the guard again.');
             if (figure) target.figure = figure;
-            else delete target.figure;
+            else { delete target.figure; delete target.outfit; }
             await draft.write(at, d);
           });
         }), next => edit('Adjust guard figure', d => { nodes(d).find(n => n.id === guard.id)!.figure = next; }));
