@@ -1,5 +1,13 @@
 # Studio work log
 
+## 393–395 review fixes · feat/studio-first-game @ 92c482db6
+
+All eight addressed in fab5d3e8c and d127c21b0. A gate now opens immediately without prizes, and both hints and finish use the available count. The authored number stays in Inspect. GLB prizes use their world bounds. Gates enter navigation before the first step and release their tiles as they lift. Copy leaves out the goal and keeps selection until commit. Blank finish text reverts, with a 64-character limit. Speaker previews survive edits to the same point. Placement reserves the start, checks nearby footprints and separates the guard from the path. The inspector looks down over the gate at the finish.
+
+Five new cases failed before the fixes. All 38 focused cases passed after, then both placement and pickup suites passed again (20 including the new spawn test). Phone WebGL 2 at 390 × 844, scripts/studio-first-ten.mjs --kit passed, including Range straight to Listen, reload, Play, Again, ZIP import in a fresh profile and a second win offline (5,337,309 bytes, both runs 440/440/196/784 Hz). See examples/docs/pictures/pine-hill-{apple,goal,sound,play}.jpg. ZIP and pictures updated in 92c482db6. No hardware timing claim. Typecheck and library build passed. Before these changes the 16 vitest shards gave 7,321 passed and one existing skip. Broader reruns under way.
+
+Suggested release note — A gate adapts when you remove treasure. Guards wait or go round, and players can collect a model where it stands. Pine Hill now includes a speaker marker and a clearer view of the finish.
+
 ## 395 · guide and editable game · feat/studio-first-game · 81a213e51
 
 [Your first game in ten minutes](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-game/docs/studio/first-game.md) is one page in the Studio section with twelve phone pictures. [Pine Hill ZIP](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-game/docs/studio/first-game/pine-hill.fresnel.zip) is the actual touch export. Use Download raw file, Studio home → Import ZIP → Edit in Studio → Play. The archive passed its integrity check and a fresh-profile import. The docs build produced the page and pictures. Reader smoke running. Suggested note — Follow Pine Hill on a phone or open the finished project to change it.
