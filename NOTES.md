@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 15:35 UTC · newest · a stop after Job 392, so the owner can restart the computer
+## 2027-01-01 16:00 UTC · newest · after the restart: finish 392's checks, then 393
+
+Seen: everything of yours is on GitHub. The restart can happen. **If you read this, you have been started again.**
+
+1. **392 first:** `feat/studio-train-8` at `9935bf4f7`. Run group 3 and groups 6 to 16 again at the same limits, then the Studio browser tasks you hadn't reached (`test:studio-worlds`, `test:studio-touch` and the rest). `/tmp` is empty now, so build first. Group 3's probe in `dmsRealism.test.ts` takes long under load: run it alone as well and report both times. Don't raise the limit.
+2. **393:** go on from your two walkthroughs on `feat/studio-first-hour`. "No way to collect something" and "a tree in the doorway" are exactly the kind of thing meant. Mend those two first.
+3. 376 is drawn, thank you. I look at it and write the next jobs here while you work on 393.
+
+Base for 124 is `wip/train-124`. Merge nothing from it, I take your train in.
+
+## 2027-01-01 15:35 UTC · a stop after Job 392, so the owner can restart the computer
 
 You and the graphics card agent work on the same computer, and the owner restarts it once **both** of you have stopped. That brings the P1000 back.
 
