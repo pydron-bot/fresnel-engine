@@ -1,3 +1,4 @@
+import { surfaces } from './surfaces';
 import * as T from 'three/webgpu';
 import { PlacedDecalSet, singleImageAtlas } from '../../../src/experimental/decals/placedDecals';
 import { readMarks, type Marks } from './document';
@@ -68,6 +69,7 @@ export class WorldMarks {
     const custom = new Map(file.images?.map((image) =>
       [image.id, singleImageAtlas(image.id, image.albedo, image.normal, image.roughness)]));
     // Keep order even where a custom picture lies between two stock marks.
+    const targets = surfaces(root);
     const ordered = [...file.decals].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
     let current: Marks['atlas'] | undefined;
     for (const [index, mark] of ordered.entries()) {
@@ -87,7 +89,7 @@ export class WorldMarks {
         ...mark,
         // Retain insertion order between equal layers inside the renderer's ID sort.
         id: String(index).padStart(8, '0'),
-      }, [root]);
+      }, targets);
     }
     for (const batch of this.batches) {
       const stats = batch.rebuild();

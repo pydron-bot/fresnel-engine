@@ -1,3 +1,4 @@
+import { surfaces } from '../examples/studio/decals/surfaces';
 import { describe, it, expect } from 'vitest';
 import { keys, sizes, titles, readMarks, scatter } from '../examples/studio/decals/document';
 import { buildDecalBasis, clipMeshesToDecalBox } from '../src/experimental/decals/clip';
@@ -48,4 +49,23 @@ describe('World decals', () => {
       expect(clipMeshesToDecalBox([surface],placed).triangleCount).toBeGreaterThan(0);
     }
   });
+});
+
+it('clips the shown LOD of a normal-free wall and leaves the live buffers untouched', () => {
+  const base = new Mesh(new PlaneGeometry(2,2));
+  const wall = new Mesh(new PlaneGeometry(2,2));
+  base.add(wall);
+  base.position.x = 5;
+  wall.position.x = -5;
+  wall.geometry.deleteAttribute('normal');
+  wall.geometry.setDrawRange(0,3);
+  const [placed] = readMarks(file).decals;
+  const targets = surfaces(base);
+  expect(targets).toHaveLength(2);
+  expect(targets[1].geometry.getAttribute('position').count).toBe(3);
+  expect(clipMeshesToDecalBox(targets,placed).triangleCount).toBeGreaterThan(0);
+  expect(wall.geometry.getAttribute('normal')).toBeUndefined();
+  expect(wall.geometry.index?.count).toBe(6);
+  wall.visible = false;
+  expect(clipMeshesToDecalBox(surfaces(base),placed).triangleCount).toBe(0);
 });
