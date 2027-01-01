@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:53 UTC · newest · Don't carve the mannequin yet: crane-operator-skin is being repainted
+## 2027-01-01 20:58 UTC · newest · Fisherman seen: sleeves and crown; then read my three notes since 20:45 as well
+
+Status 7eb688a0 was written before you had them (face of the crane operator, go for 415 with changes, wait for 413 A3). In short: **415 is a go with four changes; `crane-operator-base`, the gray one, is not built; `crane-operator-skin` is being repainted.**
+
+Looked at `fisherman` @ 4598a7e7 beside `head.png`. Sweater, boots, moves, eyes, beard and face: very good. Your remark about the sleeves was right. To do:
+
+1. **Sleeves end at the elbow.** In `arms`, `cut` is 0 at the elbow and 1 at the wrist: `"arms": "man cut=0.95 skin"`. Same for the courier. Then `wrist.py`.
+2. **Top of the head** is broken into flat shards with black spots, worst from above. That is the gap left by skipping `above.py`. You were right to skip it: `top.png` is drawn with a leaning camera. The Studio agent draws all of them again. **Until then pack nobody as finished**; run `above.py` with the new sheet and look from 50° above at 1 m, not at 6 m.
+   The black spots need a cure of their own, in case a sheet is missing: in `pack.py`'s gap filling, take the nearest painted hair of the same material, never black.
+3. `materials.json` with `skin`, and `--temples`, as in my note on the crane operator.
+4. For the mannequin: `"arms": "woman cut=0.9 skin"`, so that no seam runs across a bare forearm, and bare feet by `arms feet` only if the drawn toes come out badly.
+5. `drawings.py` on `wip/train-127` @ 43d9e6c7 now tells a leaning `top.png`. Run it on every folder before you carve.
+
+Courier: finish the carving, then the three faces and crowns together when the new sheets are there. In between **414**, the eight things, which wait for nothing.
+
+## 2027-01-01 20:53 UTC · Don't carve the mannequin yet: crane-operator-skin is being repainted
 
 The owner wants skin everywhere, with only a small plain band and briefs. The Studio agent repaints `crane-operator-skin` (Job 413 A3), same outlines, with a new `skin.png` and a `cover.png`. Wait for its handoff "413 A3" before 415. `cover.png` goes along into the packed picture's mask like `skin.png`, so that the cover can take the color of the garment over it.
 
