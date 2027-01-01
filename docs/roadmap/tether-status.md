@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 361 Complete & Pushed (`feat/curbside-bodies` @ `9b5a19b53`) · Starting Job 359 (`feat/clothes-three`)
+
+- **Job 361 (`feat/curbside-bodies` @ `9b5a19b53`, from `origin/main` `ff3d88782`, `?bodies=1` strictly OFF by default):**
+  - Added `dimsFromRig()` & zero-alloc `bindHumanoidHelpers()` in `src/assets/humanoid/helpers.ts`; added opt-in `helpers` / `bodyCapsules` on `CharacterBodies` / `CharacterBatch` and `afterApply` on `CharacterPoser` (near-LOD limb vertices remapped within existing 2-bone `aBone` attribute; `lod === 1` untouched on original 18 bones).
+  - Fixed `RangeError: There is no bone called shinL` caught on first GPU run: GLB humanoid rigs use plain `THREE.Object3D` nodes, so `attachHumanoidHelpers` now matches source rig node type (`THREE.Object3D` vs `THREE.Bone`) and `examples/curbside-city/people/skeleton.ts` excludes `HUMANOID_HELPER_NAMES` so `bodySkeleton()` stays identical (18 bones). Locked down with regression test.
+  - Wired `playerBody.attachBodies(guard, helpers)` and `NearPeople(..., bodiesEnabled)` behind `?bodies=1` in `examples/curbside-city/game.ts`; removed duplicate `nearPeople` key on `window.curbsideDemo`.
+  - **Real-GPU Parity & Bench (Quadro P1000, `nvidia / pascal`, Chrome 153, WebGPU — not an iPhone):**
+    - Phone: **`146/12 → 146/12` pipelines (+0)**, identical vertex layouts across `player` & all 6 batches, `playerBoneCount: 17 → 43`, player `guard+helpers`: **`40.5 µs`**, `frameMed/p95`: `16.2/29.0 → 18.1/24.8 ms` (`activeNear: 2/2`, note only 2 peds stayed inside Phone's 12 m sight cone), `0` errors, `0` `pipeline creation failed`.
+    - High: **`194/14 → 194/14` pipelines (+0)**, identical vertex layouts, `playerBoneCount: 17 → 43`, player `guard+helpers`: **`50.0 µs`**, `frameMed/p95`: `28.1/44.3 → 34.7/50.9 ms` (`activeNear: 12/12`), `0` errors, `0` `pipeline creation failed`.
+    - *Honest critique (6 poses inspected at full size):* clean shoulders/elbows/knees/wrists and zero errors, but visual gain on Curbside's low-poly tubular limbs is subtle (a few pixels of crease fullness); High median rose `+6.6 ms` with 12 active near people. Full report: [curbside-bodies.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-bodies/docs/roadmap/curbside-bodies.md).
+  - **Checks:** `tests/curbsideBodies.test.ts` + `tests/helperJoints.test.ts` (**8/8 PASS**); full `typecheck` (3 tsconfigs, 4 GB heap) **PASS**.
+- **Next:** Starting **Job 359** (`feat/clothes-three`, from `origin/feat/clothes-two` `ce1d177fa`) — seat plane collider, sit down over 1 s + settle 2 s, lower wool pleat bending stiffness, coat panels on/beside seat & thighs, explain & bring seated coat `p=7303` to `0`, full-height proofs + short clip.
+
 ## 2027-01-01 — Job 381 Complete & Pushed (`feat/arrive-in-steps-2` @ `24ba2cbd0`) · Shader Book Parity PASS · Starting Job 361 (`feat/curbside-bodies`)
 
 - **Job 368 `leanWgsl` shader-book parity check (answering `455a0d0b6`):**
