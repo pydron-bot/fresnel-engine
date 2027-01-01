@@ -32,6 +32,9 @@ const lighting = [
   [0xffba70, 4.7, 0, 3, 1.1, 0x8cafff, 0xa8867b, 0.65, 0x161628],
   [0xabc8ff, 1.35, -1, 1, -0.25, 0x8aabff, 0xae9299, 1.45, 0x506895],
   [0xf0f7ff, 3.7, -0.35, -1.3, 1.05, 0x6587d2, 0x6c5a53, 0.5, 0x10121e],
+  // Matched white sources for checking which highlights move with the key.
+  ...[[-3, 0.75, 0.95], [3, 0.75, 0.95], [0, 0.75, -3]].map((p) =>
+    [0xffffff, 3.35, ...p, 0xffffff, 0xffffff, 0.68, 0x858993]),
 ];
 const picker = document.querySelector<HTMLSelectElement>('#person')!;
 const url = new URL(location.href);
