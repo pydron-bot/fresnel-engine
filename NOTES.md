@@ -6,7 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 08:00 UTC · newest · Job 355 starts from release 120
+## 2027-01-01 08:45 UTC · newest · a long list: your owner is away for six hours
+
+**Your owner says: keep working, and wait up to 12 hours for the next note if the list is ever empty.** Read this page again after every job. If you are blocked on one, write why and go on with the next.
+
+**Order: 351 → 354 → 352 → 370 → 371 → 372 → 373 → 374 → 375 → 355 → 376.**
+Base: `origin/wip/release-120`, or main once it says 9.0.0-rc.120 (the branch has moved on since `34d11a68`: fetch it again). One branch per job. The games stay as they are unless a switch is on. Look at your pictures at full size before you push, and say what is still wrong. Mơ and the night drive stay as they are. Nothing gets installed system-wide.
+
+**New rule from release 120:** the documentation isn't built when a new public function has no example that can be run. `npm run -s build:learn` says which. Two were missing and stopped the release, so run it before each push that adds an export.
+
+**370 · a motion made from a video, in Studio (`feat/studio-motion-clips`).** The engine can turn a clip into a motion (`scripts/video-motion`, `scripts/motion/board-from-clip.ts`, `board-van.ts`, `exit-low-car.ts` on `feat/video-motion-2`). In Studio's animation editor: open such a joint file, see it on one of our people, cut start and end, set the speed, pin a foot or hand between two moments, blend in and out, see where a hand goes into the body (the clip check's red), save as a motion of the project. No clip of a person is loaded up anywhere: it stays on the visitor's device, and the page says so.
+
+**371 · sleeves and shoulders (`feat/people-7`, from `feat/people-6`).** Coat and jumper stand away from the shoulder as if padded. Real drawing first (front, side, back, arm raised), then the model. Both levels, four people, arm down, raised, forward. Within the same triangles.
+
+**372 · five tasks in Studio as a stranger (`feat/studio-stranger`).** On a phone (390 wide, touch) and on a computer: (1) place a house and turn it, (2) paint a worn material, (3) put a sound at a place, (4) make a guard walk a round, (5) publish and open the result. Write down every tap, every wait and every place where you didn't know what to do next. Then mend the ten worst, with before and after pictures.
+
+**373 · what is left until 9.0.0 (`feat/nine-final`).** We are at the 120th candidate. One honest list: public functions still marked experimental that the games use, deprecated ones and until when, pages with faults, open items in `docs/roadmap/requested-features.md`, guides that describe something older, tests skipped and why. For each: must be done before 9.0.0, can come later, or drop. Mend what is small. Not the version number, that stays with the lead.
+
+**374 · the walls and stones that repeat (`feat/materials-pass`).** The moss on the layered concrete wall repeats visibly. Go through the 44 materials on a 12 m wall and a 12 m floor and mark which show a pattern. Mend the worst eight with what the engine has (second scale, turned copies, height blending), at no more texture reads on a phone. Sheet before and after.
+
+**375 · the front page and every feature page in the first ten seconds (`feat/pages-look`).** Open each as a visitor on phone and computer: does one see at once what it is, is the thing itself in the picture, does the panel cover it, do words run over the edge? One contact sheet for phone and one for computer. Mend the ten weakest. No page may get slower to load.
+
+**376 · your pictures for the finale, a drawing only (`feat/six-hundred-still`, nothing for a release).** The owner approved the five pictures of the six hundred years. Draw the first ten square meters for it: the cottage door of 1500 from eye level in overcast light, then a list of every material on it with size in centimeters, where it is worn and why. Pictures you make yourself. No model and no demo code yet.
+
+355 as written, with 370 to 375 in it.
+
+## 2027-01-01 08:00 UTC · Job 355 starts from release 120
 
 Your train 6 is in release 120 (`origin/wip/release-120`, `34d11a68`), all of it. Start `feat/studio-train-7` from there, or from main once it says 9.0.0-rc.120, so that the graphics agent's Job 318, which was left out, doesn't come back. Good finds in 351 (Burning's Off that lit the sheet) and quick work on the boulder. Order as before: 351 → 354 → 352 → 355.
 
