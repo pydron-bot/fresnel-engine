@@ -1118,6 +1118,12 @@ const syncDetailButtons = () => {
 };
 syncDetailButtons();
 
+let passesDirty = true;
+let doorDirty = true;
+const prevCamPos = new THREE.Vector3(NaN, NaN, NaN);
+const prevTarget = new THREE.Vector3(NaN, NaN, NaN);
+const markDirty = () => { passesDirty = true; };
+
 const applyDetail = (next: DetailLevel) => {
   detail = next;
   renderer.setPixelRatio(pixelRatioFor(detail));
@@ -1139,6 +1145,8 @@ const applyDetail = (next: DetailLevel) => {
   for (const p of barPanes) p.material = paneMat;
   syncCarLod();
   syncDetailButtons();
+  passesDirty = true;
+  doorDirty = true;
 };
 
 const onResize = () => {
@@ -1147,6 +1155,8 @@ const onResize = () => {
   camera.fov = usePortraitFraming() ? 56 : 45;
   camera.updateProjectionMatrix();
   roadReflectRT.setSize(roadReflW(), roadReflH());
+  passesDirty = true;
+  doorDirty = true;
 };
 window.addEventListener('resize', onResize);
 
@@ -1154,8 +1164,8 @@ window.addEventListener('resize', onResize);
 const keys = new Set<string>();
 window.addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-document.querySelectorAll('#views button').forEach((b) => ((b as HTMLElement).onclick = () => setView((b as HTMLElement).dataset.view!)));
-document.querySelectorAll('#looks button').forEach((b) => ((b as HTMLElement).onclick = () => applyLook((b as HTMLElement).dataset.look as LookMode)));
+document.querySelectorAll('#views button').forEach((b) => ((b as HTMLElement).onclick = () => { setView((b as HTMLElement).dataset.view!); markDirty(); }));
+document.querySelectorAll('#looks button').forEach((b) => ((b as HTMLElement).onclick = () => { applyLook((b as HTMLElement).dataset.look as LookMode); markDirty(); }));
 document.querySelectorAll('#details button').forEach((b) => ((b as HTMLElement).onclick = () => applyDetail((b as HTMLElement).dataset.detail as DetailLevel)));
 const ageSlider = document.getElementById('ageSlider') as HTMLInputElement;
 const ageVal = document.getElementById('ageVal')!;
@@ -1165,6 +1175,7 @@ ageSlider.oninput = () => {
   const y = Number(ageSlider.value);
   ageVal.textContent = `${y} years`;
   applyAge(y);
+  markDirty();
 };
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -1179,6 +1190,28 @@ function updateMirrorCamera(): void {
   reflectCam.lookAt(reflectCam.position.x - dx, reflectCam.position.y + dy, reflectCam.position.z + dz);
   reflectCam.updateMatrixWorld();
 }
+
+const eveningApi = {
+  frames: 0,
+  get detail() { return detail; },
+  get look() { return look; },
+  backend: isWebGpu ? 'webgpu' : 'webgl',
+  draws: 0,
+  tris: 0,
+  setView: (v: string) => { setView(v); markDirty(); },
+  setDetail: applyDetail,
+  setLook: (l: LookMode) => { applyLook(l); markDirty(); },
+  setAge: (y: number) => {
+    ageSlider.value = String(y);
+    ageVal.textContent = `${y} years`;
+    applyAge(y);
+    markDirty();
+  },
+};
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles }),
+};
+(window as unknown as Record<string, unknown>).__evening = eveningApi;
 
 function loop(stamp: number): void {
   const now = measuring ? stamp : performance.now();
@@ -1195,82 +1228,87 @@ function loop(stamp: number): void {
   if (keys.has('d') || keys.has('arrowright')) { camera.position.addScaledVector(right, moveSpd); controls.target.addScaledVector(right, moveSpd); }
   controls.update();
 
-  // 1. Live street mirror & harbor doorway portal
-  updateMirrorCamera();
-  portals.renderAll(renderer, [
-    {
-      desc: { id: 'mirror', kind: 'mirror', screenFraction: 0.14, distance: camera.position.distanceTo(mirrorMesh.position), visible: true },
-      scene,
-      camera: reflectCam,
-      hide: [mirrorMesh, shopWall, shopSign, mFrame, doorFrameGroup, doorMesh, ...barPanes],
-      onTexture: (tex) => { mirrorPlaneMat.map = tex; mirrorPlaneMat.needsUpdate = true; },
-    },
-    {
-      desc: { id: 'door', kind: 'door', screenFraction: 0.12, distance: camera.position.distanceTo(doorMesh.position), visible: true },
-      scene: portalScene,
-      camera: portalCam,
-      onTexture: (tex) => { doorPlaneMat.map = tex; doorPlaneMat.needsUpdate = true; },
-    },
-  ], Math.max(window.innerWidth, window.innerHeight), true);
+  const moved = prevCamPos.distanceToSquared(camera.position) > 1e-8 || prevTarget.distanceToSquared(controls.target) > 1e-8;
+  const needPasses = passesDirty || moved;
+  if (needPasses) {
+    prevCamPos.copy(camera.position);
+    prevTarget.copy(controls.target);
+    passesDirty = false;
 
-  // 2. Planar wet-pavement reflection (exact mirrored camera across y = 0, hides road & ground apron!)
-  {
-    const prevRT = renderer.getRenderTarget();
-    roadReflectCam.fov = camera.fov;
-    roadReflectCam.aspect = camera.aspect;
-    roadReflectCam.near = camera.near;
-    roadReflectCam.far = camera.far;
-    roadReflectCam.updateProjectionMatrix();
-    roadReflectCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
-    roadReflectCam.up.set(0, 1, 0);
-    roadReflectCam.lookAt(controls.target.x, -controls.target.y, controls.target.z);
-    roadReflectCam.updateMatrixWorld();
-    const prevRoadVis = road.visible;
-    const prevApronVis = groundApron.visible;
-    road.visible = false;
-    groundApron.visible = false;
-    renderer.setRenderTarget(roadReflectRT);
-    renderer.clear(true, true, false);
-    renderer.render(scene, roadReflectCam);
-    renderer.setRenderTarget(prevRT);
-    road.visible = prevRoadVis;
-    groundApron.visible = prevApronVis;
+    // 1. Live street mirror & harbor doorway portal (door only re-renders on init/resize/detail change)
+    updateMirrorCamera();
+    const portalJobs: Array<Parameters<PortalSystem['renderAll']>[1][number]> = [
+      {
+        desc: { id: 'mirror', kind: 'mirror', screenFraction: 0.14, distance: camera.position.distanceTo(mirrorMesh.position), visible: true },
+        scene,
+        camera: reflectCam,
+        hide: [mirrorMesh, shopWall, shopSign, mFrame, doorFrameGroup, doorMesh, ...barPanes],
+        onTexture: (tex) => {
+          if (mirrorPlaneMat.map !== tex) {
+            mirrorPlaneMat.map = tex;
+            mirrorPlaneMat.needsUpdate = true;
+          }
+        },
+      },
+    ];
+    if (doorDirty) {
+      doorDirty = false;
+      portalJobs.push({
+        desc: { id: 'door', kind: 'door', screenFraction: 0.12, distance: camera.position.distanceTo(doorMesh.position), visible: true },
+        scene: portalScene,
+        camera: portalCam,
+        onTexture: (tex) => {
+          if (doorPlaneMat.map !== tex) {
+            doorPlaneMat.map = tex;
+            doorPlaneMat.needsUpdate = true;
+          }
+        },
+      });
+    }
+    portals.renderAll(renderer, portalJobs, Math.max(window.innerWidth, window.innerHeight), true);
+
+    // 2. Planar wet-pavement reflection (exact mirrored camera across y = 0, hides road & ground apron!)
+    {
+      const prevRT = renderer.getRenderTarget();
+      roadReflectCam.fov = camera.fov;
+      roadReflectCam.aspect = camera.aspect;
+      roadReflectCam.near = camera.near;
+      roadReflectCam.far = camera.far;
+      roadReflectCam.updateProjectionMatrix();
+      roadReflectCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
+      roadReflectCam.up.set(0, 1, 0);
+      roadReflectCam.lookAt(controls.target.x, -controls.target.y, controls.target.z);
+      roadReflectCam.updateMatrixWorld();
+      const prevRoadVis = road.visible;
+      const prevApronVis = groundApron.visible;
+      road.visible = false;
+      groundApron.visible = false;
+      renderer.setRenderTarget(roadReflectRT);
+      renderer.clear(true, true, false);
+      renderer.render(scene, roadReflectCam);
+      renderer.setRenderTarget(prevRT);
+      road.visible = prevRoadVis;
+      groundApron.visible = prevApronVis;
+    }
+
+    // 3. Opaque bar interior snapshot for window glass refraction on Balanced / Detailed
+    if (!isPhone()) {
+      const prevRT = renderer.getRenderTarget();
+      barPanes.forEach((p) => { p.visible = false; });
+      renderer.setRenderTarget(refractRT);
+      renderer.clear(true, true, false);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(prevRT);
+      barPanes.forEach((p) => { p.visible = true; });
+    }
   }
 
-  // 3. Opaque bar interior snapshot for window glass refraction on Balanced / Detailed
-  if (!isPhone()) {
-    const prevRT = renderer.getRenderTarget();
-    barPanes.forEach((p) => { p.visible = false; });
-    renderer.setRenderTarget(refractRT);
-    renderer.clear(true, true, false);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(prevRT);
-    barPanes.forEach((p) => { p.visible = true; });
-  }
-
-  // 3. Final frame through `THREE.RenderPipeline`
+  // Final frame through `THREE.RenderPipeline`
   pipeline.render();
   frames++;
-
-  (globalThis as { __fresnel?: unknown }).__fresnel = {
-    stats: () => ({ frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles }),
-  };
-  (window as unknown as Record<string, unknown>).__evening = {
-    frames,
-    detail,
-    look,
-    backend: isWebGpu ? 'webgpu' : 'webgl',
-    draws: renderer.info.render.drawCalls,
-    tris: renderer.info.render.triangles,
-    setView,
-    setDetail: applyDetail,
-    setLook: applyLook,
-    setAge: (y: number) => {
-      ageSlider.value = String(y);
-      ageVal.textContent = `${y} years`;
-      applyAge(y);
-    },
-  };
+  eveningApi.frames = frames;
+  eveningApi.draws = renderer.info.render.drawCalls;
+  eveningApi.tris = renderer.info.render.triangles;
   if (!measuring) requestAnimationFrame(loop);
 }
 if (measuring) meter({ renderer })!(loop);

@@ -154,7 +154,7 @@ const checkerMat = new THREE.MeshStandardNodeMaterial({ map: checkerTex, roughne
 // Lamp-lit / Shade studio rig lights (enabled smoothly per preset).
 const keySpot = new THREE.DirectionalLight(0xffdfb0, 0);
 keySpot.position.set(5, 6.5, 6);
-keySpot.castShadow = true;
+keySpot.castShadow = initialLight === 'lamplight';
 keySpot.shadow.mapSize.set(1024, 1024);
 scene.add(keySpot);
 const rimSpot = new THREE.DirectionalLight(0x88b8ff, 0);
@@ -348,7 +348,7 @@ function updateBadge(text?: string): void {
     const vis = visibleRecipes(currentSet);
     const label = currentSet === 'hero12' ? 'Hero 12 (all 8 families)' : currentSet === 'all' ? 'All 44 recipes' : `Family: ${currentSet}`;
     badge.innerHTML = `<b>${label}</b> · ${vis.length} shown · click any piece to inspect<br>`
-      + `<span style="opacity:.78">True scale in meters · ${currentShape} · ${currentLight} lighting · ${pipeline.backendName === 'webgpu' ? webgpuPipelines : '≤8'} shaders</span>`;
+      + `<span style="opacity:.78">True scale in meters · ${currentShape} · ${currentLight} lighting · ${pipeline.backendName.toLowerCase() === 'webgpu' ? webgpuPipelines : '≤8'} shaders</span>`;
   }
 }
 
@@ -404,6 +404,7 @@ function applyLightPreset(preset: LightPreset): void {
     sceneFog.color.setHex(0xbcc9d8);
     sceneFog.density = 0.008;
     keySpot.intensity = 0;
+    keySpot.castShadow = false;
     rimSpot.intensity = 0;
     warmFill.intensity = 0;
     shadeHemi.intensity = 0;
@@ -416,6 +417,7 @@ function applyLightPreset(preset: LightPreset): void {
     sceneFog.color.setHex(0x9fb2c6);
     sceneFog.density = 0.010;
     keySpot.intensity = 0;
+    keySpot.castShadow = false;
     rimSpot.intensity = 0.6;
     warmFill.intensity = 0;
     shadeHemi.intensity = 1.4;
@@ -428,6 +430,7 @@ function applyLightPreset(preset: LightPreset): void {
     sceneFog.color.setHex(0x161b28);
     sceneFog.density = 0.018;
     keySpot.intensity = 3.6;
+    keySpot.castShadow = true;
     rimSpot.intensity = 1.6;
     warmFill.intensity = 46;
     shadeHemi.intensity = 0.12;
@@ -441,6 +444,7 @@ function applyLightPreset(preset: LightPreset): void {
     sceneFog.color.setHex(0x7c8a98);
     sceneFog.density = 0.014;
     keySpot.intensity = 0;
+    keySpot.castShadow = false;
     rimSpot.intensity = 0.85;
     warmFill.intensity = 0;
     shadeHemi.intensity = 1.1;
@@ -583,7 +587,7 @@ const pipelinesAfterWarm = webgpuPipelines;
 
 // Switch to requested initial view (`hero12` by default) and apply URL controls.
 layoutSet(initialSet, currentShape, true);
-lab.setBackend(pipeline.backendName === 'webgpu' ? 'WebGPU' : 'WebGL 2');
+lab.setBackend(pipeline.backendName.toLowerCase() === 'webgpu' ? 'WebGPU' : 'WebGL 2');
 lab.apply();
 if (initialFocus) focusRecipe(initialFocus);
 void load.done();
@@ -652,7 +656,7 @@ function stepFrame(dt: number): void {
   frames++;
   smoothedDt = smoothedDt * 0.9 + dt * 1000 * 0.1;
   if (frames % 15 === 0) {
-    lab.setStats(`${(1000 / Math.max(smoothedDt, 1)).toFixed(0)} fps · ${smoothedDt.toFixed(1)} ms · ${pipeline.stats.draws} draws · ${pipeline.backendName === 'webgpu' ? webgpuPipelines : '≤8'} pipes`);
+    lab.setStats(`${(1000 / Math.max(smoothedDt, 1)).toFixed(0)} fps · ${smoothedDt.toFixed(1)} ms · ${pipeline.stats.draws} draws · ${pipeline.backendName.toLowerCase() === 'webgpu' ? webgpuPipelines : '≤8'} pipes`);
   }
 }
 
