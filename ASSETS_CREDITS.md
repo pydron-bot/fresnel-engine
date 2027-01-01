@@ -438,3 +438,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+### Bloodlathe (models in `examples/public/assets/visitors/`)
+
+The dock worker, the harbor dog and the harbor cannon were carved and turned with [Bloodlathe](https://github.com/Sstobo/bloodlathe) from our own drawings and measurements. MIT License, Copyright (c) 2026 the Bloodlathe authors, with the same terms as above. Their moves come with it and are by Quaternius (CC0).

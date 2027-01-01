@@ -8056,6 +8056,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         radioAudio.setVolumes(active ? 0 : settings.musicVol, settings.sfxVol);
       })
     : undefined;
+  // models on trial, only with the switch and never in the installed game (visitors.ts)
+  const visitors = mapParam0 === 'sterling' && !CURBSIDE_STANDALONE && urlParams.get('visit') === '1' ? (await import('./visitors')).inviteVisitors(scene, streetHeight) : undefined;
+  let guests: Awaited<typeof visitors>;
+  visitors?.then((v) => { guests = v; }, (error) => console.warn('The visitors stayed away', error));
   await rest('the aim');
   /** The road repeats itself from the next frame on (`Crossing`): by how much. */
   let moveAhead: { dx: number; dz: number; x: number; z: number } | null = null;
@@ -10134,6 +10138,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       dogPack.update(dt, pPos.x, pPos.z, dogRunners.list, crowdCars.list, crowd.pedestrians, citySurfaceHeight);
+      guests?.update(dt, pPos, onFoot);
       seagullFlock.update(simTime, pPos.x, pPos.z, events.startled);
       wildlife.update(
         dt,
