@@ -10,7 +10,7 @@ Start in a [repository checkout](../start/get-the-engine.md#work-in-the-reposito
 2. In the new [HTML](../../examples/features/cloth/index.html), change the title and the loading card to **Wind test**. In the new [main.ts](../../examples/features/cloth/main.ts), change the first argument of **both** `startLoading` and `createLab` to `'wind-test'`. Keep the simulation names as they are.
 3. In the [catalogue](../../examples/features/catalog.ts), duplicate the entire object containing `slug: 'cloth'` inside `FEATURES`. In the copy set `slug` to `'wind-test'` and `title` to `'Wind test'`. The folder and slug must match. For your own feature, include the area, layer, summary, keywords, limits, cost rows and a short example using the public imports.
 4. Beside `featCloth` in the [site build](../../vite.config.ts) add `featWindTest: resolve(__dirname, 'examples/features/wind-test/index.html'),`. Without this, development can work while the published site has no page.
-5. In [Compare data](../../examples/features/compare/data.ts), inside `shots`, add `'wind-test': ['wind=12', 14, 'Watch the folds along the sail.'],`. The three parts are the starting controls without a question mark, the frame to capture and a cue for the reader. Every feature needs a row, even when you have no measurements.
+5. In [Compare data](../../examples/features/compare/data.ts), inside `shots`, add `'wind-test': ['wind=12', 14, 'Compare the flags above the washing.'],`. The three parts are the starting controls without a question mark, the frame to capture and a cue for the reader. Every feature needs a row, even when you have no measurements.
 
 Run the following from the repository root. The first check catches a missing shot. The build includes the type check.
 

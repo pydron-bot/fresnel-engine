@@ -7,14 +7,14 @@ You can try different roofs and windows without losing a footprint you like. Sta
 1. On Studio home, scroll to **Projects** and choose **New project**. Name it **Overlook**, choose **Blank project · no files** as the template and press **Create**. On the project page choose **Edit in Studio**. If you pressed **Start editing**, you are already in Studio.
 2. Beside the document selector above the view choose **＋ New**, then **Trail valley**. Keep the suggested world name and choose **Create**. Wait for the trees and **✓ Saved**. Keep this world open so the cottage has somewhere to go.
 3. Choose **＋ New** again, then **Building designer**. Select **Cottage**.
-4. Find **Width** in the designer controls. Write down its value. Press **Lock** beside it and check that the button now says **Held**. Scroll back to **Vary design** and press it once. When the preview returns, check **Width** again. The number should stay the same.
+4. Scroll down past **Seed** in the designer controls to find **Width**. Write down its value. Press **Lock** beside it and check that the button now says **Held**. Scroll back to **Vary design** and press it once. When the preview returns, check **Width** again. The number should stay the same.
 5. Set **Building name** to **Green house**. Check the triangle count at the foot of the window. A different seed can give you a different cottage.
 
 ![The cottage preview with its handles, building name and Save building button.](../../examples/docs/pictures/edit-building.jpg)
 
 6. Press **Save building** and wait for the designer to close and **✓ Saved** to appear. This puts a design in **Assets**. The world still looks the same.
 7. Find **Place in scene** in the inspector for **Green house**. If you closed the inspector, select **Green house** in **Assets** to reopen it. Press **Place in scene** once.
-8. Look for **Green house** in **Hierarchy** (**Tree** on a narrow screen). Select it and press **Frame** above the view to bring the cottage into sight. Wait for **✓ Saved** before leaving.
+8. In **Hierarchy** (**Tree** on a narrow screen), type **Green house** in **Find an object** to filter out the trees and rocks. Select it and press **Frame** above the view to bring the cottage into sight. Wait for **✓ Saved** before leaving.
 
 ![Green house selected beside the trail, with the building available again in Assets.](../../examples/docs/pictures/edit-placed.jpg)
 
