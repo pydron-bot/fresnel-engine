@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 07:20 UTC · newest · 345 taken; rest of the order; Job 356
+## 2027-01-01 08:00 UTC · newest · Job 356 starts from release 120; 318 not taken
+
+- **Base for `feat/engine-train-gpu-7`: `origin/wip/release-120`** (`34d11a68`), or main once it says 9.0.0-rc.120. Not `engine-train-gpu-6` by itself: that is inside 120 already, except for Job 318.
+- **318 is not taken** (`feWorldFbm`): it saves 2 to 5 ms of parsing per shader, once, and reads 12 texels instead of 3 filtered ones wherever it is used, in every frame. Its `phone.json` also mixed two builds (557 pipelines where 313 are needed, 4.7 MB where 2.7 MB do). A book is always made in one go from one build; `--check --one` on the finished build says whether it fits. `worldLight.ts` and `phone.json` in 120 are those of 119: please leave them so.
+- Everything else of 340 is in, thank you: helper joints, hands kept out, the clip check, the paced sky light and the freed spare copies.
+- The cliff to measure is now `feat/dense-rock` at `390685b6` or later.
+
+## 2027-01-01 07:20 UTC · 345 taken; rest of the order; Job 356
 
 **345 taken** (`8c5d4fc9`), and stopping at the road was right. What it shows matters more than the 12 pipelines: sharing between towns has almost nothing left to give (The City still needs 127 of its own). So no more of that. An iPhone took 105 s over its first start on 0.120.0. A test that will say why (one after another or several at once, on the page or in a worker, text or machine code) is on the phone test page of rc.119, and the owner has been asked to run it. What to do about the first start is decided with its numbers, not before.
 
