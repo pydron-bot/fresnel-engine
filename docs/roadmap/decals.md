@@ -1,6 +1,6 @@
 # Placed Lit Surface Decals (`src/experimental/decals/`) — Job 325
 
-Shared JSON contract for games and Studio (Job 326 builds on this document).
+Shared JSON contract for games and [Studio’s decal brush](studio-decals.md).
 
 - **Existing ephemeral system stays untouched:** `src/vfx/decals.ts` (`DecalSystem`: `384` flat unlit quads in 1 instanced draw for marks that come and go — skids, bullets, scorches, plasma, rubble spills).
 - **New placed system beside it:** `src/experimental/decals/` (`placedDecals`), for persistent marks that belong to the surface — oil stains, grime streaks, posters, manhole decals, painted arrows, graffiti tags, water-damage drips, stickers on cars, curb paint — wrapping cleanly around corners, over curbs, on uneven ground, and across vehicle panels.
