@@ -1,5 +1,9 @@
 # Studio work log
 
+## 400 B · feat/lathe-drawings-5 @ e2a6f3754
+
+[police-officer](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/police-officer/source) ready. drawings.py 0 wrong, inspected by eye. Calm face at rest. Fitted belt pouches, no gear held or badges.
+
 ## 413 B · feat/lathe-drawings-5 @ 40c560294
 
 [crane-operator-shorts](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator-shorts/source) ready. drawings.py 0 wrong, inspected by eye. Same head and pose, pockets on both thighs. Allow a few pixels for the longer reach and shoe soles in body.png.
