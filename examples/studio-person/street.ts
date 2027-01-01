@@ -1,3 +1,4 @@
+import { tailor } from './garments';
 import { relief } from './relief';
 import { trouserFabric, wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
@@ -48,8 +49,8 @@ const blue = 0x202934,
 // Each pattern piece runs from the inseam to the outside of the leg.
 // Above the fork it joins the opposite leg instead. Reuse boundary indices
 // so the normals and joint weights agree even at full stride.
-function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
-  const cols = high ? 23 : 6;
+function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult, covered = false) {
+  const cols = high ? 23 : covered ? 5 : 6;
   const shared = new Map<string, number>();
   const pelvis = [
     [1014, 131, 85, 0],
@@ -203,7 +204,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
         const start = front < 0 ? (high ? 3 : 1) : high ? 10 : Math.min(3, cols - 1),
           end = front < 0 ? (high ? 12 : Math.min(4, cols)) : high ? 19 : Math.min(7, cols);
         const pocket = front < 0 || h >= 900;
-        if (pocket) {
+        if (pocket && !covered) {
           const base = g.vertices.length;
           for (const line of [prev, row]) {
             for (let i = start; i <= end; i++) {
@@ -239,6 +240,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   const adult = id && people[id];
   const look = outfit === 'default' && (id === 'sienna' || id === 'petrol' || id === 'cornflower') ? wardrobe[id] : undefined;
   const skin = adult?.skin ?? peach;
+  const tailored = outfit === 'overcoat' || outfit === 'pleats';
   const high = level === 0,
     near = level < 2,
     tiny = level === 3;
@@ -278,10 +280,10 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
     );
   }
   const fixed = (key: HumanoidBone) => (): Weight => [key, key, 0];
-  if (near) {
-    trousers(g, weights, high, look ? id : undefined);
+  if (near && outfit !== 'pleats') {
+    trousers(g, weights, high, look ? id : undefined, outfit==='overcoat');
     twill.push(...g.indices.splice(0));
-  } else
+  } else if (!near)
     rings(
       1,
       [
@@ -320,7 +322,16 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
       [97, 61, 64, 84, -2, 0x1c2133],
       [91, 61, 65, 84, -3],
     ];
-    if (!near)
+    if (outfit === 'pleats') {
+      // Tights follow the knee and calf. The upper section sits inside
+      // the skirt and still closes the view through the hem.
+      rings(sign, [
+        [916, 65, 70, 75, -5], [830, 80, 90, 82, -5], [735, 72, 81, 84, 0],
+        [640, 61, 69, 84, 4], [545, 53, 58, 84, 7], [470, 46, 54, 84, 10],
+        [432, 44, 48, 84, 7], [380, 48, 54, 84, -2], [328, 50, 59, 84, -10],
+        [252, 40, 46, 84, -12], [154, 28, 33, 84, -10], [82, 29, 32, 84, -7],
+      ].map(([y,w,d,x,z])=>[y,w,d,x,z,0x383436] as Ring),leg, high?28:10);
+    } else if (!near)
       rings(
         sign,
         rows.filter((_, j) => [0, 2, 4, 6, 9, 11, 15].includes(j)),
@@ -338,7 +349,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         [26, 55, 133, 83, 63, 0xbc9463],
         [4, 54, 131, 83, 63, gum],
         [2, 1, 1, 83, 62, gum],
-      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, look ? (y < 28 ? look.sole : look.shoes) : t] as Ring),
+      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, tailored ? (y < 28 ? 0x332821 : y < 62 ? 0x69422b : 0x845335) : look ? (y < 28 ? look.sole : look.shoes) : t] as Ring),
       fixed(foot),
     );
     const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
@@ -515,7 +526,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
               accentColor: 0x101a26,
               sheen: 0.13,
             }).material;
-    if (outfit === 'default') trousersMat.vertexColors = true;
+    if (outfit === 'default' || outfit === 'overcoat') trousersMat.vertexColors = true;
     (geometry as T.Mesh).material = [geometry.material, trousersMat];
   }
   return { geometry, weights };
@@ -612,6 +623,10 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     g.computeVertexNormals();
   }
   bind(geometry, weights);
+  if (outfit === 'pleats' || outfit === 'overcoat') {
+    const garment=tailor(outfit, level!==0);
+    bind(garment.mesh,garment.weights);
+  }
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
   const head = new T.Group();
