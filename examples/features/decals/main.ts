@@ -1,16 +1,13 @@
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import {
-  backendFromUrl,
-  bindViewportResize,
-  gpu,
-  tierFromUrlOrDevice,
-} from '../../../src/index';
+import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { placedDecals } from 'fresnel-engine/experimental';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import { watchGraphics } from '../graphicsStopped';
-import { buildStreetDecalTextures, STREET_DECAL_ATLAS } from './atlas';
+import { streetPictures, titles } from './pictures';
+import { corner, passingVan } from './corner';
+import { openingMarks } from './stamps';
 
 const load = startLoading('decals', [STAGE.renderer, STAGE.assets, STAGE.shaders]);
 await load.step('renderer');
@@ -37,10 +34,12 @@ scene.background = new T.Color(0x9fbcd8);
 scene.fog = new T.Fog(0xa8bfd4, 18, 56);
 
 const camera = new T.PerspectiveCamera(48, 1, 0.1, 100);
-camera.position.set(5.4, 3.3, 6.2);
+camera.position.set(3.7, 2.6, 4.1);
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(-0.5, 1.0, -1.2);
+controls.target.set(-1, 1.1, -2.15);
 controls.enableDamping = true;
+controls.minDistance = 0.5;
+controls.maxDistance = 11;
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.update();
 
@@ -65,7 +64,6 @@ lampLight.position.set(1.8, 3.4, 0.4);
 lampLight.castShadow = false;
 scene.add(lampLight);
 
-// Cohesive street corner geometry (road, stepped curb, sidewalk, 90° brick & plaster building corner, lamp post, parked box car marked isMover=true)
 const targets = new T.Group();
 scene.add(targets);
 
@@ -73,9 +71,10 @@ const makeTex = (bg: string, fg: string, mode: 'road' | 'slab' | 'brick' | 'plas
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d')!;
-  g.fillStyle = bg; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 512, 512);
   let s = mode.length * 913;
-  const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
   if (mode === 'brick') {
     for (let row = 0; row < 16; row++) {
       const y = row * 32;
@@ -83,21 +82,45 @@ const makeTex = (bg: string, fg: string, mode: 'road' | 'slab' | 'brick' | 'plas
       for (let col = -1; col < 9; col++) {
         const v = Math.round((r() - 0.5) * 26);
         g.fillStyle = `rgb(${150 + v},${82 + Math.round(v * 0.5)},${64 + Math.round(v * 0.4)})`;
-        g.fillRect(col * 64 + off + 3, y + 3, 58, 26);
+        g.fillRect(col * 64 + off + 3, y + 3, 61, 29);
       }
     }
   } else if (mode === 'slab') {
-    g.strokeStyle = fg; g.lineWidth = 4;
-    for (let y = 0; y < 512; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
-    for (let x = 0; x < 512; x += 128) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke(); }
-    for (let i = 0; i < 600; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'; g.fillRect(r() * 512, r() * 512, 4, 4); }
+    g.strokeStyle = fg;
+    g.lineWidth = 4;
+    for (let y = 0; y < 512; y += 128) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(512, y);
+      g.stroke();
+    }
+    for (let x = 0; x < 512; x += 128) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, 512);
+      g.stroke();
+    }
+    for (let i = 0; i < 600; i++) {
+      g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+      g.fillRect(r() * 512, r() * 512, 4, 4);
+    }
   } else {
-    for (let i = 0; i < 1200; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.07)'; g.fillRect(r() * 512, r() * 512, 3, 3); }
+    for (let i = 0; i < 1200; i++) {
+      g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.07)';
+      g.fillRect(r() * 512, r() * 512, 3, 3);
+    }
   }
+  // Fine aggregate and pitting occupy the same physical scale on adjacent parts.
+  const image = g.getImageData(0, 0, 512, 512);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const grit = (r() - 0.48) * (mode === 'road' ? 38 : 21) + (r() < 0.026 ? -21 : 0);
+    for (let k = 0; k < 3; k++) image.data[i + k] += grit;
+  }
+  g.putImageData(image, 0, 0);
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.wrapS = t.wrapT = T.RepeatWrapping;
-  t.repeat.set(mode === 'brick' ? 2 : 3, mode === 'brick' ? 2 : 3);
+  t.anisotropy = small ? 2 : 8;
   return t;
 };
 
@@ -106,56 +129,34 @@ const slabMat = new T.MeshStandardNodeMaterial({ map: makeTex('#aba599', '#77716
 const brickMat = new T.MeshStandardNodeMaterial({ map: makeTex('#8a7e72', '#645c54', 'brick'), roughness: 0.9 });
 const plasterMat = new T.MeshStandardNodeMaterial({ map: makeTex('#cfc4b0', '#b5aa96', 'plaster'), roughness: 0.9 });
 
-const road = new T.Mesh(new T.BoxGeometry(16, 0.2, 14), roadMat);
-road.name = 'road'; road.position.set(0, -0.1, 1); road.receiveShadow = true;
-const walkA = new T.Mesh(new T.BoxGeometry(11, 0.22, 4.4), slabMat);
-walkA.name = 'sidewalk-front'; walkA.position.set(-2.5, 0.11, -3.2); walkA.receiveShadow = true; walkA.castShadow = true;
-const walkB = new T.Mesh(new T.BoxGeometry(4.4, 0.22, 9.5), slabMat);
-walkB.name = 'sidewalk-side'; walkB.position.set(1.2, 0.11, -0.8); walkB.receiveShadow = true; walkB.castShadow = true;
-const wallA = new T.Mesh(new T.BoxGeometry(6.8, 4.6, 0.4), brickMat);
-wallA.name = 'corner-brick-wall'; wallA.position.set(-3.4, 2.3, -3.4); wallA.receiveShadow = true; wallA.castShadow = true;
-const wallB = new T.Mesh(new T.BoxGeometry(0.4, 4.6, 5.2), plasterMat);
-wallB.name = 'corner-plaster-wall'; wallB.position.set(-0.2, 2.3, -6.0); wallB.receiveShadow = true; wallB.castShadow = true;
-targets.add(road, walkA, walkB, wallA, wallB);
-
-// Passing mover car (marked `isMover=true` so placed decals never bleed onto it unless asked!)
-const moverCar = new T.Mesh(new T.BoxGeometry(1.7, 0.85, 3.6), new T.MeshStandardNodeMaterial({ color: 0x3b7ea1, roughness: 0.28, metalness: 0.35 }));
-moverCar.name = 'passing-car';
-moverCar.userData.isMover = true;
-moverCar.position.set(4.5, 0.52, 2.5);
-moverCar.castShadow = true;
+corner(targets, roadMat, slabMat, brickMat, plasterMat);
+const moverCar = passingVan();
+moverCar.position.x = 4.8;
 scene.add(moverCar);
 
 // Streetlamp post
-const pole = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 3.5, 8), new T.MeshStandardNodeMaterial({ color: 0x2f353b, roughness: 0.5, metalness: 0.6 }));
-pole.position.set(1.8, 1.75, 0.4); pole.castShadow = true;
-const bulbMat = new T.MeshStandardNodeMaterial({ color: 0xffe4ad, emissive: 0xffb84d, emissiveIntensity: 0.2, roughness: 0.2 });
+const pole = new T.Mesh(
+  new T.CylinderGeometry(0.06, 0.08, 3.5, 8),
+  new T.MeshStandardNodeMaterial({ color: 0x2f353b, roughness: 0.5, metalness: 0.6 }),
+);
+pole.position.set(1.8, 1.75, 0.4);
+pole.castShadow = true;
+const bulbMat = new T.MeshStandardNodeMaterial({
+  color: 0xffe4ad,
+  emissive: 0xffb84d,
+  emissiveIntensity: 0.2,
+  roughness: 0.2,
+});
 const bulb = new T.Mesh(new T.BoxGeometry(0.28, 0.2, 0.28), bulbMat);
 bulb.position.set(1.8, 3.55, 0.4);
 scene.add(pole, bulb);
 
-// Placed decals set (single draw call for all stamps!)
-const atlasTex = buildStreetDecalTextures();
-const decalSet = new placedDecals.PlacedDecalSet(STREET_DECAL_ATLAS, {
-  albedo: atlasTex.albedo,
-  normal: atlasTex.normal,
-  roughness: atlasTex.roughness,
-});
+const atlasTex = await streetPictures(small);
+const { atlas: STREET_DECAL_ATLAS } = atlasTex;
+const decalSet = new placedDecals.PlacedDecalSet(STREET_DECAL_ATLAS, atlasTex);
 scene.add(decalSet.mesh);
 
-const seedDecals: placedDecals.PlacedDecalSpec[] = [
-  { id: 's_oil_road', kind: 'oil_stain', position: [2.4, 0.0, 2.0], normal: [0, 1, 0], angle: 0.4, size: [1.8, 2.2, 0.5], layer: 0, opacity: 0.9, wear: 0.2, seed: 11 },
-  { id: 's_arrow', kind: 'arrow_stencil', position: [4.2, 0.0, 0.8], normal: [0, 1, 0], angle: Math.PI * 0.5, size: [1.4, 2.2, 0.5], layer: 2, opacity: 0.92, wear: 0.35, seed: 22 },
-  // Wraps over the stepped curb from road onto sidewalk!
-  { id: 's_curb_wrap', kind: 'curb_paint', position: [3.2, 0.14, -1.0], normal: [0, 0.65, 0.76], angle: 0, size: [2.6, 0.65, 1.1], layer: 2, opacity: 0.95, wear: 0.25, seed: 33 },
-  // Wraps right around the protruding 90° brick & plaster building corner!
-  { id: 's_corner_grime', kind: 'grime_drip', position: [0.0, 2.0, -3.2], normal: [0.707, 0, 0.707], size: [1.5, 2.4, 1.4], layer: 1, opacity: 0.9, wear: 0.15, seed: 44 },
-  { id: 's_poster', kind: 'poster_a', position: [-2.0, 1.65, -3.2], normal: [0, 0, 1], size: [1.05, 1.42, 0.5], layer: 3, opacity: 0.98, wear: 0.12, seed: 55 },
-  { id: 's_crack', kind: 'plaster_crack', position: [0.0, 1.65, -4.7], normal: [1, 0, 0], size: [1.4, 1.5, 0.5], layer: 1, opacity: 0.92, wear: 0.1, seed: 66 },
-  { id: 's_tag', kind: 'chalk_tag', position: [-0.95, 1.15, -3.2], normal: [0, 0, 1], size: [1.15, 0.95, 0.5], layer: 4, opacity: 0.95, wear: 0.25, seed: 77 },
-  { id: 's_damp', kind: 'damp_patch', position: [1.1, 0.22, -2.0], normal: [0, 1, 0], size: [2.0, 1.8, 0.5], layer: 0, opacity: 0.8, wear: 0.1, seed: 88 },
-  { id: 's_curb_grime', kind: 'grime_drip', position: [-1.8, 0.16, -0.98], normal: [0, 0.65, 0.76], size: [1.8, 0.7, 0.9], layer: 1, opacity: 0.88, wear: 0.2, seed: 99 },
-];
+const seedDecals = openingMarks();
 decalSet.loadJSON({ version: 1, atlas: STREET_DECAL_ATLAS, decals: seedDecals }, [targets]);
 
 let decalsOn = true;
@@ -169,6 +170,9 @@ const elLight = document.getElementById('dc-light')!;
 const elWet = document.getElementById('dc-wet')!;
 const elKind = document.getElementById('dc-kind') as HTMLSelectElement;
 
+for (const [i, entry] of STREET_DECAL_ATLAS.entries.entries()) elKind.add(new Option(titles[i], entry.id));
+elKind.value = 'oil_spots';
+
 const updateStats = () => {
   const s = decalSet.stats();
   elStats.textContent = `${s.count} decals · ${s.triangles} tris · ${s.drawCalls} draw · ${(s.geometryBytes / 1024).toFixed(0)} KB`;
@@ -181,18 +185,30 @@ const applyLight = (mode: 'day' | 'dusk' | 'night') => {
   if (mode === 'day') {
     scene.background = new T.Color(0x9fbcd8);
     (scene.fog as T.Fog).color.setHex(0xa8bfd4);
-    sun.intensity = 2.4; sun.color.setHex(0xfff0d0); sun.position.set(9, 14, 10);
-    hemi.intensity = 0.9; lampLight.intensity = 0; bulbMat.emissiveIntensity = 0.2;
+    sun.intensity = 2.4;
+    sun.color.setHex(0xfff0d0);
+    sun.position.set(9, 14, 10);
+    hemi.intensity = 0.9;
+    lampLight.intensity = 0;
+    bulbMat.emissiveIntensity = 0.2;
   } else if (mode === 'dusk') {
     scene.background = new T.Color(0xc98a63);
     (scene.fog as T.Fog).color.setHex(0xb47b5b);
-    sun.intensity = 1.6; sun.color.setHex(0xffb46b); sun.position.set(14, 3.2, 6);
-    hemi.intensity = 0.45; lampLight.intensity = 18; bulbMat.emissiveIntensity = 2.2;
+    sun.intensity = 1.6;
+    sun.color.setHex(0xffb46b);
+    sun.position.set(14, 3.2, 6);
+    hemi.intensity = 0.45;
+    lampLight.intensity = 18;
+    bulbMat.emissiveIntensity = 2.2;
   } else {
     scene.background = new T.Color(0x161d2b);
     (scene.fog as T.Fog).color.setHex(0x1a2232);
-    sun.intensity = 0.25; sun.color.setHex(0x6d89c2); sun.position.set(-8, 12, 6);
-    hemi.intensity = 0.24; lampLight.intensity = 34; bulbMat.emissiveIntensity = 3.2;
+    sun.intensity = 0.25;
+    sun.color.setHex(0x6d89c2);
+    sun.position.set(-8, 12, 6);
+    hemi.intensity = 0.24;
+    lampLight.intensity = 34;
+    bulbMat.emissiveIntensity = 3.2;
   }
 };
 
@@ -208,14 +224,16 @@ const applyWet = (on: boolean) => {
 
 const load200 = () => {
   const list = [...seedDecals];
-  for (let i = 0; i < 191; i++) {
+  for (let i = 0; i < 200 - seedDecals.length; i++) {
     const kind = STREET_DECAL_ATLAS.entries[i % STREET_DECAL_ATLAS.entries.length].id;
     const onWall = i % 3 === 0;
     list.push({
       id: `bulk_${i}`,
       kind,
       position: onWall
-        ? (i % 2 === 0 ? [-6.2 + (i % 19) * 0.32, 0.6 + ((i * 7) % 34) * 0.1, -3.4] : [0.2, 0.6 + ((i * 5) % 34) * 0.1, -3.0 + (i % 21) * 0.28])
+        ? i % 2 === 0
+          ? [-6.2 + (i % 19) * 0.32, 0.6 + ((i * 7) % 34) * 0.1, -3.2]
+          : [0, 0.6 + ((i * 5) % 34) * 0.1, -4.0 - (i % 21) * 0.28]
         : [-5.5 + (i % 24) * 0.52, 0.02, -0.5 + Math.floor(i / 24) * 0.72],
       normal: onWall ? (i % 2 === 0 ? [0, 0, 1] : [1, 0, 0]) : [0, 1, 0],
       angle: (i * 0.73) % (Math.PI * 2),
@@ -227,54 +245,89 @@ const load200 = () => {
     });
   }
   decalSet.loadJSON({ version: 1, atlas: STREET_DECAL_ATLAS, decals: list }, [targets]);
+  decalSet.mesh.visible = decalsOn;
   updateStats();
 };
 
-const lab = createLab('decals', [
-  { kind: 'toggle', id: 'on', label: 'Placed decals', value: true, onChange: (v) => { decalsOn = v; decalSet.mesh.visible = v && decalSet.stats().count > 0; elOn.setAttribute('aria-pressed', String(v)); elOn.textContent = v ? 'Decals ON' : 'Decals OFF'; } },
-  { kind: 'toggle', id: 'wet', label: 'Rain / wet surfaces', value: false, onChange: applyWet },
-  { kind: 'select', id: 'light', label: 'Lighting', value: 'day', options: [{ value: 'day', label: 'Day' }, { value: 'dusk', label: 'Low sun' }, { value: 'night', label: 'Night lamp' }], onChange: (v) => applyLight(v as 'day' | 'dusk' | 'night') },
-], { tier });
+const lab = createLab(
+  'decals',
+  [
+    {
+      kind: 'toggle',
+      id: 'on',
+      label: 'Placed decals',
+      value: true,
+      onChange: (v) => {
+        decalsOn = v;
+        decalSet.mesh.visible = v && decalSet.stats().count > 0;
+        elOn.setAttribute('aria-pressed', String(v));
+        elOn.textContent = v ? 'Decals ON' : 'Decals OFF';
+      },
+    },
+    { kind: 'toggle', id: 'wet', label: 'Rain / wet surfaces', value: false, onChange: applyWet },
+    {
+      kind: 'select',
+      id: 'light',
+      label: 'Lighting',
+      value: 'day',
+      options: [
+        { value: 'day', label: 'Day' },
+        { value: 'dusk', label: 'Low sun' },
+        { value: 'night', label: 'Night lamp' },
+      ],
+      onChange: (v) => applyLight(v as 'day' | 'dusk' | 'night'),
+    },
+  ],
+  { tier },
+);
 lab.setBackend(info.backendName);
 if (!new URLSearchParams(location.search).has('tab')) lab.panel.classList.add('collapsed');
 lab.apply();
 
-elOn.onclick = () => {
-  decalsOn = !decalsOn;
-  decalSet.mesh.visible = decalsOn && decalSet.stats().count > 0;
-  elOn.setAttribute('aria-pressed', String(decalsOn));
-  elOn.textContent = decalsOn ? 'Decals ON' : 'Decals OFF';
-};
-elLight.onclick = () => applyLight(lightMode === 'day' ? 'dusk' : lightMode === 'dusk' ? 'night' : 'day');
-elWet.onclick = () => applyWet(!wetOn);
+elOn.onclick = () => lab.set('on', !decalsOn);
+elLight.onclick = () => lab.set('light', lightMode === 'day' ? 'dusk' : lightMode === 'dusk' ? 'night' : 'day');
+elWet.onclick = () => lab.set('wet', !wetOn);
 document.getElementById('dc-200')!.onclick = load200;
-document.getElementById('dc-clear')!.onclick = () => { decalSet.clear(); updateStats(); };
+document.getElementById('dc-clear')!.onclick = () => {
+  decalSet.clear();
+  updateStats();
+};
 
 // Click anywhere on wall, curb, or road to stick a decal live (normal-aligned, wrapping corners!)
 const ray = new T.Raycaster();
-let downX = 0, downY = 0;
-canvas.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; });
+let downX = 0,
+  downY = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  downX = e.clientX;
+  downY = e.clientY;
+});
 canvas.addEventListener('pointerup', (e) => {
   if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
   ray.setFromCamera(new T.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
   const hits = ray.intersectObject(targets, true);
   if (!hits.length) return;
   const h = hits[0];
-  const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize() : new T.Vector3(0, 1, 0);
+  const n = h.face
+    ? h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize()
+    : new T.Vector3(0, 1, 0);
   const entry = STREET_DECAL_ATLAS.entries.find((x) => x.id === elKind.value) ?? STREET_DECAL_ATLAS.entries[0];
-  decalSet.place({
-    id: `click_${++clickCount}`,
-    kind: entry.id,
-    position: [h.point.x, h.point.y, h.point.z],
-    normal: [n.x, n.y, n.z],
-    angle: (clickCount * 0.41) % (Math.PI * 2),
-    size: entry.defaultSize ?? [1.2, 1.2, 0.5],
-    layer: entry.defaultLayer ?? 2,
-    opacity: 0.92,
-    wear: 0.18,
-    seed: 500 + clickCount,
-  }, [targets]);
+  decalSet.place(
+    {
+      id: `click_${++clickCount}`,
+      kind: entry.id,
+      position: [h.point.x, h.point.y, h.point.z],
+      normal: [n.x, n.y, n.z],
+      angle: (clickCount * 0.41) % (Math.PI * 2),
+      size: entry.defaultSize ?? [1.2, 1.2, 0.5],
+      layer: entry.defaultLayer ?? 2,
+      opacity: 0.92,
+      wear: 0.18,
+      seed: 500 + clickCount,
+    },
+    [targets],
+  );
   decalSet.rebuild();
+  decalSet.mesh.visible = decalsOn;
   updateStats();
 });
 
@@ -292,7 +345,7 @@ let raf = 0;
 const loop = (now: number) => {
   const dt = Math.min(0.05, (now - t0) / 1000);
   t0 = now;
-  moverCar.position.z = ((now * 0.0022) % 10) - 3;
+  moverCar.position.z = ((now * 0.0022) % 26) - 13;
   controls.update(dt);
   renderer.render(scene, camera);
   raf = requestAnimationFrame(loop);
@@ -307,10 +360,22 @@ raf = requestAnimationFrame(loop);
     controls.update();
     renderer.render(scene, camera);
   },
-  setLight: (m: 'day' | 'dusk' | 'night') => { applyLight(m); renderer.render(scene, camera); },
-  setWet: (w: boolean) => { applyWet(w); renderer.render(scene, camera); },
-  setOn: (on: boolean) => { decalsOn = on; decalSet.mesh.visible = on && decalSet.stats().count > 0; renderer.render(scene, camera); },
-  load200: () => { load200(); renderer.render(scene, camera); },
+  setLight: (m: 'day' | 'dusk' | 'night') => {
+    lab.set('light', m);
+    renderer.render(scene, camera);
+  },
+  setWet: (w: boolean) => {
+    lab.set('wet', w);
+    renderer.render(scene, camera);
+  },
+  setOn: (on: boolean) => {
+    lab.set('on', on);
+    renderer.render(scene, camera);
+  },
+  load200: () => {
+    load200();
+    renderer.render(scene, camera);
+  },
   stats: () => decalSet.stats(),
   async measureMs(frames = 60) {
     for (let i = 0; i < 15; i++) await new Promise((r) => requestAnimationFrame(r));
@@ -323,7 +388,10 @@ raf = requestAnimationFrame(loop);
       last = now;
     }
     dts.sort((a, b) => a - b);
-    return { medMs: +dts[Math.floor(dts.length * 0.5)].toFixed(2), p95Ms: +dts[Math.floor(dts.length * 0.95)].toFixed(2) };
+    return {
+      medMs: +dts[Math.floor(dts.length * 0.5)].toFixed(2),
+      p95Ms: +dts[Math.floor(dts.length * 0.95)].toFixed(2),
+    };
   },
 };
 

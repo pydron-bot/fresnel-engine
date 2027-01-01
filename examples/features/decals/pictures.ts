@@ -4,9 +4,9 @@ import { keys, sizes, titles } from '../../studio/decals/document';
 import marks from '../../studio/decals/marks.webp?url';
 import normal from '../../studio/decals/normal.webp?url';
 import roughness from '../../studio/decals/roughness.webp?url';
-import phoneColor from './marks-phone.webp?url';
-import phoneNormal from './normal-phone.webp?url';
-import phoneRoughness from './roughness-phone.webp?url';
+import phoneColor from './marks-phone.webp?url&no-inline';
+import phoneNormal from './normal-phone.webp?url&no-inline';
+import phoneRoughness from './roughness-phone.webp?url&no-inline';
 
 export { titles };
 
