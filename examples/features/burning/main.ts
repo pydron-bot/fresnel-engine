@@ -85,12 +85,15 @@ scene.add(burning.group);
 
 function placeCamera(): void {
   const s = BURN_SIZES[sizeId];
-  const d = s.cameraDistM;
+  // Upright, a phone is narrower than the sheet is from here: back until all of it is in the picture.
+  const across = window.innerWidth / window.innerHeight, half = Math.tan((camera.fov * Math.PI) / 360);
+  const d = Math.max(s.cameraDistM, (s.widthM * 0.58) / (half * across));
   camera.position.set(d * 0.22, s.heightM * 0.06, d);
   camera.lookAt(0, s.heightM * 0.06, 0);
   wall.position.set(0, 0, -Math.max(0.08, s.heightM * 0.28));
 }
 placeCamera();
+window.addEventListener('resize', placeCamera);
 
 if (params.get('autoBurn') !== '0') {
   burning.ignite(0.5, 0.08, 0.11, 1.45);

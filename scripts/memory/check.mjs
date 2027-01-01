@@ -66,8 +66,7 @@ async function reportPaths(cdp, markers) {
 }
 
 const mb = (n) => (n / 1048576).toFixed(2);
-export async function sample({ page, cdp, errors }, label, cold) {
-  if (errors.length) throw Error(label + ' ' + errors.join(' / '));
+async function measure({ page, cdp }, label, cold) {
   // Release the debugger's console history, then let weak refs from the last
   // task expire before collecting wrappers and their underlying storage.
   await cdp.send('Runtime.discardConsoleEntries');
@@ -86,9 +85,31 @@ export async function sample({ page, cdp, errors }, label, cold) {
     live.length,
     'old roots',
   );
-  if (live.length || ratio > 1.2) {
-    if (live.length) await reportPaths(cdp, live);
-    throw Error(label + ' retained ' + live.join(', ') + ' at ' + (ratio * 100).toFixed(2) + '% of cold');
+  return { heap, live, ratio, over: live.length > 0 || ratio > 1.2 };
+}
+
+/** Until the graphics have done all they were given, 10 s at most; how long that took, ms. */
+const graphicsDone = (page) =>
+  page.evaluate(async () => {
+    const since = performance.now();
+    const queue = window.curbsideDemo?.pipeline?.renderer?.backend?.device?.queue;
+    await Promise.race([queue?.onSubmittedWorkDone(), new Promise((r) => setTimeout(r, queue ? 10000 : 500))]);
+    return Math.round(performance.now() - since);
+  });
+
+export async function sample(tab, label, cold) {
+  const { page, cdp, errors } = tab;
+  if (errors.length) throw Error(label + ' ' + errors.join(' / '));
+  let now = await measure(tab, label, cold);
+  // The browser holds what a town gave the graphics until they are done with it. Software graphics can still be at it
+  // here: once more when they are. What stays after that is kept by the game.
+  if (now.over) {
+    const ms = await graphicsDone(page);
+    now = await measure(tab, `${label} (again, the graphics were done ${ms} ms later)`, cold);
   }
-  return heap;
+  if (now.over) {
+    if (now.live.length) await reportPaths(cdp, now.live);
+    throw Error(label + ' retained ' + now.live.join(', ') + ' at ' + (now.ratio * 100).toFixed(2) + '% of cold');
+  }
+  return now.heap;
 }

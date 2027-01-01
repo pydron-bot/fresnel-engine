@@ -49,7 +49,8 @@ try {
       pipelines._getRenderPipeline = function (o, ...rest) {
         const n = this.caches.size, made = get.call(this, o, ...rest);
         if (this.caches.size > n) {
-          let own = o.object === d.playerBody.cars.door.mesh;
+          // (The car too, which is drawn with its cabin open meanwhile.)
+          let own = o.object === d.playerBody.cars.door.mesh || (d.playerBody.cars.step !== 'none' && o.object === d.playerBody.cars.at?.children[0]);
           o.object.traverseAncestors((a) => { own ||= a === d.playerBody.model; });
           P.made.push(`${own ? 'OWN ' : ''}${P.what}: ${o.object.name || o.object.type}, ${o.material.name || o.material.type}`);
         }
@@ -141,7 +142,7 @@ try {
     if (step !== 'none') used.push(arch);
     if (i % 3 === 0) { await key('KeyE'); await play(`${arch}: broken off`, 1.6); await settled(`${arch}: broken off`); await key('KeyE'); }
     if (i % 3 === 1) await hold('KeyW', `${arch}: off at once`, 0.5);
-    await play(`${arch}: in the seat`, 2);
+    await play(`${arch}: in the seat`, 2.6);
     await settled(`${arch}: in`);
     if (i % 5 === 0) { await key('KeyE'); await hold('KeyW', `${arch}: out and away`, 1.2); await settled(`${arch}: out and away`); }
   }

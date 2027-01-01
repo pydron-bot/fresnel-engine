@@ -16,6 +16,9 @@ export const CURBSIDE_LOAD_STAGES = [
   { id: 'warm', label: 'Warming up', weight: 1 },
 ] as const;
 
+/** Getting the materials ready takes a browser that has them from before less than this, ms. */
+const SLOW_MS = 8000;
+
 export interface CurbsideLoader {
   readonly progress: LoadProgress;
   /** Show the overlay again (a re-warm after a tier change), from zero at `stage`. */
@@ -36,6 +39,7 @@ export function createCurbsideLoader(place = '', doc: Document = document): Curb
   if (placeEl) placeEl.textContent = place;
   let visible = !!root && !root.classList.contains('done');
   let shownText = '';
+  let preparing = 0;
   let shownPct = -1;
   progress.onChange((s: LoadProgressState) => {
     // Only touch the DOM when what is shown changes (the compile stage reports once per pipeline).
@@ -46,9 +50,13 @@ export function createCurbsideLoader(place = '', doc: Document = document): Curb
       if (pct) pct.textContent = `${p}%`;
       root?.setAttribute('aria-valuenow', String(p));
     }
-    if (s.text && s.text !== shownText) {
-      shownText = s.text;
-      if (label) label.textContent = `${s.text}…`;
+    // A browser that meets the game's shaders for the first time takes far longer over them: say so, or it looks stuck.
+    if (s.stage !== 'shaders' && s.stage !== 'compile') preparing = 0;
+    else preparing ||= performance.now();
+    const text = s.text && preparing && performance.now() - preparing > SLOW_MS ? `${s.text}. Slower once after an update` : s.text;
+    if (text && text !== shownText) {
+      shownText = text;
+      if (label) label.textContent = text === s.text ? `${text}…` : `${text}.`;
     }
   });
   return {

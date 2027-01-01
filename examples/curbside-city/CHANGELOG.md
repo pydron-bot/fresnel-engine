@@ -1,9 +1,15 @@
 # Curbside
 
-## [0.121.0] - 2027-01-01 — Doors that listen
+## [0.121.0] - 2027-01-01 — Into the car like a person
 
+- Getting into a car looks like it does in life: a leg in, down into the seat, the head under the roof, the other leg in, the door shut, hands on the wheel. Worked out from a video clip. It takes about a second longer; touch the pedals and you are in at once, as before.
+- A car's front door now opens onto a real cabin with seats, floor and wheel. Until now there was a dark picture behind it. Both are for all low cars; vans, pickups and trucks are got into as before.
+- The gun is put away at the door.
+- Knocked out, or picking a perk, the game stood still for a second or more, several times over, on an iPhone. It was getting the next towns' materials ready, and took lying in the street for a calm moment. It did the same beside a street they had only stopped in, for up to 3.5 seconds. It now leaves that for menus, and for when nobody has touched or turned the phone for twenty seconds.
 - Press the door button a moment too soon, still a step from the car or not quite out of the last one, and it now opens as soon as it can.
 - Road materials are lighter to get ready on a phone, and the start waits for the graphics only when they have fallen behind.
+- The first start of 0.120.0 took an iPhone almost two minutes. It had to make every material anew, two at a time, while the part of the game that does this ahead stood waiting. Both now work together, this town's materials first. Whether that is quicker on a phone isn't known: on the test computer the whole start takes as long as before. So the loading screen now says when a start is the slow one after an update.
+- Before a town is shown, the materials for its first road are ready, and on later starts those of all the towns next door too. Fewer are left to be made on the way.
 - Stains, cracks and old paint in Port Sterling are there to look at with `?decals=1` in the address. Off until their look is decided.
 
 ## [0.120.0] - 2026-12-31 — On three.js r188

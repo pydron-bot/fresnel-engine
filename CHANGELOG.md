@@ -13,12 +13,19 @@
 - **[Decals](https://deeek.org/fresnel-engine/features/decals/index.html):** pictures that wrap around corners and curbs, lit like the wall they are on.
 - **[Burning](https://deeek.org/fresnel-engine/features/burning/index.html):** a letter, cloth and leaves that blacken, curl, tear and leave embers. After [Burn After Viewing](https://github.com/nk412/burn) (MIT).
 - **[Game feel](https://deeek.org/fresnel-engine/features/game-feel/index.html):** a small courtyard with a wooden guard, where nine tricks can be switched on and off, from forgiving jumps to hints only for the lost.
+- **[Phone test](https://deeek.org/fresnel-engine/memory-test/index.html):** now also measures how long a phone takes over a game's shaders, and whether the page stands still meanwhile.
 
 **Engine**
 - `placedDecals`: lit decals cut to the surface, one draw call per picture sheet.
 - `gameFeel.KeptPress`: a press a moment too soon waits for its chance, then acts once.
 - While shaders are made on a loading screen, the engine goes on as soon as one is ready instead of looking every few milliseconds.
 - Clear coats can take a fine normal map (`coatNormal` in `finishCars`), off by default.
+
+**Curbside 0.121.0**
+- Getting into a low car looks like it does in life, after a video clip, and its door opens onto a real cabin.
+- The door button works a moment early.
+- No more pauses on an iPhone while knocked out, picking a perk or stopped in the street.
+- This town's materials and the first road's are ready before you drive off. The loading screen says when a start is the slow one after an update.
 
 ## 9.0.0-rc.118
 
