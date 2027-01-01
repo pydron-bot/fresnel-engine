@@ -49,6 +49,7 @@ describe('the visitors on trial in Port Sterling', () => {
     const asked = readFileSync('examples/curbside-city/visitors.ts', 'utf8').match(/worker\.(?:play|look)\([^)]*\)/g)!.join(' ').match(/'(\w+)'/g)!.map((m) => m.slice(1, -1));
     const file = readFileSync('examples/public/assets/visitors/dock-worker.glb'), model = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()), names = model.animations.map((a: { name: string }) => a.name);
     expect(asked).toContain('Face_Talk');
+    asked.push('Face_Scared', 'Face_Angry');
     for (const move of asked) expect(names).toContain(move);
     // a face that moves by bones: no second vertex layout, so no new shaders
     for (const mesh of model.meshes) for (const part of mesh.primitives) expect(part.targets).toBeUndefined();
@@ -104,6 +105,20 @@ describe('the visitors on trial in Port Sterling', () => {
     scene.add(new Object3D(), new Mesh());
     const figure = new Figure(scene, []), count = (o: Object3D) => { let n = 0; o.traverse((x) => { if (x instanceof Mesh) n++; }); return n; };
     expect([count(figure.body()), count(figure.bones()), count(scene)]).toEqual([1, 0, 1]);
+    expect(figure.body().parent).toBeNull(); // the game places it
+  });
+
+  it('show in the face how the player feels', () => {
+    const scene = new Group(), mouth = new Object3D(), look = (name: string, x: number) => new AnimationClip(name, 1, [new NumberKeyframeTrack('mouth.position[x]', [0, 1], [x, x])]);
+    mouth.name = 'mouth';
+    scene.add(mouth);
+    const figure = new Figure(scene, [look('Face_Idle', 0), look('Face_Angry', 1), look('Face_Scared', 2), look('Walk', 9)]), body = figure.body();
+    const after = (seconds: number, health: number, aiming: boolean) => { for (let i = 0; i < seconds * 60; i++) figure.update(1 / 60, health, aiming); return body.getObjectByName('mouth')!.position.x; };
+    expect(after(1, 1, false)).toBeCloseTo(0);
+    expect(after(1, 1, true)).toBeCloseTo(1);
+    expect(after(1, 0.8, true)).toBeCloseTo(2); // hit
+    expect(after(2, 0.8, true)).toBeCloseTo(1); // and over it
+    expect(after(3, 0.2, false)).toBeCloseTo(2); // badly hurt
   });
 
   it('draw a thing of many pieces at once, each where it was', () => {

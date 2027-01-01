@@ -4,8 +4,8 @@
 
 Bones only, no blend shapes: the model keeps its vertex layout and its materials, so a game needs no new shaders. At rest the face is the
 same as before. Eyes, lips and jaw are found on the model itself; nothing is typed in for one figure.
-Moves it adds, each for itself and over any move of the body: Face_Blink, Face_Idle (blinking now and then), Face_Smile, Face_Worry, Face_Angry,
-Face_Surprise, and for speaking Face_A, Face_E, Face_O, Face_M, Face_F, and Face_Talk, which strings them together. They move to the look in the first third and stay in it."""
+Moves it adds, each for itself and over any move of the body: Face_Blink, Face_Idle (blinking now and then), Face_Smile, Face_Laugh, Face_Worry, Face_Sad, Face_Scared, Face_Angry,
+Face_Surprise, Face_Wink, and for speaking Face_A, Face_E, Face_O, Face_M, Face_F, and Face_Talk, which strings them together. They move to the look in the first third and stay in it."""
 import json, sys
 import numpy as np
 from PIL import Image
@@ -148,7 +148,7 @@ def main(src, dst, look=None):
         out = P[..., 2] - Z[at(P[..., 0], P[..., 1])]; print(f'{s_} eye: opening {np.degrees((top - bot).max()):.0f} degrees, lid hidden at rest by at least {-1000 * out.max():.1f} mm')
         from scipy.ndimage import gaussian_filter
         half_ = 0 if s_ == 'left' else U // 2; a_ = np.interp(np.linspace(0, 1, U // 2), np.linspace(.03, .97, 15), a); up_ = np.interp(a_, al[run], top); fold = np.linspace(.50, .06, U)[:, None] + up_[None]; i, j = at(c[0] + r * np.sin(np.broadcast_to(a_, fold.shape)), c[1] + r * np.cos(a_) * np.sin(fold))
-        lash = np.exp(-(np.linspace(0, 1, U) / .07) ** 2)[:, None, None]; t = C[i, j]; tone = np.median(t.reshape(-1, 3), 0); t = np.where(np.abs(t - tone).max(-1, keepdims=True) > 55, tone, t); t = gaussian_filter(t, (2, 1, 0)) * (.62 + .15 * np.sin(np.pi * np.linspace(0, 1, U)) ** 2)[:, None, None]; col[oy:oy + U, ox + half_:ox + half_ + U // 2] = t * (1 - .8 * lash) * np.array([1.06, .97, .88]) + np.array([30, 20, 18]) * .8 * lash
+        lash = np.exp(-(np.linspace(0, 1, U) / .07) ** 2)[:, None, None]; t = C[i, j]; tone = np.median(t.reshape(-1, 3), 0); t = np.where(np.abs(t - tone).max(-1, keepdims=True) > 55, tone, t); t = gaussian_filter(t, (2, 1, 0)) * (.82 + .12 * np.sin(np.pi * np.linspace(0, 1, U)) ** 2)[:, None, None]; col[oy:oy + U, ox + half_:ox + half_ + U // 2] = t * (1 - .8 * lash) * np.array([1.06, .97, .88]) + np.array([30, 20, 18]) * .8 * lash
         u = np.linspace(0, 1, 15); T = np.stack([tile(0, u * .46 / .88 + (0 if s_ == 'left' else .5) / .88 - .045, np.full(15, k)) for k in v[:, 0]]); sheet(P, T, np.stack([weights(15, [(LID[s_], 1.)])] * 7))
     def dress(P, low, W):
         """The weights of points of the skin. low: whether they belong to the lower lip's side."""
@@ -169,11 +169,11 @@ def main(src, dst, look=None):
     nx = 19; x = mid + half * np.sin(np.linspace(-np.pi / 2, np.pi / 2, nx)) * 1.02; o = opens(x); y0 = lipline(x); z0 = np.interp(x, cut[:, 0], cut[:, 2]); deep = np.array([0, .004, .009, .034, .046, .034, .009, .004, 0]); rise = np.array([0, .0022, .012, .013, 0, -.013, -.012, -.0022, 0]); share = np.array([0, 0, 0, 0, .5, 1, 1, 1, 1])
     tuck = np.where(share < .5, .0009, np.where(share > .5, -.0009, 0))[:, None]; Y = y0 + rise[:, None] * o + tuck; Zz = z0 - .0009 - deep[:, None] * np.maximum(o, .12); Xx = mid + (x - mid) * (1 - .25 * deep[:, None] / .046); P = np.stack([Xx, Y, Zz], -1); rim = np.stack([x, y0, z0], -1); lid_ = weights(nx, [(head, 1.)]); up_, lo_ = dress(rim, np.zeros(nx, bool), lid_), dress(rim, np.ones(nx, bool), lid_); T = np.stack([tile(1, np.linspace(0, 1, nx), np.full(nx, v)) for v in (0, .12, .3, .8, 1, .8, .3, .12, 0)])
     sheet(P, T, np.stack([up_ * (1 - k) + lo_ * k for k in share]), flip=True)
-    u = np.linspace(-1, 1, 15); wide = half * .80
+    u = np.linspace(-1, 1, 15); wide = half * .70
     for upper in (True, False):
         b = wide * (1 if upper else .93); zfront = zlip - (.0060 if upper else .0082); edge = lip0 - (.0030 if upper else .0036); tall = .0105 if upper else .0080; rows = [1, .5, 0]; x = mid + b * np.sin(u * 1.45) / np.sin(1.45); z = zfront - b * .95 * (1 - np.cos(u * 1.45)); P = np.stack([np.stack([x, np.full(15, edge + (1 if upper else -1) * tall * k), z - .0006 * abs(k - .5)], -1) for k in rows])
         sheet(P, np.stack([tile(2, (u + 1) / 2, np.full(15, 1 - k)) for k in rows]), np.stack([weights(15, [(head if upper else JAW, 1.)])] * 3), flip=upper)
-    a = np.linspace(0, np.pi, 9); v = np.linspace(0, 1, 6); tw = half * .55; P = np.stack([np.stack([mid - tw * np.cos(a) * np.sqrt(1 - (k * .92) ** 2 * .75), lip0 - .0085 + .0045 * np.sin(a) * np.sqrt(1 - (k * .95) ** 2), np.full(9, zlip - .034 + .021 * k)], -1) for k in v]); sheet(P, np.stack([tile(3, a / np.pi, np.full(9, k)) for k in v]), np.stack([weights(9, [(JAW, 1.)])] * 6), flip=True)
+    a = np.linspace(0, np.pi, 9); v = np.linspace(0, 1, 6); tw = half * .70; P = np.stack([np.stack([mid - tw * np.cos(a) * np.sqrt(1 - (k * .92) ** 2 * .75), lip0 - .0085 + .0045 * np.sin(a) * np.sqrt(1 - (k * .95) ** 2), np.full(9, zlip - .034 + .021 * k)], -1) for k in v]); sheet(P, np.stack([tile(3, a / np.pi, np.full(9, k)) for k in v]), np.stack([weights(9, [(JAW, 1.)])] * 6), flip=True)
     # what goes with which bone
     for m in meshes.values():
         n = len(m.low); m.W[:n] = dress(m.P[:n], m.low, m.W[:n])
@@ -203,12 +203,18 @@ def main(src, dst, look=None):
     clip('Face_Idle', ts + [12], ls + [{}])
     looks = {}
     hold = lambda called, look_: looks.update({called: look_}) or clip(called, [0, .1, .22, .3, 1], [{}, {k: tuple(.45 * x for x in v) for k, v in look_.items()}, {k: tuple(.95 * x for x in v) for k, v in look_.items()}, look_, look_])
-    hold('Face_Smile', part(.14, corner=(0, 3.2, 3.6, -1.2), cheek=(0, .6, 2.6, 1.0), jaw=(3.2, 0, 0, 0), lip=(0, 0, 1.4, -.6), brow_out=(0, 0, .8, 0)))
-    hold('Face_Worry', part(.1, brow_in=(0, -1.2, 4.2, 0), brow_out=(0, 0, -1.6, 0), corner=(0, -.5, -3.0, 0), lower=(0, 0, .8, .4)))
-    hold('Face_Angry', part(.2, brow_in=(0, -2.4, -3.8, .8), brow_out=(0, 0, 1.6, 0), corner=(0, -1.6, -1.8, 0), lip=(0, 0, .6, .4), cheek=(0, 0, 1.0, .3)))
-    hold('Face_Surprise', {'brow_in': (0, 0, 4.6, 0), 'brow_out': (0, 0, 5.0, 0), 'jaw': (11, 0, 0, 0), 'corner': (0, -2.4, -.6, 0)})
-    hold('Face_A', {'jaw': (13, 0, 0, 0), 'corner': (0, -.5, 0, 0), 'lip': (0, 0, 1.2, 0)}); hold('Face_E', {'jaw': (5.5, 0, 0, 0), 'corner': (0, 2.6, .8, -.8), 'lip': (0, 0, 1.2, 0), 'lower': (0, 0, -1.0, 0)})
-    hold('Face_O', {'jaw': (8, 0, 0, 0), 'corner': (0, -5.0, 0, 2.0), 'lip': (0, 0, .4, 2.2), 'lower': (0, 0, 0, 2.2)}); hold('Face_M', {'corner': (0, -.8, 0, 0), 'lip': (0, 0, -.8, -.8), 'lower': (0, 0, .8, -.8)}); hold('Face_F', {'jaw': (2.5, 0, 0, 0), 'lower': (0, 0, 2.0, -2.2), 'lip': (0, 0, 1.0, .4)})
+    # many are drawn with a smile, and it would stay in every other look: how far the corners lie above the middle, in the moves' own millimeters. Taken back where there is nothing to smile about
+    drawn = float(np.clip((lipline(np.array([mid - half, mid + half])).mean() - lip0) * 1000 * .112 / h, 0, 5)); print(f'drawn with a smile of {drawn:.1f} mm')
+    hold('Face_Smile', part(.22, corner=(0, 4.0, 4.2, -1.4), cheek=(0, .8, 3.6, 1.4), jaw=(3.2, 0, 0, 0), lip=(0, 0, 1.4, -.6), brow_out=(0, 0, 1.2, 0)))
+    hold('Face_Laugh', part(.2, corner=(0, 4.6, 4.8, -1.6), cheek=(0, 1.0, 4.6, 1.8), jaw=(11, 0, 0, 0), lip=(0, 0, 2.0, -.6), brow_in=(0, 0, 1.0, 0), brow_out=(0, 0, 2.0, 0)))
+    hold('Face_Worry', part(.06, brow_in=(0, -2.2, 6.2, .4), brow_out=(0, 0, -2.6, 0), corner=(0, -2.6, -5.0 - drawn, 0), lower=(0, 0, 1.6, .6), jaw=(1.5, 0, 0, 0)))
+    hold('Face_Sad', part(.2, brow_in=(0, -1.6, 6.0, .2), brow_out=(0, 0, -4.2, 0), corner=(0, -1.6, -8.0 - drawn, -.4), cheek=(0, 0, -2.4, -.6), lower=(0, 0, 2.6, 1.8)))
+    hold('Face_Scared', {'brow_in': (0, -2.6, 7.0, .6), 'brow_out': (0, 0, 1.0, 0), 'jaw': (7.5, 0, 0, 0), 'corner': (0, 2.4, -5.4 - drawn, .6), 'lip': (0, 0, 1.6, -.4), 'lower': (0, 0, -.6, -.4), 'cheek': (0, 0, -1.8, -.4)})
+    hold('Face_Angry', part(.2, brow_in=(0, -3.8, -6.6, 1.4), brow_out=(0, -.6, 2.8, 0), corner=(0, -3.4, -7.0 - drawn, .4), lip=(0, 0, .6, 1.0), lower=(0, 0, 2.0, 1.4), cheek=(0, 0, 1.6, .5)))
+    hold('Face_Surprise', {'brow_in': (0, 0, 6.4, 0), 'brow_out': (0, 0, 6.8, 0), 'jaw': (11, 0, 0, 0), 'corner': (0, -8.0, -2.0 - drawn, 1.4), 'lip': (0, 0, 1.4, 1.2), 'lower': (0, 0, 0, 1.2)})
+    one = {k: v if not k.endswith('_r') else (0, 0, 0, 0) for k, v in part(.95).items()}; hold('Face_Wink', {**one, 'cheek_l': (0, 0, 3.4, .8), 'brow_out_l': (0, 0, -1.6, 0), 'brow_in_l': (0, 0, -1.0, 0), 'corner_l': (0, 2.6, 3.4, -1.0), 'brow_out_r': (0, 0, 2.4, 0)})
+    hold('Face_A', {'jaw': (13, 0, 0, 0), 'corner': (0, -1.6, -.4 * drawn, 0), 'lip': (0, 0, 1.2, 0)}); hold('Face_E', {'jaw': (5.5, 0, 0, 0), 'corner': (0, 2.6, .8, -.8), 'lip': (0, 0, 1.2, 0), 'lower': (0, 0, -1.0, 0)})
+    hold('Face_O', {'jaw': (8.5, 0, 0, 0), 'corner': (0, -11.0, -1.0 - drawn, 3.4), 'lip': (0, 0, 1.6, 3.6), 'lower': (0, 0, -1.0, 3.6)}); hold('Face_M', {'corner': (0, -.8, 0, 0), 'lip': (0, 0, -.8, -.8), 'lower': (0, 0, .8, -.8)}); hold('Face_F', {'jaw': (2.5, 0, 0, 0), 'lower': (0, 0, 2.0, -2.2), 'lip': (0, 0, 1.0, .4)})
     # talking without words, 3 seconds that close into a loop: the shapes one after the other, none quite reached, with a breath and a blink
     say = [(0, 0), (.12, 'M'), (.24, 'A'), (.38, 'E'), (.5, 'F'), (.62, 'O'), (.78, 'M'), (.9, 'E'), (1.04, 'A'), (1.2, 'O'), (1.34, 'M'), (1.46, 0), (1.72, 0), (1.84, 'E'), (1.98, 'A'), (2.12, 'M'), (2.24, 'O'), (2.38, 'E'), (2.52, 'F'), (2.64, 'A'), (2.8, 'M'), (3, 0)]
     clip('Face_Talk', [t for t, _ in say], [{} if not k else {b: tuple(.72 * x for x in v) for b, v in looks['Face_' + k].items()} for _, k in say])

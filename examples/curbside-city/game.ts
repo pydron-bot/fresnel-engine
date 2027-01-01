@@ -10144,7 +10144,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       dogPack.update(dt, pPos.x, pPos.z, dogRunners.list, crowdCars.list, crowd.pedestrians, citySurfaceHeight);
-      guests?.update(dt, pPos, onFoot && !boats?.aboard && !playerSwimming && !playerWading);
+      guests?.update(dt, pPos, onFoot && !boats?.aboard && !playerSwimming && !playerWading, playerHealth.health / playerHealth.maxHealth, aimLaserLine.visible);
       seagullFlock.update(simTime, pPos.x, pPos.z, events.startled);
       wildlife.update(
         dt,

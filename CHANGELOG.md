@@ -5,10 +5,11 @@
 ### Play as the dock worker
 
 **To try, off everywhere else:** [Port Sterling as the dock worker](https://deeek.org/fresnel-engine/curbside-city/index.html?map=sterling&visit=1&me=worker)
-- The worker carved from our own drawings is the player. He walks, runs, aims, falls and gets into cars with the game's own moves, and his face stays alive.
+- The worker carved from our own drawings is the player. He walks, runs, aims, falls and gets into cars with the game's own moves, and his face stays alive: angry while he aims, scared when he is hit or badly hurt.
 
 **Carved models**
 - `scripts/lathe/ours.py` gives a carved person the engine's 18 bones in place of Bloodlathe's 65, and keeps the bones of the face. `moves.ts` then adds the engine's 26 standard moves, made for the length of these legs and arms. Foot placement, hands on a wheel and falls work without further files.
+- `face.py` knows four more looks, laughing, winking, sad and scared, and the angry and worried ones are far stronger. A smile that was drawn into the face is taken out where it doesn't belong.
 - `soles.py` measures how each move stands on the ground.
 - `stages.mjs` makes two lighter stages of a carved model: about 6,000 triangles for the middle distance, and a flat card for far away. No game picks them by itself yet. Pictures at 2, 8 and 25 meters: `docs/lathe/stages/`.
 

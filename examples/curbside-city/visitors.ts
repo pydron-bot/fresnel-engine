@@ -87,13 +87,16 @@ export function inOnePiece(model: Object3D): Mesh {
 
 /** Somebody to play as: new copies of the body, or of its bones alone, with the moves that fit it. */
 export class Figure {
-  private face?: AnimationMixer;
+  private face?: Mover;
+  private hurt = 0;
+  private health = 1;
   constructor(private readonly scene: Object3D, readonly clips: AnimationClip[]) {}
   body(): Object3D {
-    const body = clone(this.scene), idle = this.clips.find((c) => c.name === 'Face_Idle');
-    this.face?.stopAllAction();
-    this.face = new AnimationMixer(body);
-    if (idle) this.face.clipAction(idle).play();
+    const body = clone(this.scene);
+    // the mover turns only its own, empty group: the body belongs to the game
+    this.face = new Mover(body, this.clips.filter((c) => c.name.startsWith('Face_')), { x: 0, z: 0 }, 0);
+    body.removeFromParent();
+    this.face.look('Face_Idle');
     return body;
   }
   bones(): Object3D {
@@ -102,8 +105,13 @@ export class Figure {
     for (const o of drawn) o.removeFromParent();
     return bones;
   }
-  update(dt: number) {
-    this.face?.update(dt);
+  /** `health`: 0 to 1. Every hit frightens him for a while, and below a third he stays frightened. */
+  update(dt: number, health = 1, aiming = false) {
+    if (health < this.health - 0.01) this.hurt = 1.6;
+    this.health = health;
+    this.hurt = Math.max(0, this.hurt - dt);
+    this.face?.look(this.hurt || health < 0.34 ? 'Face_Scared' : aiming ? 'Face_Angry' : 'Face_Idle');
+    this.face?.update(dt, () => 0);
   }
 }
 
@@ -150,9 +158,9 @@ export async function inviteVisitors(scene: Scene, height: Height, me?: string |
     worker, pet, figure,
     /** Where the cannon stands in the way. */
     cannon: { x: (stands.min.x + stands.max.x) / 2, z: (stands.min.z + stands.max.z) / 2, wide: stands.max.x - stands.min.x, deep: stands.max.z - stands.min.z, tall: stands.max.y - stands.min.y },
-    /** `you`: where the player is. `onFoot`: on dry land, so that one can be walked up to. */
-    update(dt: number, you: Spot, onFoot: boolean) {
-      figure?.update(dt);
+    /** `you`: where the player is. `onFoot`: on dry land, so that one can be walked up to. `health` (0 to 1) and `aiming` show in the player's face. */
+    update(dt: number, you: Spot, onFoot: boolean, health: number, aiming: boolean) {
+      figure?.update(dt, health, aiming);
       all.visible = far(you, ROUND[0]!) < 160;
       if (!all.visible) return;
       // the worker walks his round, and stops for a word with whoever comes up to him
