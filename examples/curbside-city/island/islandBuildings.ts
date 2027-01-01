@@ -744,10 +744,8 @@ function signAtlas(rows: number): THREE.CanvasTexture {
     t.colorSpace = THREE.SRGBColorSpace;
     t.minFilter = THREE.LinearFilter;
     t.generateMipmaps = false;
-    t.userData.immutable = true;
     return t;
   });
-  tex.userData.immutable = true;
   return tex;
 }
 

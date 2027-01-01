@@ -25,7 +25,7 @@ What is in the folder:
 | Folder or file | What it holds |
 | --- | --- |
 | `src` | `main.ts`, the game at its first step. You write here. |
-| `steps` | The game after each of its ten steps. Copy the contents of one into `src/main.ts` to play it. Keep the files in `steps` intact. The build checks those files too. |
+| `steps` | The game after each of its ten steps. Copy the contents of one into `main.ts` in your `src` folder to play it. Keep the files in `steps` intact. The build checks those files too. |
 | `public` | The walker's model and the icons. |
 | `online` | Three files for the last lesson. |
 | `vendor` | The engine, packed in one file. |

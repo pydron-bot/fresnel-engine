@@ -22,7 +22,7 @@ function chain(inner: number) {
     _pipelines: { getForRender(ro: { object: { name: string } }) { built.push(ro.object.name); } },
   };
   const pipeline: any = Object.assign(Object.create(GamePipeline.prototype), {
-    advanceNodeFrame() {}, renderInternal() { renderer._renderObjectDirect(objects[0], { name: 'quad' }); },
+    advanceNodeFrame() {}, async rebuildInSteps() {}, renderInternal() { renderer._renderObjectDirect(objects[0], { name: 'quad' }); },
   });
   Object.defineProperty(pipeline, 'renderer', { value: renderer });
   return { built, pipeline, record: (ms: number, settled: WeakSet<object>) => pipeline.recordFrame([], ms, settled) as boolean };
@@ -157,7 +157,8 @@ describe('getting a world ready before play', () => {
     for (const map of [road, sand, signs]) scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial({ map })));
     class Objects { _renderObjects = new Set(); get = renderer._objects.get; dispose() {} }
     class Empty { dispose() {} }
-    Object.assign(renderer.backend, { updateTexture() {} });
+    const sent = new Map<THREE.Texture, { version: number }>();
+    Object.assign(renderer.backend, { updateTexture: (t: THREE.Texture) => void sent.set(t, { version: t.version }), has: (t: THREE.Texture) => sent.has(t), get: (t: THREE.Texture) => sent.get(t) });
     Object.assign(renderer, {
       _objects: new Objects(), _renderContexts: new Empty(), _renderLists: new Empty(),
       _textures: { updateTexture: (t: THREE.Texture) => renderer.backend.updateTexture(t), updateRenderTarget() {} },

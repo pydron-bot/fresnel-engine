@@ -1508,45 +1508,20 @@ export class GamePipeline {
         const backend = this.renderer.backend as { has?(k: object): boolean; get?(k: object): { version?: number } } | undefined;
         for (const map of maps) {
           if (this.disposed) break;
-          if (paced && backend?.has?.(map) && backend.get?.(map)?.version === map.version) continue;
-          const nextBytes = bytesOfPicture(map as { image?: unknown });
-          if (!paced && bytes > 0 && bytes + nextBytes > PICTURE_BYTES_AT_ONCE) {
+          // (One that is there already costs nothing, but is still said to be this world's too: it may outlive the other.)
+          const there = !!backend?.has?.(map) && backend.get?.(map)?.version === map.version;
+          const nextBytes = there ? 0 : bytesOfPicture(map as { image?: unknown });
+          if (paced && bytes > 0 && bytes + nextBytes > PICTURE_BYTES_AT_ONCE) {
             await yieldNow('its pictures, to the GPU');
             since = performanceNow();
             bytes = 0;
           }
-          let bitmap: ImageBitmap | null = null;
-          const rawImg = map.image as (HTMLImageElement | HTMLCanvasElement | OffscreenCanvas | undefined);
-          // (WebGL doesn't turn an ImageBitmap the right way up: it has the picture itself.)
-          if (paced && this.isWebGPU && typeof createImageBitmap === 'function' && rawImg) {
-            const isImgEl = typeof (rawImg as HTMLImageElement).naturalWidth === 'number'
-              && (rawImg as HTMLImageElement).complete !== false
-              && (rawImg as HTMLImageElement).naturalWidth > 0;
-            const isOffscreen = typeof OffscreenCanvas !== 'undefined' && rawImg instanceof OffscreenCanvas
-              && rawImg.width > 0 && rawImg.height > 0;
-            const isStaticCanvas = map.userData?.immutable === true
-              && typeof HTMLCanvasElement !== 'undefined' && rawImg instanceof HTMLCanvasElement
-              && rawImg.width > 0 && rawImg.height > 0;
-            if (isImgEl || isOffscreen || isStaticCanvas) {
-              bitmap = await createImageBitmap(rawImg as ImageBitmapSource, { premultiplyAlpha: 'none' }).catch(() => null);
-              if (this.disposed) {
-                bitmap?.close();
-                break;
-              }
-            }
-          }
           // (In this world: noted as the other's too, they would stay on the GPU when this one is dropped.)
-          const origImg = map.image;
-          if (bitmap) map.image = bitmap;
+          const tu = performanceNow();
           try { this.inWorld(() => this.renderer.initTexture?.(map)); } catch { /* It goes up when it is first drawn. */ }
-          finally {
-            if (bitmap) {
-              map.image = origImg;
-              bitmap.close();
-            }
-          }
+          const took = performanceNow() - tu;
           bytes += nextBytes;
-          if (!paced && performanceNow() - since < sliceMs) continue;
+          if (performanceNow() - since < sliceMs && (!paced || (bytes < PICTURE_BYTES_AT_ONCE && took < 3))) continue;
           await yieldNow('its pictures, to the GPU');
           if (!opts.pace) await this.graphicsCaughtUp();
           since = performanceNow();

@@ -2371,6 +2371,7 @@
       "buildPbrLibraryAsync": "fresnel-engine/webgpu",
       "buildPlazaTriangleBvh": "fresnel-engine/webgpu",
       "buildPost": "fresnel-engine/webgpu",
+      "buildPostSteps": "fresnel-engine/webgpu",
       "buildProbe": "fresnel-engine/webgpu",
       "buildQuadtreeTerrain": "fresnel-engine/webgpu",
       "buildShrubGeometry": "fresnel-engine/webgpu",

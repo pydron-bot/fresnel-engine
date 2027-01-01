@@ -67,11 +67,7 @@ describe('Job 368: arrive-in-steps invariants', () => {
     const nextPlace = readFileSync(resolve(root, 'examples/curbside-city/travel/nextPlace.ts'), 'utf8');
     expect(nextPlace).toContain('frameBase + i * (1000 / 60)');
 
-    const veh = readFileSync(resolve(root, 'src/assets/vehicleGlb.ts'), 'utf8');
-    expect(veh).toContain('t.userData.immutable = true');
-
     const pipeline = readFileSync(resolve(root, 'src/webgpu/game/gamePipeline.ts'), 'utf8');
-    expect(pipeline).toContain('createImageBitmap(rawImg as ImageBitmapSource)');
-    expect(pipeline).toContain("if (!paced && performanceNow() - since < sliceMs) continue;");
+    expect(pipeline).toContain('await this.rebuildInSteps(yieldNow)');
   });
 });
