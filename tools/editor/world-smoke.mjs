@@ -157,8 +157,11 @@ try {
   await touch('touchStart', c);
   await touch('touchMove', { x: c.x + 20, y: c.y });
   await touch('touchEnd');
-  await page.tap('#save');
+  // Let this stroke's autosave be the only attempt. On slow frames a second
+  // Save tap can arrive after the injected failure, committing the retry.
   await page.waitForFunction(() => document.getElementById('msg')?.textContent.includes('Save interrupted'), null, {timeout: 12000});
+  assert.equal(await w(page, () => window.__world.doc.manifest.generation), gen0, 'no retry before the crash');
+  assert.ok(await w(page, () => window.__world.doc.dirtyKeys().length), 'interrupted edit still dirty');
   // Kill the renderer like a crash or a killed tab: no pagehide, so no retry.
   const settle = (p) => Promise.race([p.catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   await settle(cdp.send('Page.crash'));
