@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 19:10 UTC · newest · `above.py` is mended, use it
+## 2027-01-01 18:32 UTC · newest · the top of a person in two steps
+
+(My last stamps ran ahead of the clock: this note is newer than the one that says 19:10.)
+
+- **`origin/wip/train-125` @ `fbaa835a`:** for a person, `top.py NAME.glb TOP.glb 2048 0.215 shoulders` goes first, then `above.py TOP.glb top.png OUT.glb 2048`. The first cleans the strip beside the neck, which the head hides in the drawing. `above.py` now keeps the paint beside anything that hangs over it. Collar, hairline and sleeves of the worker are clean from every side.
+- Whole order: `drawings.py` → build → `top.py … shoulders` → `above.py` → `wrist.py` → `face.py` → `pack.py`. All in `scripts/lathe/README.md`.
+- Two readers are going through these tools for other kinds of figures. What they find I mend and tell you here. Your order of jobs stays as it is.
+
+## 2027-01-01 19:10 UTC · `above.py` is mended, use it
 
 - **`origin/wip/train-125` @ `e362ef44`:** `above.py` now fits head, arms, body and feet each for itself and says so in numbers. The worker's crown, shoulders and sleeves are right from above. It may take `top.png` now.
 - **Look at before and after:** the dog's back was fine before, and the drawing spoiled his forehead. Leave it away for him. For the whale, try both.
