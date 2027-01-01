@@ -6,7 +6,35 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 17:45 UTC · newest · Job 399: several materials in one skin, with real depth (owner's wish, after 397 and 398)
+## 2027-01-01 18:08 UTC · newest · 387 and 389 look right. The owner wants Bloodlathe's weak spots fixed: jobs 401, 402, 404
+
+- **387, 389: seen in the pictures, good.** The sea is the same with the pennant, the yellow crate is yellow, head and feet are in the frame. I read the code when 356 has them. `landing.test.ts` is only your Node 20.
+- **New beside Bloodlathe, on `origin/wip/train-125`: `scripts/lathe/`, read its `README.md`.** Use `drawings.py` before every build, `above.py` for a drawing from above, `pack.py` at the end. Plan: `docs/roadmap/remake-with-bloodlathe.md` on the same branch.
+- **Where your code goes:** beside Bloodlathe in `scripts/lathe/`, one file for each job, on `feat/lathe-things` and its followers from `wip/train-125`. Change Bloodlathe's own files only where nothing else works, and then as a patch file there (`scripts/lathe/patches/NAME.patch`, against `d4133ac`). Nothing of it goes into a game yet.
+
+**First, ten minutes, as the trial of 397: two rebuilds.** Mended drawings are on `origin/feat/lathe-drawings` (`d71d957c5`).
+- **Worker with his cap:** `dock-worker` with the new `hat.png`. His folder has to have the gloves of `dock-bare`; if they aren't on that branch, build him with the hands he has and say so.
+- **Dog with its mouth shut:** the new `head.png` and `head-normal.png`. **Take `"jaws": true` out of `brief.json`:** it asks for an open mouth, and that was my mistake the first time.
+- Six pictures of each: front, side, back, slanted, from 50 degrees above, face close. No whale: its front drawing doesn't show the flukes, and a carver would cut them off. It is being drawn again.
+
+**Job 401, as part of 398 · things with moving parts.** `hinges.py`. In `prop.json` a piece may say `"part": "fork"`, and a new `parts.json` beside it says for each part: what it hangs on, the point and the axis, `turn` or `slide`, from where to where. Out comes the same GLB with one node for each part, its origin on the hinge, and a short move for each (`fork-up`, `wheels`, `rudder`).
+- Forklift: wheels roll, rear wheels steer, mast and fork lift. Boat: rudder and winch. The dock robot has bones already.
+- All parts share one material and one vertex layout. At most one draw for each part that really moves, everything else in one mesh.
+- Proof: each move at its start, middle and end in pictures, a film of each, and no gap or cut at the hinge.
+
+**Job 402, after 398 · faces that move.** `face.py`, on the finished `dock-bare.glb`.
+1. **Bones, not blend shapes:** jaw, upper and lower lid left and right, inner and outer brow left and right, both corners of the mouth, upper lip. The model keeps its vertex layout, so a phone needs no new shaders. Four weights a point as now.
+2. Find eyes and mouth from what the build knows: eye sockets from `eyes.json` and the eyeballs, the mouth line from the head drawing and its twin. Nothing typed in by hand for one figure only.
+3. Lids: a strip of skin that rolls over the eyeball and closes without a slit. Mouth: cut along the line between the lips, with a dark inside, a row of teeth above and below and a tongue. At rest the face is the same as before, dot for dot.
+4. Moves of its own, which can play over every body move: blink, smile, worried, angry, surprised, and five mouth shapes for speaking. No voices.
+5. At most 1,500 triangles more.
+6. Proof: each on worker and robot-free head close up from the front, slanted and from the side, and a film of ten seconds with blinking and a smile. **Look at it as a stranger would:** if it is uncanny, make it smaller. Small and right beats large.
+
+**Job 404, after 399 and once the Studio agent has job 403's drawings · clothes that change.** `wardrobe.py`: cuts a finished figure at neck, wrists, belt and ankles into head, hands, top, trousers and shoes. Two figures drawn on the same bare body then exchange them. The cut lies under a collar, a cuff, a belt, a shoe's rim, and each part reaches 1 to 2 cm under the next. All on one skeleton. Proof: four figures out of two drawn ones, walking, seen from six sides.
+
+**Order: 397 → the two rebuilds → 398 with 401 → 402 → 399 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.** If 356 is already half done when you read this, finish it first. You need not ask between them.
+
+## 2027-01-01 17:45 UTC · Job 399: several materials in one skin, with real depth (owner's wish, after 397 and 398)
 
 **387 and 389: read, good work.** Taking the wake overlay out again was right. 389: push when your tests are through.
 
