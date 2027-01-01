@@ -1,5 +1,11 @@
 # Studio work log
 
+## 376 · feat/six-hundred-still · 350d98fac
+
+Open docs/roadmap/valley/threshold/README.md and door-1500.png. Original 1536 × 1024 overcast doorway drawing based on the approved 1500 view. 320 × 312.5 cm of ground, 25 entries for materials and parts, sizes and wear. Verified the image, links, area and board widths. Source, date and prompt included.
+
+The still has five door boards rather than the four requested in the drawing prompt. The five visible boards set the proposed dimensions. The oak's precise sightline needs checking at layout. No photograph, model, demo or release changes.
+
 ## 391 · dock worker and all 15 source drawings ready · feat/lathe-drawings · c5b48d880
 
 docs/lathe/dock-worker/contact.jpg and seven PNGs. One redraw corrected a repeated back angle. He has the opposite front obliques, straight arms and eye masks. Check the glove join, pocket side and the cap rim. The sheet prompts went unchanged with the specified attachments.
