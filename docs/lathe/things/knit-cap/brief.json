@@ -1,0 +1,11 @@
+{
+  "name": "knit-cap",
+  "place": "crown",
+  "units": "m",
+  "size": {
+    "width": 0.212,
+    "height": 0.19,
+    "depth": 0.217
+  },
+  "material": "Burnt orange rib-knit wool"
+}
