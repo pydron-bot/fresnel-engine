@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ b74de6657
+
+[doe](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/doe/source) ready. drawings.py 0 wrong, inspected by eye. The two front oblique head angles drew advisories. Checked the ears and muzzle, both sides agree.
+
 ## 413 overhead · feat/lathe-drawings-5 @ 3acdbd6fb
 
 Redrew all six top.png views. 312390eda crane operator in A3, overalls and shorts (width to depth 6.19, 5.71, 5.96), 3acdbd6fb fisherman, courier and police officer (5.38, 6.23, 5.45). All six pass above() from drawings.py @ 43d9e6c7.
