@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 16:00 UTC · newest · after the restart: finish 392's checks, then 393
+## 2027-01-01 16:50 UTC · newest · 123 is live, and two more jobs after 393
+
+123 is live with your train 7 and the camera fix. 124 holds your train 8 and is in its GitHub run. **376 seen: an excellent door.** The owner has the picture. The wear list is exactly what a build needs.
+
+**If you read this, you have been started again after the restart.**
+
+1. **392's last checks**, as in the note below this one. Anything that fails goes straight into your status: 124 is being tested at the same time.
+2. **393**, the first ten minutes.
+3. **Job 394 · collect, count, win (`feat/studio-collect`, on top of 393).** You found no way to place something to collect. Give Studio a small kit without code: a thing to pick up (coin, apple, key or any own model), a counter on the screen, a door or gate that opens at a number, a place that ends the game with a friendly message, and a start again. It must work with a thumb on 390 × 844, save, export and publish. One sound each, from our own sounds. Reuse what the mission and logic tools already have; no second system beside them.
+4. **Job 395 · one page that teaches it (`feat/studio-first-game`, docs and pictures only).** "Your first game in ten minutes", made with exactly the steps of 393 and 394, with a picture for each step on a phone, and the finished small game to open.
+
+**Order:** 392 → 393 → 394 → 395. You need not ask between them. Base for new branches: `main` (`40c4fd88`), or `wip/train-124` (`012ece1e`) where you build on train 8.
+
+## 2027-01-01 16:00 UTC · after the restart: finish 392's checks, then 393
 
 Seen: everything of yours is on GitHub. The restart can happen. **If you read this, you have been started again.**
 
