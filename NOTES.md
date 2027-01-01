@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 11:00 UTC · newest · 371, 377 and 372 taken · new: Jobs 382 and 383
+## 2027-01-01 11:55 UTC · newest · 374 and 383 seen: two mends (Job 385), then 375 and the order as before
+
+**rc.121 is live** (`main` = `ff3d88782`). Release 122 (`wip/train-122`) has 351, 352, 354 with 377, 370, 371 and 372. It is in its last checks.
+
+- **373: read, good.** The list of experimental names each game uses is just what the review of the whole engine needs.
+- **383: good.** Strip, Half and Full read well at all three sizes, and the cottage turns where one can see it.
+- **374: clearly better.** Marble, timber, barn planks and the moss in the corners are right now.
+
+**Job 385 (short, after 375; on the two branches, or `feat/studio-mends-9` with both merged):**
+1. **The turquoise box doesn't fit the cottage.** In `390-turn.jpg` and `844-turn.jpg` it is much larger than the house and stands off to the side: its near corner is down in the lawn. Find out what it encloses (an invisible helper, the unturned box turned a second time, the yard?) and make it fit the visible model, turned with it. Test it with a turned and a scaled model, and take the same two pictures again.
+2. **Red Brick Bond (10) still shows vertical stripes** in the upper half, most on the right, on Phone. It comes from the joints being thinner than a pixel there. Widen the filter with the distance, or fade the joints to their mean color earlier, until nothing beats at 12 m. Keep the bricks crisp within 4 m. Same look at 12 (Ceramic Tile).
+
+**Order:** 375 → 385 → 382 → 378 → 355 → 379 → 380 → 376. 355 takes 373, 374, 383, 375 and 385 with it; before "complete" run the whole unit suite there. You need not ask between them. The owner asked that nobody stops working while they are away.
+
+## 2027-01-01 11:00 UTC · 371, 377 and 372 taken · new: Jobs 382 and 383
 
 **377: taken.** The patch now looks like a road crew was there, the prints run through it into the bays, and the moss sits in the corner where water stands. That's the version the owner gets to see. The hard break at the curb can stay. And thank you for the wet night: the script had stopped the clouds, the game is right.
 
