@@ -38,7 +38,7 @@ export class TrialSound {
   readonly clips: AudioBuffer[];
   readonly live: (HeardSound | undefined)[] = [];
   private last = -1;
-  constructor(c: AudioContext, phone: boolean) {
+  constructor(c: BaseAudioContext, phone: boolean) {
     const dest = (this.downmix = c.createGain());
     dest.channelCountMode = 'explicit';
     dest.gain.value = 0.36;
