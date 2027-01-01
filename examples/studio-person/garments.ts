@@ -238,13 +238,16 @@ export function tailor(cut: Cut, phone: boolean) {
         const wrinkle = 1.8 * Math.sin(j * 2 + a * 4) * Math.min(1, j / 4);
         const upper = sign === 1 ? 'upperArmL' : 'upperArmR',
           lower = sign === 1 ? 'lowerArmL' : 'lowerArmR';
+        // The high part of the cap rides with the clavicle. Only
+        // the underside follows the full rotation at this ring.
+        const transfer = j === 2 ? 0.56 - 0.4 * smooth(Math.sin(a), 0, 1) : [0, 0.14, 0, 0.95][j];
         return point(
           sign * (x + (w + wrinkle + (j > 1 ? ease : 0)) * Math.sin(a)),
           y + (rise + (j < 3 ? ease : 0)) * Math.sin(a),
           -6 + (d + wrinkle + ease) * Math.cos(a),
           coat ? teal : moss,
           j === 10 ? 0.64 : (j === 1 ? 0.8 : 0.96) + 0.04 * (wrinkle + ease),
-          j < 4 ? ['chest', upper, [0, 0.14, 0.56, 0.95][j]] : [upper, lower, 1 - smooth(y, 971, 1151)],
+          j < 4 ? ['chest', upper, transfer] : [upper, lower, 1 - smooth(y, 971, 1151)],
         );
       },
       sign < 0,
@@ -313,12 +316,14 @@ export function tailor(cut: Cut, phone: boolean) {
   const position = mesh.geometry.attributes.position;
   const shoulder: [number, number, number][] = [];
   for (let i = 0; i < position.count; i++) {
-    if (weights[i][1] !== 'chest') continue;
+    const [, bone, blend] = weights[i];
+    const cap = bone === 'upperArmL' && blend > 0 && blend < 0.56;
+    if (!cap && bone !== 'chest') continue;
     const x = position.getX(i);
     const y = position.getY(i);
     if (x <= 0.068 || y <= 1.11) continue;
     const pull = smooth(x, 0.068, 0.18) * smooth(y, 1.11, 1.375);
-    shoulder.push([i, y, 0.052 * pull]);
+    shoulder.push([i, y, (cap ? 0.052 : 0.042) * pull]);
   }
   let lifted = false;
   function lift(raised: boolean) {
