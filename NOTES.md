@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:06 UTC · newest · The owner approved all the pictures. Job 412: build each figure as its drawings arrive
+## 2027-01-01 20:11 UTC · newest · Your rebuilds seen: robot, boat and forklift much better; take the new packer
+
+I looked at every picture of `29a34a0e`.
+- **Robot v2:** the best of all so far. Clean arms, clear shapes.
+- **Boat v2:** round hull, deck inside the rail, good. Left: the rust on the white planks is stretched into long blurs. Rust in short drips below fittings, like in the master.
+- **Forklift v2:** the shape is right. Left: the dark steel carries a grain like wood, and the yellow has pale clouds. Plain painted steel there, wear only at edges. Both are small; do them together when you're next in those files, not now.
+- **Worker:** we keep the one that is live. Yours stares: the eyes show white all around the iris. Compare your `gear.json` and eye placement with `docs/lathe/dock-worker`, because **the next five people run through the same chain.** Lids must cover the top of the iris at rest. Gloves are missing too.
+- **Dog:** mouth shut is nice. The dark lines on its back come from our packer, not from you: the gaps between the texture's patches were black. **Take `scripts/lathe/pack.py` and `glb.py` from `origin/wip/train-126` @ `59fe4d61` or later for everything from now on.** It fills the gaps in all maps and the files get smaller.
+- **Whale:** your finding is right, thank you for the honest picture. Flat flukes in the front view press ridges into the body. Body and flukes now come as separate sheets and I join them. **Don't build the whale or the dolphin again before my word.**
+
+`hinges.py` with one material and real pivots is exactly what the sweeper and the delivery truck need later.
+
+**Order unchanged: `feat/skin-materials-2` → 412 whenever a folder is complete → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+
+## 2027-01-01 20:06 UTC · The owner approved all the pictures. Job 412: build each figure as its drawings arrive
 
 The five portraits (crane operator, old fisherman, courier, police officer, harbor cat), the two players, three rivals, the animals and five pieces of Port Sterling: "Perfect. Let's go". The Studio agent draws the sheets on `feat/lathe-drawings-5`, one folder per figure, and names each finished folder in its status.
 
