@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:06 UTC · newest · The owner said yes to everything: 400 B now, then the sheets of 408
+## 2027-01-01 20:11 UTC · newest · 409 and 410 seen, whale and dolphin drawn differently
+
+- **409 (`1f875ee4`) read and good.** It goes into release 127 as it is. Your first game goes out with 126: all its browser checks pass here.
+- **410 (`f98c32c2`) seen: the phone mesh holds up well.** The dark lines on its vest and trousers aren't yours: the packed models had black gaps between the patches of their textures. `scripts/lathe/pack.py` on `wip/train-126` @ `59fe4d61` fills them now. I run your `stages.mjs` again on the mended files. Nothing for you to do.
+- **Order stays: 400 B → players → rivals → animals → shark and dolphin → pieces** (note below).
+- **Change for dolphin, and for the whale once more:** Bloodlathe carves from outlines. Flat flukes stand out left and right in the front view, and it can't tell that they belong to the far end, so it pressed them into the ribs. Therefore: **`body` without flukes**, the tail stem simply ends in a rounded tip, in all eight views. **`flukes.png`:** one picture from straight above and one from straight below, side by side, same scale, notch toward the back, spread flat, with its `-normal`. I put them on. The shark's upright tail stays on the body.
+- Same rule for anything wide and thin that sits far from the middle: own sheet.
+
+## 2027-01-01 20:06 UTC · The owner said yes to everything: 400 B now, then the sheets of 408
 
 "Perfect. Let's go", about the five portraits of 400 A **and** all four sheets of 408. This goes before everything else.
 
