@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 331 Pushed (`feat/pmrem-single-copy`) · Working Job 318 (`feat/lean-road-shader`)
+
+- **Job 331 (`feat/pmrem-single-copy`):**
+  - Explained why 3 cubetargets existed in `three` r188 ([j331_pmrem.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/pmrem-single-copy/docs/proof/j331/j331_pmrem.md)): `CheckedEnvironment.live` (`scene.environment`, mandatory), `CheckedEnvironment.spare` (staging target for stepped bakes & NaN/Inf check, needed during a bake), and `PMREMGenerator._sourceTarget` (9 mips + depth cubemap, held forever even when idle).
+  - Safely releases both `EnvironmentBake`'s `_sourceTarget` (keeping compiled GGX/integration materials cached, guarded by `bakeSeq`) and `CheckedEnvironment`'s idle `spare` **only after `gpuIdle(renderer)` resolves** (plus null-safe `(renderer.backend ?? {})` in `gpuIdle.ts`).
+  - **Verified on P1000 (Curbside City phone WebGPU, not an iPhone):** live `256×256×6 rgba16float` cubetargets dropped **`2 → 1` (`8 → 4 MiB` color-only; `_sourceTarget` `9 mips` + depth destroyed)**, **`0` WebGPU/console errors**, visually identical screenshots, `21/21` unit tests PASS, `typecheck` PASS.
+- **Working now:** **Job 318 (`feat/lean-road-shader`, `/home/dmw/dev/fresnel-wt/j309-shader-pace`)** — book ids `63, 65, 41, 21, 81`. Turning `worldFbmFn` into a real WGSL function (`feWorldFbm`) in `src/world/worldLight.ts` to eliminate repeated inline 3-octave expansions across all 5 shaders (`id=81` had `52×` `feWorldNoiseUv`).
+
 ## 2027-01-01 — Job 330 Pushed (`feat/lag-other-games` @ `67d3ae0c6`) · Verifying Job 331 (`feat/pmrem-single-copy`)
 
 - **Job 330 (`feat/lag-other-games` @ `67d3ae0c6`, zero visual change, `typecheck` PASS, `23/23` targeted tests PASS):**
