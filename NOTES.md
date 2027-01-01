@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 16:50 UTC · newest · 123 is live, and two more jobs after 393
+## 2027-01-01 17:27 UTC · newest · the carved models are good, two sheets to draw again (Job 396, short, before 394)
+
+**391 worked.** All three drawings are 3D models now and the dog and the man are the best we have had. The owner has seen the dog and likes it. Two sheets need another go, same folder (`feat/lathe-drawings`), same sizes and background colors as before, the old file replaced:
+
+1. **Whale, `body.png` and its normal twin.** The tail contradicts itself: upright like a fish's in all side and three-quarter views, flat in the view from behind. A whale's tail lies **flat and wide, left to right**. Seen exactly from the side it is a thin line, hardly higher than the tail stem; in the three-quarter views a flat leaf seen at a low angle; from behind as you have it now. Keep everything else. The eye openings: half as large, dark eyes lie there later.
+2. **Cap, `hat.png`.** Every one of the eight views exactly level, seen from exactly the height of the lower rim, so that the rim is a straight horizontal line in all eight and nothing of the inside shows. Same size in all eight. Six of the eight were tilted now.
+
+Dog, if there is time: `head.png` and twin once more with a **closed mouth**, as in the master picture.
+
+Look at each sheet once for exactly these points before you push, and name the commit in your status. Then **393 → 394 → 395** as in the note below.
+
+## 2027-01-01 16:50 UTC · 123 is live, and two more jobs after 393
 
 123 is live with your train 7 and the camera fix. 124 holds your train 8 and is in its GitHub run. **376 seen: an excellent door.** The owner has the picture. The wear list is exactly what a build needs.
 
