@@ -23,6 +23,17 @@ async function run(phone) {
   const page = await context.newPage(),
     errors = [];
   page.setDefaultTimeout(45000);
+  const webgl = process.argv.includes('--webgl');
+  if (webgl)
+    await page.addInitScript(() => {
+      if (!location.pathname.endsWith('/studio/shell.html')) return;
+      const url = new URL(location.href);
+      url.searchParams.set('backend', 'webgl');
+      history.replaceState(history.state, '', url);
+    });
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.status() + ' ' + new URL(r.url()).pathname);
+  });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error' || /device lost/i.test(m.text())) errors.push(m.text().slice(0, 150));
@@ -78,6 +89,9 @@ async function run(phone) {
     await btn('Create');
     await btn('Edit in Studio');
     await ready();
+    const actual = await page.locator('#backend').textContent();
+    if (webgl || process.argv.includes('--webgpu')) assert.equal(actual, webgl ? 'WebGL 2' : 'WebGPU');
+    console.log(page.viewportSize().width, actual);
     await act('#new');
     await choose('Blank scene');
     await btn('Create');

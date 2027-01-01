@@ -2,24 +2,38 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
-const host = await createServer({
-  cacheDir: 'node_modules/.vite-tray',
-  logLevel: 'error',
-  server: { host: '127.0.0.1', port: 0, hmr: false },
-});
+const prod = process.argv.includes('--preview');
+const host = prod
+  ? await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  : await createServer({
+      cacheDir: 'node_modules/.vite-tray',
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, hmr: false },
+    });
 const out = process.env.ROADMAP_SHOTS;
 if (out) mkdirSync(out, { recursive: true });
 let browser;
 try {
-  await host.listen();
+  if (!prod) await host.listen();
   browser = await launchGpuBrowser();
   const context = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   page.setDefaultTimeout(45000);
   const errors = [];
+  const webgl = process.argv.includes('--webgl');
+  if (webgl)
+    await page.addInitScript(() => {
+      if (!location.pathname.endsWith('/studio/shell.html')) return;
+      const url = new URL(location.href);
+      url.searchParams.set('backend', 'webgl');
+      history.replaceState(history.state, '', url);
+    });
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.status() + ' ' + new URL(r.url()).pathname);
+  });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error' || /device lost/i.test(m.text())) errors.push(m.text().slice(0, 170));
@@ -59,6 +73,9 @@ try {
     await button('Create');
     await button('Edit in Studio');
     await ready();
+    const actual = await page.locator('#backend').textContent();
+    if (webgl || process.argv.includes('--webgpu')) assert.equal(actual, webgl ? 'WebGL 2' : 'WebGPU');
+    console.log(page.viewportSize().width, actual);
     await tap('#new');
     await choice('Blank scene');
     await button('Create');
@@ -144,5 +161,6 @@ try {
   }
 } finally {
   await browser?.close();
-  await host.close();
+  if (prod) host.httpServer.close();
+  else await host.close();
 }
