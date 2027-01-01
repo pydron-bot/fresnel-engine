@@ -87,6 +87,7 @@ try {
           .update(readFileSync(join('dist-demo/features', slug, 'index.html')))
           .update(
             JSON.stringify([
+              'frame-counts-1',
               width,
               height,
               version,
@@ -117,7 +118,7 @@ try {
         if (resume && existsSync(checkpoint)) {
           const cached = JSON.parse(readFileSync(checkpoint, 'utf8'));
           if (cached.buildKey === buildKey) {
-            save(Buffer.from(cached.data, 'base64'), cached.sample, {});
+            save(Buffer.from(cached.data, 'base64'), cached.sample, cached.reading);
             console.log(slug, tier, key, 'resumed');
             continue;
           }
@@ -200,9 +201,15 @@ try {
             )
               throw Error('Hardware WebGPU required');
           }
-          const reading = publish || process.argv.includes('--time') ? await run('test') : {};
+          // Software previews can describe the work in the exact captured frame.
+          // Keep the hardware-only publishing path and all clock readings separate.
+          const { backend, resolution, draws, triangles, memory, shaders } = photo;
+          const reading =
+            publish || process.argv.includes('--time')
+              ? await run('test')
+              : { backend, resolution, draws, triangles, memory, shaders };
           save(buffer, sample, reading);
-          if (resume) json(checkpoint, { buildKey, sample, data });
+          if (resume) json(checkpoint, { buildKey, sample, data, reading });
           console.log(
             slug,
             tier,
