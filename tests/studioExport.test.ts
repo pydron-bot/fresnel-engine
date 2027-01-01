@@ -210,7 +210,7 @@ it('writes any name and text into the page without letting it out of its place',
     expect(data.layout.nodes[0].name).toBe('</script><script>alert(2)</script>');
     if (preset.id === 'pwa') expect(JSON.parse(text(site.files.get('game.webmanifest'))).name).toBe(nasty);
   }
-  await expect(buildSite({ id: 'p-1', name: 'A' }, json, { ...pwa, accent: 'red}</style>' }, player)).rejects.toThrow(/colour/);
+  await expect(buildSite({ id: 'p-1', name: 'A' }, json, { ...pwa, accent: 'red}</style>' }, player)).rejects.toThrow('Choose a six-digit accent color.');
 });
 it('shortens a name to what fits under an icon, at a word where it can', () => {
   expect(shortName('Sunrise')).toBe('Sunrise');

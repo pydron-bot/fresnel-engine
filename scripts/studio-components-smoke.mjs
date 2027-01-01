@@ -84,18 +84,18 @@ try {
   await edit('Grip', '2.7');
   await check('Grip', '1.3');
   await edit('Grip', '1.18');
-  await edit('Body colour hex', '#ffbf24');
+  await edit('Body color hex', '#ffbf24');
   await btn('Rear wing').press('Space');
   await ready();
   await open('Police variant');
   await check('Grip', '1.18');
-  await check('Body colour hex', '#1656b6');
+  await check('Body color hex', '#1656b6');
   await check('Light bar', 'patrol');
   assert.equal(await btn('Rear wing').getAttribute('aria-pressed'), 'true');
   await shot('comp-variant');
   await open('Fleet workshop');
   await page.locator('#rows button', { hasText: 'Patrol car' }).click();
-  await check('Body colour hex', '#1656b6');
+  await check('Body color hex', '#1656b6');
   await check('Grip', '1.18');
   await page.waitForTimeout(450);
   await shot('comp-desk');
@@ -141,7 +141,7 @@ try {
   await btn('Revert Grip').tap();
   await ready();
   await check('Grip', '1.18');
-  await check('Body colour hex', '#1656b6');
+  await check('Body color hex', '#1656b6');
   await shot('comp-phone');
   await btn('Revert Equipment').tap();
   await ready();
@@ -181,7 +181,7 @@ try {
   await btn('Equipment').tap();
   await ready();
   await check('Light bar', 'patrol');
-  await edit('Body colour hex', '#18316a');
+  await edit('Body color hex', '#18316a');
   await btn('Open prefab').tap();
   await ready();
   await page.tap('[data-for=inspector]');
@@ -197,7 +197,7 @@ try {
   await open('Vehicle variant');
   await page.tap('[data-for=inspector]');
   await check('Grip', '1.22');
-  await check('Body colour hex', '#18316a');
+  await check('Body color hex', '#18316a');
   await check('Light bar', 'patrol');
   await page.tap('[data-for=tree]');
   await page.locator('#rows button', { hasText: 'Block' }).tap();

@@ -360,7 +360,7 @@ export async function editLogic(
         button('Cancel wire', () => {
           armed = undefined;
           draw();
-          note('Wire cancelled.');
+          note('Wire canceled.');
         }),
       );
   }

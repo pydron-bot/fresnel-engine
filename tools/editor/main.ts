@@ -1121,7 +1121,7 @@ async function boot() {
         else if (id === 'file') {
           const project = importProject(await file.text());
           if (!mayReplace()) {
-            notify('Open cancelled');
+            notify('Open canceled');
             return;
           }
           await replaceProject(project);

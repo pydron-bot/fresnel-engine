@@ -1510,7 +1510,7 @@ export class ScoreEditor {
     const current = () => String(track[key] ?? (level ? 0.7 : ''));
     const input = h('input', {
       type: 'number', min: level ? '0' : '-1', max: '1', step: level ? '0.05' : '0.1',
-      value: current(), placeholder: level ? '0.7' : '0', title: level ? 'Level' : 'Pan · centre when empty', cls: 'se-lvl',
+      value: current(), placeholder: level ? '0.7' : '0', title: level ? 'Level' : 'Pan · center when empty', cls: 'se-lvl',
     });
     input.setAttribute('aria-label', 'Drum ' + (index + 1) + ' ' + key);
     const label = h('label', {}, level ? 'Level' : 'Pan', input);

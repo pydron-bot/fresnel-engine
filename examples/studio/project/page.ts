@@ -158,7 +158,7 @@ async function menu(id: string) {
     if (name) await act(() => commit(`Renamed “${e.name}”`, (d) => d.rename(id, name)));
   } else if (what === 'duplicate') await act(() => commit(`Duplicated “${e.name}”`, (d) => void d.duplicate(id)));
   else if (what === 'move') {
-    const folder = await ask('Move to a folder', 'Folder, such as Worlds/Harbour', e.path.slice(0, Math.max(0, e.path.lastIndexOf('/'))), 'Move', true);
+    const folder = await ask('Move to a folder', 'Folder, such as Worlds/Harbor', e.path.slice(0, Math.max(0, e.path.lastIndexOf('/'))), 'Move', true);
     if (folder !== undefined) await act(() => commit(`Moved “${e.name}”`, (d) => d.move(id, folder)));
   } else if (what === 'start') await act(() => commit(`The game starts with “${e.name}”`, (d) => d.set({ entry: projectRef(e.kind, id) })));
   else if (what === 'replace') await replaceFile(id, e.kind);

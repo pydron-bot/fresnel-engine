@@ -17,7 +17,7 @@ export const builtins = new ComponentTypes([
   component('paint', {
     label: 'Paint',
     fields: {
-      color: field.color('#ef6235', { label: 'Body colour' }),
+      color: field.color('#ef6235', { label: 'Body color' }),
       finish: field.choice(['satin', 'gloss', 'matt'], 'satin', { label: 'Finish' }),
     },
   }),

@@ -158,8 +158,8 @@ const cases = {
     const p = await project(context, yard), me = await hands(context, p.url), other = await hands(context, p.url);
     await me.page.bringToFront();
     await me.row('One');
-    await me.set('Body colour hex', 'FB2');
-    assert.equal(await me.value('Body colour hex'), '#ffbb22');
+    await me.set('Body color hex', 'FB2');
+    assert.equal(await me.value('Body color hex'), '#ffbb22');
     // On to another document while the field still has the focus.
     await me.page.getByLabel('Grip', { exact: true }).fill('1.07');
     await me.open('Car');
@@ -224,15 +224,15 @@ const cases = {
     await other.press('Open prefab');
     await other.ready();
     await other.panel('inspector');
-    await other.set('Body colour hex', '#22aa55');
-    await me.page.waitForFunction(() => document.querySelector('[aria-label="Body colour hex"]')?.value === '#22aa55');
+    await other.set('Body color hex', '#22aa55');
+    await me.page.waitForFunction(() => document.querySelector('[aria-label="Body color hex"]')?.value === '#22aa55');
     await me.row('Two');
     assert.equal(await me.value('Grip'), '1.2');
     // Undo here takes back what the other tab did last, and both see it.
     await me.press('Undo');
     await me.ready();
-    assert.equal(await me.value('Body colour hex'), '#ef6235');
-    await other.page.waitForFunction(() => document.querySelector('[aria-label="Body colour hex"]')?.value === '#ef6235');
+    assert.equal(await me.value('Body color hex'), '#ef6235');
+    await other.page.waitForFunction(() => document.querySelector('[aria-label="Body color hex"]')?.value === '#ef6235');
   },
 
   async 'a prefab from a selection, placed three times, keeps its place in the scene to itself'({ context }) {
@@ -268,17 +268,17 @@ const cases = {
     // The base changes, and every place follows but the one that said otherwise.
     await me.open('Street');
     await me.row('Van');
-    await me.set('Body colour hex', '#112233');
+    await me.set('Body color hex', '#112233');
     await me.press('Open prefab');
     await me.ready();
     await me.panel('inspector');
-    await me.set('Body colour hex', '#ffbf24');
+    await me.set('Body color hex', '#ffbf24');
     await me.set('Grip', '1.25');
     await me.open('Street');
     const colours = [], grips = [];
     for (let i = 0; i < 4; i++) {
       await me.row('Van', i);
-      colours.push(await me.value('Body colour hex'));
+      colours.push(await me.value('Body color hex'));
       grips.push(await me.value('Grip'));
     }
     assert.deepEqual(colours.sort(), ['#112233', '#ffbf24', '#ffbf24', '#ffbf24']);
@@ -288,22 +288,22 @@ const cases = {
   async 'a change goes up, a child comes out and back, and undo takes all of it back'({ context }) {
     const p = await project(context, yard), me = await hands(context, p.url);
     await me.row('One');
-    await me.set('Body colour hex', '#101010');
+    await me.set('Body color hex', '#101010');
     await me.set('Grip', '0.9');
     await me.press('Revert Grip');
     await me.ready();
     assert.equal(await me.value('Grip'), '1');
-    await me.press('Apply Body colour to prefab');
+    await me.press('Apply Body color to prefab');
     await me.press('Apply change');
     await me.ready();
     await me.row('Two');
-    assert.equal(await me.value('Body colour hex'), '#101010');
+    assert.equal(await me.value('Body color hex'), '#101010');
     await me.press('Undo');
     await me.ready();
     await me.row('Two');
-    assert.equal(await me.value('Body colour hex'), '#ef6235');
+    assert.equal(await me.value('Body color hex'), '#ef6235');
     await me.row('One');
-    assert.equal(await me.value('Body colour hex'), '#101010');
+    assert.equal(await me.value('Body color hex'), '#101010');
     // A child that is taken out here is named, not numbered.
     await me.row('Roof box');
     await me.press('Delete');
@@ -326,12 +326,12 @@ const cases = {
     await me.ready();
     await me.open('Street');
     await me.row('Two');
-    assert.equal(await me.page.getByLabel('Body colour hex', { exact: true }).count(), 0);
+    assert.equal(await me.page.getByLabel('Body color hex', { exact: true }).count(), 0);
     await me.press('Undo');
     await me.ready();
     await me.open('Street');
     await me.row('Two');
-    assert.equal(await me.value('Body colour hex'), '#ef6235');
+    assert.equal(await me.value('Body color hex'), '#ef6235');
   },
 
   async 'a prefab in a prefab passes changes on one level at a time'({ context }) {
@@ -441,7 +441,7 @@ const cases = {
     await me.page.getByText('siren', { exact: true }).waitFor();
     await me.page.getByText('This Studio doesn’t know this component. It is kept as it is.').waitFor();
     await me.shot('prefab-unknown');
-    await me.set('Body colour hex', '#445566');
+    await me.set('Body color hex', '#445566');
     await me.press('Make prefab');
     await me.press('Create');
     await me.ready();
@@ -520,7 +520,7 @@ const cases = {
   async 'a deleted prefab that is still in use says what is missing, and comes back whole'({ context }) {
     const p = await project(context, yard), me = await hands(context, p.url);
     await me.row('Two');
-    await me.set('Body colour hex', '#335577');
+    await me.set('Body color hex', '#335577');
     const files = await context.newPage();
     await files.goto(`${base}studio/project.html?id=${p.id}`);
     await files.getByRole('button', { name: 'More for Car', exact: true }).click();
@@ -531,7 +531,7 @@ const cases = {
     await me.page.bringToFront();
     await me.page.getByText('“Car” is no longer in the project').waitFor();
     await me.shot('prefab-gone');
-    await me.page.getByText('Changed here · Body colour, Position').waitFor();
+    await me.page.getByText('Changed here · Body color, Position').waitFor();
     assert.equal(await me.btn('Unpack').count(), 0);
     assert.equal(await me.btn('Add component').count(), 0);
     // Moving something that can't be seen would write over the place it has.
@@ -539,7 +539,7 @@ const cases = {
     await me.page.keyboard.press('ArrowRight');
     await me.press('Bring it back');
     await me.ready();
-    assert.deepEqual([await me.value('Body colour hex'), await me.value('Position X')], ['#335577', '3']);
+    assert.deepEqual([await me.value('Body color hex'), await me.value('Position X')], ['#335577', '3']);
   },
 
   async 'a scene that is placed elsewhere keeps its one root'({ context }) {
@@ -573,7 +573,7 @@ const cases = {
   async 'out of one browser and into another'({ context, fresh }) {
     const p = await project(context, yard), me = await hands(context, p.url);
     await me.row('Two');
-    await me.set('Body colour hex', '#335577');
+    await me.set('Body color hex', '#335577');
     await me.page.goto(`${base}studio/project.html?id=${p.id}`);
     await me.page.getByRole('button', { name: 'Open Street', exact: true }).waitFor();
     const [file] = await Promise.all([me.page.waitForEvent('download'), me.page.getByRole('button', { name: 'Export', exact: true }).click()]);
@@ -587,14 +587,14 @@ const cases = {
     await page.waitForURL('**/shell.html*');
     const copy = await hands(there, page.url());
     await copy.row('Two');
-    assert.deepEqual([await copy.value('Body colour hex'), await copy.value('Position X')], ['#335577', '3']);
+    assert.deepEqual([await copy.value('Body color hex'), await copy.value('Position X')], ['#335577', '3']);
     await copy.press('Open prefab');
     await copy.ready();
     await copy.panel('inspector');
     await copy.set('Grip', '1.3');
     await copy.open('Street');
     await copy.row('Two');
-    assert.deepEqual([await copy.value('Grip'), await copy.value('Body colour hex')], ['1.3', '#335577']);
+    assert.deepEqual([await copy.value('Grip'), await copy.value('Body color hex')], ['1.3', '#335577']);
     assert.deepEqual(copy.errors, []);
   },
   async 'surface placement changes one instance and undoes in one step'({ context, phone }) {

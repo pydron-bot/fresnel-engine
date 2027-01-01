@@ -1,12 +1,12 @@
 # Drawing a town by touch
 
-In Studio, open Worlds. Choose **New town** for a flat green site, **Harbour town** for the inlet or **Dockside** for the mill and warehouses. Direct links end in `world.html?world=blank`, `?world=town` or `?world=dockside`. Each saves separately in this browser.
+In Studio, open Worlds. Choose **New town** for a flat green site, **Harbor town** for the inlet or **Dockside** for the mill and warehouses. Direct links end in `world.html?world=blank`, `?world=town` or `?world=dockside`. Each saves separately in this browser.
 
 1. In a sample, **Town → New town** clears the roads, buildings, woods and terrain edits while retaining the base site. Undo restores them together. To start with completely empty land, choose the flat site from Worlds.
 2. Tap **+ Road**. Leave **Level** checked to keep the deck at the chosen height even if a point lands on the seabed. An [amber outline](studio-proof/town2-touch-bridge.jpg) marks the span. Turn off Level to sample the terrain. **Finish** populates both banks if **Fill street** is checked.
 3. Under **Town → Along**, choose a style or mix kinds. The [arrow and outlines](studio-proof/town2-touch-preview.jpg) follow the road direction, side and setback. Apply commits what fits. Use Dockside on a long straight street with room behind it. Where plots have space, houses get beds, hedges, a path and sometimes a driveway. The gardens are shared scenery, sized to the space between the house and pavement.
 4. In **Edit**, tap a house or drag it. [Pin](studio-proof/town2-touch-pin.jpg) keeps it in place across street edits. Release returns the lot to the generator. **Wood** traces a closed area with one stroke. Existing circular woods still open.
-5. **Play** starts traffic. Switch **Street → Car → Above**. Drag the hour from 13 to 20 or tap **Dusk**. Street and window lights, fog and sky blend in place. Traffic chooses turns at crossings and follows a curved return at a road end. For the JSON build and editable backup see [Harbour town](studio-towns.md).
+5. **Play** starts traffic. Switch **Street → Car → Above**. Drag the hour from 13 to 20 or tap **Dusk**. Street and window lights, fog and sky blend in place. Traffic chooses turns at crossings and follows a curved return at a road end. For the JSON build and editable backup see [Harbor town](studio-towns.md).
 
 To take control or download a standalone web game, see [Walk, drive and publish](studio-town-play.md).
 

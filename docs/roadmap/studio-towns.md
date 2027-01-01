@@ -1,6 +1,6 @@
-# Harbour town
+# Harbor town
 
-Run `npm run studio`, open Worlds and choose **Harbour town**. The direct path is `/world.html?world=town`. It opens in Play with 11 cars, 16 walkers and 24 buildings on a fresh site. **Street**, **Car** and **Above** cycle the view. **Orbit** lets you look around. For the steerable road trial, select a route and choose **Drive**. **Dusk** fades the lights up as traffic continues. See [Drawing a town by touch](studio-towns-2.md) for the current workflow, Dockside and new pictures.
+Run `npm run studio`, open Worlds and choose **Harbor town**. The direct path is `/world.html?world=town`. It opens in Play with 11 cars, 16 walkers and 24 buildings on a fresh site. **Street**, **Car** and **Above** cycle the view. **Orbit** lets you look around. For the steerable road trial, select a route and choose **Drive**. **Dusk** fades the lights up as traffic continues. See [Drawing a town by touch](studio-towns-2.md) for the current workflow, Dockside and new pictures.
 
 ![Looking down the street from a car at dusk](studio-proof/town-desktop-dusk-car.jpg)
 
@@ -14,7 +14,7 @@ For editable hills, ramps, rivers and paint, see [Shape the ground](studio-land.
 4. Under **Woodland**, pick **+ New wood**, set the centre in metres east and south of the origin, radius and spacing. Choose **Set area**. Trees leave room for streets and buildings. **Remove area** clears the selected wood.
 5. Move **Cars** or **People** and apply. Zero clears that population. Available road length, crossings and sidewalks limit the actual counts. **Style → Restore sample** brings back the starting layout. Undo also works after a restore.
 
-Harbour town and Trail Valley have separate local saves. Open the sketch on the same base terrain. Existing Trail Valley road arrays still open. Use **Town → Town files → Save sketch** to back up the current applied design. **Open sketch** replaces the design in one undo step. These trials use browser storage separate from regular Worlds projects.
+Harbor town and Trail Valley have separate local saves. Open the sketch on the same base terrain. Existing Trail Valley road arrays still open. Use **Town → Town files → Save sketch** to back up the current applied design. **Open sketch** replaces the design in one undo step. These trials use browser storage separate from regular Worlds projects.
 
 ## Use the town in a game
 

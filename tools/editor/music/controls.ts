@@ -189,7 +189,7 @@ export const groups: Record<string, Control[]> = {
   Rhythm: [
     select('compTone', 'Rhythm tone', 'Choose an instrument to strum written chords.', 'Off'),
     number('comp', 'Rhythm level', 'Volume of the rhythm part.', 0),
-    number('compPan', 'Pan', 'Left at −1, centre at 0, right at 1.', 0, -1, 1, 0.1),
+    number('compPan', 'Pan', 'Left at −1, center at 0, right at 1.', 0, -1, 1, 0.1),
   ],
   Calls: [
     number('calls', 'Call level', 'Distant answering sounds between the instruments.', 0),

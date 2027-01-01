@@ -262,7 +262,7 @@ export function carAt(position: Triple) {
     );
     for (const z of [-1.31, 1.27]) {
       parts.push(
-        block('Tyre', [side * 0.91, 0.34, z], [0.25, 0.68, 0.7], '#1c2535'),
+        block('Tire', [side * 0.91, 0.34, z], [0.25, 0.68, 0.7], '#1c2535'),
         block('Hub', [side * 1.04, 0.34, z], [0.03, 0.34, 0.34], '#afc6cc'),
       );
     }

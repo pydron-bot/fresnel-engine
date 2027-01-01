@@ -34,7 +34,7 @@ const key = docks
       ? 'fresnel.harbour-town.v1'
       : 'fresnel.trail-roads.v1';
 export async function startRoads() {
-  const title = docks ? 'Dockside' : blank ? 'New town' : harbour ? 'Harbour town' : 'Trail Valley';
+  const title = docks ? 'Dockside' : blank ? 'New town' : harbour ? 'Harbor town' : 'Trail Valley';
   document.title = title + ' · Studio Roads';
   document.body.innerHTML = `
  <style>

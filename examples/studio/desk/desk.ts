@@ -357,7 +357,7 @@ export async function soundDesk(project: GameProject, id?: string) {
           t.side = v;
           lev();
         },
-        (v) => (v ? (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100) : 'Centre'),
+        (v) => (v ? (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100) : 'Center'),
       ),
     );
     const eq = t.rack.find((s) => s.name === 'Equalizer')!;

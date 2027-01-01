@@ -283,7 +283,7 @@ try {
     /Writing tile (4\d|[5-9]\d)/.test(document.getElementById('sheetText')?.textContent),
   );
   await page.click('#sheet [data-action=cancel]');
-  await page.waitForFunction(() => /Import cancelled/.test(document.getElementById('msg').textContent));
+  await page.waitForFunction(() => /Import canceled/.test(document.getElementById('msg').textContent));
   await w(page, () => window.__world.setWriteDelay(0));
   const afterCancel = await worlds(page);
   assert.deepEqual(afterCancel.abandoned, []);

@@ -28,7 +28,7 @@ export function checkSpots(items: Item[], tiled = false) {
       s.volume < 0 ||
       s.volume > 1
     )
-      throw Error('Use a separate sound point in a plain scene with a range of 1 to 60 metres.');
+      throw Error('Use a separate sound point in a plain scene with a range of 1 to 60 meters.');
     if (++count > 16) throw Error('Use up to 16 sound points in this scene.');
   }
 }
