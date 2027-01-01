@@ -1,3 +1,4 @@
+import { WorldMarks } from '../decals/display';
 import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
 import { watch } from '../guards/play';
@@ -120,6 +121,9 @@ export async function viewport(
   const invalidate = () => {
     dirty = true;
   };
+  const reportMarks = (message: string) => log(message, undefined, 'error');
+  const editMarks = new WorldMarks(invalidate, reportMarks);
+  const playMarks = new WorldMarks(invalidate, reportMarks);
   pictureReady.addEventListener('change', invalidate);
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
@@ -239,6 +243,7 @@ export async function viewport(
       const [x, z] = first ? [first.x, first.z] : tileAt(...doc.spawn);
       for (const t of doc.tiles) if (Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) <= 2) view.show(t);
     } else view.show({ x: 0, z: 0, terrain: doc.terrain ?? flatPatch(), nodes: doc.nodes });
+    editMarks.show(scene, view.root, data.marks);
     view.root.traverse((o) => {
       if (o.userData.node) objects.set(o.userData.node, o);
     });
@@ -424,8 +429,14 @@ export async function viewport(
       const tiles = new Map(copy.tiles.map((t) => [tileKey(t.x, t.z), t]));
       walk = new WorldRuntime(copy, async (k) => tiles.get(k)!, {
         // Keep all physics nodes, but submit static trees once through the grove.
-        onMount: (t) => world.show(stand?{...t,nodes:t.nodes.filter(n=>!stand.ids.has(n.id))}:t),
-        onUnmount: (t) => world.hide(tileKey(t.x, t.z)),
+        onMount: (t) => {
+          world.show(stand ? { ...t, nodes: t.nodes.filter(n => !stand.ids.has(n.id)) } : t);
+          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks);
+        },
+        onUnmount: (t) => {
+          world.hide(tileKey(t.x, t.z));
+          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks);
+        },
         onError: (k, e) => log('Tile ' + k + ' · ' + String(e), undefined, 'error'),
       });
     } else {
@@ -560,6 +571,7 @@ export async function viewport(
     walk?.dispose();
     playWeather?.dispose();
     playWeather = undefined;
+    playMarks.dispose();
     worldView?.dispose();
     if (activeScene !== scene) activeScene.clear();
     play = undefined;
@@ -772,6 +784,8 @@ export async function viewport(
       controls.dispose();
       stop();
       clearPoses();
+      editMarks.dispose();
+      playMarks.dispose();
       view.dispose();
       endPatrol();
       route.geometry.dispose();
