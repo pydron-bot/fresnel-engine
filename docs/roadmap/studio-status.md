@@ -1,5 +1,11 @@
 # Studio work log
 
+## 349 verified · 350 footing and light · 351 in progress
+
+- **349** · `feat/people-6` at `74b925fcd`. All 30 Studio scripts passed with retries after process interruptions. All 7,149 active unit tests covered across 16 shards and reruns. One existing skip. The exit-ramp case and a world guide example hit the default five seconds under load. The ramp passed alone in 3.87 s and all 91 Studio world tests passed together. No limits changed.
+- **350** · `feat/dense-rock` at `390685b67`, code `2039e452d`. Turned the rock onto its broad side, lowered it into the bed and shaded the underside from the smooth mesh normal. [Phone at the bend](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/proof/j350/grounded/phone-webgl-ground.jpg) · [High at the foot](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/proof/j350/grounded/high-webgpu-closeup.jpg). Checked both angles on both tiers on both software backends. Types, library, package and site passed again. The largest page was 16,575,241 bytes. Unit and Studio runs underway.
+- **351** · `feat/compare-120` at `7d3008c4d`. First 17 of the 52 software sets staged. The site has all 67 galleries while older views are refreshed.
+
 ## 351 · audit and first comparisons · more captures underway
 
 - `feat/compare-120` from `c79c1327b`. [Audit of all 67 entries](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/roadmap/feature-compare.md#catalog-audit-for-release-120). Added the three absent galleries in `8a3527b1d`. Burning, Decals and Game Feel now have matched steps. Burning Off used to ignite when initial control values were applied. Verified the unlit sheet at all five levels. Nine focused tests passed. Updating the 41 pre-r188 software galleries and the eight newer software sets missing counts.
