@@ -327,6 +327,8 @@ export interface DressOptions {
   mergeCast?: boolean;
   /** Optional clustered light manager to wire real local lights onto dressed surfaces. */
   clustered?: ClusteredLightManager | null;
+  /** Optional material override hook (used by `?next=1` for worn-metal & layered arena materials). */
+  overrideMaterial?: (kit: Kit, surface: string) => THREE.Material | null;
 }
 
 /**
@@ -497,7 +499,7 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     for (const grp of g.groups) {
       if (array && b.kind === 'floor' && grp.materialIndex === 3) continue;
       const look = faceLooks[grp.materialIndex ?? 0];
-      const mat = surfaceMaterial(kit, look.surface, cache, !!opts.detailed, opts.clustered, !!opts.mergeCast);
+      const mat = opts.overrideMaterial?.(kit, look.surface) ?? surfaceMaterial(kit, look.surface, cache, !!opts.detailed, opts.clustered, !!opts.mergeCast);
       const part = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'color'] as const) {
         const src = g.getAttribute(name);

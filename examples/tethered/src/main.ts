@@ -2076,6 +2076,9 @@ if (renderer.pipeline.failed) onViewLost(renderer.pipeline.failed);
   get renderer() {
     return renderer;
   },
+  get next() {
+    return renderer.nextStatus;
+  },
   recovery,
   input,
   dev: devProxy,
