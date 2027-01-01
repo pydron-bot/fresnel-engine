@@ -61,7 +61,20 @@ try {
   if (built) await modules.close();
   const request = option('page', 'all');
   const slugs = FEATURES.map((f) => f.slug);
-  const pages = request === 'all' ? slugs : request === 'first' ? first : request.split(',');
+  const softwarePages = () => {
+    if (publish || realGpu) throw Error('Use --page=software for software previews only');
+    const file = 'examples/public/quality/index.json';
+    const current = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+    return slugs.filter((slug) => Object.values(current[slug] ?? {}).every((pair) => pair.on?.software));
+  };
+  const pages =
+    request === 'all'
+      ? slugs
+      : request === 'first'
+        ? first
+        : request === 'software'
+          ? softwarePages()
+          : request.split(',');
   if (!pages.every((s) => slugs.includes(s))) throw Error('Unknown feature');
   const tiers = publish ? levels : option('levels', levels.join(',')).split(',');
   if (!tiers.every((s) => levels.includes(s))) throw Error('Unknown quality');

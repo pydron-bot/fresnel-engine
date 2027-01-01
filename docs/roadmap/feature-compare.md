@@ -41,6 +41,18 @@ Earlier phone previews of [the doorway](quality-compare/phone-r188-portals.png),
 
 ## Reading the results
 
+**Software preview** shows the work in the frame you see. Draws count commands
+sent to the renderer. Triangles include all reported passes, so shadows can add
+to the total. Pixels give the render width and height. Canvas 2D has no triangle
+count. You can switch the table between On and Off when a scene has both.
+The software gallery never reports a speed. Use **Test on this device** for that.
+
+The picture tool uses the same camera, seed and frame number at every level.
+The snow drive also starts from the same length of track. The burning sheet
+advances in fixed steps on the main thread so the worker cannot race the camera.
+Off keeps the paper unlit. The normal interactive labs keep their animation loops.
+
+
 * **Feature share** subtracts the baseline at the same tier, resolution and backend. **Whole page** and **Off baseline** show the raw observations. Blank cells mean no comparable measurement. Negative deltas can occur with noise and overlapping work.
 * Light is below 1 ms, Medium below 4 ms, Heavy at or above 4 ms, using the larger available CPU or GPU delta. CPU measures drawing and simulation submission, GPU needs timer support. Neither means elapsed frame interval.
 * Graphics memory is the renderer's tracked resources in MiB. The shader count uses its program count. Compile time covers observed WebGPU pipeline creation calls and their pending promises, counting overlapping time once. It excludes earlier setup and isn't an isolated driver benchmark.
@@ -56,15 +68,15 @@ npm run features:compare -- --page=fur --levels=phone,high --width=480 --time
 QUALITY_PREVIEW=node_modules/.quality node scripts/features-compare-smoke.mjs --sample
 ```
 
-The default output is under `node_modules/.quality`. Add `--time` for local timing. The smoke uses that directory as a private reference after a timed run and exercises touch, keyboard, sorting, a local reading and cancellation. Pictures load on demand. The catalog lists a software preview next to every feature that still needs hardware measurements. Those entries have pictures and similarity notes only.
+The default output is under `node_modules/.quality`. Add `--time` for local timing. The smoke uses that directory as a private reference after a timed run and exercises touch, keyboard, sorting, a local reading and cancellation. Pictures load on demand. The catalog lists a software preview next to every feature that still needs hardware measurements. Open a picture to see the work in that frame. Only timed runs enter the cost rankings.
 
 ### Inspect software previews
 
-Build first for faster local loads. Use the same viewport for every level. Review each picture before staging. For a smaller batch add, for example, `--page=towns,roadmap` to the capture command and use its own empty output directory.
+Build first for faster local loads. Use the same viewport for every level. Review each picture before staging. The `software` selection leaves hardware sets alone. To capture a smaller batch replace `--page=software` with `--page=towns,roadmap` and choose an empty output directory.
 
 ```sh
 node_modules/.bin/vite build
-npm run features:compare -- --built --resume --width=480 --timeout=600000 --out=node_modules/.preview
+npm run features:compare -- --page=software --built --resume --width=480 --timeout=600000 --out=node_modules/.preview
 node_modules/.bin/vite-node scripts/features-previews.ts node_modules/.preview
 node_modules/.bin/vite build
 node scripts/features-gallery-smoke.mjs --all
@@ -72,7 +84,7 @@ node scripts/features-gallery-smoke.mjs --all
 
 If interrupted, run the capture command again. The optional `--resume` flag reuses samples from the same built page and size in a sibling `.progress` folder. Use a fresh directory when changing external assets or capture logic.
 
-The staging command accepts several directories. The last report for each page wins. All five levels must be present, with matching Off pictures where supported. It drops measurements, marks the source and refuses to replace a hardware report. The last command checks a complete built catalog at phone size. It opens every comparison by touch, decodes both sides and checks that the software rows show no numbers.
+The staging command accepts several directories. The last report for each page wins. All five levels must be present, with matching Off pictures where supported. It requires untimed frame counts, labels them as software and refuses to replace a hardware report. The last command checks a complete built catalog at phone size. It opens every comparison by touch, decodes both sides and checks the software counts and keeps them separate from the device timing table.
 
 ### Measure on the reference machine
 
