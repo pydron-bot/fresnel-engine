@@ -1,5 +1,9 @@
 # Studio work log
 
+## 400 A · five masters ready for the owner · feat/lathe-drawings-2 · 7a16aad35
+
+[View all five in one page](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-2/docs/lathe/port-sterling.md). Checked each original at full size. The people are 1024 × 1536, the cat 1536 × 1024. Plain uniform, no real insignia. The cat has its mouth closed and a notch on its left ear. Please confirm the choices before the eight views. The courier bag will be separate. No game changes.
+
 ## 396 · five corrected PNGs · feat/lathe-drawings · d71d957c5
 
 Replaced humpback body and body-normal, dock-worker hat, harbor-dog head and head-normal. All five are 1774 × 887 RGB. Checked all eight cells of each and the three new contact sheets. The flukes spread across the rear view, flatten in both profiles and show a little underside in oblique views. Magenta eye openings are smaller. The cap rims are level with no visible inside. Dog jaws are shut in both sheets. The master whale still has its original tail angle. Use the two new sheets for the flukes and check the very thin profile tips after carving. No claim of pixel-perfect normal registration or a reconstructed model here.
