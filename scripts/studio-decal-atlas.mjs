@@ -4,7 +4,10 @@ import sharp from 'sharp';
 import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const cell = 224, width = 6 * cell, height = 4 * cell;
+// The close street view can fill the viewport with a single poster.
+const closeup = process.argv.includes('--closeup');
+const gutter = closeup ? 16 : 8;
+const cell = closeup ? 448 : 224, width = 6 * cell, height = 4 * cell;
 const sheets = ['walls', 'pavement', 'markings', 'paper'];
 const weather = sharp('docs/proof/j326/weathering.webp');
 const fine = sharp('docs/proof/j326/fine.webp');
@@ -28,7 +31,7 @@ for (const [sheet, key] of sheets.entries()) {
       : (slot < 0 ? source : weather).clone()
       .extract({ left: (index % cols) * size, top: Math.floor(index / cols) * size, width: size, height: size });
     const tile = await stamp
-      .resize(cell - 16, cell - 16, { fit: 'contain', background: '#0000' }).extend({ top: 8, bottom: 8, left: 8, right: 8, background: '#0000' }).raw().toBuffer();
+      .resize(cell - 2 * gutter, cell - 2 * gutter, { fit: 'contain', background: '#0000' }).extend({ top: gutter, bottom: gutter, left: gutter, right: gutter, background: '#0000' }).raw().toBuffer();
     // Treat dilute water damage as absorption. Light areas of the scan
     // carry little pigment and should leave the paint underneath visible.
     if (id === 0 || id === 1 || id === 5) {
@@ -45,6 +48,7 @@ for (const [sheet, key] of sheets.entries()) {
     }
     const raw = { width: cell, height: cell, channels: 4 };
     layers.push({ input: tile, raw, left, top });
+    if (closeup) continue;
     // Blur relief within each cell so tiny grit and lettering don't sparkle
     // under a moving light. A fissure sinks into the surface.
     const smooth = await sharp(tile, { raw }).blur(1.1).raw().toBuffer();
@@ -66,7 +70,7 @@ for (const [sheet, key] of sheets.entries()) {
   }
 }
 async function emit(name, image, settings) {
-  const path = 'examples/studio/decals/' + name + '.webp';
+  const path = closeup ? 'examples/features/decals/marks-detail.webp' : 'examples/studio/decals/' + name + '.webp';
   const bytes = await image.webp(settings).toBuffer();
   console.log(name, bytes.length);
   if (process.argv.includes('--check')) assert.ok(bytes.equals(await readFile(path)), path + ' needs rebuilding');
@@ -74,5 +78,5 @@ async function emit(name, image, settings) {
 }
 await emit('marks', sharp({ create: { width, height, channels: 4, background: '#0000' } }).composite(layers),
   { quality: 88, alphaQuality: 100, effort: 5 });
-await emit('roughness', sharp(rough, { raw: { width, height, channels: 1 } }).resize(width / 2), { quality: 83 });
-await emit('normal', sharp(normal, { raw: { width, height, channels: 3 } }).resize(width / 2), { quality: 94 });
+if (!closeup) await emit('roughness', sharp(rough, { raw: { width, height, channels: 1 } }).resize(width / 2), { quality: 83 });
+if (!closeup) await emit('normal', sharp(normal, { raw: { width, height, channels: 3 } }).resize(width / 2), { quality: 94 });

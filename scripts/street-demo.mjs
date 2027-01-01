@@ -29,7 +29,7 @@ try {
         const files = [];
         page.on('response', (r) => {
           if (r.status() >= 400) errors.push(r.url());
-          if (/\/(marks|roughness|normal)(-phone)?-[\w-]+\.webp/.test(r.url())) files.push(r.url());
+          if (/\/(marks|roughness|normal)(-detail)?-[\w-]+\.webp/.test(r.url())) files.push(r.url());
         });
         await page.goto(
           server.resolvedUrls.local[0] +
@@ -44,7 +44,7 @@ try {
         console.log(backend, width, stats, files);
         assert.equal(await page.evaluate(() => window.__decals.backend), backend === 'webgpu' ? 'WebGPU' : 'WebGL 2');
         assert.equal(files.length, 3);
-        assert(files.every((x) => x.includes('-phone-') === phone));
+        assert.equal(files.some((x) => x.includes('marks-detail-')), !phone);
         assert.equal(stats.drawCalls, 1);
         assert.equal(stats.count, 19);
         const snap = (name) =>

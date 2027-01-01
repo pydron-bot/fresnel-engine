@@ -7,6 +7,7 @@ import { STAGE, startLoading } from '../loading';
 import { watchGraphics } from '../graphicsStopped';
 import { streetPictures, titles } from './pictures';
 import { corner, passingVan } from './corner';
+import nearColor from './marks-detail.webp?url';
 import { openingMarks } from './stamps';
 
 const load = startLoading('decals', [STAGE.renderer, STAGE.assets, STAGE.shaders]);
@@ -151,7 +152,7 @@ const bulb = new T.Mesh(new T.BoxGeometry(0.28, 0.2, 0.28), bulbMat);
 bulb.position.set(1.74, 3.55, -1.58);
 scene.add(pole, bulb);
 
-const atlasTex = await streetPictures(small);
+const atlasTex = await streetPictures(false, small ? undefined : nearColor);
 const { atlas: STREET_DECAL_ATLAS } = atlasTex;
 const decalSet = new placedDecals.PlacedDecalSet(STREET_DECAL_ATLAS, atlasTex);
 scene.add(decalSet.mesh);

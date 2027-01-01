@@ -32,8 +32,8 @@ export function openingMarks() {
   add('window_runoff', [0, 2.2, -3.2], 1.94, 3.6, [1, 0, 1], 0, 0.08, 1.65);
   add('pipe_leak', [-2.22, 2.07, -3.2], 1.29, 3.13, wall);
   add('moss', [-1.32, 0.39, -3.14], 2.7, 0.83, wall, 0.01, 0.03, 0.32);
-  add('peak_poster', [-1.47, 1.67, -3.2], 1.34, 1.65, wall, 0.043);
-  add('fish_poster', [-0.67, 1.4, -3.2], 0.94, 1.24, wall, -0.074);
+  add('peak_poster', [-1.38, 1.6, -3.2], 0.92, 1.1, wall, 0.043);
+  add('fish_poster', [-0.74, 1.41, -3.2], 0.67, 0.82, wall, -0.074);
   add('fruit_stickers', [-2.81, 1.14, -3.02], 0.36, 0.42, wall, 0.21);
   add('bolt_rust', [-2.63, 2.36, -2.98], 0.52, 1.62, wall);
   add('plaster_split', [0, 1.69, -4], 0.91, 2.46, side, 0.08);

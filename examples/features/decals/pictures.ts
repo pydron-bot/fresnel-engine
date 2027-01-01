@@ -10,8 +10,8 @@ import phoneRoughness from './roughness-phone.webp?url&no-inline';
 
 export { titles };
 
-export async function streetPictures(phone: boolean) {
-  const urls = phone ? [phoneColor, phoneNormal, phoneRoughness] : [marks, normal, roughness];
+export async function streetPictures(phone: boolean, color = marks) {
+  const urls = phone ? [phoneColor, phoneNormal, phoneRoughness] : [color, normal, roughness];
   const atlas: PlacedDecalAtlas = {
     id: 'studio-marks',
     rows: 4,
