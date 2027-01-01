@@ -290,7 +290,7 @@ import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, resto
 import { clearOfLinks, withLinks } from './travel/links';
 import { letGoOf } from './travel/lettingGo';
 import { Midnight } from './travel/midnight';
-import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
+import { COME_IN_AT, FOG_FROM, onWayOut, stillOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
@@ -7961,7 +7961,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     : undefined;
   await rest('the aim');
   /** The road repeats itself from the next frame on (`Crossing`): by how much. */
-  let moveAhead: { dx: number; dz: number } | null = null;
+  let moveAhead: { dx: number; dz: number; x: number; z: number } | null = null;
   /** The next frame is the first on screen. */
   let firstFrame = true;
   const loop = new EngineLoop({
@@ -10171,6 +10171,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // (matches original Curbside pausing sim + audio + rendering while in Settings).
       if (levelChange.busy || pipeline.isApplying) return;
       // Before anything of this frame is put where it is drawn: moved half-way through, the car would be missing from it.
+      if (moveAhead && !stillOut(moveAhead, onFoot ? player.position : playerPhys)) moveAhead = null;
       if (moveAhead) movePlay(moveAhead);
       const cut = moveAhead !== null || firstFrame;
       moveAhead = null;
@@ -12074,7 +12075,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         syncScoreHud();
       }
     },
-    move: (dx, dz) => void (moveAhead = { dx, dz }),
+    move: (dx, dz) => { const { x, z } = onFoot ? player.position : playerPhys; moveAhead = { dx, dz, x, z }; },
     chase: () => firstPerson || settings.cameraStyle !== 'overhead',
     road: host.road,
     leave: (to) => {
