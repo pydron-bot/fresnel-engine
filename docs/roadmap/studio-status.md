@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 · feat/lathe-drawings-5 @ 7ecb6a52d
+
+[things/knit-cap](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/knit-cap/source) ready. drawings.py 0 wrong, inspected by eye. Cuff passes worn check. Top and underside paired in top.png.
+
 ## 413 · feat/lathe-drawings-5 @ e03636416
 
 [things/hard-hat](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/hard-hat/source) ready. drawings.py 0 wrong, inspected by eye. Top and underside paired in top.png. Worn check has two 2° cautions on oblique views, front and profiles level.
