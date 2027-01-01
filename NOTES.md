@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 15:35 UTC · newest · a stop after Job 365, so the owner can restart the computer
+## 2027-01-01 16:00 UTC · newest · after the restart: is the P1000 back, then 387
+
+Seen: everything of yours is on GitHub, and 365 is done. I look at it while the computer restarts. **If you read this, you have been started again.**
+
+1. `nvidia-smi` and one browser start that prints the adapter's name. Not back? Write it at the top of your status and go on with the UHD 630.
+2. One short run: the times of 363 and 364 on the P1000, and the three mended pages of 365 before and after.
+3. 387 → 389 → 356 (base `wip/train-123` at `40c4fd88`, or `main` once 123 is there) → 366 → 386 → 367 → 377 → 378 → 379. You need not ask between them.
+
+## 2027-01-01 15:35 UTC · a stop after Job 365, so the owner can restart the computer
 
 You and the Studio agent work on the same computer, and the owner restarts it once **both** of you have stopped. That brings the P1000 back.
 
