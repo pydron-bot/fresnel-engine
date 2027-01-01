@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 · feat/lathe-drawings-5 @ 3b87d9dd9
+
+[things/glasses](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/glasses/source) ready. drawings.py 0 wrong, inspected by eye. Open temples. Use separate translucent lenses.
+
 ## 413 · feat/lathe-drawings-5 @ 7ecb6a52d
 
 [things/knit-cap](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/knit-cap/source) ready. drawings.py 0 wrong, inspected by eye. Cuff passes worn check. Top and underside paired in top.png.
