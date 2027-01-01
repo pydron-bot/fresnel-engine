@@ -55,7 +55,7 @@ try {
         });
       for (const [view, [fn, ...args]] of Object.entries(views)) {
         if (process.argv.includes('--face') && !['left', 'right', 'rear', 'cheek', 'front'].includes(view)) continue;
-    if (process.argv.includes('--curls') && id !== 'cornflower') continue;
+        if (process.argv.includes('--curls') && id !== 'cornflower') continue;
         const stats = await page.evaluate(({ fn, phone, args }) => window[fn](phone, ...args), { fn, phone, args });
         assert.equal(stats.backend, gl ? 'WebGL 2' : 'WebGPU');
         const name = [id, phone ? 'phone' : 'high', view].join('-');
@@ -67,6 +67,17 @@ try {
             data,
             info: { width: w, height: h },
           } = await sharp(pixels).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+          if (phone && view !== 'rear') {
+            // Two adjacent columns down the bridge of the nose under opposed keys.
+            const columns = await sharp(pixels)
+              .greyscale()
+              .extract({ left: 359, top: 337, width: 2, height: 69 })
+              .raw()
+              .toBuffer();
+            let seam = 0;
+            for (let k = 0; k < columns.length; k += 2) seam += Math.abs(columns[k] - columns[k + 1]);
+            assert.ok(seam / 69 < 9, `Face centre discontinuity under ${view} key: ${seam / 69}`);
+          }
           cheeks[view] = [0.36, 0.64].map((x) => {
             let sum = 0,
               count = 0;

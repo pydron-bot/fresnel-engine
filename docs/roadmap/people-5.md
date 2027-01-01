@@ -69,3 +69,16 @@ weighted by 0.2126, 0.7152 and 0.0722. These are screen values out of
 Phone selects the lower detail model. Device performance and flicker
 in motion still need a hardware check. The sample keeps the existing
 skeleton and joint weights.
+
+## Review under side lighting
+
+The [Phone review sheet](../proof/j337/review.jpg) shows the previous
+render on the left and the revision on the right. On the first two rows,
+the two halves of Sienna’s face now share the same centre vertices.
+At 720 pixels, the mean difference between adjacent greyscale values
+down the nose fell from 36.2 to 2.6 under the left light and from 37.5
+to 3.8 under the right one. The capture checks both keys.
+
+On the third row, Petrol’s centre lock follows the curve of her head.
+On the last row, Cornflower’s short hair continues behind the ears and
+fades into the nape. The colour travels with the skin as he moves.
