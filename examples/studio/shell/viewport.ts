@@ -82,7 +82,6 @@ export async function viewport(
   const scene = sky(),
     camera = new T.PerspectiveCamera(44, 1, 0.05, 900);
   const controls = new OrbitControls(camera, canvas);
-  orbitKeys(canvas, controls);
   controls.minDistance = 1;
   controls.maxDistance = 220;
   controls.maxPolarAngle = 1.54;
@@ -115,6 +114,7 @@ export async function viewport(
     dirty = true,
     width = 0,
     height = 0;
+  orbitKeys(canvas, controls, () => selected.size > 0);
   let play: PlaySession | undefined, walk: WorldRuntime | undefined, worldView: WorldView | undefined;
   let mounted: LiveObjects | undefined, body: T.Object3D | undefined;
   let clearance = 0;

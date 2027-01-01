@@ -7,7 +7,7 @@ From **Studio home**, Tab to **New project**, press Enter, type the name and cho
 | Move between controls | Tab and Shift + Tab. Enter activates a button. Space toggles a checkbox. |
 | Jump over a long hierarchy | F6 and Shift + F6 cycle through workspace regions. Browsers can reserve F6 for their own interface. Tab works independently. |
 | Find a named object or kind | Ctrl or Command + F when focus is outside a text field. Tab into the results. |
-| See a model from another side | Tab to the preview canvas. Use arrows to orbit and + or − to zoom. Hold Shift for small changes. On the scene canvas press F to frame the selection. |
+| See a model from another side | Tab to the preview canvas. Use arrows to orbit and + or − to zoom. Hold Shift for small changes. In a scene, plain arrows move the selection by 0.25 m. Shift + arrows orbit even with a selection. F frames it. |
 | Change the shape of a vehicle | Tab from its preview to Length, Height or Wheel radius. Use arrows, with Shift for fine steps. In Test drive, arrows steer and control speed. |
 | Place a decal, plant a tree or add a patrol stop | Enable the relevant tool and focus the scene canvas. Arrows move a ring. Shift reduces the step. Press Enter for each placement. |
 | Paint a wear mask | Open Material shelf → Layers. Add a layer, choose **Paint by hand** for its mask and Tab to the square. Arrows move the amber point. Space paints in the chosen mode, Backspace erases. Apply keeps the edits. |
