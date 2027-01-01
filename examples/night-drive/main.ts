@@ -28,7 +28,7 @@ import { HighwaySigns } from './signs/highwaySigns';
 import { createHeroSedan, type HeroSedan, type SedanPaintId } from './vehicles/heroSedan';
 import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicles/drivableFleet';
 import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFleet';
-import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
+import { makeNightHighwayEnvironmentAsync, makeStudioEnvironmentAsync } from './vehicles/headstart/envAndTex';
 import { roadAds, signPainter } from './ads/index';
 import { NightDriving } from './driving/index';
 import { NightSound } from './sound/index';
@@ -167,7 +167,7 @@ if (isFleet) {
 // Single Hero Vehicle Studio (`?showroom=1&veh=sedan|pickup|semi|motorcycle&paint=midnight|silver|pearl&sview=...`)
 if (isShowroom) {
   // Soft neutral gray automotive studio with PMREM softbox reflections so every curve, gap & glass edge reads clearly!
-  scene.environment = makeStudioEnvironment(renderer);
+  scene.environment = await makeStudioEnvironmentAsync(renderer);
   scene.background = new THREE.Color(0x98a0aa);
   scene.fog = new THREE.Fog(0x98a0aa, currentVeh === 'semi' ? 36 : 18, currentVeh === 'semi' ? 76 : 42);
   const floorMat = new THREE.MeshStandardNodeMaterial({ color: 0x767d86, roughness: 0.72, metalness: 0.04 });
@@ -244,7 +244,7 @@ if (isShowroom) {
 await loadStep('route');
 const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
 await loadStep('world');
-scene.environment = makeNightHighwayEnvironment(renderer);
+scene.environment = await makeNightHighwayEnvironmentAsync(renderer);
 // Restrained moonlight hemisphere + gentle tail-lamp rear glow (1/3 of M1) + soft road bounce on the nose.
 scene.add(new THREE.HemisphereLight(0x6e88b0, 0x1a1e26, 0.14));
 const moonKey = new THREE.DirectionalLight(0xaec4e0, 0.16);
