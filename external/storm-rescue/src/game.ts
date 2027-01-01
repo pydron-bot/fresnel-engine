@@ -6,6 +6,7 @@ import { Actors } from './actors';
 import { Boat } from './boat';
 import { Rig } from './camera';
 import { Effects } from './effects';
+import type { StormFeel } from './feel';
 import { Glare } from './flares';
 import type { Helm } from './handling';
 import type { Controls } from './input';
@@ -48,6 +49,11 @@ export class Game {
   pilotOn = false;
   /** Optional URL `?hdr=` override (`off` | `soft` | `full` | `1` | `force`). */
   hdrOverride: string | null = null;
+  /** Optional opt-in Game Feel helpers (`?feel=1` or per-trick flags; strictly OFF by default). */
+  feel: StormFeel | null = null;
+  private hasMoved = false;
+  private hasBoosted = false;
+  private feelSkipPrev = false;
   private readonly actors: Actors;
   private readonly life: Life;
   private readonly effects: Effects;
@@ -370,10 +376,12 @@ export class Game {
     if (phase === 'warn') {
       this.sound.chime('warn');
       this.danger = 1;
+      this.feel?.rogueWarn();
       return;
     }
     if (phase !== 'hit') return;
     this.danger = 1;
+    this.feel?.impact(0.9);
     this.sound.slam(9, L.TRAWLER);
     this.rig.shake(0.8);
     this.controls.haptics.pulse(1, 420);
@@ -426,6 +434,12 @@ export class Game {
       const goal = this.target ?? story.holds[0] ?? null;
       helm = this.pilotOn ? this.pilot.steer(dt, at, goal, rogue !== null) : this.controls.helm(boat.hull, dt);
       hands = Math.abs(helm.throttle) >= 0.05;
+      if (hands) this.hasMoved = true;
+      if (helm.boost) this.hasBoosted = true;
+      if (this.feel?.flags.kept) {
+        this.feel.bufferPower(helm.boost);
+        if (!helm.boost && this.feel.consumePower(dt, hands)) helm = { ...helm, boost: true };
+      }
       if (story.active && !this.pilotOn && !hands) helm = this.keepStation(helm);
     } else if (this.mode === 'choice' || this.mode === 'results' || this.mode === 'title') helm = { throttle: -Math.max(-1, Math.min(1, boat.hull.speed * 0.4)), steer: 0, boost: false };
     helm = this.minding(dt, helm, hands);
@@ -496,7 +510,10 @@ export class Game {
       this.rig.shake(Math.min(0.9, 0.2 + speed * 0.08));
       this.controls.haptics.pulse(Math.min(1, 0.3 + speed * 0.1), 130);
       this.danger = Math.min(1, this.danger + 0.4);
-      if (speed > 2.6) this.ui.notice('Hull hit', 'bad');
+      if (speed > 2.6) {
+        this.feel?.impact(Math.min(1, (speed - 2.0) / 5));
+        this.ui.notice('Hull hit', 'bad');
+      }
       else if (!this.story.talking) this.story.say('bump');
     },
   };
@@ -513,8 +530,9 @@ export class Game {
     // The sea is drawn at the same moment as the boat: between the last two steps.
     world.sea.time = this.simTime - STEP * (1 - alpha);
     const looking = this.mode === 'play' ? this.target : null;
-    boat.present(dt, alpha, looking);
-    rig.update(dt, width / Math.max(1, height), boat, world, story.active ?? (looking && looking.kind === 'pickup' ? looking : null));
+    const pDt = this.feel?.flags.hitPause ? this.feel.takePresentationDt(dt) : dt;
+    boat.present(pDt, alpha, looking);
+    rig.update(pDt, width / Math.max(1, height), boat, world, story.active ?? (looking && looking.kind === 'pickup' ? looking : null));
     world.present(dt, rig.camera);
     const hp = this.hdrOverride;
     const hdrStrengthNow = hp === 'full' || hp === '1' || hp === 'force'
@@ -548,14 +566,18 @@ export class Game {
 
   private commands(): void {
     const { controls, ui } = this;
-    const skip = controls.pressed('skip');
+    const rawSkip = controls.pressed('skip');
     if (controls.pressed('pause') && this.mode === 'play') {
       if (ui.panel === 'settings') ui.nav('back');
       else this.pause(!this.paused);
     }
     let nav: NavCommand | null;
     while ((nav = controls.nav())) if (ui.panel) ui.nav(nav);
-    if (skip && this.mode === 'play' && !this.paused) this.skipLine();
+    const playSkip = this.feel?.flags.kept
+      ? (this.feel.bufferSkip(rawSkip), this.feel.consumeSkip(STEP, this.mode === 'play' && !this.paused && this.ui.speaking))
+      : rawSkip;
+    if (playSkip && this.mode === 'play' && !this.paused) this.skipLine();
+    void this.feelSkipPrev;
   }
 
   /** Once for the whole line at a glance, again for the next. */
@@ -577,6 +599,13 @@ export class Game {
       view: Math.atan2(-look[8], -look[10]), hull: boat.hull.health, sprint: boat.sprint, holds: story.holds, target: this.target, active: story.active, aboard: story.aboard,
       saved: story.saved.length, repair: story.repair, warn: this.warning(), beam: this.world.lightLevel > 0.4 ? this.world.beamYaw : null, marker: this.project(width, height), holdAt: this.projectHold(width, height),
     });
+    if (this.feel?.flags.any) {
+      const lift = this.feel.stepTelegraph(dt);
+      const t = this.target;
+      const lostStrength = t ? this.feel.stepLost(dt, `${this.story.stage}:${t.x}:${t.z}`, Math.hypot(t.x - p.x, t.z - p.z)) : 0;
+      this.feel.stepLessons(dt, this.mode === 'play' && !this.paused, this.hasMoved, this.hasBoosted, (text) => this.ui.notice(text));
+      this.feel.updateHud(boat.hull.health, lostStrength, lift);
+    }
   }
 
   /** Screen position for the boarding ring & text, anchored beside the person rather than over the cabin. */
