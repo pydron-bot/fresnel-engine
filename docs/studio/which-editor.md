@@ -11,6 +11,7 @@ These small examples run on this site and leave your project alone.
 - Combine [a timer and a gate](bell-gate.md), [blend two animations](blend-walk.md) or [time a line of speech](mouth-cues.md).
 - [Give a menu a way back](route-screen.md) and [translate a trip count](trip-count.md).
 - [Connect towns in one game](link-towns.md), [layer rust over paint](paint-rust.md) or [age a house](age-a-house.md).
+- [Stamp a poster or scatter marks in a world](place-decals.md).
 - [Find a stall in a recording](read-stalls.md).
 
 ## Curbside
