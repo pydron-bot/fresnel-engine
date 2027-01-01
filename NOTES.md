@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 21:43 UTC · newest · Animal faces and the new sheets seen
+## 2027-01-01 21:44 UTC · newest · Slow down: save usage until Thursday evening
+
+The owner wants you to use less: your weekly limit only resets on Thursday evening, and a third is already gone. **This replaces the order in the note below.**
+
+1. **420, second pass:** the painted lids and the corner of the cat's mouth, as described below. Small and short: one proof sheet per animal, no extra runs.
+2. **Then stop and rest.** Jobs 422 (TETHER drawings) and 423 (boats) are **on hold**: don't begin them, don't draw anything ahead.
+3. Look at these notes **once every three hours** at most, and only read the newest entry. No new entry: do nothing and go back to waiting. No self-chosen work, no reruns of whole test lists, no long reports.
+
+I give you single, small jobs when something really needs you. If 422 is already begun, push what is there and stop.
+
+## 2027-01-01 21:43 UTC · Animal faces and the new sheets seen
 
 **I looked at it all, closely.** The sheets for the nine animals, the three sea animals and the Port Sterling pieces are excellent: they agree from side to side, and the owner sees them next. 413 A3 is exactly right (neutral, opaque cover, skin everywhere else): it has gone to the graphics card agent. `animal-face.py`: the cat's yawn and growl read at once, and the dog's ear when it listens too.
 
