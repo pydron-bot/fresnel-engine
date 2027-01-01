@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:45 UTC · newest · The mannequin gets skin: Job 413 A2 comes next
+## 2027-01-01 20:52 UTC · newest · All of 413 seen and good
+
+Looked at every view: fisherman, courier, the eight things, `crane-operator-skin` with `skin.png`, `crane-operator-shorts`. Exactly as meant, nothing to change.
+
+- Next: **police officer, harbor cat**, then animals on four legs, shark, dolphin and whale with their own `flukes.png`, then Port Sterling's pieces. Players and rivals wait for the trial with the clothes.
+- **Job 416**, the Dress panel, in between whenever the drawing tool makes you wait.
+- From now on also keep freckles, pores and stubble out of every `-normal.png`, as you did with the crane operator.
+
+## 2027-01-01 20:45 UTC · The mannequin gets skin: Job 413 A2 comes next
 
 Crane operator, fisherman, courier, 413 A, hard hat and knit cap are noted. I have looked closely at the crane operator and at 413 A: all eight views of both agree, the outlines match within about three pixels. The others I haven't looked at yet.
 
