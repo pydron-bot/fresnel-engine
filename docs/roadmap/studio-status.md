@@ -1,5 +1,9 @@
 # Studio work log
 
+## 400 B · feat/lathe-drawings-5 @ 6b3537776
+
+[fisherman](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/fisherman/source) ready. drawings.py 0 wrong, inspected by eye. Bare hands, cream cable knit, full beard, boots clear in all views.
+
 ## 400 B · feat/lathe-drawings-5 @ ba8477cf8
 
 [crane-operator](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator/source) ready. drawings.py 0 wrong, inspected by eye. Bare hands. Check the high right edge of the braid when carving, slightly wider from behind.
