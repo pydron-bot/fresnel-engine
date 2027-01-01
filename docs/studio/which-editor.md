@@ -15,6 +15,8 @@ These small examples run on this site and leave your project alone.
 
 ## Curbside
 
+[How Curbside runs a town](../games/curbside-session.md) follows a drive through the source.
+
 These are in [Curbside's map editor](../../examples/studio/curbside.html). You can test drive every change, export the town, and [put it in the game](../games/change-a-town.md).
 
 | To change | In the map editor |
@@ -45,8 +47,8 @@ No editor changes these. Run `npm run dev` to see what you did:
 | --- | --- |
 | The extras in a job's scenes, what a person looks like | `content` in the town's file, under `examples/public/assets/curbside/maps/` |
 | A town in the game's menu, with a sky and roads to the others | [Add a place](../curbside-places.md#add-a-place), nine steps |
-| A car | `examples/curbside-city/vehicles.ts` |
-| A weapon | `examples/curbside-city/weapons.ts` |
+| A car | [Add a car](../games/curbside-car.md) |
+| A weapon | [Add a weapon slot](../games/curbside-slot.md) |
 | A song of the game | [Add a song](../roadmap/curbside-music.md) |
 | Something that happens in the street | [Add an event](../curbside-events.md) |
 | The HUD and the menus | `examples/curbside-city/ui/` |

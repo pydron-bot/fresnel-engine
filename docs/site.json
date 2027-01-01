@@ -2091,6 +2091,39 @@
           "title": "Curbside",
           "pages": [
             {
+              "file": "docs/games/curbside-session.md",
+              "name": "curbside-session",
+              "title": "How Curbside runs a town",
+              "text": "Trace one drive across the map, its running session and the road to the next town.",
+              "kind": "explanation",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
+              "file": "docs/games/curbside-car.md",
+              "name": "curbside-car",
+              "title": "Add a car to Curbside",
+              "text": "Connect a compact variant to handling, traffic, sound and the fleet.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
+              "file": "docs/games/curbside-slot.md",
+              "name": "curbside-slot",
+              "title": "Add a weapon slot to Curbside",
+              "text": "Add an inventory entry without moving the old slots.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside"
+              ]
+            },
+            {
               "file": "docs/roadmap/director.md",
               "name": "director",
               "title": "A mission in Director",
