@@ -90,7 +90,7 @@ export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelin
   const marks = new WeakMap<object, string>();
   let others = 0;
   /** What they were made of, for a worker that makes them too. */
-  const codes = new WeakMap<object, string>(), entriesOf = new WeakMap<object, object[]>(), groupsOf = new WeakMap<object, readonly object[]>();
+  const codes = new WeakMap<object, string>(), entriesOf = new WeakMap<object, string>(), groupsOf = new WeakMap<object, readonly object[]>();
   let beside: ShaderBeside | null = null;
   const markOf = (o: object): string => marks.get(o) ?? (marks.set(o, `#${++others}`), marks.get(o)!);
   /** Weak: a pipeline three has let go of can be collected. */
@@ -123,11 +123,20 @@ export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelin
     const vertex = codes.get(d.vertex.module), fragment = d.fragment ? codes.get(d.fragment.module) : null, groups = groupsOf.get(d.layout)?.map((g) => entriesOf.get(g));
     if (vertex === undefined || fragment === undefined || !groups || groups.includes(undefined)) return null;
     const { label: _, layout: __, ...state } = d;
-    return { vertex, fragment, groups: JSON.parse(JSON.stringify(groups)) as object[][], state: JSON.stringify({ ...state, vertex: { ...d.vertex, module: 0 }, ...(d.fragment ? { fragment: { ...d.fragment, module: 0 } } : {}) }) };
+    return { vertex, fragment, groups: groups.map((g) => JSON.parse(g!) as object[]), state: JSON.stringify({ ...state, vertex: { ...d.vertex, module: 0 }, ...(d.fragment ? { fragment: { ...d.fragment, module: 0 } } : {}) }) };
+  };
+  const copyOf = (d: PipelineDescriptor, { state }: PlainPipeline): PipelineDescriptor => {
+    const own = { ...(JSON.parse(state) as PipelineDescriptor), label: d.label, layout: d.layout };
+    own.vertex.module = d.vertex.module;
+    if (own.fragment && d.fragment) own.fragment.module = d.fragment.module;
+    return own;
   };
   const compile = (d: PipelineDescriptor, k: string | null): Promise<object> => {
     // (Awaited, not `then`ed: whoever asked may be given up meanwhile, with its own `then`; others wait for this too.)
-    const here = (): Promise<object> => createRenderPipelineAsync.call(device, d), data = beside && plain(d);
+    const data = beside && plain(d);
+    // three clears and refills one descriptor for all its pipelines: what is asked for later is asked for with a copy.
+    const own = data ? copyOf(d, data) : d;
+    const here = (): Promise<object> => createRenderPipelineAsync.call(device, own);
     const p = (async () => keep(k, await (data ? beside!.make(data, here) : here())))();
     if (k !== null) {
       pending.set(k, p);
@@ -151,9 +160,9 @@ export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelin
   };
   device.createBindGroupLayout = function (d) {
     const entries = [...d.entries];
-    const layout = createBindGroupLayout.call(device, { ...d, entries });
-    marks.set(layout, mark(JSON.stringify(entries)));
-    entriesOf.set(layout, entries);
+    const spelledOut = JSON.stringify(entries), layout = createBindGroupLayout.call(device, { ...d, entries });
+    marks.set(layout, mark(spelledOut));
+    entriesOf.set(layout, spelledOut);
     return layout;
   };
   device.createPipelineLayout = function (d) {

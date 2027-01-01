@@ -41,6 +41,8 @@ export async function open(browser, base, scene, backend, { before } = {}) {
   page.setDefaultTimeout(300_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message.split('\n')[0]));
+  // three only writes this down, and leaves out what it was for.
+  page.on('console', (m) => void (/pipeline creation failed/.test(m.text()) && errors.push(m.text().split('\n')[0].slice(0, 300))));
   await holdStill(page, scene);
   await before?.(page);
   try {

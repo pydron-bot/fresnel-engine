@@ -288,7 +288,7 @@ jobs:
           - name: roads from Low Key to the Parade
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=lowkey,palmera,lowkey
           - name: roads from Port Sterling to the Parade
-            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=sterling,palmera,sterling
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=sterling,palmera,sterling --query=shaderWorkers=sure
           - name: turning back, and the save
             run: npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
           - name: the save, from the map

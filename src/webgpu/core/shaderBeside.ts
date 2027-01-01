@@ -50,11 +50,12 @@ export class ShaderBeside {
   private good = 0;
   private bad = 0;
 
-  constructor(private readonly spawn: () => BesideWorker, private readonly workers = 1, private readonly now: () => number = () => performance.now()) {}
+  /** `sure`: taken to be of use without proof, for a check on a computer where it isn't. */
+  constructor(private readonly spawn: () => BesideWorker, private readonly workers = 1, private readonly now: () => number = () => performance.now(), private readonly sure = false) {}
 
   /** The page has been seen to gain by it: shaders can be made while somebody plays. */
   get proven(): boolean {
-    return this.good >= PROOFS && !this.told.off;
+    return (this.sure || this.good >= PROOFS) && !this.told.off;
   }
 
   /** The device its workers' are to be like. Called once, by `useBeside`. */

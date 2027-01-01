@@ -448,11 +448,11 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
   picture.playing();
 }
 
-/** Shaders made in a worker first (`shaderBeside.ts`). `?shaderWorkers=0`: without; more than one: for trials. */
+/** Shaders made in a worker first (`shaderBeside.ts`). `?shaderWorkers=0`: without; `=sure`: as on a phone that gains by it, for checks elsewhere. */
 function besideThePage(): ShaderBeside | undefined {
-  const n = Number(new URLSearchParams(location.search).get('shaderWorkers') ?? 1);
+  const asked = new URLSearchParams(location.search).get('shaderWorkers') ?? '1', sure = asked === 'sure', n = sure ? 1 : Number(asked);
   if (!(n > 0) || typeof Worker === 'undefined') return undefined;
-  return new ShaderBeside(() => new Worker(new URL('../../src/webgpu/core/shaderBeside.worker.ts', import.meta.url), { type: 'module' }), Math.min(4, n));
+  return new ShaderBeside(() => new Worker(new URL('../../src/webgpu/core/shaderBeside.worker.ts', import.meta.url), { type: 'module' }), Math.min(4, n), undefined, sure);
 }
 
 /** From now on, for as long as the page is open: so out here, or it held the first town's pipeline (see {@link create}). */

@@ -85,6 +85,29 @@ describe('shaders made beside the page', () => {
     expect(on.proven).toBe(true);
   });
 
+  it('asks for what it was asked for, though three empties and refills its one descriptor meanwhile', async () => {
+    const p = phone(true), beside = new ShaderBeside(p.spawn, 1, p.now), got: unknown[] = [], make = p.device.createRenderPipelineAsync;
+    p.device.createRenderPipelineAsync = async function (d) {
+      got.push({ label: d.label, groups: (d.layout as { groups: object[] }).groups.length, code: (d.vertex.module as { code: string }).code, targets: d.fragment!.targets });
+      return make.call(this, d);
+    };
+    sharedPipelinesOf(p.renderer)!.useBeside(beside);
+    const layout = p.device.createPipelineLayout({ bindGroupLayouts: [p.device.createBindGroupLayout({ entries: [entry] })] });
+    const d = { vertex: {}, fragment: {} } as unknown as Parameters<typeof ask>[0] & Record<string, any>;
+    const waits = ['a', 'b'].map((code) => {
+      Object.assign(d, { label: code, layout });
+      Object.assign(d.vertex, { module: p.device.createShaderModule({ code }), entryPoint: 'main' });
+      Object.assign(d.fragment, { module: p.device.createShaderModule({ code: 'lit' }), targets: [{ format: code }] });
+      const w = p.device.createRenderPipelineAsync(d as never);
+      Object.assign(d, { label: '', layout: null });
+      Object.assign(d.vertex, { module: null });
+      Object.assign(d.fragment, { module: null, targets: null });
+      return w;
+    });
+    await Promise.all(waits);
+    expect(got).toEqual(['a', 'b'].map((code) => ({ label: code, groups: 1, code, targets: [{ format: code }] })));
+  });
+
   it('has what two ask for made once', async () => {
     const p = phone(true), beside = new ShaderBeside(p.spawn, 1, p.now);
     sharedPipelinesOf(p.renderer)!.useBeside(beside);
