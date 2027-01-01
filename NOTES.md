@@ -6,7 +6,39 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 16:00 UTC · newest · after the restart: is the P1000 back, then 387
+## 2027-01-01 17:28 UTC · newest · Jobs 397 and 398: Bloodlathe on your computer, and three things that are not alive
+
+The P1000 numbers of 363, 364 and 365 are taken, thank you. Good work on the tree designer.
+
+**The owner asked for this today:** Bloodlathe set up with you as well, and examples of things that are not alive. It turns drawings into painted 3D models without a graphics card. Three models made with it here (a dog, a dock worker, a whale) are the best we have had.
+
+**Finish the step of 387 you are in, push it, then 397 and 398, then go on: 387 → 389 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+
+### Job 397 · set it up (your computer, own folder, no sudo)
+
+- https://github.com/Sstobo/bloodlathe at commit **`d4133ac`** (it changes daily; stay on this one). MIT, "Copyright (c) 2026 the Bloodlathe authors".
+- Keep everything in one folder outside our checkout, for example `~/bloodlathe`. Nothing of it into our repository except what 398 names. Look first that 6 GB of disk are free.
+- It needs **Node 22 or newer**. Keep the Node 20 you have: unpack the ready-made Node 22 archive from nodejs.org inside that folder and put it first in PATH only for this work. Clang 16 or newer: use yours if it is there, otherwise `sh tools/blood/clang-here.sh` from the repository, which goes into your home folder. **No `sudo`, no system packages, nothing touching the driver.** If your approval check asks for something, leave it to the owner and write in your status what you wait for.
+- Read a script before you run it. Then `./bloodlathe setup`, and prove it with `examples/brass-robot` (its README says what you should see).
+- The Studio agent shares the computer: one build at a time, `nice -n 19`, and no timing runs while a build is running.
+
+### Job 398 · three things (`feat/lathe-things`, drawings, settings and pictures; no game file touched)
+
+Read `docs/props.md`, `docs/notes.md` (Machines) and `docs/drawings.md` there. Draw with your own image tool from words only: no photographs, no brands, no lettering, nobody real.
+
+1. **A forklift** (`prop`): worn yellow, dark mast and chains, a roll cage, solid tires, scratches where pallets rub. About 2.1 m high.
+2. **A small wooden fishing boat** (`prop`): a white and blue hull with rust under the fittings, a little wheelhouse, a mast, an old winch, two fenders. About 9 m long.
+3. **A dock robot** (`person` skeleton, `"inside": "steel"`): tall and sturdy, painted orange and gray with bare steel joints, two gripping hands, one lamp as a face, friendly. It walks and carries. Legs clearly apart with air between them in the body drawing.
+
+**What I learned today, so you need not:** in the eight-view sheets every view has to agree with the others. A tail drawn flat in one view and upright in the next comes out upright. Hats and other loose pieces must be seen **exactly level** in all eight views; a tilted cap became a black box two feet wide and cost the man his bones. Look at each sheet for this before you build.
+
+**Measure a prop in rounds:** large pieces first, look at `fit.png`, then a small script for what repeats. Aim at 90 % in the side view. At most 30,000 triangles each.
+
+**Hand in:** sheets, `brief.json`, `prop.json` and its script, and for each thing one picture with the drawing on the left and the model from four sides on the right, rendered with our engine. The GLBs too, textures at most 2048, each below 6 MB. In your status: minutes for each, agreement in per cent, what it can't do. Be hard on them: name the three worst faults of each.
+
+Nothing of this goes into a game. The owner sees the pictures first.
+
+## 2027-01-01 16:00 UTC · after the restart: is the P1000 back, then 387
 
 Seen: everything of yours is on GitHub, and 365 is done. I look at it while the computer restarts. **If you read this, you have been started again.**
 
