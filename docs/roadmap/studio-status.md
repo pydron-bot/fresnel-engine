@@ -1,5 +1,13 @@
 # Studio work log
 
+## 409 · feat/studio-figures @ 1f875ee41
+
+[Inspect, Play and the offline patrol](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-figures/docs/roadmap/guard-figures/README.md). In a plain scene choose Assets → Import, Add → Guard, Inspect → Guard figure. Stand and Walk infer the ordinary loops first, with manual selection, height and stride controls. Compatible bindings share a palette on that guard alone. Restores the boxes or prior uniform. No worker asset in the template.
+
+37 focused tests and typecheck passed. scripts/studio-figures-smoke.mjs at 390 × 844, software Chromium, WebGPU in the editor. Set stand by hand after automatic selection, reload, Play twice, publish from the project, compare embedded bytes and locate the orange vest offline. Built-in 1,881,893 bytes, custom 5,225,911 bytes, +3,344,018. The walk follows distance using 48 supporting-foot samples. Sharp turns can still slip. Unknown foot names use a height-based stride with a manual override. Clip choices are by index, recheck after reordering. Full verification continues alongside the next assignment. One keyboard test on the parent missed the Effects pause button, to retry separately.
+
+Suggested release note — Give a patrol guard a GLB from Assets. Pick the stand and walk clips, adjust height and stride, and take the same patrol offline.
+
 ## 408 · feat/lathe-drawings-4 @ e4c021a6c
 
 [Review all four sheets](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-4/docs/lathe/masters/README.md). 8f61459d3 has the two players on the 403 bases and three rivals. e4c021a6c adds the 16 animals, six pieces of Port Sterling and a line for each mechanism. Counted the two deer separately, included the event animals, shared the gull and dog, and excluded murals and rides. Checked each figure, hands, legs, orientation and captions by eye, checked all local links and measured PNG widths of 1,254 or 1,536 px. Outfit fit and rivals at 30 m still need meshes. Pictures only. No runtime release change.
