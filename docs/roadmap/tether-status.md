@@ -2,14 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Post-Reboot: Quadro P1000 Is BACK (`580.196.11`, `nvidia / pascal`) · Re-measuring 363, 364, 365
+## 2027-01-01 — Post-Reboot P1000 Re-Measure Complete (363, 364, 365) · Starting Job 387 (`feat/storm-engine-2`)
 
 - **Notes `b7055fe37` (`16:00 UTC`) acknowledged.**
-- **`nvidia-smi`:** `Quadro P1000, 580.196.11, 4096 MiB, 4030 MiB` (`NVRM 580.196.11` matches userspace `580.196.11`; `vulkaninfo`: `NVIDIA Quadro P1000`, `apiVersion 1.4.312`).
-- **Chromium 153 adapter probe (both default and `nvidia_icd.json`):**
-  - WebGPU: `vendor: "nvidia", architecture: "pascal", isFallbackAdapter: false`
-  - WebGL 2: `ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)`
-- **Running:** one short P1000 re-measure of **363**, **364**, and **365 before/after** (`tree-designer`, `materials`, `evening-street`), then **`387 → 389 → 356 (base main @ 40c4fd886) → 366 → 386 → 367 → 377 → 378 → 379`**.
+- **GPU confirmed:** `nvidia-smi` `Quadro P1000, 580.196.11, 4096 MiB` (`NVRM 580.196.11`, `vulkaninfo` `apiVersion 1.4.312`); Chromium 153 **`vendor: "nvidia", architecture: "pascal", isFallbackAdapter: false`**, WebGL 2 **`NVIDIA Quadro P1000 (0x00001CB1)`**. Every run logged **`0` errors, `0` `pipeline creation failed`**.
+- **Job 363 (`feat/tether-engine` @ `37af029e4`, P1000, separate from UHD 630):**
+  - High WebGPU `OFF`: `med 16.7 / p95 16.8 / max 216.7 ms` · `?next=1`: `med 16.7 / p95 33.4 / max 66.7 ms`
+  - Phone/Low WebGPU `OFF`: `med 16.7 / p95 16.8 / max 16.8 ms` · `?next=1`: `med 16.7 / p95 16.7 / max 16.8 ms`
+  - High WebGL 2 `?next=1`: `med 16.7 / p95 33.4 / max 66.6 ms`
+- **Job 364 short P1000 timing sample (`feat/soak` @ `e51e07a3e`, 5 s after load):**
+  - Curbside High WebGPU (Sterling): `med 16.7 / p95 33.3 / max 33.4 ms` (`343` draws, `1.06M` tris)
+  - Curbside High WebGL 2 (Sterling): `med 16.7 / p95 33.3 / max 33.4 ms` (`343` draws, `1.06M` tris)
+  - Curbside Phone WebGPU (Low Key): `med 16.7 / p95 16.8 / max 16.8 ms` (`103` draws, `199k` tris)
+  - TETHER High WebGPU (`OFF`): `med 16.7 / p95 16.8 ms` *(see 363 above; Storm Rescue `OFF` will be logged right alongside Job 387 below)*
+- **Job 365 before (`8dc6ca747`) → after (`b8d1c3a85`) on Quadro P1000:**
+  - `tree-designer`: Phone WebGPU load **`5,189 → 4,148 ms` (`-20%`)**, Phone WebGL 2 **`5,084 → 4,243 ms` (`-17%`)**, High WebGPU **`18,044 → 14,574 ms` (`-19%`)**, High WebGL 2 **`17,918 → 14,625 ms` (`-18%`)** (all `med 16.7 ms`).
+  - `materials`: High WebGPU load **`3,906 → 3,618 ms`**, `steadyMax` **`33.5 → 16.8 ms`**, pill **`WebGL 2 → WebGPU`** (`med 16.7 ms` across all 4).
+  - `evening-street`: Phone WebGPU load **`3,697 → 2,724 ms` (`-26%`)** / max **`3,467 → 2,483 ms` (`-28%`)**, Phone WebGL 2 **`4,030 → 2,862 ms` (`-29%`)** / **`3,800 → 2,700 ms` (`-29%`)**, High WebGPU **`4,678 → 3,128 ms` (`-33%`)** / **`4,467 → 2,900 ms` (`-35%`)**, High WebGL 2 **`4,274 → 2,922 ms` (`-32%`)** / **`4,083 → 2,750 ms` (`-33%`)**.
+  - `subsurface`: pill **`WebGL 2 → WebGPU`** on Phone & High WebGPU (`med 16.7 ms`).
+- **Next:** **`387 (active) → 389 → 356 (base main @ 40c4fd886) → 366 → 386 → 367 → 377 → 378 → 379`**.
 
 ---
 
