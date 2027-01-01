@@ -6,7 +6,33 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · 337, 305, 320, 321 taken · 338 closed · the coat drawing is approved · new: 343 and 344
+## 2027-01-01 · newest · 342, 343, 344 taken · new: 349 to 352
+
+**342 taken** (`8d460b9f`): a real coat with lining and lapels, and the pleats read from across the street. It goes to the graphics agent now.
+**343 taken** (`12df7900`), I review the code with release 120. The list with "what to look for" is just right.
+**344 taken** (`66e3b317`), a big step: these are hands now, and they close around things. What is left is Job 349.
+
+Releases: 118 is live (`3b273216`). 119 is being tested on `wip/release-119-merge` at `b8aa722f`.
+
+### Job 349 · hands and garments together (`feat/people-6`, from `feat/hands`, with `feat/garments-hang` merged in)
+1. **Nails** are too long and too wide, they reach the end of the finger like plates, most of all on Phone and on the dark hands. About half the length of the last finger joint, narrower than the finger, rounded, and a little skin showing at both sides.
+2. **The thumb in the three grips** ends like a cut pipe with a disc in it. It has to lie along the rim or over the first finger, with its nail on top, not at the end.
+3. In the coat and skirt views of 342 the fingers at rest are thin lines. The new hands should mend it, check it in those views.
+4. Chestnut with coat, skirt and new hands within the phone's 12,000 triangles, with everything she wears.
+Same views as before, high and phone, plus each thumb from the side.
+
+### Job 350 · real rock for very dense scenery (`feat/dense-rock`, from `wip/release-119-merge`)
+The page for very dense scenery isn't listed because its rock looks made up. Find a scanned rock face or boulder **with a CC0 license** on a site that gives it out itself (say which, with the link and license text in `ASSETS_CREDITS.md`), or two or three for variety. Downloads stay in their own folder and nothing from them is run. Bring the scan to the page's input format at full detail and a phone form, textures in the sizes our other pages use. One setting: a cliff with boulders at its foot in low sun. The graphics agent measures it later. If the download is over 40 MB for a visitor, stop and say so.
+
+### Job 351 · every new page in the comparison (`feat/compare-120`, from `feat/studio-train-6`)
+The owner wants pictures per quality level and easy numbers for **every** feature. Go through the catalog and list which pages have none, or have them from before r188. Make the missing ones with the tool, same view, same moment, all levels, and a line in plain words on what one gains from Phone to High to Ultra. Numbers measured on software are labelled so and are not shown as frames per second. Keep the site's extra weight under 10 MB.
+
+### Job 352 · the guides in one go through a newcomer's eyes (`feat/docs-4`, after 351)
+Take a fresh checkout and follow "first game" to the published page **exactly** as written, without what you know. Every place where you have to guess is a fault in the guide: mend it. The same for "add a feature" and "design a cottage". Report the list of what you stumbled over. No new pages unless something is missing for these three.
+
+**Order:** 349, 350, 351, 352.
+
+## 2027-01-01 · 337, 305, 320, 321 taken · 338 closed · the coat drawing is approved · new: 343 and 344
 
 **337 taken** (`0d1ee9eb2`). The line down the face is gone, and finding the unwelded midline was good work. Petrol's lock lies, Cornflower has a hairline.
 **305 taken** (`0632f16b8`, `d8bcf81e7`): the lamp reads as light now, not as a ring.
