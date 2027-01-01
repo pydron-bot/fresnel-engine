@@ -40,7 +40,7 @@ export interface BuiltState {
 }
 interface RenderObject { object: THREE.Mesh; material: THREE.Material; geometry?: THREE.BufferGeometry; scene?: THREE.Scene; getCacheKey(): number }
 interface Nodes {
-  get(o: object): { nodeBuilderState?: BuiltState };
+  get(o: object): { nodeBuilderState?: BuiltState; cacheKeyVersion?: number; cacheKey?: string };
   nodeBuilderCache: Map<unknown, BuiltState>;
   getForRenderCacheKey(r: RenderObject): unknown;
   getForRender(r: RenderObject, useAsync?: boolean): BuiltState | Promise<BuiltState>;
@@ -188,8 +188,15 @@ function keepingLast(state: BuiltState, matrices: Attribute): object[] {
 const own = (group: Group) => group.bindings[0]?.groupNode?.shared !== true;
 const valueOf = (b: Binding) => b.nodeUniform?.value as (Attribute & Record<string, unknown>) | undefined;
 
+interface Parts { bindings: Map<Binding, 'now' | 'last'>; attributes: Set<NodeAttribute>; refPrev: boolean }
+/**
+ * {@link partsOf} a build, from when it was made. r188 points a build's storage buffers at whichever mesh is drawn with
+ * it, so from the first draw of another mesh on they no longer tell whose they were.
+ */
+const builtParts = new WeakMap<BuiltState, Parts | null>();
+
 /** What in `state` belongs to the mesh it was built for (what is read, where); null where that is more than can be put in for another. */
-function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<Binding, 'now' | 'last'>; attributes: Set<NodeAttribute>; refPrev: boolean } | null {
+function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): Parts | null {
   const matrices = matricesOf(mesh);
   const last = lastMatrices.get(matrices);
   const bindings = new Map<Binding, 'now' | 'last'>();
@@ -425,7 +432,8 @@ export function staticTwinState(state: BuiltState, from: THREE.Mesh, to: THREE.M
 
 /** `state`, built for `from`, for `to`; null where it can't be. */
 export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THREE.InstancedMesh, fromMat?: THREE.Material, toMat?: THREE.Material): BuiltState | null {
-  const parts = partsOf(state, from);
+  const known = builtParts.get(state);
+  const parts = known !== undefined ? known : partsOf(state, from);
   if (!parts || (from.instanceColor && !to.instanceColor)) return null;
   const fm = fromMat ?? (Array.isArray(from.material) ? undefined : from.material);
   const tm = toMat ?? (Array.isArray(to.material) ? undefined : to.material);
@@ -470,7 +478,7 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
 }
 
 /** Everything three goes by, but for which mesh it is; and what that covered for: the parts a mesh may lack. */
-function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, stripUv = false, sceneEnv: THREE.Texture | null = null): string {
+function twinKey(r: RenderObject, nodes: Nodes, isWebGPU: boolean, shape: string | null, stripUv = false, sceneEnv: THREE.Texture | null = null): string {
   const { object, material } = r;
   const inst = object as THREE.InstancedMesh;
   const { uuid } = object;
@@ -497,6 +505,11 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
   (object as { uuid: string }).uuid = '';
   if (isShadow) object.receiveShadow = false;
   if (swapped) swapped.customProgramCacheKey = () => '';
+  // r188 asks a material for its own key once per version and keeps the answer: that is what has to give way, or no two
+  // materials with nodes of their own are ever alike.
+  const kept = swapped ? nodes.get(material) : null;
+  const had = kept && { cacheKeyVersion: kept.cacheKeyVersion, cacheKey: kept.cacheKey };
+  if (kept) Object.assign(kept, { cacheKeyVersion: material.version, cacheKey: '' });
   if (swapEnv) matProps.envMap = sceneEnv;
   // Neither WGSL/GLSL nor pipeline descriptors depend on index buffers.
   if (savedIdx) geom!.index = null;
@@ -529,6 +542,7 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
     if (isShadow) object.receiveShadow = savedReceiveShadow;
     // (Its own would have been a reason not to share: `materialShape`.)
     if (swapped) delete swapped.customProgramCacheKey;
+    if (kept) Object.assign(kept, had);
     if (swapEnv) matProps.envMap = null;
     if (savedIdx) geom!.index = savedIdx;
     if (savedUv !== undefined) attrs!.uv = savedUv;
@@ -700,10 +714,10 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
         }
       }
     }
-    const key = twinKey(r, !!isWebGPUBackend, shape, false, sceneEnv);
+    const key = twinKey(r, this, !!isWebGPUBackend, shape, false, sceneEnv);
     const geom = r.geometry ?? r.object.geometry;
     const hasUv = !!geom?.attributes?.uv;
-    const keyNoUv = shape !== null && hasUv ? twinKey(r, !!isWebGPUBackend, shape, true, sceneEnv) : key;
+    const keyNoUv = shape !== null && hasUv ? twinKey(r, this, !!isWebGPUBackend, shape, true, sceneEnv) : key;
     let known = first.get(key);
     let viaNoUv = false;
     if (!known && keyNoUv !== key) {
@@ -733,6 +747,7 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     const remember = (s: BuiltState) => {
       if (twin) check!(twin, s, r.object as THREE.InstancedMesh);
       else {
+        if (isInst) builtParts.set(s, partsOf(s, r.object as THREE.InstancedMesh));
         const entry = { state: new WeakRef(s), mesh: new WeakRef(r.object), mat: new WeakRef(r.material) };
         first.set(key, entry);
         // Also allow matching meshes that differ only by an unused `uv` attribute when the built shader never reads `uv`.

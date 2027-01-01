@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { attribute, Fn, ivec2, materialReference, mrt, normalView, OnAfterObjectUpdate, positionLocal, reference, renderGroup, texture, uniform, vec3 } from 'three/tsl';
@@ -123,9 +124,9 @@ describe('shareInstanceBuilds', () => {
     const attributes = { delete: (a: object) => uploaded.delete(a) };
     const attributeCall = new WeakMap<object, number>();
     const saved = shareInstanceBuilds({ _nodes: nodes, _attributes: attributes, _geometries: { attributeCall }, backend } as never, check);
-    const draw = (object: THREE.InstancedMesh, m: THREE.Material = material, pass = 'main'): BuiltState =>
-      nodes.getForRender({ object, material: m, getCacheKey: () => `${pass} ${object.receiveShadow} ${object.uuid}` });
-    return { draw, saved, builds: () => builds, uploaded, attributes, attributeCall };
+    const draw = (object: THREE.InstancedMesh, m: THREE.Material = material, pass = 'main', own = () => ''): BuiltState =>
+      nodes.getForRender({ object, material: m, getCacheKey: () => `${pass} ${own()} ${object.receiveShadow} ${object.uuid}` });
+    return { nodes, draw, saved, builds: () => builds, uploaded, attributes, attributeCall };
   }
   /** The instanced attributes a state reads. */
   const instanced = (s: BuiltState) => s.nodeAttributes.map((a) => a.node?.attribute as any).filter((a) => a?.isInstancedBufferAttribute);
@@ -438,6 +439,52 @@ describe('shareInstanceBuilds', () => {
     dyn.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     gl.draw(dyn);
     expect(gl.builds()).toBe(2);
+  });
+
+  // r188 remembers a material's own key for as long as its version is the same (`NodeManager.getCustomProgramCacheKey`).
+  it('shares declared and featured materials whose own key three remembers', () => {
+    const source = readFileSync('node_modules/three/src/renderers/common/nodes/NodeManager.js', 'utf8');
+    expect(source).toMatch(/materialData\.cacheKeyVersion !== material\.version[\s\S]*materialData\.cacheKey = material\.customProgramCacheKey\(\)/);
+    const r = renderer('wgsl');
+    const draw = (mesh: THREE.InstancedMesh, m: THREE.NodeMaterial) => r.draw(mesh, m, 'main', () => {
+      const kept = r.nodes.get(m);
+      if (kept.cacheKeyVersion !== m.version) Object.assign(kept, { cacheKeyVersion: m.version, cacheKey: m.customProgramCacheKey() });
+      return kept.cacheKey;
+    });
+    const declared = () => {
+      const m = new THREE.MeshStandardNodeMaterial(), tint = uniform(new THREE.Color(0x4488cc));
+      m.colorNode = tint.mul(2) as any;
+      declareTwinShape(m, 'test-remembered', { nodes: [tint] });
+      return m;
+    };
+    const all = [declared(), declared(), declared()];
+    // (Asked before anything is built, as a render object does when it is made.)
+    const keys = all.map((m) => { const k = m.customProgramCacheKey(); Object.assign(r.nodes.get(m), { cacheKeyVersion: m.version, cacheKey: k }); return k; });
+    expect(new Set(keys).size).toBe(3);
+    all.forEach((m, i) => draw(fresh(i + 2), m));
+    expect(r.builds()).toBe(1);
+    expect(r.saved()).toBe(2);
+    // What three remembers is as it was.
+    expect(all.map((m) => r.nodes.get(m).cacheKey)).toEqual(keys);
+  });
+
+  it('still shares a build after it has drawn another mesh', () => {
+    const r = renderer('wgsl');
+    const [a, b, c] = [fresh(4), fresh(9), fresh(1)];
+    const m = () => new THREE.MeshStandardNodeMaterial();
+    const first = r.draw(a, m());
+    // As `NodeManager.updateForRender` does before each draw: the storage buffer's node goes with the mesh drawn.
+    const drawn = (object: THREE.Object3D) => first.updateNodes.forEach((n: any) => { if (n.isStorageBufferNode) n.update({ object }); });
+    expect(reads(first).has(a.instanceMatrix.array)).toBe(true);
+    drawn(b);
+    expect(reads(first).has(b.instanceMatrix.array)).toBe(true);
+    const twin = r.draw(c, m());
+    expect(r.builds()).toBe(1);
+    expect(r.saved()).toBe(1);
+    expect(reads(twin).has(c.instanceMatrix.array)).toBe(true);
+    drawn(a);
+    expect(reads(twin).has(c.instanceMatrix.array)).toBe(true);
+    expect(reads(twin).has(a.instanceMatrix.array)).toBe(false);
   });
 
   it('shares a material with shader features only where each says what its code goes by', () => {
