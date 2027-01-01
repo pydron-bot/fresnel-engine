@@ -736,9 +736,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // The replacement bodies are shared by the player, traffic and the civic fleet.
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
-  // Job 360: opt-in road extras strictly OFF by default (?shimmer=1 and ?beamRain=1).
+  // Hot air over dry roads is a trial (`?shimmer=1`). Rain lights up in headlights (`?beamRain=0`: as before).
   const roadShimmerSwitch = urlParams.get('shimmer') === '1';
-  const beamRainSwitch = urlParams.get('beamRain') === '1';
+  const beamRainSwitch = urlParams.get('beamRain') !== '0';
   let beamRainLiveOn = beamRainSwitch;
   islandEnv.roadShimmerOn.value = roadShimmerSwitch ? 1 : 0;
   // Streets dry in patches, tire tracks first and puddles last (`?patchyDry=0`: all at once, as before).
@@ -858,7 +858,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   const sky3d = new CurbsideSky3d(pipeline.renderer, pipeline.isWebGPU, pipeline.tier, !!host.pace);
   host.ifLetGo?.(() => sky3d.dispose());
-  let sterlingDecals: import('./streetDecals').SterlingDecalTrial | null = null;
+  let sterlingDecals: import('./streetDecals').HarborWearMarks | null = null;
   host.ifLetGo?.(() => sterlingDecals?.dispose());
   headlights.setTier(pipeline.tier);
   /**
@@ -2893,7 +2893,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // and follow the same per-tier particle fraction as the normal launch.
   await rest('street damage, car effects');
   // Job 369: brighten Curbside's own wind-slanted rain streaks inside the nearest 2 cars' headlight cones.
-  // Strictly off by default, and omitted on Phone so Phone's shader & pipeline layout stay 100% unchanged.
+  // Omitted on Phone so Phone's shader & pipeline layout stay 100% unchanged.
   // Dust is left out on purpose (no dust puffs sit inside the quiet rainy-night headlight beams).
   const beamRainActive = beamRainSwitch && !isPhoneTier;
   const weather = new WeatherSystem(
@@ -3893,6 +3893,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const normalsPack = useNormalMaps
     ? timer.span('asset: street normals', loadStreetNormals(curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier))
     : Promise.resolve(null);
+  /** Stains, patches and posters, asked for early so that nothing waits for them. Without them the town opens clean. */
+  const wearFiles = place.ground.marks && !custom && urlParams.get('decals') !== '0'
+    ? timer.span('asset: street marks', import('./streetDecals').then(async (marks) => ({
+      marks, pictures: await marks.streetPictures(pipeline.tier === 'phone' || pipeline.tier === 'low'),
+    }))).catch((e) => {
+      console.warn('[Curbside] no marks on the streets:', e);
+      return null;
+    })
+    : null;
   let finishes: ReturnType<typeof applyStreetMaterials> | null = null;
   /**
    * The models are taken in as they arrive. Got ready behind another map, this function rests on the way, and what
@@ -12378,10 +12387,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if ((o as THREE.InstancedMesh).isInstancedMesh && !o.name.startsWith('island-model-') && (o as THREE.InstancedMesh).count <= 2 && o.receiveShadow) o.receiveShadow = false;
           });
         }
-        if (urlParams.get('decals') === '1' && !custom && place.ground.marks && !sterlingDecals) {
-          const { installSterlingDecalTrial, streetPictures } = await host.wait(import('./streetDecals'));
-          const pictures = await host.wait(streetPictures(pipeline.tier === 'phone' || pipeline.tier === 'low'));
-          sterlingDecals = installSterlingDecalTrial(scene, cityData, pictures);
+        const wear = wearFiles && !sterlingDecals ? await host.wait(wearFiles) : null;
+        if (wear) {
+          sterlingDecals = await wear.marks.layHarborWear(scene, cityData, wear.pictures, host.rest ? rest : nowAndThen(() => host.breathe()));
           sterlingDecals.setWetness(weather.wetness);
         }
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.

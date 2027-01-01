@@ -7,7 +7,7 @@ Shared JSON contract for games and [Studio’s decal brush](studio-decals.md).
 
 ## Port Sterling and the loading door · 354 and 377
 
-With the site running, open `curbside-city/index.html?map=sterling&play=1&view=chase&decals=1`. Head through the port sign, then turn onto the apron and walk to the end of the first red container. Remove `decals=1` for a normal launch. Custom maps are excluded because these coordinates belong to the published town.
+With the site running, open `curbside-city/index.html?map=sterling&play=1&view=chase`. Head through the port sign, then turn onto the apron and walk to the end of the first red container. Since 124 the marks are always there. Add `decals=0` to leave them out. Custom maps are excluded because these coordinates belong to the published town.
 
 The harbor batches 424 marks into 1,696 triangles (407,040 geometry bytes). The first draw darkens the existing pavement so aggregate, lights and reflections still show through oil, tire rubber and tar. The second lights paint, rusty edges and paper with the atlas normals and roughness. Both use the same three pictures, distance fade and wetness. All faces are known at load time. Positions match the map, quay hardware and Blender cargo dimensions. Keep them in step if those assets change. The map has no gas pumps. A unit test exercises the pump rule using an added prop.
 
@@ -18,7 +18,7 @@ The harbor batches 424 marks into 1,696 triangles (407,040 geometry bytes). The 
 
 The packing step now draws three marks at each atlas resolution. The repair follows the lane, with a slightly chipped cut and a seam of darker tar. The wheel tracks have two contact strips spaced about 1.45 m apart on the road. Two overlapping lengths pass through the patch. At the quay they lead from the apron to the loading stripe. At a parking pocket the second length straightens out. Moss climbs one corner of the door and darkens close to the sill. There are no extra shader samples. Studio shares the new stamps. Existing projects with embedded sheets keep their own art.
 
-These are file sizes. Phone RGBA textures including mipmaps use about 2.3 MiB when decoded. Without the switch there is no mark batch, image request or shader. The second pass on RC120 shows the [tar line and tire run](../proof/j377/road-on.jpg), [opposite lane on the phone tier](../proof/j377/phone-on.jpg), [tracks on the loading apron](../proof/j377/quay-on.jpg) and [growth at the sill](../proof/j377/wall-on.jpg). These are new runs. Vehicles and passers-by can move between runs.
+These are file sizes. Phone RGBA textures including mipmaps use about 2.3 MiB when decoded. With `decals=0` there is no mark batch, image request or shader. They are laid 16 at a time with pauses, because all 424 at once took 17 to 60 ms on a computer. The second pass on RC120 shows the [tar line and tire run](../proof/j377/road-on.jpg), [opposite lane on the phone tier](../proof/j377/phone-on.jpg), [tracks on the loading apron](../proof/j377/quay-on.jpg) and [growth at the sill](../proof/j377/wall-on.jpg). These are new runs. Vehicles and passers-by can move between runs.
 
 The original six pairs below record the first pass. Each pair shows the same simulation frame twice by switching both batches together. The night pair changed weather and hour just before stopping the loop and moving the camera. For an actual rainy start in chase view use the separate test below.
 
@@ -54,7 +54,7 @@ OUT=/tmp/street-corner node scripts/street-demo.mjs
 OUT=/tmp/sterling node scripts/street-marks.mjs --webgpu
 OUT=/tmp/rain node scripts/street-marks.mjs --rain-start
 OUT=/tmp/rain node scripts/street-marks.mjs --rain-start --webgpu
-STERLING_MARKS=1 node scripts/memory-check.mjs webgpu towns
+node scripts/memory-check.mjs webgpu towns
 ```
 
 The following design notes and measurements describe the original prototype. Its nine stamps and timings predate this scene.

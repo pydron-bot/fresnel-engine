@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.124
+
+### Port Sterling looks like a port at work, and rain lights up in headlights
+
+**Curbside 0.122.0**
+- Port Sterling has tire marks, patched asphalt, oil stains, moss and torn posters, on every quality level. They are laid a few at a time while the town loads, darken in rain and disappear under snow. `?decals=0` leaves them out.
+- At night, rain lights up in the headlights of your car and the nearest other one. Not on a phone. `?beamRain=0` leaves it out.
+- On High and Ultra the road under a dark mark keeps its own motion, so it no longer smears at speed.
+- If the pictures of the marks can't be loaded, the town opens without them.
+
 ## 9.0.0-rc.123
 
 ### Studio on a phone: turn a cottage without hiding it, and find what was just made

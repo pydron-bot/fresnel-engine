@@ -83,7 +83,7 @@ try {
       backend +
       '&tier=' +
       (phone ? 'phone' : 'high') +
-      (tier === 'off' || rainStart ? '' : '&decals=1');
+      (tier === 'off' || rainStart ? '&decals=0' : '');
     console.log('Opening', q);
     await page.goto(server.resolvedUrls.local[0] + 'curbside-city/index.html?' + q, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
