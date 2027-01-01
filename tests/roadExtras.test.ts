@@ -16,6 +16,9 @@ import {
   type HeadlightScatterCone,
 } from '../src/webgpu';
 import { ParticleSystem, WeatherSystem } from '../src/index';
+import { pavingMaterials } from '../examples/curbside-city/island/islandPaving';
+import { islandEnv } from '../examples/curbside-city/island/ubTsl';
+import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 describe('Job 279 road extras', () => {
   describe('hot road shimmer', () => {
@@ -149,6 +152,51 @@ describe('Job 279 road extras', () => {
       defaultWeather.setHeadlightCones([cone(0)], { gain: 1.4, fog: 0.1 });
       defaultWeather.rainMesh.geometry.dispose();
       beamWeather.rainMesh.geometry.dispose();
+    });
+  });
+
+  describe('Job 384 — zero shader-graph nodes when ?shimmer is off', () => {
+    it('compiles WGSL without roadHeat, roadShimmerOn, miragePos, or mirageCol when off', () => {
+      const named = [
+        [islandEnv.roadHeat, 'j384_roadHeat'],
+        [islandEnv.roadShimmerOn, 'j384_roadShimmerOn'],
+        [islandEnv.miragePos[0], 'j384_miragePos0'],
+        [islandEnv.miragePos[1], 'j384_miragePos1'],
+        [islandEnv.mirageCol[0], 'j384_mirageCol0'],
+        [islandEnv.mirageCol[1], 'j384_mirageCol1'],
+      ] as const;
+      const savedNames = named.map(([u]) => u.name);
+      const prev = islandEnv.roadShimmerOn.value;
+      const compile = (mat: THREE.Material): string => {
+        const g = new THREE.BoxGeometry();
+        for (const attr of ['aSurf', 'aMarks', 'aStops', 'aKind', 'aRoad']) {
+          g.setAttribute(attr, new THREE.BufferAttribute(new Float32Array(24 * 4), 4));
+        }
+        const out = compileNodeMaterial(new THREE.Mesh(g, mat), new THREE.Scene(), new THREE.PerspectiveCamera(), 'wgsl');
+        return `${out.vertex}\n${out.fragment}`;
+      };
+      try {
+        named.forEach(([u, tag]) => { u.name = tag; });
+        islandEnv.roadShimmerOn.value = 0;
+        const offMats = pavingMaterials({ city: true, country: false, zones: null, glyph: () => [0, 0, 0, 0, 0, 0, 0], hasMedian: true });
+        for (const m of offMats) {
+          const wgsl = compile(m);
+          for (const [, tag] of named) expect(wgsl).not.toContain(tag);
+        }
+
+        islandEnv.roadShimmerOn.value = 1;
+        const onMats = pavingMaterials({ city: true, country: false, zones: null, glyph: () => [0, 0, 0, 0, 0, 0, 0], hasMedian: true });
+        // Ground/walks (`onMats[0]`) still never reads shimmer uniforms; roads (`onMats[1]`) does.
+        const walksWgsl = compile(onMats[0]);
+        for (const [, tag] of named) expect(walksWgsl).not.toContain(tag);
+        const roadsWgsl = compile(onMats[1]);
+        expect(roadsWgsl).toContain('j384_roadHeat');
+        expect(roadsWgsl).toContain('j384_miragePos0');
+        expect(roadsWgsl).toContain('j384_mirageCol0');
+      } finally {
+        named.forEach(([u], i) => { u.name = savedNames[i]; });
+        islandEnv.roadShimmerOn.value = prev;
+      }
     });
   });
 });

@@ -1319,6 +1319,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     return c;
   };
 
+  const shimmerOn = wantRoads && islandEnv.roadShimmerOn.value > 0.5;
   const paving = Fn(() => {
     if (wantCityStreet) pSheen.assign(0);
     if (opts.city || wantRoads) pGlow.assign(vec3(0));
@@ -1788,8 +1789,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
       // pFog: the valley's dawn fog.
       out.assign(mix(out, ubMistColour(), ubMist(w, float(0), 0.9).mul(0.55)));
     }
-    const cloudShade = ubCloudShade(w).toVar();
-    if (wantRoads && islandEnv.roadShimmerOn.value > 0.5) {
+    if (shimmerOn) {
+      const cloudShade = ubCloudShade(w).toVar();
       const isAsphalt = opts.country
         ? kind.lessThan(1.5).and(step(floor(floor(aRoad.w.add(0.5)).div(ROAD_STYLE)), float(1.5)).greaterThan(0.5))
         : kind.lessThan(1.5);
@@ -1797,7 +1798,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
         positionWorld,
         cameraPosition,
         {
-          uHeat: islandEnv.roadHeat.mul(islandEnv.roadShimmerOn).mul(snowFree),
+          uHeat: islandEnv.roadHeat.mul(snowFree),
           uTime: worldLight.time,
           uSkyHorizon: worldLight.skyTint,
           uReflPos: islandEnv.miragePos,
@@ -1809,8 +1810,9 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
         out.assign(mix(out, shimmer.color, shimmer.amount.mul(0.94)));
         pGlow.addAssign(shimmer.color.mul(shimmer.amount.mul(0.18)));
       });
+      return vec4(out.mul(cloudShade), 1);
     }
-    return vec4(out.mul(cloudShade), 1);
+    return vec4(out.mul(ubCloudShade(w)), 1);
   });
 
   mat.colorNode = paving();
