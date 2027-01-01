@@ -1,5 +1,13 @@
 # Studio work log
 
+## 1 Jan · 337 · three people and guide ready for review, longer checks running
+
+`feat/people-5` at `8f2a12e34`. [Five comparison sheets and instructions](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-5/docs/roadmap/people-5.md). The sleeve has its own untrimmed fabric panel, Petrol's hips and hem are narrower, Cornflower has overlapping curls over a shorter underlayer. The two new cameras follow a hand and a shoe. Software WebGPU and WebGL 2 each passed 46 views including front and rear key checks with the same brightness readings. Phone at 2 m gives 11,953 / 11,977 / 11,981 triangles, ten calls each. No change to skeleton or helper joints. A single drawing can still lose broad skin tone variations in the lighting estimate.
+
+Typecheck, build, package, demo, API and docs sync passed. The guide was checked before the two last sheets existed and failed those links. Both now exist, 32 focused tests including the guide pass. The first 605 tests pass but the worker timed out reporting onTaskUpdate even with the two test files from 0908bc696. Two ground height cases together took over a minute on this loaded machine. I will check again at lower load. Full suites and Studio still running. Starting 305 while they finish.
+
+Suggested release text — Move the key light around a face in Studio Person. Inspect the knuckles, cloth and stitched leather up close or see the three fitted outfits in motion.
+
 ## 1 Jan · 337 · Sienna first
 
 `feat/people-5` at `93c83ea0f` has [matching left, right and rear light](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-5/docs/proof/j337/keys.jpg) and [temple, nape, jacket and walking](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-5/docs/proof/j337/sienna.jpg), paired before and after on High and Phone. Software WebGPU, same cameras and key strength. Mean cheek brightness out of 255, left/right on screen, is 104/56 then 57/104 then 51/51 on Phone. High gives 102/57 then 57/102 then 51/51. At two metres Phone draws 11,953 triangles in ten calls. The first beard strips looked like scratches so I shortened them and brought their colour closer to the hair. I am still checking shoe detail, the other two people's fit, GL and the full suites.
