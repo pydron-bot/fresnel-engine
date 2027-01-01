@@ -1,5 +1,9 @@
 # Studio work log
 
+## 392 · unit suite complete · 9935bf4f7
+
+7,313 passed and one skipped in 726 files on the train itself. Counted the prior clean groups 1, 2, 4 and 5 once, plus 3 and 6–16 from the rebuild. All 16 groups used one worker with the original timeouts. Browser verification resumed at the 16 × 16 world.
+
 ## 392 · group 3 clean · 9935bf4f7
 
 All 578 tests across the 46 files passed. The rise probe took 2,522 ms in group 3 and 2,793 ms alone. Both used the normal 5 s limit. The 6,402 ms figure is for the whole ten-test file. No timeout adjustment or code change.
