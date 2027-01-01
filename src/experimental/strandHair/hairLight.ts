@@ -89,7 +89,8 @@ export class HairLightingModel extends FurLightingModel {
     // Specular: R is uncolored white, TRT is colored by deeper warmer tint (tint^0.85).
     const trtCol = pow(tint.add(0.002), vec3(0.85)).mul(vec3(1.06, 0.94, 0.84));
     const specVis = clear.mul(front).mul(shadowVis.mul(0.82).add(0.18));
-    r.directSpecular.addAssign(light.mul(vec3(lobeR).add(trtCol.mul(lobeTRT))).mul(shine).mul(specVis).min(2.0));
+    const lobeRCol = mix(vec3(1.0), pow(tint.add(0.004), vec3(0.45)), float(0.42));
+    r.directSpecular.addAssign(light.mul(lobeRCol.mul(lobeR.mul(0.75)).add(trtCol.mul(lobeTRT.mul(0.78)))).mul(shine).mul(specVis).min(1.6));
     const rim = light.mul(pow(tint.add(0.004), vec3(0.62))).mul(lobeTT).mul(past).toVar();
     r.directSpecular.addAssign(rim.div(max(max(rim.x, rim.y), rim.z).mul(mix(0.45, 0.88, tint.z)).add(1)));
   }
@@ -101,13 +102,13 @@ export class HairLightingModel extends FurLightingModel {
       reflectedLight: Record<'indirectDiffuse', Sum>;
     };
     const tint = diffuseColor.rgb as unknown as V3;
-    const reach = mix(0.22, 1.0, pow(height, 1.15)).mul(mix(1.0, 0.56, depthInHair)).mul(open);
+    const reach = mix(0.54, 0.96, pow(height, 0.9)).mul(mix(1.0, 0.52, depthInHair)).mul(open);
     const edge = float(1).sub(max(dot(normal, positionViewDirection as unknown as V3), 0));
     const sheen = sqrt(max(0, float(1).sub(pow(dot(along, normalize(normal.add(positionViewDirection as unknown as V3))), 2))))
-      .mul(0.065)
-      .mul(edge.add(0.45));
+      .mul(0.026)
+      .mul(edge.add(0.35));
     // Slightly warmer indirect bounce deep in hair from light scattering through neighbors.
     const bounceTint = mix(tint, tint.mul(vec3(1.12, 0.92, 0.76)), depthInHair.mul(0.45));
-    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(bounceTint.mul(0.3183).add(sheen)).mul(reach));
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(bounceTint.mul(0.3183).add(tint.mul(sheen))).mul(reach));
   }
 }

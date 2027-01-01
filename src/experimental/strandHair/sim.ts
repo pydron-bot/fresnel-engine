@@ -111,6 +111,36 @@ export function isOnScalpForCut(az: number, el: number, cut: 'long' | 'bob' | 'p
   return isOnScalpForStyle(az, el, { ...HAIR_PRESETS[cutToPreset(cut)], feminine });
 }
 
+function polylineLength(pts: readonly V3[]): number {
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
+  }
+  return len;
+}
+
+function resamplePolyline(pts: readonly V3[], count: number): V3[] {
+  const cum = new Float32Array(pts.length);
+  for (let i = 1; i < pts.length; i++) {
+    cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
+  }
+  const total = cum[pts.length - 1] || 1e-6;
+  const out: V3[] = [];
+  let k = 0;
+  for (let s = 0; s < count; s++) {
+    const target = (s / (count - 1)) * total;
+    while (k + 1 < pts.length - 1 && cum[k + 1] < target) k++;
+    const span = cum[k + 1] - cum[k];
+    const f = span > 1e-8 ? Math.max(0, Math.min(1, (target - cum[k]) / span)) : 0;
+    out.push([
+      pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f,
+      pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f,
+      pts[k][2] + (pts[k + 1][2] - pts[k][2]) * f,
+    ]);
+  }
+  return out;
+}
+
 const FIXED_SUBSTEP = 1 / 120;
 const MAX_SUBSTEPS = 6;
 const SLEEP_DISP_EPS = 8.0e-5;
@@ -206,16 +236,20 @@ export class StrandHairSim {
       const absAz = Math.abs(root.az);
       const frontMask = Math.max(0, Math.cos(root.az));
       const isSideburn = absAz > 1.25 && absAz < 1.66 && root.el < 0.05;
-      const sideSign = partX === null ? (root.pos[0] >= 0 ? 1 : -1) : (root.pos[0] >= partX ? 1 : -1);
+      const sideSign = root.sideSign !== undefined ? root.sideSign : (partX === null ? (root.pos[0] >= 0 ? 1 : -1) : (root.pos[0] >= partX ? 1 : -1));
+      const hasCustom = Boolean(root.restCurve && root.restCurve.length >= 2);
+      const customLen = hasCustom ? polylineLength(root.restCurve!) : 0;
 
       // Layered lengths: crown/front slightly shorter, nape longer, individualized tip scatter per guide!
       const jitter = 0.86 + rng() * 0.28;
       const crownLayer = Math.max(0, root.el) * st.layers * 0.26;
       const frontLayer = frontMask * st.layers * 0.14;
       const napeExtra = absAz > 1.9 ? 1.12 : 1.0;
-      let len = st.length * (1.0 - Math.min(0.45, crownLayer + frontLayer)) * napeExtra * jitter;
-      if (isSideburn && st.id !== 'cropped' && st.coily < 0.5) len *= 0.72;
-      if (st.coily > 0.5) {
+      let len = hasCustom
+        ? Math.max(0.008, customLen)
+        : st.length * (1.0 - Math.min(0.45, crownLayer + frontLayer)) * napeExtra * jitter;
+      if (!hasCustom && isSideburn && st.id !== 'cropped' && st.coily < 0.5) len *= 0.72;
+      if (!hasCustom && st.coily > 0.5) {
         // Grouped soft curly tufts of varied heights (organic cloud outline, never spikes or a smooth helmet!).
         const clusterAngle = Math.sin(root.az * 5 + root.el * 4) * 0.5 + 0.5;
         const tuftBump = 0.78 + clusterAngle * 0.24 + rng() * 0.18 + (root.el > 0.6 ? 0.06 : 0);
@@ -243,10 +277,10 @@ export class StrandHairSim {
       const waveAmp = st.waveAmp * (0.65 + rng() * 0.7);
       const waveLen = st.waveLen * (0.85 + rng() * 0.3);
       const wavePhase = rng() * Math.PI * 2;
-      const curlAmp = st.curlAmp * (0.65 + rng() * 0.75);
-      const curlTurns = st.curlTurns * (0.85 + rng() * 0.35);
-      const curlPhase = rng() * Math.PI * 2;
-      const clumpIdx = (sideSign > 0 ? 0 : 12) + Math.min(11, Math.floor((absAz / Math.PI) * 12));
+      const curlAmp = root.curlAmp !== undefined ? root.curlAmp : st.curlAmp * (0.65 + rng() * 0.75);
+      const curlTurns = root.curlTurns !== undefined ? root.curlTurns : st.curlTurns * (0.85 + rng() * 0.35);
+      const clumpIdx = root.clumpIdx !== undefined ? root.clumpIdx : ((sideSign > 0 ? 0 : 12) + Math.min(11, Math.floor((absAz / Math.PI) * 12)));
+      const curlPhase = root.clumpPhase !== undefined ? root.clumpPhase : rng() * Math.PI * 2;
       const tieAngle = rng() * Math.PI * 2;
       const tieRad = st.tie ? Math.sqrt(rng()) * st.tie.ringRadius : 0;
       const depthBias = root.layer ?? (rng() * 0.75);
@@ -265,8 +299,8 @@ export class StrandHairSim {
       const swirlZ = Math.sin(Math.atan2(dEl, dAz) + 1.1) * whorlPush;
 
       // Build elastic-rod rest curve in head-local space, then normalize segment spacing cleanly!
-      const raw: V3[] = [];
-      for (let s = 0; s < this.segments; s++) {
+      const raw: V3[] = hasCustom ? resamplePolyline(root.restCurve!, this.segments) : [];
+      for (let s = 0; !hasCustom && s < this.segments; s++) {
         const t = s / (this.segments - 1);
         if (st.tie) {
           const tie = st.tie;
@@ -385,7 +419,8 @@ export class StrandHairSim {
       const cand: Array<[number, number]> = [];
       for (let b = a + 1; b < G; b++) {
         const gb = this.guides[b];
-        if (this.style.part !== null && ga.root.normal[2] > -0.12 && ga.root.el > 0.25 && gb.root.normal[2] > -0.12 && ga.sideSign !== gb.sideSign) continue;
+        if (Boolean(ga.root.hairline) !== Boolean(gb.root.hairline)) continue;
+        if (this.style.part !== null && ga.root.normal[2] > -0.12 && ga.root.el > 0.05 && gb.root.normal[2] > -0.12 && ga.sideSign !== gb.sideSign) continue;
         const pb = gb.root.pos;
         const d2 = (pb[0] - pa[0]) ** 2 + (pb[1] - pa[1]) ** 2 + (pb[2] - pa[2]) ** 2;
         if (d2 < 0.0022) cand.push([d2, b]);
@@ -555,7 +590,10 @@ export class StrandHairSim {
         const tx = headPos[0] + this.tmpR[0];
         const ty = headPos[1] + this.tmpR[1];
         const tz = headPos[2] + this.tmpR[2];
-        const stiff = st.stiffness * (0.28 + 0.72 * Math.pow(1 - t, 1.45)) * 0.06;
+        const hasCustom = Boolean(g.root.restCurve && g.root.restCurve.length >= 2);
+        const stiff = hasCustom
+          ? st.stiffness * (0.45 + 0.55 * Math.pow(1 - t, 1.2)) * 0.22
+          : st.stiffness * (0.28 + 0.72 * Math.pow(1 - t, 1.45)) * 0.06;
         const airDrag = 0.75 + t * 1.9;
         const windScale = gust * airDrag * (1.0 - wetness * 0.42);
         const flutter = windMag > 0.01
@@ -655,7 +693,8 @@ export class StrandHairSim {
             const tx = pos[oPrev] + ix * qw - iw * qx - iy * qz + iz * qy;
             const ty = pos[oPrev + 1] + iy * qw - iw * qy - iz * qx + ix * qz;
             const tz = pos[oPrev + 2] + iz * qw - iw * qz - ix * qy + iy * qx;
-            const w = bendGain * (1.0 - (s / (S - 1)) * 0.65);
+            const hasCustom = Boolean(g.root.restCurve && g.root.restCurve.length >= 2);
+            const w = (hasCustom ? st.stiffness * 0.36 : bendGain) * (1.0 - (s / (S - 1)) * (hasCustom ? 0.35 : 0.65));
             pos[o] += (tx - pos[o]) * w;
             pos[o + 1] += (ty - pos[o + 1]) * w;
             pos[o + 2] += (tz - pos[o + 2]) * w;
@@ -686,7 +725,7 @@ export class StrandHairSim {
             dx = lpx - hcx; dy = lpy - hcy; dz = lpz - hcz;
             hitHead = true;
           }
-          if (dz > fkMinZ && dy > fkMinY && dy < fkMaxY && Math.abs(dx) < fkHalfX) {
+          if (!g.root.hairline && dz > fkMinZ && dy > fkMinY && dy < fkMaxY && Math.abs(dx) < fkHalfX) {
             const edgeFadeY = Math.min(1, (fkMaxY - dy) / 0.014, (dy - fkMinY) / 0.014);
             const edgeFadeZ = Math.min(1, (dz - fkMinZ) / 0.012);
             const fade = Math.max(0, edgeFadeY * edgeFadeZ);

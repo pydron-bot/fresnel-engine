@@ -101,4 +101,47 @@ describe('Real Strand Hair v2', () => {
     expect(ribbonBudgetForLod('ultra').body + 400).toBe(20_000);
     expect(ribbonBudgetForLod('phone').body + 240).toBeLessThanOrEqual(3_000);
   });
+
+  it('extracts Chestnut bob guides from hair.ts with Poisson crown coverage and wandering hairline', async () => {
+    const { bobLockGuides } = await import('../examples/studio-person/hair');
+    const { buildChestnutBobGuides, frontEdgeY } = await import('../examples/studio-person/strandHairFit');
+    const locks = bobLockGuides(16);
+    expect(locks.length).toBe(40);
+    for (const lk of locks) {
+      expect(lk.center.length).toBe(16);
+      expect(lk.rx).toBeGreaterThan(0);
+      expect(lk.ry).toBeGreaterThan(0);
+    }
+    const { roots, lockCount, poissonCount, babyCount } = buildChestnutBobGuides(358);
+    expect(lockCount).toBe(40);
+    expect(poissonCount).toBe(150);
+    expect(babyCount).toBe(30);
+    expect(roots.length).toBe(220);
+    // Crown apex must have coverage (el > 1.2 rad).
+    expect(roots.some((r) => r.el > 1.2)).toBe(true);
+    // Wandering hairline spans >= 4 mm (~12.8 ruler units) across forehead and recedes at temples.
+    const fhSamples = Array.from({ length: 41 }, (_, i) => frontEdgeY((i / 40) * 0.7 - 0.35));
+    expect(Math.max(...fhSamples) - Math.min(...fhSamples)).toBeGreaterThan(12.8);
+    expect(frontEdgeY(0.56)).toBeLessThan(frontEdgeY(0.05));
+    // Helical curl radii stay within [4 mm, 12 mm].
+    for (const r of roots.filter((x) => !x.hairline)) {
+      expect(r.curlAmp!).toBeGreaterThanOrEqual(0.004);
+      expect(r.curlAmp!).toBeLessThanOrEqual(0.012);
+    }
+    // Verify sculpted bob guides settle with < 8% max segment stretch against the real head/face colliders.
+    const { CHESTNUT_COLLIDERS } = await import('../examples/studio-person/strandHairFit');
+    const sim = new StrandHairSim(roots, {
+      style: { ...HAIR_PRESETS.short, stiffness: 0.96, cohesion: 0.14, repulsion: 0.02, flyawayCount: 360 },
+      guideCount: roots.length,
+      segments: 16,
+      seed: 358,
+      skipHairlineFilter: true,
+      headCenter: CHESTNUT_COLLIDERS.head.center,
+      headRadii: CHESTNUT_COLLIDERS.head.radii,
+    });
+    const pivot: [number, number, number] = [0, -0.0515625, 0.009375];
+    sim.reset(pivot, [0, 0, 0, 1]);
+    for (let i = 0; i < 45; i++) sim.step(1 / 60, pivot, [0, 0, 0, 1], CHESTNUT_COLLIDERS, [0, 0, 0], 0, i / 60);
+    expect(sim.maxSegmentStretch()).toBeLessThan(0.08);
+  });
 });

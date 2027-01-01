@@ -168,6 +168,22 @@ export interface ScalpRoot {
   el: number;
   /** Layer weight `0` (perimeter/nape) .. `1` (inner crown). */
   layer?: number;
+  /** Optional explicit lock/clump ID for sculpted guide imports (locks helical curl phase per clump). */
+  clumpIdx?: number;
+  /** Optional lock cross-section radii `[rx, ry]` in metres (from sculpted hair locks). */
+  clumpRx?: number;
+  clumpRy?: number;
+  /** Optional deterministic helical curl phase for this clump (radians). */
+  clumpPhase?: number;
+  /** Optional per-guide helical curl radius (metres, e.g. 0.004–0.012) and turns. */
+  curlAmp?: number;
+  curlTurns?: number;
+  /** Optional part-side sign (`-1` left, `+1` right) preventing guides/strands bridging across the part. */
+  sideSign?: number;
+  /** Optional explicit rest centerline in head-local coordinates (resampled to `segments`). */
+  restCurve?: readonly V3[];
+  /** True for short fine baby hairs in the outer wandering hairline transition zone. */
+  hairline?: boolean;
 }
 
 export interface HeadEllipsoidCollider {
@@ -189,6 +205,27 @@ export interface HairColliders {
   chest: CapsuleCollider;
   /** Optional face keep-out bounds relative to `head.center` (for tight close portraits). */
   faceKeepOut?: { halfX: number; minY: number; maxY: number; minZ: number };
+}
+
+export interface StrandHairMeshOptions {
+  /** Keep full ribbon width & opacity up to `taperFrom` (default `0.85`), then taper to tip. */
+  fullCover?: boolean;
+  /** Normalized strand parameter where tip tapering begins (`0.85` when `fullCover`). */
+  taperFrom?: number;
+  /** Override base ribbon half-width (metres). */
+  ribbonWidth?: number;
+  /** Interpolate strands within the same clump/side and spread inside each lock's `(clumpRx, clumpRy)`. */
+  lockClump?: boolean;
+  /** Lock helical curl phase strictly per clump (zero per-strand random phase). */
+  curlPhaseLocked?: boolean;
+  /** Override body strand counts per tier. */
+  highCount?: number;
+  ultraCount?: number;
+  phoneCount?: number;
+  /** Extra fine baby-hair ribbons spawned on `root.hairline` roots. */
+  babyHairCount?: number;
+  /** Optional override for rendered ribbon segment count along each strand. */
+  segs?: number;
 }
 
 export interface HairSimConfig {

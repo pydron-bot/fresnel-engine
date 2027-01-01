@@ -49,9 +49,10 @@ const melaninOverride = melaninParam
 const strandHairRigs = new Map<string, ChestnutHairRig>();
 let activeHairRig: ChestnutHairRig | null = null;
 const hairWindVec: [number, number, number] = [Number(url.searchParams.get('wind') ?? 0), 0, 0];
-const hairYawOverride = url.searchParams.has('yaw') ? Number(url.searchParams.get('yaw')) : null;
-const hairDistOverride = url.searchParams.has('dist') ? Number(url.searchParams.get('dist')) : null;
-const hairCyOverride = url.searchParams.has('cy') ? Number(url.searchParams.get('cy')) : null;
+let hairYawOverride = url.searchParams.has('yaw') ? Number(url.searchParams.get('yaw')) : null;
+let hairPitchOverride = url.searchParams.has('pitch') ? Number(url.searchParams.get('pitch')) : null;
+let hairDistOverride = url.searchParams.has('dist') ? Number(url.searchParams.get('dist')) : null;
+let hairCyOverride = url.searchParams.has('cy') ? Number(url.searchParams.get('cy')) : null;
 const hairHeadTurn = Number(url.searchParams.get('headTurn') ?? 0);
 picker.value = url.searchParams.get('person') ?? '';
 if (picker.selectedIndex < 0) picker.selectedIndex = 0;
@@ -193,7 +194,7 @@ function render(
     const bare = inspection?.bare ?? bareButton.getAttribute('aria-pressed') === 'true';
     const useNewHair = !id && (hairModeSel?.value === 'new' || url.searchParams.get('hair') === 'new');
     const hairTier = tier.value === 'Ultra' ? 'ultra' : phone ? 'phone' : 'high';
-    const presetId = (presetSel?.value || url.searchParams.get('preset') || 'loose') as HairPresetId;
+    const presetId = (presetSel?.value || url.searchParams.get('preset') || 'bob') as HairPresetId | 'bob';
     const radius = inspection?.distance ?? hairDistOverride ?? (view.value === 'Waist' ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3);
     let fade = 1.0;
     if (useNewHair && !bare) {
@@ -258,8 +259,10 @@ function render(
     }
     const waist = view.value === 'Waist';
     const a = inspection?.azimuth ?? hairYawOverride ?? [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
+    const pitch = hairPitchOverride ?? 0;
     const cy = hairCyOverride ?? (inspection?.distance === 0.5 ? 0.047 : waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014);
-    camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
+    const horiz = Math.cos(pitch) * radius;
+    camera.position.set(Math.sin(a) * horiz, cy + Math.sin(pitch) * radius, 0.015 + Math.cos(a) * horiz);
     camera.lookAt(0, cy, 0.015);
     if (activeHairRig && activeHairRig.shadowPass) {
       const headMeshes = current.filter((p) => p.mesh.name === 'Face' || p.mesh.name === 'Neck').map((p) => p.mesh);
@@ -333,7 +336,15 @@ Object.assign(window, {
   },
   setOutfit: (o: OutfitPreset) => { outfitPicker.value = o; return render(); },
   setWind: (w: number, t = lastTime) => { windSlider.value = String(Math.round(w * 100)); return render({}, t); },
+  bobAngle: (yaw: number, pitch: number, dist: number, cy: number) => {
+    hairYawOverride = yaw;
+    hairPitchOverride = pitch;
+    hairDistOverride = dist;
+    hairCyOverride = cy;
+    return render();
+  },
   hairState: () => activeHairRig ? {
+    ...activeHairRig.counts,
     strands: activeHairRig.mesh.strandCount,
     flyaways: activeHairRig.mesh.flyawayCount,
     tris: activeHairRig.mesh.triangleCount,

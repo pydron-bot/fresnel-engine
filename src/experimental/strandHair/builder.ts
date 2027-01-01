@@ -25,7 +25,7 @@ import {
 } from 'three/tsl';
 import {
   EUMELANIN_SIGMA, HAIR_PALETTES, PHEOMELANIN_SIGMA, melaninToLinearRgb,
-  type HairColorKind, type HairLod, type HairMelanin,
+  type HairColorKind, type HairLod, type HairMelanin, type StrandHairMeshOptions,
 } from './types';
 import { HairLightingModel, type HairSpot } from './hairLight';
 import type { StrandHairSim } from './sim';
@@ -218,6 +218,7 @@ export class StrandHairMesh {
   private readonly lod: HairLod;
   private readonly count: number;
   private readonly flyaways: number;
+  private readonly babyHairs: number;
   private readonly segs: number;
   private readonly guideSegs: number;
   private readonly guideCount: number;
@@ -233,15 +234,32 @@ export class StrandHairMesh {
     colorOrMelanin: HairColorKind | HairMelanin = 'chestnut',
     seed = 77,
     shadowPass: HairDepthShadowPass | null = null,
+    options: StrandHairMeshOptions = {},
   ) {
     this.lod = lod;
     this.shadowPass = lod === 'phone' || lod === 'ribbons' || lod === 'locks' ? null : shadowPass;
     this.guideSegs = sim.segments;
     this.guideCount = sim.guideCount;
     const budget = ribbonBudgetForLod(lod);
-    this.segs = budget.segs;
-    this.flyaways = lod === 'locks' ? 0 : lod === 'phone' || lod === 'ribbons' ? 240 : Math.min(400, Math.max(300, sim.style.flyawayCount));
-    this.count = budget.body + this.flyaways;
+    const fullCover = Boolean(options.fullCover);
+    const taperFrom = options.taperFrom ?? (fullCover ? 0.85 : 0.08);
+    const lockClump = Boolean(options.lockClump);
+    const curlPhaseLocked = Boolean(options.curlPhaseLocked);
+    this.segs = options.segs ?? budget.segs;
+    const bodyBudget =
+      lod === 'ultra' && options.ultraCount !== undefined ? options.ultraCount
+        : (lod === 'high' || lod === 'strands') && options.highCount !== undefined ? options.highCount
+          : (lod === 'phone' || lod === 'ribbons') && options.phoneCount !== undefined ? options.phoneCount
+            : budget.body;
+    const hairlineGuides: number[] = [];
+    const bodyGuides: number[] = [];
+    for (let g = 0; g < this.guideCount; g++) {
+      if (sim.guides[g].root.hairline) hairlineGuides.push(g);
+      else bodyGuides.push(g);
+    }
+    this.babyHairs = lod === 'locks' || hairlineGuides.length === 0 ? 0 : (options.babyHairCount ?? (lod === 'phone' || lod === 'ribbons' ? 80 : 220));
+    this.flyaways = lod === 'locks' ? 0 : lod === 'phone' || lod === 'ribbons' ? Math.min(240, fullCover ? 160 : 240) : Math.min(400, Math.max(300, sim.style.flyawayCount));
+    this.count = bodyBudget + this.flyaways + this.babyHairs;
 
     // `guideSegs × guideCount` RGBA32F texture (16 × 220 × 16 B ≈ 56 KB, uploaded ONLY while awake!).
     this.guideData = new Float32Array(this.guideSegs * this.guideCount * 4);
@@ -254,8 +272,8 @@ export class StrandHairMesh {
     const G = this.guideCount;
     const st = sim.style;
 
-    // Precompute 3 nearest guides per anchor — keep interpolation continuous across crown & back
-    // so there is never a bald parting trench; real hair parts naturally from the rest curve!
+    // Precompute 3 nearest guides per anchor — when `lockClump` is enabled, strictly keep neighbors on
+    // the SAME side of the part and prefer the same lock clump so left/right waves never bridge!
     const triGuides = new Int32Array(G * 3);
     for (let a = 0; a < G; a++) {
       const ga = sim.guides[a];
@@ -264,9 +282,11 @@ export class StrandHairMesh {
       for (let b = 0; b < G; b++) {
         if (b === a) continue;
         const gb = sim.guides[b];
+        if (lockClump && (gb.sideSign !== ga.sideSign || Boolean(gb.root.hairline) !== Boolean(ga.root.hairline))) continue;
         const pb = gb.root.pos;
         const d2 = (pb[0] - pa[0]) ** 2 + (pb[1] - pa[1]) ** 2 + (pb[2] - pa[2]) ** 2;
-        cand.push([d2, b]);
+        const clumpBias = lockClump && gb.clumpIdx !== ga.clumpIdx ? 0.0025 : 0;
+        cand.push([d2 + clumpBias, b]);
       }
       cand.sort((x, y) => x[0] - y[0]);
       triGuides[a * 3] = a;
@@ -292,10 +312,11 @@ export class StrandHairMesh {
     const aExtra = new Float32Array(totalV * 4);
     const indices = new Uint32Array(totalIdx);
 
+    const familyPool = bodyGuides.length > 0 ? bodyGuides : Array.from({ length: G }, (_, i) => i);
     const familyCount = Math.max(1, Math.round(this.flyaways / 5));
     const families: Array<{ g: number; ox: number; oy: number; oz: number; phase: number; lift: number }> = [];
     for (let f = 0; f < familyCount; f++) {
-      const g = Math.floor(rng() * G);
+      const g = familyPool[Math.floor(rng() * familyPool.length)];
       const gm = sim.guides[g];
       // Keep flyaways delicate & close on forehead/brows/temples and soft on coily silhouettes (zero horizontal wire tufts!).
       const frontSuppress = gm.root.normal[2] > -0.15 ? 0.25 : 0.65;
@@ -305,47 +326,100 @@ export class StrandHairMesh {
         ox: gm.root.normal[0] * fLift + (rng() - 0.5) * 0.008,
         oy: gm.root.normal[1] * fLift + (rng() - 0.5) * 0.006,
         oz: gm.root.normal[2] * fLift * (gm.root.normal[2] > 0.3 ? 0.25 : 1.0) + (rng() - 0.5) * 0.008,
-        phase: rng() * Math.PI * 2,
+        phase: gm.curlPhase,
         lift: fLift,
       });
     }
 
-    const baseWidth = lod === 'locks' ? 0.011 : lod === 'phone' || lod === 'ribbons' ? st.ribbonWidth * 2.55 : lod === 'ultra' ? st.ribbonWidth * 0.80 : st.ribbonWidth;
+    const optW = options.ribbonWidth;
+    const baseWidth = lod === 'locks' ? 0.011
+      : optW !== undefined ? optW
+        : lod === 'phone' || lod === 'ribbons' ? st.ribbonWidth * 2.55
+          : lod === 'ultra' ? st.ribbonWidth * 0.80 : st.ribbonWidth;
+    // Weight body-guide picks proportionally to lock cross-section area (`rx * ry`) when `lockClump` is set,
+    // so broad back/side waves get lush density while narrow framing wisps stay airy & crisp!
+    const pickBodyGuide = (): number => {
+      if (!lockClump || bodyGuides.length === 0) return familyPool[Math.floor(rng() * familyPool.length)];
+      return bodyGuides[Math.floor(rng() * bodyGuides.length)];
+    };
+    const weightCdf: number[] = [];
+    if (lockClump && bodyGuides.length > 0) {
+      let sum = 0;
+      for (const g of bodyGuides) {
+        const gm = sim.guides[g];
+        const rx = gm.root.clumpRx ?? 0.01;
+        const ry = gm.root.clumpRy ?? 0.01;
+        sum += Math.max(0.0001, rx * ry * 4000 + 0.35);
+        weightCdf.push(sum);
+      }
+      for (let k = 0; k < weightCdf.length; k++) weightCdf[k] /= sum;
+    }
+    const sampleWeightedBody = (): number => {
+      if (weightCdf.length === 0) return pickBodyGuide();
+      const u = rng();
+      let lo = 0, hi = weightCdf.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (weightCdf[mid] < u) lo = mid + 1;
+        else hi = mid;
+      }
+      return bodyGuides[lo];
+    };
     let ii = 0;
     for (let i = 0; i < this.count; i++) {
-      const isFly = i >= budget.body;
-      const fam = isFly ? families[Math.floor((i - budget.body) / 5) % familyCount] : null;
-      const g0 = fam ? fam.g : Math.floor(rng() * G);
+      const isFly = i >= bodyBudget && i < bodyBudget + this.flyaways;
+      const isBaby = i >= bodyBudget + this.flyaways;
+      const fam = isFly ? families[Math.floor((i - bodyBudget) / 5) % familyCount] : null;
+      const g0 = fam ? fam.g : isBaby ? hairlineGuides[Math.floor(rng() * hairlineGuides.length)] : sampleWeightedBody();
       const g1 = triGuides[g0 * 3 + 1];
       const g2 = triGuides[g0 * 3 + 2];
-    // Barycentric-like 3-guide scalp weights: spread uniformly over the triangle (ZERO clumped tufts!).
-      const r1 = fam ? rng() * 0.25 : Math.sqrt(rng());
-      const r2 = fam ? rng() * 0.18 : rng();
-      const w1 = fam ? r1 : r1 * (1 - r2);
-      const w2 = fam ? r2 : r1 * r2;
+      // Barycentric-like 3-guide weights: keep `lockClump` body strands centered on their own lock clump!
+      const r1 = fam || isBaby ? rng() * 0.2 : lockClump ? rng() * 0.28 : Math.sqrt(rng());
+      const r2 = fam || isBaby ? rng() * 0.15 : rng();
+      const w1 = fam || isBaby ? r1 : r1 * (1 - r2);
+      const w2 = fam || isBaby ? r2 : r1 * r2;
       const gm = sim.guides[g0];
 
-      // Flush curved root offset slightly outside skull normal (0.001 m clearance at follicle, never inside skull!).
-      const spread = st.coily > 0.5 ? 0.007 : lod === 'locks' ? 0.005 : 0.005;
-      const depthInHair = isFly ? 0.0 : rng();
-      const rawOx = fam ? fam.ox + (rng() - 0.5) * 0.004 : (rng() * 2 - 1) * spread;
-      const rawOy = fam ? fam.oy + (rng() - 0.5) * 0.003 : (rng() * 2 - 1) * spread * 0.6;
-      const rawOz = fam ? fam.oz + (rng() - 0.5) * 0.004 : (rng() * 2 - 1) * spread;
-      const nrmDot = isFly ? 0 : (rawOx * gm.root.normal[0] + rawOy * gm.root.normal[1] + rawOz * gm.root.normal[2]);
-      const lift = isFly ? 0.003 : (0.0008 + (1 - depthInHair) * 0.0022);
-      const ox = rawOx - gm.root.normal[0] * nrmDot + gm.root.normal[0] * lift;
-      const oy = rawOy - gm.root.normal[1] * nrmDot + gm.root.normal[1] * lift;
-      const oz = rawOz - gm.root.normal[2] * nrmDot + gm.root.normal[2] * lift;
+      // Elliptical clump cross-section directly from the lock's sculpted width/depth (`clumpRx`, `clumpRy`)!
+      const depthInHair = isFly || isBaby ? 0.0 : rng();
+      let ox: number, oy: number, oz: number;
+      if (lockClump && !isFly && !isBaby && gm.root.clumpRx !== undefined && gm.root.clumpRy !== undefined) {
+        const ang = rng() * Math.PI * 2;
+        const rad = Math.sqrt(rng());
+        const rx = gm.root.clumpRx * 0.78;
+        const ry = gm.root.clumpRy * 0.65;
+        const nx = gm.root.normal[0], ny = gm.root.normal[1], nz = gm.root.normal[2];
+        // Spread strictly horizontally across the lock (`sx`) and radially outward (`nrm`),
+        // NEVER vertically down along hanging locks so the sculpted chin-length hem stays crisp!
+        const sl = Math.hypot(nz, nx) || 1;
+        const sx = nz / sl, sz = -nx / sl;
+        const du = Math.cos(ang) * rad * rx;
+        const dv = Math.sin(ang) * rad * ry * 0.45;
+        const lift = 0.0006 + (1 - depthInHair) * 0.0018;
+        ox = sx * du + nx * (lift + Math.abs(dv));
+        oy = ny * (lift + Math.abs(dv) * 0.15);
+        oz = sz * du + nz * (lift + Math.abs(dv));
+      } else {
+        const spread = isBaby ? 0.005 : st.coily > 0.5 ? 0.007 : lod === 'locks' ? 0.005 : 0.005;
+        const rawOx = fam ? fam.ox + (rng() - 0.5) * 0.004 : (rng() * 2 - 1) * spread;
+        const rawOy = fam ? fam.oy + (rng() - 0.5) * 0.003 : (rng() * 2 - 1) * spread * 0.6;
+        const rawOz = fam ? fam.oz + (rng() - 0.5) * 0.004 : (rng() * 2 - 1) * spread;
+        const nrmDot = isFly ? 0 : (rawOx * gm.root.normal[0] + rawOy * gm.root.normal[1] + rawOz * gm.root.normal[2]);
+        const lift = isFly ? 0.003 : (0.0008 + (1 - depthInHair) * 0.0022);
+        ox = rawOx - gm.root.normal[0] * nrmDot + gm.root.normal[0] * lift;
+        oy = rawOy - gm.root.normal[1] * nrmDot + gm.root.normal[1] * lift;
+        oz = rawOz - gm.root.normal[2] * nrmDot + gm.root.normal[2] * lift;
+      }
 
-      // Coherent per-lock curl/wave phase so strands stay silky & Nyquist-smooth (never jagged zigzags!).
-      const curlAmp = isFly ? gm.curlAmp * (st.coily > 0.5 ? 0.65 : 0.90) : gm.curlAmp * (0.88 + rng() * 0.20);
-      const curlTurns = gm.curlTurns * (0.95 + rng() * 0.08);
-      const curlPhase = fam ? fam.phase + (rng() - 0.5) * 0.26 : gm.curlPhase + (rng() - 0.5) * (st.coily > 0.5 ? 0.38 : 0.16);
-      const width = baseWidth * (isFly ? 0.62 : 0.78 + rng() * 0.42);
-      const perHairVar = 0.82 + rng() * 0.36;
+      // Helical curl around the guide: locked per-clump phase when `curlPhaseLocked` is enabled!
+      const curlAmp = isBaby ? 0.0012 : isFly ? gm.curlAmp * (st.coily > 0.5 ? 0.65 : 0.90) : curlPhaseLocked ? gm.curlAmp : gm.curlAmp * (0.88 + rng() * 0.20);
+      const curlTurns = isBaby ? 0.6 : curlPhaseLocked ? gm.curlTurns : gm.curlTurns * (0.95 + rng() * 0.08);
+      const curlPhase = curlPhaseLocked ? gm.curlPhase : (fam ? fam.phase + (rng() - 0.5) * 0.26 : gm.curlPhase + (rng() - 0.5) * (st.coily > 0.5 ? 0.38 : 0.16));
+      const width = baseWidth * (isBaby ? 0.24 : isFly ? (fullCover ? 0.36 : 0.62) : (0.84 + rng() * 0.30));
+      const perHairVar = fullCover ? (isBaby ? 1.05 + rng() * 0.16 : 0.80 + rng() * 0.42) : (0.82 + rng() * 0.36);
       const tilt = rng() * 2 - 1;
-      // Softly staggered ends per strand while preserving cohesive lock silhouettes.
-      const lenScale = isFly ? 0.78 + rng() * 0.22 : st.coily > 0.5 ? 0.84 + rng() * 0.18 : 0.88 + rng() * 0.14;
+      // Full-cover bob keeps strands reaching cleanly to the staggered hem (zero sparse lower half!).
+      const lenScale = isBaby ? 0.65 + rng() * 0.35 : isFly ? 0.82 + rng() * 0.20 : fullCover ? 0.90 + rng() * 0.10 : st.coily > 0.5 ? 0.84 + rng() * 0.18 : 0.88 + rng() * 0.14;
       const g0v = (g0 + 0.5) / G;
       const g1v = (g1 + 0.5) / G;
       const g2v = (g2 + 0.5) / G;
@@ -444,9 +518,9 @@ export class StrandHairMesh {
 
     // Interpolate smoothly across the 3-guide scalp triangle RIGHT FROM t = 0 so 10,000 hairs fill
     // 100% of the scalp between guides with ZERO spiky tufts or bald strips!
-    const joinBlend: N = smoothstep(float(0.0), float(0.45), tParam);
+    const joinBlend: N = smoothstep(float(0.0), float(lockClump ? 0.30 : 0.45), tParam);
     const wetTight: N = float(1.0).sub(this.uWet.mul(0.55));
-    const lockSpread: N = mix(float(0.35), float(st.coily > 0.5 ? 1.55 : 0.90), joinBlend).mul(wetTight);
+    const lockSpread: N = mix(float(lockClump ? 0.28 : 0.35), float(st.coily > 0.5 ? 1.55 : lockClump ? 0.72 : 0.90), joinBlend).mul(wetTight);
     const guidePos: N = lockedPos;
     const rootOut: N = normalize(guidePos.sub(this.uHeadCenter).add(vec3(0.0, 1e-4, 0.0)));
     const loft: N = rootOut.mul(float(0.0016).mul(smoothstep(float(0.0), float(0.24), rawT)).add(float(0.0006)));
@@ -462,15 +536,16 @@ export class StrandHairMesh {
 
     // Smooth coherent helical curls / waves ramping gently in after the follicle root!
     const coilAngle: N = tParam.mul(curlTurns.mul(6.28318)).add(curlPhase);
-    const coilMask: N = smoothstep(float(0.14), float(0.42), tParam).mul(float(1.0).sub(this.uWet.mul(0.48)));
+    const coilMask: N = smoothstep(float(fullCover ? 0.28 : 0.14), float(fullCover ? 0.62 : 0.42), tParam).mul(float(1.0).sub(this.uWet.mul(0.48)));
     const coilRad: N = curlAmp.mul(coilMask);
     const flyFlutter: N = isFly
       .mul(sin(this.uTime.mul(5.2).add(seedPhase).add(tParam.mul(4.5))))
       .mul(this.uWindAmp.mul(0.014).add(0.002))
       .mul(tParam);
+    // Restrict helical cross-curl softly when `fullCover` so sculpted bob S-waves stay clean and defined.
     const curledCenter: N = baseCenter
-      .add(sideBasis.mul(cos(coilAngle).mul(coilRad).add(flyFlutter)))
-      .add(nrmVec.mul(sin(coilAngle).mul(coilRad.mul(st.coily > 0.5 ? 0.85 : 0.68)).add(isFly.mul(tParam).mul(0.0025))));
+      .add(sideBasis.mul(cos(coilAngle).mul(coilRad.mul(fullCover ? 0.68 : 1.0)).add(flyFlutter)))
+      .add(nrmVec.mul(sin(coilAngle).mul(coilRad.mul(fullCover ? 0.42 : st.coily > 0.5 ? 0.85 : 0.68)).add(isFly.mul(tParam).mul(0.0025))));
 
     // Camera-facing billboard ribbon expansion with root & tip taper + min 1 px AA floor!
     const toCamRaw: N = cameraPosition.sub(curledCenter);
@@ -479,12 +554,19 @@ export class StrandHairMesh {
     const billSideRaw: N = cross(tanVec, toCam).add(vec3(1e-5, 0.0, 0.0));
     const billSide: N = billSideRaw.div(max(length(billSideRaw), 1e-5));
 
-    const rootFadeIn: N = mix(float(0.28), float(1.0), smoothstep(float(0.0), float(0.08), rawT));
-    const taper: N = rootFadeIn.mul(mix(float(1.0), float(0.14), rawT.pow(1.45)));
+    const rootFadeIn: N = fullCover
+      ? mix(float(0.72), float(1.0), smoothstep(float(0.0), float(0.03), rawT))
+      : mix(float(0.28), float(1.0), smoothstep(float(0.0), float(0.08), rawT));
+    const tipTaper: N = fullCover
+      ? mix(float(1.0), float(0.14), smoothstep(float(taperFrom), float(1.0), rawT))
+      : mix(float(1.0), float(0.14), rawT.pow(1.45));
+    const taper: N = rootFadeIn.mul(tipTaper);
     const rawHalfW: N = baseW.mul(taper).mul(this.uLodFade);
     const minHalfW: N = camDist.mul(this.uPixelScale).mul(0.5);
     const clampedHalfW: N = max(rawHalfW, minHalfW);
-    const subpxCov: N = clamp(rawHalfW.div(max(clampedHalfW, float(1e-6))), float(0.20), float(1.0));
+    const subpxCov: N = fullCover
+      ? float(1.0)
+      : clamp(rawHalfW.div(max(clampedHalfW, float(1e-6))), float(0.20), float(1.0));
     const worldPos: N = curledCenter.add(billSide.mul(sideSign.mul(clampedHalfW)));
 
     const vAlong: N = varying(tanVec, 'vHair2Along');
@@ -511,7 +593,7 @@ export class StrandHairMesh {
       along: toViewUnit(vAlong),
       normal: toViewUnit(cylNorm),
       height: vHeight,
-      open: mix(float(0.55), float(1.0), vHeight),
+      open: fullCover ? mix(float(0.82), float(0.98), vHeight) : mix(float(0.55), float(1.0), vHeight),
       wet: this.uWet as N,
       shine: this.uShine as N,
       glow: this.uGlow as N,
@@ -533,14 +615,16 @@ export class StrandHairMesh {
       this.uMelanin.x.mul(EUMELANIN_SIGMA[1]).add(this.uMelanin.y.mul(PHEOMELANIN_SIGMA[1])),
       this.uMelanin.x.mul(EUMELANIN_SIGMA[2]).add(this.uMelanin.y.mul(PHEOMELANIN_SIGMA[2])),
     );
-    const rootDepth = mix(float(1.36), float(0.88), vHeight.pow(0.75));
+    const rootDepth = fullCover
+      ? mix(float(1.20), float(0.96), vHeight.pow(0.8))
+      : mix(float(1.36), float(0.88), vHeight.pow(0.75));
     const layerDepth = float(1.0).add(vDepth.mul(0.46));
     const wetDark = float(1.0).add(this.uWet.mul(0.32));
     const optDepth = rootDepth.mul(layerDepth).mul(vVar).mul(wetDark);
     const pigmentRgb = exp(sigma.mul(optDepth.negate()));
     // Subtle warm boost inside deeper hair layers + cylindrical edge rounding so adjacent strands stay distinct.
     const deepWarm = mix(vec3(1.0), vec3(1.12, 0.90, 0.72), vDepth.mul(0.35));
-    const cylShade = float(1.0).sub(vCross.mul(vCross).mul(0.22));
+    const cylShade = float(1.0).sub(vCross.mul(vCross).mul(fullCover ? 0.36 : 0.22));
     mat.colorNode = pigmentRgb.mul(deepWarm).mul(cylShade).mul(vCov.mul(0.35).add(0.65)) as N;
 
     this.material = mat;
@@ -559,6 +643,7 @@ export class StrandHairMesh {
 
   get strandCount(): number { return this.count; }
   get flyawayCount(): number { return this.flyaways; }
+  get babyHairCount(): number { return this.babyHairs; }
   get triangleCount(): number { return this.triCount; }
   get textureBytes(): number { return this.guideData.byteLength; }
   get geometryBytes(): number {
