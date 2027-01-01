@@ -1,5 +1,17 @@
 # Changelog
 
+## 9.0.0-rc.126
+
+### Your first game in ten minutes
+
+**Studio**
+- A plain scene can be a whole game now. **Add object** offers a collectible (coin, apple, key or a model of your own), a gate that opens once enough are found, and a goal with your own message. Play again starts from zero.
+- A gate never asks for more than the scene holds, a model is picked up where you see it, and guards walk round a closed gate.
+- The first visit is easier: **New project** comes first, a new project opens on open ground, and the first tree is a small pine that all copies share.
+- New objects land on a free spot, never on the player's start. A sound point is a small loudspeaker, seen only while editing.
+- A guard's state and route are hidden in a published game unless the maker switches them on.
+- Guide with twelve phone pictures and the finished project to take apart: `docs/studio/first-game.md`.
+
 ## 9.0.0-rc.125
 
 ### Three carved models on trial in Port Sterling
