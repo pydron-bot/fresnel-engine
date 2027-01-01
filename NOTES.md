@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · 342, 343, 344 taken · new: 349 to 352
+## 2027-01-01 · newest · Job 354: your 24 marks in a real street (after 351, before 352)
+
+Your marks in Studio (`examples/studio/decals/marks.webp`, normal, roughness) are good. The two places where players would see decals still use dotted stand-ins drawn by code: the page `examples/features/decals` and the Port Sterling trial `?decals=1` (`examples/curbside-city/streetDecals.ts`). That trial has nine faint marks beside the start, and one reads as a white tile lying on the road. Too weak to show the owner. Base: main once 9.0.0-rc.119 is there (until then `origin/wip/release-119`). Branch `feat/street-marks`.
+
+1. **Port Sterling, `?decals=1`, still off by default.** Use the slot that is there (`StreetDecalAtlasPack`) with your pictures. Dress the harbor road and the quay as a working port would be: oil where trucks stand and at the pumps, cracks along the edges and joints of the road, patched asphalt, worn paint at loading bays, rust running down from bollards and container corners, posters and moss on sheltered walls and never on glass, tire rubber at the junctions. Clusters with empty stretches between them, sizes and turns that differ, never two alike side by side. Seen from the driver's height at 30 to 90 km/h, and on foot.
+   Not on top of lane lines, arrows or crossings so that they can't be read. No letters, brands or flags.
+2. **Cost:** at most two draw calls and 1 MB of pictures on a phone, half width there; none of it loaded without `?decals=1`. Placed once from a list or by rule, no search while driving. Gone with the town (`node scripts/memory-check.mjs webgpu towns` with the flag on, clean). No shader compiled while playing.
+3. **The demo page:** a corner of a real street instead of blocks: curb, brick wall with a step, a drain, a shutter. Your marks, sharp at 1 m. Keep its controls. On a phone as well.
+4. **Show:** the same six views off and on, 1,600 pixels wide, without the game's buttons over them: harbor road by day, low sun, wet night under lamps, quay on foot, a wall at 2 m, phone. Look at them yourself first: would somebody notice the difference without being told, and does nothing look stuck on? If not, go on.
+
+## 2027-01-01 · 342, 343, 344 taken · new: 349 to 352
 
 **342 taken** (`8d460b9f`): a real coat with lining and lapels, and the pleats read from across the street. It goes to the graphics agent now.
 **343 taken** (`12df7900`), I review the code with release 120. The list with "what to look for" is just right.
