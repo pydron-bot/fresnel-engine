@@ -230,6 +230,47 @@ describe('Palmera', () => {
     expect(sides).toBeGreaterThan(400);
   });
 
+  it('has a floor under every meter of the Skyway: its road is painted, and the sea would be drawn over it', () => {
+    for (const detail of [true, false]) {
+      const m = new Mesher(), P = m.position, near = new Map<string, number[][]>();
+      skyway(m, { map, graph, field, land: lift, detail }, []);
+      // What looks up, as it is drawn (wound that way round, not only its normal), by the ten meters it lies in.
+      for (let t = 0; t < m.index.length; t += 3) {
+        const f = [0, 1, 2].flatMap((k) => { const i = m.index[t + k] * 3; return [P[i], P[i + 1], P[i + 2]]; });
+        if ((f[5] - f[2]) * (f[6] - f[0]) - (f[3] - f[0]) * (f[8] - f[2]) <= 1e-6) continue;
+        const x = [f[0], f[3], f[6]], z = [f[2], f[5], f[8]];
+        for (let a = Math.floor(Math.min(...x) / 10); a <= Math.max(...x) / 10; a++) for (let b = Math.floor(Math.min(...z) / 10); b <= Math.max(...z) / 10; b++) near.set(`${a},${b}`, [...(near.get(`${a},${b}`) ?? []), f]);
+      }
+      /** How far the floor lies under the land as drawn, with its corners on the land and straight between them. */
+      const under = (x: number, z: number): number => {
+        let best = Infinity;
+        for (const f of near.get(`${Math.floor(x / 10)},${Math.floor(z / 10)}`) ?? []) {
+          const D = (f[5] - f[8]) * (f[0] - f[6]) + (f[6] - f[3]) * (f[2] - f[8]), u = ((f[5] - f[8]) * (x - f[6]) + (f[6] - f[3]) * (z - f[8])) / D, v = ((f[8] - f[2]) * (x - f[6]) + (f[0] - f[6]) * (z - f[8])) / D, w = 1 - u - v;
+          if (Math.min(u, v, w) < -1e-4) continue;
+          const y = [0, 3, 6].map((k) => f[k + 1] + lift.height(f[k], f[k + 2])), down = lift.height(x, z) - (u * y[0] + v * y[1] + w * y[2]);
+          // The parapets' tops look up too.
+          if (down > -0.5) best = Math.min(best, down);
+        }
+        return best;
+      };
+      const open: string[] = [], pose = { x: 0, z: 0, tx: 0, tz: 1 };
+      let looked = 0;
+      graph.edges.forEach((E, e) => {
+        if (E.kind !== 'causeway') return;
+        for (let s = 0; s <= E.length; s += 1) for (const u of [-0.49, -0.25, 0, 0.25, 0.49]) {
+          graph.centre(e, s, pose);
+          const x = pose.x - pose.tz * u * E.width, z = pose.z + pose.tx * u * E.width;
+          looked++;
+          const d = under(x, z);
+          // Under the paving (3 cm over the land), and not so far that the sea comes between.
+          if (!(d > -0.02 && d < 0.45)) open.push(`${x | 0},${z | 0}: ${d.toFixed(2)}`);
+        }
+      });
+      expect(looked).toBeGreaterThan(9000);
+      expect(open).toEqual([]);
+    }
+  });
+
   it('knows what is paved with what: tiles, a wave on the Parade, boards by the sea, lawns', () => {
     const { kind } = planPaving(map, field), seen = new Set(kind);
     expect(seen.size).toBeGreaterThanOrEqual(5);

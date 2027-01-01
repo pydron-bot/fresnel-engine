@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.122.2] - 2027-01-01 — A whole road on the Skyway
+
+- Palmera: the Skyway's road had a hole where it leaves the land for the long bridge. The sea showed through, at any time of day, and traffic looked as if it stood in front of a gap. The road is whole now along its full length.
+
 ## [0.122.1] - 2027-01-01 — Visitors on the quay
 
 - To try in Port Sterling, on the web page only: `?visit=1` brings a dock worker who talks, his dog and an old cannon, made in a new way.

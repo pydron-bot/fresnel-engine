@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.0.0-rc.127
+
+### A whole road on Palmera's Skyway
+
+**Curbside City 0.122.2**
+- Where the Skyway leaves the land for the long bridge, its road had a hole and the sea showed through. The road is paint without depth of its own, and for about 40 meters nothing solid lay beneath it, so the sea, drawn later, covered it. The bridge now has a floor under the road from end to end. A test walks every meter of it.
+
 ## 9.0.0-rc.126
 
 ### Your first game in ten minutes
