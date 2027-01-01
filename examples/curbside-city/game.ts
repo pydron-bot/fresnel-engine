@@ -327,7 +327,6 @@ import {
   createTuningPanel,
   groundUnderCursor,
   WeatherSystem,
-  BeamLitRain,
   type QualityTier,
   TimeOfDay,
   CYCLE_SECONDS,
@@ -2662,7 +2661,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.85);
   await host.breathe();
   timer.lap('(paint)');
-  const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512, beamRainSwitch ? { headlightCones: 2 } : undefined);
+  const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
   // The park water (fountains, sprinklers; `worldFx.ts`), only where the map has some (the City): a pool of its
   // own, as the shared one is sized for smoke and steam (a fountain in view keeps ~170 drops in the air).
   const parkWaterPlan = planParkWater(cityBuildData as unknown as ParkWaterMap);
@@ -2885,14 +2884,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // More near-field flakes and streaks on the storm route. Both remain instanced
   // and follow the same per-tier particle fraction as the normal launch.
   await rest('street damage, car effects');
-  const weather = new WeatherSystem(scene, stormMode ? 1680 : 560, stormMode ? 1320 : 280);
-  // Job 360: opt-in twin-car headlight rain volumes (player + nearest oncoming car; 0 cost when ?beamRain=1 is absent).
-  const beamRainPlayer = beamRainSwitch
-    ? new BeamLitRain(scene, { streaks: isPhoneTier ? 140 : 220, minRange: 2.0, maxRange: 18.0, halfAngleDeg: 14.5, minWidthPx: 2.0, seed: 360 })
-    : null;
-  const beamRainOncoming = beamRainSwitch
-    ? new BeamLitRain(scene, { streaks: isPhoneTier ? 140 : 220, minRange: 2.0, maxRange: 20.0, halfAngleDeg: 14.5, minWidthPx: 2.2, seed: 361 })
-    : null;
+  // Job 369: brighten Curbside's own wind-slanted rain streaks inside the nearest 2 cars' headlight cones.
+  // Strictly off by default, and omitted on Phone so Phone's shader & pipeline layout stay 100% unchanged.
+  // Dust is left out on purpose (no dust puffs sit inside the quiet rainy-night headlight beams).
+  const beamRainActive = beamRainSwitch && !isPhoneTier;
+  const weather = new WeatherSystem(
+    scene,
+    stormMode ? 1680 : 560,
+    stormMode ? 1320 : 280,
+    beamRainActive ? { headlightCones: 2 } : undefined,
+  );
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
   const defaultWeather: CurbsideWeatherMode = 'auto';
@@ -4599,20 +4600,29 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     headlights.sees(sky.hemi, sky.sun);
     headlights.end(dt, { rain: weather.rainIntensity, fog: eventFog, dust: Math.min(1, Math.abs(car.speed) / 36) * 0.25 });
-    if (beamRainSwitch) {
+    if (beamRainActive) {
       scatterOut.length = 0;
-      const carDust = Math.min(1, Math.abs(car.speed) / 36) * 0.45;
-      if (beamRainLiveOn && sky.night > 0.02) {
+      if (beamRainLiveOn && sky.night > 0.02 && weather.rainIntensity > 0.02) {
         const cap = headlights.slots.slots.length;
         let playerIdx = -1;
-        let otherIdx = -1;
+        let nearestIdx = -1;
+        let nearestD2 = Infinity;
         for (let i = 0; i < cap; i++) {
           const st = headlights.slots.slots[i];
           if (!st.key || st.strength * st.weight <= 0.02 || st.mask <= 0) continue;
-          if (st.key === playerPhys) playerIdx = i;
-          else if (otherIdx < 0) otherIdx = i;
+          if (st.key === playerPhys) {
+            playerIdx = i;
+          } else {
+            const dx = st.x - car.position.x;
+            const dz = st.z - car.position.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < nearestD2) {
+              nearestD2 = d2;
+              nearestIdx = i;
+            }
+          }
         }
-        const ordered = [playerIdx, otherIdx].filter((k) => k >= 0);
+        const ordered = [playerIdx, nearestIdx].filter((k) => k >= 0);
         for (const k of ordered) {
           const st = headlights.slots.slots[k];
           const eff = st.strength * st.weight;
@@ -4625,28 +4635,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           cOut.r = 1.0 - 0.14 * st.colorMix;
           cOut.g = 0.91 + 0.02 * st.colorMix;
           cOut.b = 0.74 + 0.26 * st.colorMix;
-          cOut.strength = eff * (high ? 1.3 : 1.05);
+          cOut.strength = eff * (high ? 1.5 : 1.25);
           scatterOut.push(cOut);
         }
       }
-      const rainGain = (b: HeadlightScatterCone | undefined) =>
-        beamRainLiveOn && b && weather.rainIntensity > 0.05 && sky.night > 0.05
-          ? weather.rainIntensity * sky.night * b.strength * 1.12
-          : 0;
-      const b0 = scatterOut[0];
-      const b1 = scatterOut[1];
-      beamRainPlayer?.update(paused ? 0 : dt, b0 && rainGain(b0) > 0.002 ? b0 : null, {
-        rain: weather.rainIntensity, night: sky.night, gain: rainGain(b0),
-        heightPx: pipeline.renderer.domElement.height || 720, fovDeg: camera.fov || 55,
-      });
-      beamRainOncoming?.update(paused ? 0 : dt, b1 && rainGain(b1) > 0.002 ? b1 : null, {
-        rain: weather.rainIntensity, night: sky.night, gain: rainGain(b1),
-        heightPx: pipeline.renderer.domElement.height || 720, fovDeg: camera.fov || 55,
-      });
       if (scatterOut.length > 0) {
-        particles.setHeadlightCones(scatterOut, { gain: sky.night * (1.05 + carDust * 1.6), fog: eventFog + weather.rainIntensity * 0.3 });
+        weather.setHeadlightCones(scatterOut, {
+          gain: sky.night * Math.min(1, weather.rainIntensity * 1.35) * 1.85,
+          fog: eventFog,
+        });
       } else {
-        particles.setHeadlightCones(EMPTY_SCATTER_CONES, { gain: 0 });
+        weather.setHeadlightCones(EMPTY_SCATTER_CONES, { gain: 0 });
       }
     }
   }
@@ -11551,7 +11550,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get flares() { return curbsideFx.flares; },
       decals: () => sterlingDecals?.stats() ?? null,
       lift, waterQuery,
-      scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, beamRainPlayer, beamRainOncoming, car, player, radar, debugDiag,
+      scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       setRoadShimmer: (on: boolean) => { islandEnv.roadShimmerOn.value = on ? 1 : 0; },
       setBeamRain: (on: boolean) => { beamRainLiveOn = on; },
       controls,

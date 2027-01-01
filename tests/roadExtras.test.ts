@@ -136,5 +136,19 @@ describe('Job 279 road extras', () => {
       expect(u.uGain.value).toBe(1);
       particles.dispose();
     });
+
+    it('wires into WeatherSystem behind opt-in headlightCones without changing default layout', () => {
+      const scene = new THREE.Scene();
+      const defaultWeather = new WeatherSystem(scene, 64, 16);
+      expect(defaultWeather.hasHeadlightCones).toBe(false);
+      const beamWeather = new WeatherSystem(scene, 64, 16, { headlightCones: 2 });
+      expect(beamWeather.hasHeadlightCones).toBe(true);
+      beamWeather.setHeadlightCones([cone(0)], { gain: 1.4, fog: 0.1 });
+      beamWeather.setHeadlightCones([], { gain: 0 });
+      // Default weather stays a safe no-op.
+      defaultWeather.setHeadlightCones([cone(0)], { gain: 1.4, fog: 0.1 });
+      defaultWeather.rainMesh.geometry.dispose();
+      beamWeather.rainMesh.geometry.dispose();
+    });
   });
 });
