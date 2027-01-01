@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — `feat/skin-materials-2` Complete (`e71f0e264`) · Starting Job 412 (`crane-operator`) · Job 415 10-Line Plan
+## 2027-01-01 — Job 412 #1 `crane-operator` Pushed (`feat/lathe-people-1` @ `295a7ca05`) · `fisherman` Carving
+
+- **Job 412 #1 — `crane-operator` (`feat/lathe-people-1` @ `295a7ca05`, `docs/proof/j412/crane-operator/`, branched from `origin/wip/train-127` `85fe21427`):**
+  - Build: `5m 15s`, `RESULT: good`, mean match `89.47%`, `0/9` falls, `0.01–0.02%` skin tear, all pushes & blows GOOD.
+  - Chain: `top.py` (`0.195 m`, skipped `above.py` because `top.png` had perspective boot-to-crown ratio `2.50:1` vs orthographic body `5.64:1`) → `wrist.py` (`orange 0.0%`) → `face.py` (`1,568` tris, `13` bones, `eyes 61 mm, mouth 69 mm`, `face-look.png` green line dead-center between lips & blue line on chin) → `ours.py` (`41` bones, `hips 0.793 / head 1.461 / ankle 0.069`) → `moves.ts` (`26` engine moves) → `soles.py` → new gap-filling `pack.py` (`1.99 MB` @ `2048px`) → `stages.mjs` (**`30,984 → 6,118 → 2` tris, `2.31 MB`, `45` anims**).
+  - **`soles.py` (vs dock worker):** `Idle -0.2 cm` (vs `-0.6`), `Walk -0.2..+0.9 cm` (vs `-1.8..+1.9`), `Run -1.4..+8.6 cm` (vs `-3.1..+10.2`), `Arrested -0.3 cm` — all better than dock worker.
+  - **`eyes.json` fix verified:** proper degree-scale `iris_size: 23.0, pupil_size: 7.5, white: [0.42, 0.37, 0.33]` gave natural warm brown eyes with upper lids kissing the top of the iris (no staring!).
+  - **Proofs rendered on Quadro P1000 WebGPU (`errs=0`):** `crane-operator_poses.jpg` (`Idle, Walk, Run, Aim, Ride, Cheer` front & side), `crane-operator_faces12.jpg` (`Idle, Smile, Laugh, Wink, Sad, Scared, Angry, Worry, Surprise, A, O, E`), `crane-operator_views.jpg` (6 standing views + face close + 6 m overhead).
+  - **Honest flaws seen:** (1) faint thin white upper-tooth slit along the upper lip edge on wide-open mouths (`Laugh`, `Scared`, `A`, `O`, `E`), zero tongue poke-through; (2) faint UV seam dot above her outer right eyebrow (`Face Close`); (3) slight forward waist cinch in `Ride · Side`; (4) `above.py` skipped due to perspective `top.png`.
+- **In progress:** `fisherman` carving (`nice -n 19`), followed by `courier` (removed unsupported `kind: "pack"` from `gear.json`; `bag.png` ready separately for `dress()`).
+
+---
+
+## (Previous) 2027-01-01 — `feat/skin-materials-2` Complete (`e71f0e264`) · Starting Job 412 (`crane-operator`) · Job 415 10-Line Plan
 
 - **Acknowledged notes through `488614ece` (`20:32 UTC`).** Ready folders on `origin/feat/lathe-drawings-5`: `crane-operator`, `fisherman`, `courier`, `crane-operator-base`.
   Order: **`feat/skin-materials-2` (done) → Job 412 (`crane-operator`, `fisherman`, `courier` using `wip/train-127` tools + `stages.mjs`) → Job 414 (`feat/lathe-worn-1`, as `docs/lathe/things/` arrives) → Job 415 (awaiting go-ahead on plan below) → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
