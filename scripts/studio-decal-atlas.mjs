@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 
 const cell = 224, width = 6 * cell, height = 4 * cell;
 const sheets = ['walls', 'pavement', 'markings', 'paper'];
+const weather = sharp('docs/proof/j326/weathering.webp');
+const update = [0, 1, 5, 7];
 const layers = [], normal = Buffer.alloc(width * height * 3), rough = Buffer.alloc(width * height);
 // Rain and oil pick up the sky. Dry, powdery materials scatter it.
 const finishes = [144, 105, 214, 186, 202, 239, 221, 206, 61, 160, 178, 194, 176, 176, 176, 170, 175, 172, 199, 198, 131, 235, 235, 178];
@@ -15,8 +17,27 @@ for (const [sheet, key] of sheets.entries()) {
   assert.ok(info.hasAlpha && info.width === 1536 && info.height === 1024);
   for (let k = 0; k < 6; k++) {
     const id = sheet * 6 + k, left = k * cell, top = sheet * cell;
-    const tile = await source.clone().extract({ left: (k % 3) * 512, top: Math.floor(k / 3) * 512, width: 512, height: 512 })
+    const slot = update.indexOf(id);
+    const size = slot < 0 ? 512 : 627;
+    const index = slot < 0 ? k : slot;
+    const cols = slot < 0 ? 3 : 2;
+    const tile = await (slot < 0 ? source : weather).clone()
+      .extract({ left: (index % cols) * size, top: Math.floor(index / cols) * size, width: size, height: size })
       .resize(cell - 16).extend({ top: 8, bottom: 8, left: 8, right: 8, background: '#0000' }).raw().toBuffer();
+    // Treat dilute water damage as absorption. Light areas of the scan
+    // carry little pigment and should leave the paint underneath visible.
+    if (id === 0 || id === 1 || id === 5) {
+      for (let i = 0; i < tile.length; i += 4) {
+        if (id === 5) tile[i + 3] *= 0.52;
+        else {
+          const density = 1 - tile[i + 1] / 255;
+          tile[i + 3] *= Math.min(0.89, density * 1.43);
+          tile[i] = id === 0 ? 66 : 58;
+          tile[i + 1] = id === 0 ? 51 : 54;
+          tile[i + 2] = id === 0 ? 42 : 29;
+        }
+      }
+    }
     const raw = { width: cell, height: cell, channels: 4 };
     layers.push({ input: tile, raw, left, top });
     // Blur relief within each cell so tiny grit and lettering don't sparkle
@@ -25,7 +46,7 @@ for (const [sheet, key] of sheets.entries()) {
     const relief = (i) => {
       const p = i * 4;
       const coverage = smooth[p + 3] / 255;
-      return coverage * ((id === 2 || id === 6 ? -0.36 : 0.16) + 0.17 * (smooth[p + 1] / 255 - 0.5));
+      return (slot < 0 ? 1 : 0.13) * coverage * ((id === 2 || id === 6 ? -0.36 : 0.16) + 0.17 * (smooth[p + 1] / 255 - 0.5));
     };
     for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
       const i = y * cell + x, out = (top + y) * width + left + x;

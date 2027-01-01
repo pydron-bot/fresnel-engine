@@ -323,7 +323,7 @@ and height use PNG to avoid adding compression artifacts between data channels.
 ### World editor decals
 
 The 24 original [source marks and prompts](docs/proof/j326/prompts.md)
-were made with built-in ImageGen from text only. The four sheets are
+were made with built-in ImageGen from text only. Four replacements come from [the softer stains and asphalt sheet](docs/proof/j326/weathering.webp). The original sheets are
 [wall deposits](docs/proof/j326/walls.webp), [pavement](docs/proof/j326/pavement.webp),
 [paint](docs/proof/j326/markings.webp) and [paper and chalk](docs/proof/j326/paper.webp).
 Run `node scripts/studio-decal-atlas.mjs` to pack the color, roughness and
