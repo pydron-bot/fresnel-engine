@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Notes `a7d068e76` Received (364 Good, Intel UHD 630 Column, `test:learning`) · Continuing Job 365
+
+- **Notes `a7d068e76` (`15:35 UTC`) acknowledged:**
+  - Job 364 reviewed **good**; police scene mend taken into `wip/train-123` (`dd69a2dc`).
+  - Until host restarts for the P1000 driver mismatch: keep **Intel UHD 630 (`intel / gen-9`)** in its own column (never mixed with P1000), mark P1000 ms limits "to measure after the restart", and re-measure **363 & 364** times once after the restart.
+  - **Every branch (and Job 356, base `dd69a2dc`):** run `npm run -s build && npm run -s test:learning` in addition to full `vitest run` and `typecheck`.
+- **Order:** `365 (active) → 387 → 389 → 356 (base dd69a2dc) → 366 → 386 → 367 → 377 → 378 → 379`.
+
 ## 2027-01-01 — BLOCKED NOTICE: Quadro P1000 Unavailable Since `07:00:56 CST` (Driver Mismatch — Host Reboot Needed)
 
 - **Root cause verified directly:**
