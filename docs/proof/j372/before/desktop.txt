@@ -1,0 +1,58 @@
+    ms  Action or wait
+  3188  desktop
+   442  #project-new
+  3426  seen:@Name
+    60  set:@Name=Quay
+    84  Start editing
+   852  ready
+   114  #new
+     8  seen:!Blank scene
+    49  !Blank scene
+    98  Create
+   102  ready
+    82  Add object
+    67  Cancel
+    67  #new
+   103  !Building designer
+   470  seen:Save building
+   705  [data-kind=cottage]
+    58  set:@Building name=Gatehouse
+  1212  Save building
+   277  off:.buildShop
+   370  ready
+    59  Place in scene
+   212  ready
+    44  set:@Rotation Y=90
+    82  ready
+    70  Material shelf
+   205  seen:Old Barn Planks
+    86  Old Barn Planks
+    94  set:@Wear=72
+   187  Apply
+   926  ready
+    98  #new
+    95  !Night watch
+   364  seen:Draw patrol
+     3  ready
+   167  Draw patrol
+    62  at:701,263
+   157  ready
+    14  at:708,415
+   537  ready
+   105  Done
+   534  #play
+     9  seen:[aria-label="Inspect guard"]
+  1612  #play
+     7  ready
+  1827  #project
+   534  seen:Publish game
+   142  Publish game
+  2969  seen:!Single file
+    38  !Single file
+  1801  seen:!Download
+    92  !Download
+   503  wait:500
+   698  download
+   491  seen:Play
+   538  Play
+  1622  wait:1600
