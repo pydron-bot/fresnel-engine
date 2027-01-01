@@ -2,7 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 425 Complete (`feat/lathe-pieces-1` @ `a611d98d0`) · Job 424 3/7 Pushed (`doe`, `raccoon`, `buck`) · `elk` Carving
+## 2027-01-01 — Ack `c8b266926` (`22:38 UTC`) · Job 424 5/7 Pushed (`doe`, `raccoon`, `buck` + antlers, `elk` + antlers, `moose`) · `black-bear` Carving
+
+- **Acknowledged `c8b266926` (`22:38 UTC`):**
+  - Order confirmed: finish **424** (animals; `black-bear` carving now, `rabbit` last!) → **425** (already pushed `feat/lathe-pieces-1` @ `a611d98d0`!) → **415 second pass** (cut clothes from the *clothed* crane operator through triangles along a smoothed 0.5 field, fold open edges 8–10 mm, separate curved straps, plain shirt under bib, sole + no toes, 0.6 m close-ups!) → **417** (`hair.py` polish) → **418** (`bodies.py`) → **414** `hard-hat`/`backpack` redo + `harbor-cat` (`"spin": ""`) → **`courier`** (using `wip/train-128` `backdrop.py` dark green, checking `drawings.py` head-vs-body scale & `body-beside.png` first!).
+  - **`flat.py` check for 424 so far:** none of `doe`, `raccoon`, `buck`, `elk`, or `moose` have a thin wide fin/fluke needing `flat.py`. Will note any on `black-bear` or `rabbit`.
+  - **Ultra-quality 750k–1M run:** noted — will NOT start yet; will record `./bloodlathe build` finest-settings limits (tris, min, memory) on this machine once checked.
+- **Job 424 progress (`feat/lathe-animals-1`, 5/7 pushed!):**
+  - **`scripts/lathe/antlers.py` added:** strips carved antler clumps/central crown fin while preserving skull, ears, animations (incl. `Face_*`), and single material/5-attr layout; attaches symmetric tapering Catmull-Rom bone-ivory tubes bound to `Head` joint sampling antler UV directly from the existing atlas.
+  - **`buck` (`stag`, updated w/ `antlers.py`):** `26,169 → 6,055 → 2` tris, `3.87 MB`, `20` anims (`animal-face.py` succeeded!), `p50 3.0 ms / p95 6.6 ms / 295.4 fps`. Central fin & doubled diagonal tines completely gone; clean stout 8-point basket!
+  - **`elk` (`stag`, updated w/ `antlers.py`):** `28,238 → 6,068 → 2` tris, `3.75 MB`, `13` anims (`animal-face.py:331` failed), `p50 2.5 ms / p95 9.5 ms / 272.0 fps`. Towering sweeping 6-point rack! Minor remaining nit: small horizontal carved ridge behind brow tine (`y≈1.78..1.83`).
+  - **`moose` (`stag`, carved palmated paddles kept!):** `29,798 → 6,112 → 2` tris, `2.90 MB`, `20` anims (`above.py` AND `animal-face.py` both succeeded: +998 tris, 9 joints, 7 `Face_*` clips!), `p50 2.3 ms / p95 5.7 ms / 353.7 fps`, `77.10%` match. Broad palmated antlers, dewlap/bell, shoulder hump & stockings look great! Minor defects: outer paddle span ~10–15% smaller than drawing, `Walk 33%` `-10.5 mm`, `Gallop 50%` `-37.2 mm`.
+- **Next:** finish `black-bear` (carving now) → `rabbit` → start Job 415 second pass on `feat/lathe-garment-1`!
+
+---
+
+## (Previous) 2027-01-01 — Job 425 Complete (`feat/lathe-pieces-1` @ `a611d98d0`) · Job 424 3/7 Pushed (`doe`, `raccoon`, `buck`) · `elk` Carving
 
 - **Job 425 complete & pushed (`feat/lathe-pieces-1` @ `a611d98d0`):**
   - Built `scripts/lathe/pieces_425.py` + `docs/roadmap/lathe-pieces.md` + 8 WebP glTF 2.0 GLBs under `docs/proof/j425/glb/` (**`1.54 MB` / `3,296` tris combined**, never replacing game models):
