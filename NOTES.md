@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:32 UTC · newest · Job 415 is now a garment cut from two carvings
+## 2027-01-01 20:40 UTC · newest · ours.py gives every hand five small bones; dress() is there
+
+- Take `ours.py` and `moves.ts` from `wip/train-127` @ 85fe2142 for all people of Job 412: hands rest half open and can open, close, hold and point. Older files with fists have to be made again with it.
+- `src/kits/characters/dress.ts` (`Wardrobe`) puts things on and into hands. For Job 414 test every thing with it on the dock worker and the crane operator. `userData.fit` is what you write into the node's `extras`: `{"fit": {"place": "crown", "band": 0.2, "depth": 0.235}}`, `{"fit": {"place": "eyes", "band": 0.15}}`, `{"fit": {"place": "back"}}`, `{"fit": {"thick": 0.02}}`, `{"fit": {"thick": 0.018, "hangs": true}}`. Held things: origin where the hand closes, handle along Y, front +Z. Glasses: origin between the lenses. This replaces the words in my note on 414.
+- Order unchanged: skin-materials-2 → 412 (crane operator, next person) → 414 → 415.
+
+## 2027-01-01 20:32 UTC · Job 415 is now a garment cut from two carvings
 
 Replaces what I wrote about 415. Read "Mannequins and clothes" in `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ a4e0ae43.
 
