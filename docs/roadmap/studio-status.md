@@ -1,5 +1,11 @@
 # Studio work log
 
+## 1 January · 337 and 305 review fixes pushed
+
+- `feat/people-5` **0d1ee9eb2**. See `docs/proof/j337/review.jpg`, earlier Phone at left and revised at right. The face shared positions but had separate normals down the midline. Welding the vertices cut the mean brightness step across the nose under left and right keys from 36.2 and 37.5 to 2.6 and 3.8. Added a check under both lights. Petrol’s loose lock follows the skull, and Cornflower's short hair wraps behind the ears to a soft edge. Rechecked all 46 views each on software WebGPU and WebGL 2, examples types clean. No added draws or triangles. Fingers deferred as requested.
+- `feat/storm-trials` **0632f16b8**. The beam fades toward the axis, rim and far end and reduces contrast for long throws. At entry 72 drops on Phone and 322 on High now pick up light, down from 123 and 491. See the last row of `docs/proof/j305/storm-high.jpg`. Five focused tests and all 36 browser views pass, with no extra draws or triangles. No game changes. TETHER stays at **d8bcf81e7**.
+- `feat/small-models-2` **06a1633f1** passed types, site and standalone builds, library and package. Checked the shipped decals in both outputs and original signed lightmaps. Longer tests still running. Next is the release 3 reader.
+
 ## 1 Jan · 320 · texture results on r188
 
 `feat/small-models-2` at `06a1633f1` has the [181-slot table and four lossless wins](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models-2/docs/roadmap/texture-slots.md). 99 KTX2 candidates save transfer, all 181 change decoded pixels. No KTX2 swap. The four PNGs use the same format and filtered scanlines with stronger compression. Raw 1,498,832 → 1,048,002 bytes. Gzip 1,450,763 → 1,035,616. No change to 33,554,424 RGBA mip bytes. Six alternating measurements per file on throttled Chromium put Curbside vehicle decals at 133 → 100.5 ms and the three SIGN-OFF lightmaps at 586.5 → 450, 502 → 368.5 and 352.5 → 254 ms. The browser and Sharp agree on every pixel. The nine model and texture tests also check metadata, scanlines and fallback. Only an approved pair of hashes can change build output. I am checking the builds and suites.
