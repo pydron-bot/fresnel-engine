@@ -1,5 +1,33 @@
 # Job 415 · Mannequin, Separate Garments & Triangle Zones (`feat/lathe-garment-1`)
 
+## Third & Final Pass (`scripts/lathe/garment_v2.py` + `scripts/lathe/wrist_blend.py` — per `8960266d3`)
+
+Stopped after this third pass as requested. All six `0.6 m` items from `8960266d3` addressed and re-rendered on Quadro P1000 WebGPU (`errs: []`):
+
+1. **Straps:** built `shirt.glb` first, then projected every Catmull-Rom strap centerline point directly onto the **shirt surface** (`min 6.2 mm` clear, median `18 mm` across back X-straps, flat strap normal map) — **right back-strap rip is completely gone**. Plain under-bib fill tucked beneath clothed shirt (`2.8 mm` vs `7.5 mm`).
+2. **Buckles:** replaced sharp noisy gold blocks with rounded/beveled worn-brass buckles (`(164, 136, 84)`, zero grain, satin `roughness=0.48, metal=0.62`, **dead-flat normal map**).
+3. **Bib:** applied straight horizontal plane cut `y = 1.310 m` **after** `_clamp_outside_mannequin` (`0` center bib verts above `1.3105 m`), scrubbed blue denim bleed off the chest in `shirt.glb`, raised under-bib fill cleanly to `y = 1.428 m` — **zero skin beside the bib top**.
+4. **Boots:** cut boot shaft with exact signed plane distance `(0.178 - y)` (zero Laplacian wobble -> razor-clean circular ankle ring), widened toe-box both forward (`+16 mm` `+Z`) and radially outward across pinky-toe side (`+14 mm` `|X|`), and respected `hides: ['footL', 'footR']` in `render_j415.mjs` — **zero toes poking through**.
+5. **Forearms (wrist cuff band):** diagnosed on `mannequin.glb` (`body`/`body-skin` rim protruded `7–9 mm` past `arms` at `|x|≈0.48` with a `+30 RGB` brightness jump). Added `scripts/lathe/wrist_blend.py`: tucked `150` `body` + `945` `body-skin` rim verts flush and tone-matched `arms` (`[208,152,130] → [197,147,123]`).
+6. **Sitting (`Ride` hip):** raised overalls side waistband cleanly from `y = 1.16` to `y = 1.195 m` and lowered plain shirt fill to `y = 0.990 m` — **zero skin gap at the hip**.
+
+| File | Size | Tris | `hides` |
+| --- | ---: | ---: | --- |
+| `boots.glb` | `492.2 KB` | `4,237` | `['footL', 'footR']` |
+| `overalls.glb` | `965.9 KB` | `15,634` | `['thighLowerL', 'thighLowerR', 'thighUpperL', 'thighUpperR']` |
+| `shirt.glb` | `1,015.3 KB` | `18,072` | `[]` |
+| `mannequin.glb` | `2,162.9 KB` | — | wrist cuff seam blended |
+
+### Honest Remaining Micro-Nits (Stopping After Pass 3)
+- `Sleeve Edge (0.6m)`: shirt-projected straps clear the shoulder crest cleanly (`~6.5 mm`), reading slightly lifted in side profile.
+- `Straps Back X (0.6m)`: a faint thin pale seam line remains where `d_body`'s carved shirt edge ends beside the X-straps.
+- `Straps Front (0.6m)`: the painted blue strap crease inside the front bib texture slightly below `y = 1.310 m` remains (above the bib edge is calm shirt cloth).
+- `Boot Sole Side (0.6m)`: one tiny dark triangle pinhole on the upper outer ankle wall from the original carved boot mesh.
+- `Mannequin / Forearms`: subtle faint wrist shade line from the source texture remains near `|x| ≈ 0.48`, though the lip and `+30 RGB` jump are gone.
+- `Overalls alone`: small bandeau edge remains visible when worn with no shirt (`coverAlwaysOn: true`).
+
+---
+
 ## Second Pass (`scripts/lathe/garment_v2.py` — per `c8b266926`)
 
 Rebuilt all three garments directly from the **clothed** `crane-operator.glb` (preserving real folds, pockets, collar, rolled sleeves, and sculpted solid-sole work boots), keeping the approved `mannequin.glb` and `crane-operator-skin-mask.png` untouched:

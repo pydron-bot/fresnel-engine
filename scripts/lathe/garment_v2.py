@@ -309,31 +309,72 @@ def _add_strap(
     uv_rect: tuple[float, float, float, float],
     j_idx: int,
     j_alt: int | None = None,
+    proj_v: np.ndarray | None = None,
+    proj_n: np.ndarray | None = None,
+    shirt_clear: float = 0.0065,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Generate a thick solid beveled webbing strap following `ctrl` with outward normals."""
-    c = _catmull_rom(np.asarray(ctrl, np.float64), sps=7)
+    """Generate a thick solid beveled webbing strap following `ctrl`, projected cleanly
+    outside the underlying SHIRT surface (`proj_v`, `proj_n`) with smooth arc clearance so
+    zero rips or hairlines ever appear across the shoulders or upper back.
+    """
+    c = _catmull_rom(np.asarray(ctrl, np.float64), sps=9)
     m = len(c)
+
+    # Project every centerline point outward past the shirt/body surface (NOT bare skin!).
+    out_n = np.zeros_like(c)
+    if proj_v is not None and proj_n is not None and len(proj_v) > 0:
+        ptree = cKDTree(proj_v)
+        dists, idxs = ptree.query(c, k=8)
+        for i in range(m):
+            p = c[i]
+            # Average nearest 8 shirt normals (oriented away from torso spine midline)
+            nn = proj_n[idxs[i]].mean(axis=0)
+            rad = np.array([p[0] * 0.55, 0.0, p[2]])
+            top_w = float(np.clip((p[1] - 1.365) / 0.075, 0.0, 1.0))
+            hint = (1.0 - top_w) * (rad / max(np.linalg.norm(rad), 1e-6)) + top_w * np.array([0.0, 1.0, 0.0])
+            if np.dot(nn, hint) < 0:
+                nn = -nn
+            nv = nn * 0.65 + hint * 0.35
+            nv /= max(np.linalg.norm(nv), 1e-8)
+            out_n[i] = nv
+            # Measure max projection of nearby shirt verts along `nv` within 2.5 cm
+            near = proj_v[idxs[i]]
+            proj_h = ((near - p) @ nv)
+            # Lift strap center so inner face (center - thick/2) clears shirt by >= shirt_clear
+            needed = float(np.max(proj_h)) + thick * 0.5 + shirt_clear
+            if needed > 0.0:
+                c[i] = p + nv * min(needed, 0.032)
+        # Smooth lifted centerline (preserve endpoints anchored cleanly at bib & waist)
+        for _ in range(3):
+            cs = c.copy()
+            cs[1:-1] = 0.25 * c[:-2] + 0.5 * c[1:-1] + 0.25 * c[2:]
+            c = cs
+        # Re-enforce minimum clearance strictly after smoothing (never dip inside shirt!)
+        _, idxs2 = ptree.query(c, k=6)
+        for i in range(m):
+            near = proj_v[idxs2[i]]
+            needed = float(np.max((near - c[i]) @ out_n[i])) + thick * 0.5 + (shirt_clear * 0.85)
+            if needed > 0.0:
+                c[i] = c[i] + out_n[i] * min(needed, 0.025)
+    else:
+        for i in range(m):
+            p = c[i]
+            rad = np.array([p[0] * 0.6, 0.0, p[2]])
+            rl = np.linalg.norm(rad)
+            rad = rad / rl if rl > 1e-5 else np.array([0, 0, 1.0])
+            top_w = float(np.clip((p[1] - 1.365) / 0.075, 0.0, 1.0))
+            nv = (1.0 - top_w) * rad + top_w * np.array([0.0, 1.0, 0.0])
+            out_n[i] = nv / max(np.linalg.norm(nv), 1e-8)
+
     tans = np.zeros_like(c)
     tans[0] = c[1] - c[0]; tans[-1] = c[-1] - c[-2]
     tans[1:-1] = c[2:] - c[:-2]
     tans /= np.maximum(np.linalg.norm(tans, axis=1, keepdims=True), 1e-9)
-
-    # Approximate outward body normal at each point (radial from spine midline x=0, z=0, y clamped)
-    # Near shoulder peak (y > 1.38), blend smoothly toward +Y!
-    out_n = np.zeros_like(c)
     for i in range(m):
-        p = c[i]
-        rad = np.array([p[0] * 0.6, 0.0, p[2]])
-        rl = np.linalg.norm(rad)
-        rad = rad / rl if rl > 1e-5 else np.array([0, 0, 1.0])
-        top_w = float(np.clip((p[1] - 1.365) / 0.075, 0.0, 1.0))
-        nv = (1.0 - top_w) * rad + top_w * np.array([0.0, 1.0, 0.0])
-        # Orthogonalize against tangent
-        nv -= tans[i] * np.dot(nv, tans[i])
+        nv = out_n[i] - tans[i] * np.dot(out_n[i], tans[i])
         out_n[i] = nv / max(np.linalg.norm(nv), 1e-8)
 
     hw, ht = width * 0.5, thick * 0.5
-    # 8-point rounded-rectangle cross-section
     prof = [
         (-hw, -ht * 0.6), (-hw * 0.78, -ht), (hw * 0.78, -ht), (hw, -ht * 0.6),
         (hw, ht * 0.6), (hw * 0.78, ht), (-hw * 0.78, ht), (-hw, ht * 0.6),
@@ -368,6 +409,47 @@ def _add_strap(
         np.asarray(pos, np.float32), np.asarray(nrm, np.float32), np.asarray(uvs, np.float32),
         np.asarray(jts, np.int32), np.asarray(wts, np.float32), np.asarray(tris, np.int32),
     )
+
+
+def _add_rounded_buckle(
+    center: tuple[float, float, float], size: tuple[float, float, float], radius: float,
+    uv_rect: tuple[float, float, float, float], j_idx: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Smooth rounded/beveled rectangular brass hardware (zero sharp block corners!)."""
+    cx, cy, cz = center
+    hx, hy, hz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
+    r = min(radius, hx * 0.85, hy * 0.85, hz * 0.85)
+    nu, nv = 10, 8
+    pos, nrm, uvs, tris = [], [], [], []
+    u0, v0, u1, v1 = uv_rect
+    ix, iy, iz = hx - r, hy - r, hz - r
+    for iv in range(nv + 1):
+        phi = -math.pi * 0.5 + math.pi * (iv / nv)
+        cp, sp = math.cos(phi), math.sin(phi)
+        for iu in range(nu + 1):
+            th = math.tau * (iu / nu)
+            dx, dy, dz = cp * math.cos(th), sp, cp * math.sin(th)
+            px = cx + math.copysign(ix, dx) * min(1.0, abs(dx) * 3.0) + dx * r
+            py = cy + math.copysign(iy, dy) * min(1.0, abs(dy) * 3.0) + dy * r
+            pz = cz + math.copysign(iz, dz) * min(1.0, abs(dz) * 3.0) + dz * r
+            # Smooth box-normal blend
+            n_len = math.sqrt(dx * dx + dy * dy + dz * dz) or 1.0
+            pos.append([px, py, pz])
+            nrm.append([dx / n_len, dy / n_len, dz / n_len])
+            uvs.append([u0 + (iu / nu) * (u1 - u0), v0 + (iv / nv) * (v1 - v0)])
+    stride = nu + 1
+    for iv in range(nv):
+        for iu in range(nu):
+            a = iv * stride + iu
+            b = a + 1
+            c = a + stride
+            d = c + 1
+            tris.append([a, d, b])
+            tris.append([a, c, d])
+    n_v = len(pos)
+    j = np.zeros((n_v, 4), np.int32); j[:, 0] = j_idx
+    w = np.zeros((n_v, 4), np.float32); w[:, 0] = 1.0
+    return np.asarray(pos, np.float32), np.asarray(nrm, np.float32), np.asarray(uvs, np.float32), j, w, np.asarray(tris, np.int32)
 
 
 def _add_box_part(
@@ -658,31 +740,41 @@ def main(mannequin_path: str, dressed_path: str, out_dir_str: str) -> None:
         return oj, ow
 
     # ------------------------------------------------------------------
-    # 1. BOOTS (`boots.glb`) — real sculpted work boots, solid sole, ZERO toes!
+    # 1. BOOTS (`boots.glb`) — single clean horizontal shaft ring + wide toe-box (ZERO toes even without hides!)
     # ------------------------------------------------------------------
-    f_boot_raw = np.clip((0.184 - dv[:, 1]) / 0.020, 0.0, 1.0)
-    f_boot = _smooth_field(dv, dt, f_boot_raw, passes=2)
-    f_boot[dv[:, 1] < 0.145] = 1.0
-    bv, bn, bu, bj, bw, bt, _ = _cut_iso(dv, dn, duv, djts, dwts, dt, f_boot, 0.5)
+    # Pass exact signed plane distance directly into `_cut_iso` (NO Laplacian wobble -> razor-clean circular shaft rim!)
+    shaft_y = 0.178
+    f_boot = (shaft_y - dv[:, 1]).astype(np.float32)
+    bv, bn, bu, bj, bw, bt, _ = _cut_iso(dv, dn, duv, djts, dwts, dt, f_boot, 0.0)
     # Keep sole bottom planted at y=0, push uppers/toe-box cleanly outside bare mannequin feet!
-    b_up_mask = bv[:, 1] > 0.008
-    bv = _clamp_outside_mannequin(bv, bn, m_v_all, m_n_all, min_clear=0.0105, mask=b_up_mask)
-    # Explicit front toe-box clearance (+12 mm past mannequin big toe for each foot L/R -> ZERO toes ever poke out!)
+    b_up_mask = bv[:, 1] > 0.006
+    bv = _clamp_outside_mannequin(bv, bn, m_v_all, m_n_all, min_clear=0.0125, mask=b_up_mask)
+    # Expand forefoot BOTH forward (+Z +16 mm past big toe) AND radially outward across pinky-toe side (+15 mm)!
     m_feet_v = m_parts[3]["v"]  # feet mesh
     for sgn_f in (-1.0, 1.0):
-        mf_side = m_feet_v[(m_feet_v[:, 0] * sgn_f > 0.02) & (m_feet_v[:, 1] < 0.065)]
+        mf_side = m_feet_v[(m_feet_v[:, 0] * sgn_f > 0.02) & (m_feet_v[:, 1] < 0.075)]
         if len(mf_side) > 0:
             toe_z_max = float(mf_side[:, 2].max())
-            bt_sel = (bv[:, 0] * sgn_f > 0.02) & (bv[:, 1] < 0.065) & (bv[:, 2] > toe_z_max - 0.050)
+            foot_cx = float(np.median(mf_side[:, 0]))
+            foot_outer_x = float((mf_side[:, 0] * sgn_f).max())
+            bt_sel = (bv[:, 0] * sgn_f > 0.02) & (bv[:, 1] < 0.070) & (bv[:, 2] > toe_z_max - 0.085)
             if bt_sel.any():
-                # Smoothly stretch front of boot box past bare big toe + 12 mm
-                cur_max = float(bv[bt_sel, 2].max())
-                if cur_max < toe_z_max + 0.012:
-                    frac = np.clip((bv[bt_sel, 2] - (toe_z_max - 0.050)) / max(1e-4, cur_max - (toe_z_max - 0.050)), 0.0, 1.0)
-                    bv[bt_sel, 2] += frac * (toe_z_max + 0.012 - cur_max)
-    # Also gently tuck upper boot collar inward so overalls denim cuff overlaps cleanly over leather!
-    b_col = np.clip((bv[:, 1] - 0.125) / 0.055, 0.0, 1.0)
-    bv = bv - bn * (b_col * 0.0045)[:, None]
+                cur_max_z = float(bv[bt_sel, 2].max())
+                frac_z = np.clip((bv[bt_sel, 2] - (toe_z_max - 0.085)) / max(1e-4, cur_max_z - (toe_z_max - 0.085)), 0.0, 1.0)
+                if cur_max_z < toe_z_max + 0.016:
+                    bv[bt_sel, 2] += frac_z * (toe_z_max + 0.016 - cur_max_z)
+                # Widen outer forefoot past pinky toe so zero outer-front sliver ever peeks through!
+                outer_sel = bt_sel & ((bv[:, 0] * sgn_f) > foot_cx * sgn_f)
+                if outer_sel.any():
+                    cur_outer = float((bv[outer_sel, 0] * sgn_f).max())
+                    if cur_outer < foot_outer_x + 0.014:
+                        fo = np.clip(((bv[outer_sel, 0] * sgn_f) - foot_cx * sgn_f) / max(1e-4, cur_outer - foot_cx * sgn_f), 0.0, 1.0)
+                        bv[outer_sel, 0] += sgn_f * fo * (foot_outer_x + 0.014 - cur_outer)
+    # Tuck upper boot collar cleanly inward (keeping exact horizontal rim plane y = shaft_y!)
+    b_col = np.clip((bv[:, 1] - 0.125) / 0.053, 0.0, 1.0)
+    b_horiz_n = bn.copy(); b_horiz_n[:, 1] = 0.0
+    b_horiz_n /= np.maximum(np.linalg.norm(b_horiz_n, axis=1, keepdims=True), 1e-8)
+    bv = bv - b_horiz_n * (b_col * 0.0045)[:, None]
     bv[:, 1] = np.maximum(bv[:, 1], 0.0)
     bj, bw = sync_weights(bv, bj, bw)
     bn = _recompute_normals(bv, bt)
@@ -696,72 +788,13 @@ def main(mannequin_path: str, dressed_path: str, out_dir_str: str) -> None:
         "boots", bv, bn, bu, bj, bw, bt, b_alb, copy_1k(d_nrm), copy_1k(d_orm), 0.72, 0.02,
         M, ["footL", "footR"], out_dir / "boots.glb",
     )
-    print(f"  boots folded {b_edges} open collar edges")
+    print(f"  boots folded {b_edges} open collar edges (clean ring y={shaft_y:.3f}m)")
 
     # ------------------------------------------------------------------
-    # 2. OVERALLS (`overalls.glb`) — smooth iso-cut + 9mm hem fold + separate X-straps + brass buckles!
+    # 2. SHIRT (`shirt.glb`) — built BEFORE overalls so X-straps project directly onto shirt surface!
     # ------------------------------------------------------------------
     y, x, z = dv[:, 1], dv[:, 0], dv[:, 2]
-    f_ov_raw = np.zeros(len(dv), np.float32)
-    f_ov_raw[(y >= 0.130) & (y <= 1.135)] = 1.0
-    f_ov_raw[(y >= 0.120) & (y < 0.148)] = np.clip((y[(y >= 0.120) & (y < 0.148)] - 0.124) / 0.024, 0.0, 1.0)
-    in_front_bib = (z > 0.025) & (np.abs(x) < 0.104) & (y > 1.10) & (y <= 1.326)
-    f_ov_raw[in_front_bib] = 1.0
-    in_back_bib = (z <= 0.025) & (y > 1.10) & (y <= 1.248) & (np.abs(x) < 0.148)
-    f_ov_raw[in_back_bib] = 1.0
-    side_shirt = (y > 1.16) & (np.abs(x) > 0.108) & (~is_denim_px)
-    f_ov_raw[side_shirt] = 0.0
-    f_ov_raw[(np.abs(x) > 0.175) & (y > 0.96)] = 0.0
-    f_ov_raw[y > 1.334] = 0.0
-    f_ov = _smooth_field(dv, dt, f_ov_raw, passes=3)
-    ov, on, ou, oj, ow, ot, _ = _cut_iso(dv, dn, duv, djts, dwts, dt, f_ov, 0.5)
-    # Clamp entire overalls shell cleanly outside mannequin (+12mm legs/hips, +17.5mm torso above shirt fill -> ZERO bib notch!)
-    ov = _clamp_outside_mannequin(ov, on, m_v_all, m_n_all, min_clear=0.0120, mask=(ov[:, 1] < 1.04))
-    ov = _clamp_outside_mannequin(ov, on, m_v_all, m_n_all, min_clear=0.0175, mask=(ov[:, 1] >= 1.04))
-    ov = _clamp_outside_mannequin(ov, on, bv, bn, min_clear=0.0060, mask=(ov[:, 1] < 0.24))
-    # Sync skinning weights with mannequin so knees/hips/thighs NEVER tear open during Run/Ride!
-    oj, ow = sync_weights(ov, oj, ow)
-    on = _recompute_normals(ov, ot)
-    ov, on, ou, oj, ow, ot, o_edges = _fold_open_edges(ov, on, ou, oj, ow, ot, depth=0.009, y_floor_skip=0.05)
-
-    # Reserve two clean swatches in overalls 1K atlas: dark indigo denim webbing & brass hardware!
-    o_alb = copy_1k(d_alb)
-    uv_strap = _paint_swatch(o_alb, (928, 0, 1024, 96), denim_rgb, grain=2.8, seed=17)
-    uv_brass = _paint_swatch(o_alb, (928, 96, 1024, 160), (196, 158, 66), grain=1.2, seed=19)
-    o_orm = copy_1k(d_orm)
-    o_orm[0:96, 928:1024] = [255, 224, 0]
-    o_orm[96:160, 928:1024] = [255, 68, 232]
-
-    # Add two thick smooth Catmull-Rom shoulder straps crossing into an X on the upper back!
-    extra_parts = [(ov, on, ou, oj, ow, ot)]
-    bib_edge = ov[(ov[:, 1] > 1.305) & (ov[:, 1] < 1.335) & (ov[:, 2] > 0.04) & (np.abs(ov[:, 0]) > 0.055) & (np.abs(ov[:, 0]) < 0.095)]
-    bib_z = float(np.percentile(bib_edge[:, 2], 80)) if len(bib_edge) else 0.125
-    back_edge = ov[(ov[:, 1] > 1.215) & (ov[:, 1] < 1.255) & (ov[:, 2] < -0.04) & (np.abs(ov[:, 0]) < 0.09)]
-    back_z = float(np.percentile(back_edge[:, 2], 20)) if len(back_edge) else -0.095
-    for sgn in (-1.0, 1.0):
-        strap_ctrl = [
-            (sgn * 0.076, 1.312, bib_z - 0.004),
-            (sgn * 0.088, 1.394, 0.074),
-            (sgn * 0.094, 1.434, -0.006),
-            (sgn * 0.078, 1.388, -0.078),
-            (sgn * 0.012, 1.304, back_z - 0.008),
-            (-sgn * 0.060, 1.224, back_z + 0.004),
-        ]
-        extra_parts.append(_add_strap(strap_ctrl, 0.038, 0.007, uv_strap, j_chest, j_spine))
-        extra_parts.append(_add_box_part((sgn * 0.076, 1.314, bib_z + 0.004), (0.042, 0.030, 0.008), uv_brass, j_chest))
-        extra_parts.append(_add_box_part((sgn * 0.076, 1.295, bib_z + 0.006), (0.016, 0.016, 0.009), uv_brass, j_chest))
-    ov, on, ou, oj, ow, ot = _concat_parts(extra_parts)
-    _write_pbr_garment_glb(
-        "overalls", ov, on, ou, oj, ow, ot, o_alb, copy_1k(d_nrm), o_orm, 0.85, 0.0,
-        M, ["thighLowerL", "thighLowerR", "thighUpperL", "thighUpperR"], out_dir / "overalls.glb",
-    )
-    print(f"  overalls folded {o_edges} open hem/bib/cuff edges + added 2 X-straps & brass buckles (bib_z={bib_z:.3f}, back_z={back_z:.3f})")
-
-    # ------------------------------------------------------------------
-    # 3. SHIRT (`shirt.glb`) — clothed collar/sleeves + smooth cut + FULL plain torso fill!
-    # ------------------------------------------------------------------
     f_sh_raw = np.zeros(len(dv), np.float32)
-    # Exclude stray elbow triangles (< 1.255 & |x| > 0.22)
     is_sleeve = (np.abs(x) > 0.138) & (np.abs(x) < 0.34) & (y >= 1.258) & (y <= 1.435) & (~is_skin_px)
     is_upper_shirt = (y >= 1.24) & (y <= 1.452) & (np.abs(x) < 0.165) & (~is_skin_px) & (~is_denim_px)
     f_sh_raw[is_sleeve | is_upper_shirt] = 1.0
@@ -769,13 +802,13 @@ def main(mannequin_path: str, dressed_path: str, out_dir_str: str) -> None:
     f_sh_raw[(y > 1.410) & (np.abs(x) < 0.068) & (z > 0.015)] = 0.0
     f_sh = _smooth_field(dv, dt, f_sh_raw, passes=3)
     sv, sn, su, sj, sw, st, _ = _cut_iso(dv, dn, duv, djts, dwts, dt, f_sh, 0.5)
-    sv = _clamp_outside_mannequin(sv, sn, m_v_all, m_n_all, min_clear=0.0072)
+    sv = _clamp_outside_mannequin(sv, sn, m_v_all, m_n_all, min_clear=0.0075)
     sj, sw = sync_weights(sv, sj, sw)
     sn = _recompute_normals(sv, st)
     sv, sn, su, sj, sw, st, s_edges = _fold_open_edges(sv, sn, su, sj, sw, st, depth=0.0085, y_floor_skip=0.05)
 
-    # Under-bib PLAIN SHIRT CLOTH FILL from BOTH mannequin `body` AND `body-skin`
-    # (belly sits in `body-skin` — including both covers the WHOLE torso cleanly down to hips!)
+    # Under-bib PLAIN SHIRT CLOTH FILL from mannequin `body` + `body-skin`.
+    # Tuck fill slightly beneath clothed `sv` on upper back/shoulders so ZERO white border hairline appears beside X-straps!
     mb_t = m_body["t"]
     ms_t = m_skin["t"] + len(m_body["v"])
     m_tor_v = np.vstack([m_body["v"], m_skin["v"]])
@@ -788,24 +821,28 @@ def main(mannequin_path: str, dressed_path: str, out_dir_str: str) -> None:
     m_tor_n = np.where(((m_tor_n * m_orig_n).sum(axis=1) < -0.2)[:, None], m_orig_n, m_tor_n)
     my, mx, mz = m_tor_v[:, 1], m_tor_v[:, 0], m_tor_v[:, 2]
     f_fill = np.zeros(len(m_tor_v), np.float32)
-    in_torso_fill = (my >= 1.005) & (my <= 1.425) & (np.abs(mx) < 0.168)
+    in_torso_fill = (my >= 0.990) & (my <= 1.428) & (np.abs(mx) < 0.168)
     f_fill[in_torso_fill] = 1.0
-    f_fill[(my > 1.385) & (np.abs(mx) < 0.064) & (mz > 0.005)] = 0.0
+    # Leave crisp neckline opening only directly above collarbones
+    f_fill[(my > 1.398) & (np.abs(mx) < 0.062) & (mz > 0.005)] = 0.0
     f_fill = _smooth_field(m_tor_v, m_tor_t, f_fill, passes=2)
     fv, fn, fu, fj, fw, ft, _ = _cut_iso(m_tor_v, m_tor_n, m_tor_u, m_tor_j, m_tor_w, m_tor_t, f_fill, 0.5)
-    fv = fv + fn * 0.0055
-    fv, fn, fu, fj, fw, ft, f_edges = _fold_open_edges(fv, fn, fu, fj, fw, ft, depth=0.0085, y_floor_skip=0.05)
+    # Keep plain fill tucked safely UNDER clothed `sv` (3.2 mm vs sv's 7.5 mm) so no border hairline shows on upper back!
+    sv_tree = cKDTree(sv)
+    sv_dist, _ = sv_tree.query(fv, k=1)
+    fill_off = np.where(sv_dist < 0.025, 0.0028, 0.0055).astype(np.float32)
+    fv = fv + fn * fill_off[:, None]
+    fv, fn, fu, fj, fw, ft, f_edges = _fold_open_edges(fv, fn, fu, fj, fw, ft, depth=0.0075, y_floor_skip=0.05)
 
-    # Reserve calm plain gray cotton swatch (NO woven stripes!) for under-bib fill & scrub denim bleed on shirt!
+    # Reserve calm plain gray cotton swatch (NO woven stripes!) and aggressively scrub ALL blue denim bleed from shirt chest!
     s_alb = copy_1k(d_alb)
     sr, sg, sb_c = s_alb[:, :, 0].astype(np.float32), s_alb[:, :, 1].astype(np.float32), s_alb[:, :, 2].astype(np.float32)
-    s_denim = (sb_c > sr + 5.0) & (sb_c > sg + 1.0)
+    s_denim = (sb_c > sr + 2.0) | ((sb_c > sg + 1.5) & (sb_c > sr - 4.0))
     s_alb[s_denim] = np.asarray(shirt_rgb, np.uint8)
-    uv_shirt_plain = _paint_swatch(s_alb, (928, 0, 1024, 96), shirt_rgb, grain=1.8, seed=29)
-    s_orm = copy_1k(d_orm); s_orm[0:96, 928:1024] = [255, 228, 0]
-    s_nrm = copy_1k(d_nrm); s_nrm[0:96, 928:1024] = [128, 128, 255]  # flat calm cotton normal — zero stripes!
+    uv_shirt_plain = _paint_swatch(s_alb, (928, 0, 1024, 96), shirt_rgb, grain=0.0, seed=29)
+    s_orm = copy_1k(d_orm); s_orm[0:96, 928:1024] = [255, 232, 0]
+    s_nrm = copy_1k(d_nrm); s_nrm[0:96, 928:1024] = [128, 128, 255]
 
-    # Assign fill UVs uniformly inside the calm flat gray cotton swatch
     fu[:, 0] = np.clip(uv_shirt_plain[0] + (fu[:, 0] % 1.0) * (uv_shirt_plain[2] - uv_shirt_plain[0]), uv_shirt_plain[0], uv_shirt_plain[2])
     fu[:, 1] = np.clip(uv_shirt_plain[1] + (fu[:, 1] % 1.0) * (uv_shirt_plain[3] - uv_shirt_plain[1]), uv_shirt_plain[1], uv_shirt_plain[3])
 
@@ -818,6 +855,74 @@ def main(mannequin_path: str, dressed_path: str, out_dir_str: str) -> None:
         M, [], out_dir / "shirt.glb",
     )
     print(f"  shirt folded {s_edges} clothed edges + {f_edges} plain-fill edges")
+
+    # ------------------------------------------------------------------
+    # 3. OVERALLS (`overalls.glb`) — straight top bib, higher waist (zero sit gap),
+    #    shirt-projected X-straps (+3mm higher, ZERO rip), calm rounded worn-brass buckles!
+    # ------------------------------------------------------------------
+    f_ov_raw = np.zeros(len(dv), np.float32)
+    f_ov_raw[(y >= 0.130) & (y <= 1.195)] = 1.0
+    f_ov_raw[(y >= 0.120) & (y < 0.148)] = np.clip((y[(y >= 0.120) & (y < 0.148)] - 0.124) / 0.024, 0.0, 1.0)
+    # Full waist wrap up to y=1.195 eliminates hip skin gap while sitting bent in Ride!
+    in_front_bib = (z > 0.020) & (np.abs(x) < 0.106) & (y > 1.14) & (y <= 1.312)
+    f_ov_raw[in_front_bib] = 1.0
+    in_back_bib = (z <= 0.020) & (y > 1.14) & (y <= 1.246) & (np.abs(x) < 0.156)
+    f_ov_raw[in_back_bib] = 1.0
+    # Smooth side transition above y=1.195 only (zero hip notch!)
+    side_shirt = (y > 1.195) & (np.abs(x) > 0.108) & (~is_denim_px)
+    f_ov_raw[side_shirt] = 0.0
+    f_ov_raw[(np.abs(x) > 0.175) & (y > 0.96)] = 0.0
+    f_ov_raw[y > 1.314] = 0.0
+    f_ov = _smooth_field(dv, dt, f_ov_raw, passes=2)
+    ov, on, ou, oj, ow, ot, _ = _cut_iso(dv, dn, duv, djts, dwts, dt, f_ov, 0.5)
+    # Clamp cleanly outside mannequin (+12mm legs/hips, +18.5mm torso above shirt fill)
+    ov = _clamp_outside_mannequin(ov, on, m_v_all, m_n_all, min_clear=0.0120, mask=(ov[:, 1] < 1.04))
+    ov = _clamp_outside_mannequin(ov, on, m_v_all, m_n_all, min_clear=0.0185, mask=(ov[:, 1] >= 1.04))
+    ov = _clamp_outside_mannequin(ov, on, bv, bn, min_clear=0.0060, mask=(ov[:, 1] < 0.24))
+    # Straight razor-clean top edge across front bib at y = 1.310 AFTER clamp (ZERO blue triangle or wave sticking up!)
+    ov, on, ou, oj, ow, ot, _ = _cut_iso(ov, on, ou, oj, ow, ot, np.where(ov[:, 2] > 0.020, 1.310 - ov[:, 1], 1.0).astype(np.float32), 0.0)
+    oj, ow = sync_weights(ov, oj, ow)
+    on = _recompute_normals(ov, ot)
+    ov, on, ou, oj, ow, ot, o_edges = _fold_open_edges(ov, on, ou, oj, ow, ot, depth=0.009, y_floor_skip=0.05)
+
+    # Clean atlas swatches: flat indigo webbing + calm single-tone worn brass (DEAD-FLAT normal map!)
+    o_alb = copy_1k(d_alb)
+    uv_strap = _paint_swatch(o_alb, (928, 0, 1024, 96), denim_rgb, grain=1.2, seed=17)
+    uv_brass = _paint_swatch(o_alb, (928, 96, 1024, 160), (164, 136, 84), grain=0.0, seed=19)
+    o_orm = copy_1k(d_orm)
+    o_orm[0:96, 928:1024] = [255, 228, 0]       # matte indigo webbing
+    o_orm[96:160, 928:1024] = [255, 124, 158]   # calm satin worn brass (rough=0.48, metal=0.62)
+    o_nrm = copy_1k(d_nrm)
+    o_nrm[0:160, 928:1024] = [128, 128, 255]    # dead-flat normal for straps & buckles (ZERO noise!)
+
+    # Two thick smooth X-straps projected directly onto SHIRT surface (+3mm higher than v2!) + rounded worn-brass buckles!
+    extra_parts = [(ov, on, ou, oj, ow, ot)]
+    bib_edge = ov[(ov[:, 1] > 1.295) & (ov[:, 1] < 1.315) & (ov[:, 2] > 0.04) & (np.abs(ov[:, 0]) > 0.055) & (np.abs(ov[:, 0]) < 0.095)]
+    bib_z = float(np.percentile(bib_edge[:, 2], 82)) if len(bib_edge) else 0.125
+    back_edge = ov[(ov[:, 1] > 1.210) & (ov[:, 1] < 1.250) & (ov[:, 2] < -0.04) & (np.abs(ov[:, 0]) < 0.09)]
+    back_z = float(np.percentile(back_edge[:, 2], 18)) if len(back_edge) else -0.098
+    for sgn in (-1.0, 1.0):
+        strap_ctrl = [
+            (sgn * 0.076, 1.304, bib_z - 0.002),
+            (sgn * 0.089, 1.398, 0.078),
+            (sgn * 0.095, 1.440, -0.006),
+            (sgn * 0.080, 1.394, -0.086),
+            (sgn * 0.012, 1.304, back_z - 0.016),
+            (-sgn * 0.060, 1.224, back_z - 0.006),
+        ]
+        extra_parts.append(_add_strap(
+            strap_ctrl, 0.038, 0.0075, uv_strap, j_chest, j_spine,
+            proj_v=sv_all, proj_n=sn_all, shirt_clear=0.0070,
+        ))
+        # Rounded worn-brass buckle + smooth button (zero noisy gold blocks!)
+        extra_parts.append(_add_rounded_buckle((sgn * 0.076, 1.307, bib_z + 0.006), (0.040, 0.026, 0.009), 0.004, uv_brass, j_chest))
+        extra_parts.append(_add_rounded_buckle((sgn * 0.076, 1.288, bib_z + 0.007), (0.016, 0.016, 0.008), 0.006, uv_brass, j_chest))
+    ov, on, ou, oj, ow, ot = _concat_parts(extra_parts)
+    _write_pbr_garment_glb(
+        "overalls", ov, on, ou, oj, ow, ot, o_alb, o_nrm, o_orm, 0.85, 0.0,
+        M, ["thighLowerL", "thighLowerR", "thighUpperL", "thighUpperR"], out_dir / "overalls.glb",
+    )
+    print(f"  overalls folded {o_edges} open hem/bib/cuff edges + added shirt-projected X-straps & rounded worn-brass buckles")
 
 
 if __name__ == "__main__":
