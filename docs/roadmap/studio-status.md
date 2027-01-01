@@ -1,5 +1,13 @@
 # Studio work log
 
+## 395 · guide and editable game · feat/studio-first-game · 81a213e51
+
+[Your first game in ten minutes](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-game/docs/studio/first-game.md) is one page in the Studio section with twelve phone pictures. [Pine Hill ZIP](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-game/docs/studio/first-game/pine-hill.fresnel.zip) is the actual touch export. Use Download raw file, Studio home → Import ZIP → Edit in Studio → Play. The archive passed its integrity check and a fresh-profile import. The docs build produced the page and pictures. Reader smoke running. Suggested note — Follow Pine Hill on a phone or open the finished project to change it.
+
+## 394 · merged the first-visit refinements · feat/studio-collect · 806c13cc2
+
+Includes 33562d81e. Both 390 × 844 and 1280 × 800 reached the greeting and started again at zero in editor and offline HTML. Both exported ZIPs reopened in fresh profiles. Both recorded the four expected oscillator starts. Size 5,336,052 and 5,336,056 bytes respectively. Verified guard overlay absent offline and three copies of one 1,398-triangle pine. Reproduce with `node scripts/studio-first-ten.mjs --kit`. Library and package checks passed. Full regression still underway.
+
 ## 393 revision · feat/studio-first-hour · 33562d81e
 
 [Phone Play, gold, trees and desktop offline](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-hour/docs/roadmap/studio-proof/first-ten/README.md#second-visit-with-the-finished-starter-art). Both sizes passed again. Each single file grew 273,813 bytes. Three pines share one editable GLB of 203,360 bytes and 1,398 triangles, with the saved mesh used on every tier until redesigned. Earlier cone props stay unchanged. The coin uses the brushed aluminum recipe, a gold tint, raised rims and a reduced-motion check. Guard details in published game is off by default for scene patrols. Existing component games with Watch keep their display.
