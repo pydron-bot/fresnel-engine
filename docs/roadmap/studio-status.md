@@ -1,5 +1,11 @@
 # Studio work log
 
+## 392 · first integration pushed · feat/studio-train-8 · 9935bf4f7
+
+First parent dd69a2dc9. Includes 379, 380 and 388 with both the brush spacing and aimKeys. No release edits. The rehearsal caught a keyboard regression in test:studio-components. Plain arrows once again move the selected object by 0.25 m. Shift and arrows orbit. The component and prefab script, strengthened keyboard walk (38.8 s) and example types passed on 5d101778f, now merged into train 8.
+
+Build, test:learning and test:package passed on this integration (4,319 public names). 7,304 tests passed and one was skipped on the input 388 branch after three groups reran at unchanged limits. The complete train checks are running separately. Please wait for their results.
+
 ## 376 · feat/six-hundred-still · 350d98fac
 
 Open docs/roadmap/valley/threshold/README.md and door-1500.png. Original 1536 × 1024 overcast doorway drawing based on the approved 1500 view. 320 × 312.5 cm of ground, 25 entries for materials and parts, sizes and wear. Verified the image, links, area and board widths. Source, date and prompt included.
