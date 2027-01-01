@@ -1,3 +1,5 @@
+import { keyboardAccess } from '../keyboard';
+keyboardAccess();
 import {
   checkTextTable,
   language,

@@ -1,3 +1,5 @@
+import { keyboardAccess } from '../keyboard';
+keyboardAccess();
 import { LivelyFace } from '../../../src/assets/livelyFaces';
 import { FACE_MOODS } from '../../../src/assets/humanoid/faceMotion';
 import { compileFaceTake, checkFaceTake, type FaceTake } from '../../../src/kits/characters/faceTake';

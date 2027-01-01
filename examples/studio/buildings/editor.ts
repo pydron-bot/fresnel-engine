@@ -1,3 +1,4 @@
+import { orbitKeys } from '../viewKeys';
 import {uses,useRecipe,useKeys} from '../../../src/experimental/buildings/uses';
 import {design} from '../../../src/experimental/buildings/parcel';
 import {dates,changeHistory,clocks,type History} from '../../../src/experimental/buildings/history';
@@ -64,6 +65,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.05, 3000),
     orbit = new OrbitControls(camera, renderer.domElement);
+  const releaseKeys = orbitKeys(renderer.domElement, orbit);
   renderer.domElement.setAttribute('aria-label', 'Drag to orbit the building');
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
   pane.prepend(renderer.domElement);
@@ -500,6 +502,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
   } finally {
     cancelAnimationFrame(frame);
     observer.disconnect();
+    releaseKeys();
     orbit.dispose();
     built?.dispose();
     site.dispose();

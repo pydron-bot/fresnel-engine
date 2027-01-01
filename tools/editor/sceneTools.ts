@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import type { SceneNode } from '../../src/experimental/scene';
 
 /** Account for the actual canvas, including drawers and split panels. */
-export function aimAt(ray: T.Raycaster, canvas: HTMLCanvasElement, camera: T.Camera, e: PointerEvent) {
+export function aimAt(ray: T.Raycaster, canvas: HTMLCanvasElement, camera: T.Camera, e: Pick<PointerEvent, 'clientX' | 'clientY'>) {
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(
     new T.Vector2(((e.clientX - r.left) * 2) / r.width - 1, 1 - ((e.clientY - r.top) * 2) / r.height),

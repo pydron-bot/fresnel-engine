@@ -12,14 +12,7 @@ import { phonePictures } from '../../../tools/editor/finishMaps';
 import { make, button } from '../project/sheet';
 import { editFinish } from './editFinish';
 
-function slider(
-  name: string,
-  value: number,
-  min: number,
-  max: number,
-  step: number,
-  commit: (n: number) => void,
-) {
+function slider(name: string, value: number, min: number, max: number, step: number, commit: (n: number) => void) {
   const label = make('label', name),
     out = make('output'),
     input = make('input');
@@ -33,7 +26,8 @@ function slider(
   label.append(out, input);
   return label;
 }
-function painter(layer: Stratum, commit: (paint: string) => void) {
+type BrushCursor = { x: number; y: number; erase: boolean };
+function painter(layer: Stratum, cursor: BrushCursor, commit: (paint: string) => void) {
   const canvas = make('canvas'),
     ctx = canvas.getContext('2d')!;
   canvas.width = canvas.height = brushSize;
@@ -47,11 +41,30 @@ function painter(layer: Stratum, commit: (paint: string) => void) {
     }
   };
   draw(layer.paint);
-  let erase = false;
-  const tool = button('Erase', () => {
-    erase = !erase;
-    tool.textContent = erase ? 'Brush' : 'Erase';
+  const tool = button(cursor.erase ? 'Brush' : 'Erase', () => {
+    cursor.erase = !cursor.erase;
+    tool.textContent = cursor.erase ? 'Brush' : 'Erase';
   });
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-description', 'Move with arrows. Space paints, Backspace erases.');
+  const aim = () => {
+    draw(layer.paint);
+    ctx.fillStyle = '#ffbe57';
+    ctx.fillRect(cursor.x, cursor.y, 1, 1);
+  };
+  canvas.onfocus = aim;
+  canvas.onblur = () => draw(layer.paint);
+  canvas.onkeydown = (e) => {
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+    const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+    if (!(dx || dy || [' ', 'Enter', 'Backspace'].includes(e.key))) return;
+    e.preventDefault();
+    cursor.x = Math.max(0, Math.min(brushSize - 1, cursor.x + dx));
+    cursor.y = Math.max(0, Math.min(brushSize - 1, cursor.y + dy));
+    if (dx || dy) aim();
+    else commit(stroke(layer.paint, cursor.x + 0.5, cursor.y + 0.5, 2, e.key === 'Backspace' || cursor.erase));
+  };
   canvas.onpointerdown = (e) => {
     if (!e.isPrimary) return;
     canvas.setPointerCapture(e.pointerId);
@@ -66,7 +79,7 @@ function painter(layer: Stratum, commit: (paint: string) => void) {
       y ??= endY;
       const steps = Math.max(1, Math.ceil(Math.hypot(endX - x, endY - y)));
       for (let i = 1; i <= steps; i++)
-        map = stroke(map, x + ((endX - x) * i) / steps, y + ((endY - y) * i) / steps, 2, erase);
+        map = stroke(map, x + ((endX - x) * i) / steps, y + ((endY - y) * i) / steps, 2, cursor.erase);
       x = endX;
       y = endY;
       draw(map);
@@ -100,6 +113,7 @@ export function editStack(
   const phone = phonePictures();
   const undo: Coat[] = [],
     redo: Coat[] = [];
+  const cursors = new Map<number, BrushCursor>();
   let coat = start;
   function change(next: Coat) {
     if (!next.stack) delete next.stack;
@@ -130,9 +144,7 @@ export function editStack(
     });
     back.disabled = !undo.length;
     forward.disabled = !redo.length;
-    const add = button('Add layer', () =>
-      update([...stack, { recipe: 'rust', amount: 1, scale: 1, mask: 'edges' }]),
-    );
+    const add = button('Add layer', () => update([...stack, { recipe: 'rust', amount: 1, scale: 1, mask: 'edges' }]));
     add.disabled = stack.length >= 3;
     top.append(back, forward, add);
     const examples = make('select');
@@ -226,18 +238,25 @@ export function editStack(
         slider('Scale ' + num, s.scale, 0.1, 10, 0.1, (scale) => patch({ scale })),
       );
       row.append(actions, pair, ranges);
-      if (!active.includes(s))
-        row.append(make('small', s.hidden || !s.amount ? 'Hidden' : 'Visible on High'));
-      if (s.mask === 'paint') row.append(...painter(s, (paint) => patch({ paint })));
+      if (!active.includes(s)) row.append(make('small', s.hidden || !s.amount ? 'Hidden' : 'Visible on High'));
+      if (s.mask === 'paint') {
+        const cursor = cursors.get(i) ?? { x: brushSize >> 1, y: brushSize >> 1, erase: false };
+        cursors.set(i, cursor);
+        row.append(
+          ...painter(s, cursor, (paint) => {
+            const focused = document.activeElement?.matches('canvas:focus-visible');
+            patch({ paint });
+            if (focused) panel.querySelectorAll<HTMLElement>('.stackLayer')[i]?.querySelector('canvas')?.focus();
+          }),
+        );
+      }
       row.append(
         button(s.finish ? 'Edit pictures' : 'Add pictures', () => {
           const copy: Coat = {
             recipe: s.recipe,
             part: '',
             layers: coat.layers,
-            finish: structuredClone(
-              s.finish ?? { plain: true, color: '#ffffff', tileMeters: 1, relief: 0.22 },
-            ),
+            finish: structuredClone(s.finish ?? { plain: true, color: '#ffffff', tileMeters: 1, relief: 0.22 }),
           };
           editFinish(panel, copy, () => {});
           const accept = button('Use on layer ' + num, () => {

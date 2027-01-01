@@ -11,9 +11,11 @@ import {
   type ProjectManifest,
   type ProjectStore,
 } from 'fresnel-engine/experimental';
+import { checkpoint } from './versions';
 import { choose, download } from './sheet';
 
 export async function exportFile(project: GameProject) {
+  await checkpoint(project, 'Export');
   const { blob, fileName } = await writeProjectArchive({ ...project.contents(), earlier: await project.earlier() });
   download(blob, fileName);
   return fileName;
@@ -78,6 +80,7 @@ export async function saveFolder(project: GameProject, another = false): Promise
     if (!picked) return undefined;
     link = { handle: await folderForProject(picked, project.manifest.name) };
   }
+  await checkpoint(project, 'Export');
   const { manifest, notes, conflicts } = await syncProjectFolder(project, link.handle, link.held);
   await project.store.backend.write({ put: [[key(project.id), { handle: link.handle, held: manifest } satisfies FolderLink]] });
   return { project, folder: link.handle.name, notes: [...notes, ...conflicts.map((c) => `“${c.name}” was changed here and in the folder. Both versions are in the project now.`)] };

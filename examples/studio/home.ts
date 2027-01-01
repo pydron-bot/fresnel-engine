@@ -1,3 +1,5 @@
+import { keyboardAccess } from './keyboard';
+keyboardAccess();
 /** Studio home: every editor and every project in this browser, Curbside and TETHER first. */
 import { listDrafts } from '../../tools/editor/autosave';
 import { listWorlds } from '../../tools/editor/worldStore';

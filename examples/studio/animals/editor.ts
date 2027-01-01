@@ -62,7 +62,7 @@ export async function editAnimal(project: GameProject, id: string | undefined, c
   const oldName = name.value;
   let current = initial,
     saved: string | undefined,
-    paused = false,
+    paused = matchMedia('(prefers-reduced-motion: reduce)').matches,
     view: Awaited<ReturnType<typeof animalView>> | undefined;
   const history: Design[] = [],
     future: Design[] = [];
@@ -188,6 +188,8 @@ export async function editAnimal(project: GameProject, id: string | undefined, c
   dialog.showModal();
   try {
     view = await animalView(find('.animalStage'));
+    view.pause(paused);
+    if (paused) pause.textContent = 'Play';
     dialog.inert = false;
     refresh(initial);
     await new Promise<void>((finish) => {

@@ -6,6 +6,8 @@ export function tag<K extends keyof HTMLElementTagNameMap>(key: K, text?: string
 }
 export function button(label: string, action: () => void, style = '', disabled = false) {
   const el = tag('button', label, style);
+  const name = ({'↑':'Move goal up','↓':'Move goal down','↤':'Rewind preview'} as Record<string,string>)[label];
+  if (name) el.setAttribute('aria-label', name);
   el.onclick = action;
   el.disabled = disabled;
   return el;

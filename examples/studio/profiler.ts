@@ -1,3 +1,5 @@
+import { keyboardAccess } from './keyboard';
+keyboardAccess();
 /** Studio timeline viewer for shareable `fresnel-perf-recording-v1` traces. */
 import { hitchCause } from '../../src/core/frameStats';
 import {
@@ -272,9 +274,24 @@ const inspect = (e: PointerEvent) => {
   const px = ((e.clientX - rect.left) / rect.width) * framesCanvas.width;
   const padL = 44, padR = 12;
   const idx = Math.floor(((px - padL) / (framesCanvas.width - padL - padR)) * current.frames.length);
+  inspectFrame(idx);
+};
+let activeFrame = -1;
+function inspectFrame(idx: number) {
+  if (!current) return;
   const f = current.frames[idx];
+  if (f) activeFrame = idx;
   if (!f) return;
   inspector.textContent = `Frame #${f.frame} @ ${(f.atMs / 1000).toFixed(2)}s · total ${f.intervalMs} ms | main ${f.mainMs} ms · compile ${f.compileMs} ms (${f.pipelines}p/${f.nodeBuilds}n) · upload ${f.uploadMs} ms (${f.textures}t/${f.buffers}b)`;
+}
+framesCanvas.tabIndex = 0;
+framesCanvas.setAttribute('aria-label', 'Frame times. Use left and right to inspect a frame.');
+inspector.setAttribute('role', 'status');
+framesCanvas.onkeydown = e => {
+  if (!current?.frames.length || !['ArrowRight','ArrowLeft','Home','End'].includes(e.key)) return;
+  e.preventDefault();
+  const last = current.frames.length - 1;
+  inspectFrame(e.key === 'Home' ? 0 : e.key === 'End' ? last : Math.max(0, Math.min(last,activeFrame + (e.key === 'ArrowLeft' ? -1 : 1))));
 };
 // A finger only taps: it sends no move.
 framesCanvas.addEventListener('pointerdown', inspect);

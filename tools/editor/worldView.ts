@@ -164,6 +164,30 @@ export class WorldView {
     return undefined;
   }
   private neighbor = (key: TileKey) => this.views.get(key)?.tile;
+  /** Reuse plain root meshes for inspector edits and undo. Validate the whole tile
+   * first. A changed material, hierarchy or batched copy needs a normal rebuild. */
+  moveBoxes(nodes: StudioTile['nodes']) {
+    const v = this.views.get(tileKey(0, 0));
+    if (!v || this.views.size !== 1 || v.tile.nodes.length !== nodes.length || v.ids.size !== nodes.length)
+      return false;
+    const plain = (n: StudioTile['nodes'][number]) =>
+      n.parent === null && !n.group && !n.prop && !n.model && !n.light && !n.variation &&
+      !n.surface.coats && !n.surface.map && !n.surface.roughnessMap && !n.surface.shader;
+    for (let i = 0; i < nodes.length; i++) {
+      const a = v.tile.nodes[i], b = nodes[i];
+      if (a.id !== b.id || !plain(a) || !plain(b) || a.surface.color !== b.surface.color ||
+          a.surface.metalness !== b.surface.metalness || a.surface.roughness !== b.surface.roughness) return false;
+    }
+    for (const n of nodes) {
+      const o = v.ids.get(n.id)!;
+      o.position.fromArray(n.position);
+      o.quaternion.fromArray(n.rotation);
+      o.scale.fromArray(n.scale);
+    }
+    // Surface placement and picking must see the latest document too.
+    v.tile = { ...v.tile, nodes };
+    return true;
+  }
   /** Show or refresh a tile. Pass terrainOnly during a brush stroke to skip object rebuilds. */
   show(tile: StudioTile, terrainOnly = false) {
     const key = tileKey(tile.x, tile.z);

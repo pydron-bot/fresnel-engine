@@ -817,3 +817,5 @@ body.playing #play {
   .heights [aria-pressed='true'] { color: var(--accent); background: #113837; }
   #fields .number input { touch-action: pan-y; }
 }
+#versions { display: grid; place-items: center; width: 44px; padding: 0; }
+body.playing #versions { display: none; }

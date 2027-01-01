@@ -1,3 +1,5 @@
+import { keyboardAccess } from './keyboard';
+keyboardAccess();
 import { newWarnings } from './curbsideChecks';
 import { clearTestDrive } from '../curbside-city/workshop/saves';
 import {
@@ -220,6 +222,21 @@ function draw() {
     ctx.strokeStyle = '#ffdf70';
     ctx.lineWidth = 3;
     ctx.stroke();
+  }
+  if (canvas.matches(':focus-visible')) {
+    ctx.save();
+    ctx.translate(side / 2, high / 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI*2);
+    ctx.moveTo(-12,0); ctx.lineTo(12,0);
+    ctx.moveTo(0,-12); ctx.lineTo(0,12);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#152136';
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#a1ffe1';
+    ctx.stroke();
+    ctx.restore();
   }
 }
 function item(s: Selection) {
@@ -753,6 +770,44 @@ const worldPoint = (e: PointerEvent) => ({
   x: cx + (e.offsetX - side / 2) / unit,
   z: cz + (e.offsetY - high / 2) / unit,
 });
+canvas.tabIndex = 0;
+canvas.setAttribute('aria-description', 'Pan with the arrows, Shift for a fine step. Enter taps the centre. Hold Space while moving to draw a road.');
+let drawingByKey = false;
+canvas.onfocus = draw;
+canvas.onblur = () => {
+  if (drawingByKey) plan.cancel();
+  drawingByKey = false;
+  draw();
+};
+canvas.onkeydown = e => {
+  if (!doc || drag || e.altKey || e.ctrlKey || e.metaKey) return;
+  const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+  const dz = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+  const step = e.shiftKey ? .5 : 16/unit;
+  if (dx || dz) {
+    cx += step * dx;
+    cz += step * dz;
+    if (drawingByKey && plan.open) plan.move(-1, {x:cx,z:cz});
+    draw();
+  } else if (e.key === 'Enter' && !e.repeat && !drawingByKey) {
+    if (plan.open) {
+      plan.down(-1, {x:cx,z:cz});
+      plan.move(-1, {x:cx,z:cz}, true);
+    } else tap(side/2,high/2);
+  } else if (e.key === ' ' && plan.open) {
+    if (!e.repeat && !drawingByKey) {
+      drawingByKey = true;
+      plan.down(-1, {x:cx,z:cz});
+    }
+  } else if (['+','-','='].includes(e.key)) magnify(e.key === '-' ? 1/1.2 : 1.2);
+  else return;
+  e.preventDefault();
+};
+canvas.onkeyup = e => {
+  if (e.key !== ' ' || !drawingByKey) return;
+  drawingByKey = false;
+  if (plan.open) plan.move(-1, {x:cx,z:cz}, true);
+};
 canvas.onpointerdown = (e) => {
   if (plan.open) {
     canvas.setPointerCapture(e.pointerId);

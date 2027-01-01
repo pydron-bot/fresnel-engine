@@ -1,3 +1,4 @@
+import { aimKeys, orbitKeys } from '../viewKeys';
 import { listen } from './placeSound';
 import { inView } from './found';
 import { WorldMarks } from '../decals/display';
@@ -113,6 +114,7 @@ export async function viewport(
     dirty = true,
     width = 0,
     height = 0;
+  orbitKeys(canvas, controls, () => selected.size > 0);
   let play: PlaySession | undefined, walk: WorldRuntime | undefined, worldView: WorldView | undefined;
   let mounted: LiveObjects | undefined, body: T.Object3D | undefined;
   let clearance = 0;
@@ -143,7 +145,7 @@ export async function viewport(
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
-  let drawing: { id: string; add: (x: number, z: number) => void; bar: HTMLElement } | undefined;
+  let drawing: { id: string; add: (x: number, z: number) => void; bar: HTMLElement; keys: AbortController } | undefined;
   const route = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffd65c, depthTest: false }));
   const pins = new T.Group();
   const pinShape = new T.SphereGeometry(0.14, 8, 6);
@@ -154,6 +156,7 @@ export async function viewport(
   route.visible = false;
   scene.add(route);
   function endPatrol() {
+    drawing?.keys.abort();
     drawing?.bar.remove();
     drawing = undefined;
     controls.enabled = activeScene === scene;
@@ -172,7 +175,12 @@ export async function viewport(
     hint.textContent = 'Tap ground to add stops. The guard returns home after the last one.';
     bar.append(done, hint);
     canvas.parentElement!.append(bar);
-    drawing = { id, add, bar };
+    const keys = new AbortController();
+    drawing = { id, add, bar, keys };
+    aimKeys(canvas, keys.signal, point => {
+      const hit = ground(point);
+      if (hit) add(hit.x, hit.z);
+    });
     // A tap adds a stop. Drag and pinch still navigate the view.
     const guard = nodes(doc).find(n => n.id === id)!;
     controls.target.set(guard.position[0], -.5, guard.position[2]);
@@ -265,6 +273,16 @@ export async function viewport(
   function clearPoses(){for(const remove of posed.splice(0))remove();}
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false, tile?: [number, number]) {
+    // Ordinary layout changes in a flat scene need no GPU resource churn.
+    // The specialized views below own their own terrain, lighting, poses and decals.
+    const flat = (d: Layout) => !('tiles' in d) && !d.terrain && !d.marks && !d.sea && !d.storm && !d.evening &&
+      !nodes(d).some(n => n.guard || n.person || n.instance || n.visualOf);
+    if (!reset && doc && doc !== data && !('tiles' in data) && flat(doc) && flat(data) && view.moveBoxes(data.nodes)) {
+      doc = data;
+      selected = ids;
+      highlight();
+      return;
+    }
     editWeather?.dispose();
     models.setEvening(data.evening === true);
     editWeather = weather(scene, data);
@@ -301,7 +319,7 @@ export async function viewport(
     if ('tiles' in doc && [...ids].some((id) => !objects.has(id))) show(doc, ids, true);
     else highlight();
   }
-  function ground(e: PointerEvent) {
+  function ground(e: Pick<PointerEvent, 'clientX' | 'clientY'>) {
     return aimAt(ray, canvas, camera, e).ray.intersectPlane(plane, new T.Vector3());
   }
   function cancel() {
