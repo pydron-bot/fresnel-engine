@@ -13,6 +13,7 @@ import { addWorldLight, worldLight, type CityMapFile, type WorldLift } from '../
 import { CURBSIDE_GAME_VERSION, curbsideAssetUrl } from './curbsideRelease';
 import { graphFromMap } from './island/islandMap';
 import { rock, type Canopy } from './island/mountainLand';
+import { sharedShadersOn } from './sharedShaders';
 import { alongSpan } from './island/terrain';
 import { islandEnv, srgb, ubCloudShade, ubNoise, type N } from './island/ubTsl';
 import { FALLS, HILL_SIDE, SPRINGS, SPRING_POOLS, hillOver, parkScenes, parkSolids, straight, type HillOver, type ParkPiece, type ParkSolid } from './parkLayout';
@@ -358,7 +359,7 @@ function leaves(count: number, lift: WorldLift, canopy: Canopy): THREE.Mesh {
   const drift = vec2(1.1, 0.6).mul(uTime).add(vec2(sin(uTime.mul(0.9).add(s.x.mul(40))), cos(uTime.mul(0.8).add(s.y.mul(40)))).mul(0.8));
   const flat = mod(s.xy.mul(LEAF_BOX).add(drift).sub(cameraPosition.xz), LEAF_BOX).sub(LEAF_BOX / 2).add(cameraPosition.xz);
   const high = mod(s.z.mul(LEAF_TALL).sub(uTime.mul(s.w.mul(0.5).add(0.75))), LEAF_TALL);
-  const wood = canopy.at(flat), gold = smoothstep(1.15, 1.6, wood.r.div(max(wood.g, 0.002))).mul(smoothstep(2.5, 5, wood.a));
+  const wood = canopy.at(flat, sharedShadersOn()), gold = smoothstep(1.15, 1.6, wood.r.div(max(wood.g, 0.002))).mul(smoothstep(2.5, 5, wood.a));
   const size = step(s.w, gold).mul(s.w.mul(0.06).add(0.085)).mul(smoothstep(0, 0.4, high));
   const a = uTime.mul(s.w.mul(2.2).add(1.4)).add(s.x.mul(30)), b = s.y.mul(6.28).add(uTime.mul(0.7));
   const p = positionGeometry.mul(size);

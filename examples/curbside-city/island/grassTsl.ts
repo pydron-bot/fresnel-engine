@@ -211,9 +211,10 @@ export function dirt(w: N): N {
  * `ruralGround(w, px)`: the country's ground kind at w from the field's kind texture (`kindAt(cell)`: a node
  * reading the byte at an integer cell), jittered, drawn.
  */
-export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell: number, phone = false): N {
+export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell: number | N, phone = false): N {
+  const cellN = typeof cell === 'number' ? float(cell) : cell;
   const j = vec2(ubNoise(w.mul(0.19)), ubNoise(w.mul(0.19).add(7.7))).sub(0.5);
-  const c2 = floor(w.add(j.mul(cell * 1.6)).sub(origin).div(cell));
+  const c2 = floor(w.add(j.mul(cellN.mul(1.6))).sub(origin).div(cellN));
   const kind = floor(kindAt(c2).mul(255).add(0.5)).toVar();
   const c = vec3(0).toVar();
   If(kind.greaterThan(2.5).and(kind.lessThan(4.5)), () => {

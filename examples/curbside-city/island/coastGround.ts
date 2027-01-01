@@ -10,10 +10,11 @@ import { worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/
 import { cityLawn, islandGrass } from './grassTsl';
 import { distanceSteps, type IslandField } from './islandField';
 import { rock } from './mountainLand';
+import { sharedShadersOn } from '../sharedShaders';
 import { islandEnv, srgb, ubBand, ubHash, ubNoise, type N } from './ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, clamp, float, floor, fract, If, ivec2, max, mix, positionWorld, cameraPosition, normalize, pow, sin, smoothstep, texture, textureLoad, vec2, vec3 } = TSL as any;
+const { abs, clamp, float, floor, fract, If, ivec2, max, mix, positionWorld, cameraPosition, normalize, pow, sin, smoothstep, texture, textureLoad, uniform, vec2, vec3 } = TSL as any;
 
 /** What a cell is paved with: the shops' tiles, a square's wave, the beach walk's boards, a car park; or a kept lawn. */
 export const PAVED = { none: 0, tiles: 1, wave: 2, boards: 3, asphalt: 4, lawn: 5 } as const;
@@ -108,12 +109,16 @@ export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: 
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
-  const origin = vec2(f.minX, f.minZ), size = vec2(f.cols * f.cell, f.rows * f.cell);
+  const shared = sharedShadersOn();
+  const origin = shared ? uniform(new THREE.Vector2(f.minX, f.minZ)) : vec2(f.minX, f.minZ);
+  const size = shared ? uniform(new THREE.Vector2(f.cols * f.cell, f.rows * f.cell)) : vec2(f.cols * f.cell, f.rows * f.cell);
+  const cellSize = shared ? uniform(f.cell) : float(f.cell);
+  const maxCell = shared ? uniform(new THREE.Vector2(f.cols - 1, f.rows - 1)) : vec2(f.cols - 1, f.rows - 1);
 
   const land = TSL.Fn(([w, sand, wpx, glow, soft]: [N, N, N, N, N]): N => {
     const here = (texture(tex, w.sub(origin).div(size)) as N).level(0).toVar();
-    const cell = floor(w.sub(origin).div(f.cell));
-    const code = floor((textureLoad(tex, ivec2(clamp(cell, vec2(0), vec2(f.cols - 1, f.rows - 1)))) as N).b.mul(255).add(0.5)).toVar();
+    const cell = floor(w.sub(origin).div(cellSize));
+    const code = floor((textureLoad(tex, ivec2(clamp(cell, vec2(0), maxCell))) as N).b.mul(255).add(0.5)).toVar();
     const lawn = code.greaterThan(7.5).or(abs(code.sub(PAVED.lawn)).lessThan(0.5));
     const kind = code.mod(8).toVar();
     const px = max(wpx, 0.01).toVar();

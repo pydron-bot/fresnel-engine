@@ -1,0 +1,151 @@
+{
+  "webgpu": {
+    "city_day": {
+      "meanDiff": 0.68,
+      "maxDiff": 160.3,
+      "skyMeanDiff": 1.5,
+      "skyMaxDiff": 114,
+      "meanLum": 151.2
+    },
+    "city_night": {
+      "meanDiff": 0.38,
+      "maxDiff": 128.3,
+      "skyMeanDiff": 1.38,
+      "skyMaxDiff": 128.3,
+      "meanLum": 139.2
+    },
+    "city_rain": {
+      "meanDiff": 3.79,
+      "maxDiff": 171.3,
+      "skyMeanDiff": 4.15,
+      "skyMaxDiff": 138.3,
+      "meanLum": 127.3
+    },
+    "sterling_day": {
+      "meanDiff": 0.69,
+      "maxDiff": 152.3,
+      "skyMeanDiff": 1.42,
+      "skyMaxDiff": 152.3,
+      "meanLum": 143.8
+    },
+    "sterling_night": {
+      "meanDiff": 1.47,
+      "maxDiff": 186.7,
+      "skyMeanDiff": 2.27,
+      "skyMaxDiff": 186.7,
+      "meanLum": 104
+    },
+    "sterling_rain": {
+      "meanDiff": 0.74,
+      "maxDiff": 73.7,
+      "skyMeanDiff": 1.19,
+      "skyMaxDiff": 73.7,
+      "meanLum": 127.7
+    },
+    "palmera_day": {
+      "meanDiff": 1.12,
+      "maxDiff": 180,
+      "skyMeanDiff": 3.58,
+      "skyMaxDiff": 163.3,
+      "meanLum": 149
+    },
+    "palmera_night": {
+      "meanDiff": 0.73,
+      "maxDiff": 191.7,
+      "skyMeanDiff": 2.95,
+      "skyMaxDiff": 191.7,
+      "meanLum": 101.8
+    },
+    "palmera_rain": {
+      "meanDiff": 4.18,
+      "maxDiff": 153.7,
+      "skyMeanDiff": 5.3,
+      "skyMaxDiff": 153.7,
+      "meanLum": 124.1
+    },
+    "lowkey_day": {
+      "meanDiff": 6.93,
+      "maxDiff": 192.3,
+      "skyMeanDiff": 7.07,
+      "skyMaxDiff": 143,
+      "meanLum": 142.8
+    },
+    "lowkey_night": {
+      "meanDiff": 4.19,
+      "maxDiff": 241,
+      "skyMeanDiff": 3.44,
+      "skyMaxDiff": 192.3,
+      "meanLum": 108.5
+    },
+    "lowkey_rain": {
+      "meanDiff": 10.48,
+      "maxDiff": 167.3,
+      "skyMeanDiff": 12.46,
+      "skyMaxDiff": 149,
+      "meanLum": 119
+    },
+    "northridge_day": {
+      "meanDiff": 0.44,
+      "maxDiff": 109,
+      "skyMeanDiff": 1.1,
+      "skyMaxDiff": 109,
+      "meanLum": 138.3
+    },
+    "northridge_night": {
+      "meanDiff": 0.36,
+      "maxDiff": 177.3,
+      "skyMeanDiff": 1.27,
+      "skyMaxDiff": 177.3,
+      "meanLum": 120.8
+    },
+    "northridge_rain": {
+      "meanDiff": 2.94,
+      "maxDiff": 117.7,
+      "skyMeanDiff": 3.4,
+      "skyMaxDiff": 117.7,
+      "meanLum": 117.2
+    },
+    "northpass_day": {
+      "meanDiff": 1.66,
+      "maxDiff": 186,
+      "skyMeanDiff": 1.19,
+      "skyMaxDiff": 163.7,
+      "meanLum": 145
+    },
+    "northpass_night": {
+      "meanDiff": 2.42,
+      "maxDiff": 205.7,
+      "skyMeanDiff": 1.34,
+      "skyMaxDiff": 145,
+      "meanLum": 98.8
+    },
+    "northpass_rain": {
+      "meanDiff": 9,
+      "maxDiff": 189.7,
+      "skyMeanDiff": 9.45,
+      "skyMaxDiff": 152.3,
+      "meanLum": 118.8
+    },
+    "testlake_day": {
+      "meanDiff": 0.97,
+      "maxDiff": 163.3,
+      "skyMeanDiff": 1.39,
+      "skyMaxDiff": 163.3,
+      "meanLum": 130.2
+    },
+    "testlake_night": {
+      "meanDiff": 2.02,
+      "maxDiff": 137.7,
+      "skyMeanDiff": 1.1,
+      "skyMaxDiff": 137.7,
+      "meanLum": 101.1
+    },
+    "testlake_rain": {
+      "meanDiff": 9.2,
+      "maxDiff": 197.7,
+      "skyMeanDiff": 10.97,
+      "skyMaxDiff": 160,
+      "meanLum": 106.6
+    }
+  }
+}
