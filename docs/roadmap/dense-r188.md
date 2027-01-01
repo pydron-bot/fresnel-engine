@@ -77,3 +77,42 @@ Rebuilt `examples/features/dense-scenery/main.ts` so the `8.65M` triangles show 
 - [j311_gorge_v2_closeup_compare.jpg](../proof/j311/j311_gorge_v2_closeup_compare.jpg) (`110 KB`) — exact same `view=closeup` + `2.7×` zoom: `Meshlets` (`8.65M src → 0.70M drawn`, `2.6 ms`, `10,880` clusters) vs `Regular` (`185k` budget, `1.9 ms`).
 - [j311_gorge_v2_hero_and_clusters.jpg](../proof/j311/j311_gorge_v2_hero_and_clusters.jpg) (`153 KB`) — `Overlook`, `Cluster View`, `Dry Gravel Path`, and `Overhead`. *(Honest note: the foreground `BoxGeometry`-derived outcrop blocks still show slightly square outer silhouettes from the overlook; tapering/beveling those corners is an easy follow-up if needed.)*
 
+
+## A cliff in low sun · 350
+
+Open `features/dense-scenery/index.html` in the built site. The camera starts
+at the bend. Choose **Boulders** for the view by the waterline or **Slow
+canyon path** to travel along the bed. The page stays out of the public
+catalog until the graphics review.
+
+| View | Cliff at sunset | Boulders |
+| --- | --- | --- |
+| Phone · WebGL 2 | [Cliff](../proof/j350/phone-webgl-ground.jpg) | [At the foot](../proof/j350/phone-webgl-closeup.jpg) |
+| High · WebGPU | [Cliff](../proof/j350/high-webgpu-ground.jpg) | [At the foot](../proof/j350/high-webgpu-closeup.jpg) |
+
+These are the three [Poly Haven scans](../../ASSETS_CREDITS.md#poly-haven--rock--cliff-scans-for-dense-scenery-cc0-10)
+already on the release branch. The slope now backs their open sides. The ledge
+across the bend catches the sun above the two boulders. Look for small stones
+fading into sand on the ground, from the additional Rocks Ground 01 scan.
+The source JPEGs were checked against the publisher's file list.
+
+Phone downloads only reduced meshes. Its 257,998 triangles include the ground.
+High has 5,114,988 triangles before culling. Switch High to Regular to compare
+the same positions and maps on reduced meshes. Phone leaves out some distant
+rocks. The cliff is a surface scan. From behind the banks or beyond the trail
+the cut edges and repeated shapes can still show.
+
+| Fresh visit | Phone | High |
+| --- | ---: | ---: |
+| WebGL 2 | 12,822,391 bytes | 16,416,371 bytes |
+| WebGPU | 12,822,391 bytes | 16,575,094 bytes |
+
+The check charges each page request its uncompressed file size in the build,
+including code, models and maps. These are software renders at 960 × 540.
+Hardware timing is still open.
+
+```sh
+node scripts/dense-phone.mjs --check
+node_modules/.bin/vite build
+ROADMAP_SHOTS=/tmp/rock-views node scripts/dense-rock-smoke.mjs
+```
