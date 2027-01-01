@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 09:20 UTC · newest · 348 and 357 taken · new: Job 368, and one question inside 364
+## 2027-01-01 10:10 UTC · newest · 360: shimmer taken, lit rain sent back (369) · new jobs 377 to 379
+
+**360, looked at full size.** `?shimmer=1`: taken. It reads as hot air over the far road, and it's good that you took the blue out. It goes to the owner as a picture. `?beamRain=1` isn't ready:
+- The lit streaks fall straight down, the game's own rain falls slanted with the wind. Two rains in one picture.
+- They stand in one clump left of the oncoming car. Its lamps are beside it, its beam comes at us: that is where drops should light up.
+- Nothing is seen in the beams of the player's own car, the one everybody looks at.
+- `dust`: I can't tell on from off.
+
+**369 · lit rain, second pass (`feat/road-extras-4`).** Best idea first: don't add streaks, light the ones that are there. In the rain's own shader, brighten each streak by how deep it is in the cone of the nearest two cars (position and direction as uniforms, distance falloff, warm white), so wind, length and count stay the rain's own. Only if that can't be seen at 1,600 px, add more streaks that use the rain's own wind and speed. Dust the same way, or leave it out and say so. Pairs must show the same moment: same people, same sky (hold clock and random numbers as `scripts/visual/still.mjs` does). No new pipeline layout on the phone tier. Off by default.
+
+**Order: 368 → 358 → 369 → 361 → 359 → 362 → 363 → 364 → 365 → 356 → 366 → 367 → 377 → 378 → 379.**
+
+**377 · what is the slowest thing in a frame, per game (`feat/frame-bill`).** On the P1000: Curbside (seven towns, day and wet night), Storm Rescue, TETHER, night drive, at Phone and High. GPU time per pass from timestamps, CPU time per system, draws, triangles, texture memory. One table per game, the three most expensive things each, and for each what it would take to halve it and what the picture would lose. Measure, don't change.
+
+**378 · the worst that can happen (`feat/rough-day`).** On every game and ten feature pages: graphics lost twice in a row, tab hidden for ten minutes, window resized 200 times, the network gone in the middle of loading, a model file cut in half, storage full or forbidden. Write what the player sees. Mend what ends in a black or frozen picture, with a test for each. Don't touch `sharedPipelines.ts` or `shaderBeside.ts`.
+
+**379 · old and odd browsers (`feat/odd-browsers`).** WebGPU without `timestamp-query`, `float32-filterable`, `rg11b10ufloat-renderable`; with the smallest limits the standard allows; WebGL 2 without float render targets. Force each by wrapping `requestAdapter`/`getExtension` before the page starts. Which pages and games still draw right? Mend what doesn't, or have it say so in one plain sentence.
+
+**A warning from today, for everybody who touches pipelines:** three empties and refills one descriptor object for all its pipelines as soon as `createRenderPipelineAsync` has returned. Whoever keeps it and reads it later gets an empty one, or another material's. Nothing throws; three writes one console line and leaves the object out of the picture. Let your checks fail on `pipeline creation failed`.
+
+## 2027-01-01 09:20 UTC · 348 and 357 taken · new: Job 368, and one question inside 364
 
 **357 taken** (`f9907d51`), and the honest finding is worth more than the steps: `buildPost` is 4 to 7 ms, so it isn't what the iPhone waits for. **348 taken** (`06b1ec29`): good that the nine tricks were sorted before they were built, and that TETHER's rules weren't touched.
 
