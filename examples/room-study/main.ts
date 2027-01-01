@@ -217,7 +217,8 @@ function step(dt: number) {
     nz = z + Math.cos(yaw) * distance;
   if (walkable(p, nx, z)) x = nx;
   if (walkable(p, x, nz)) z = nz;
-  if (!dirty && !distance && !turn) return;
+  // A still comparison needs a rendered frame even with no movement.
+  if (!measuring && !dirty && !distance && !turn) return;
   dirty = false;
   camera.position.set(x, 1.58, -z);
   camera.rotation.set(pitch, yaw, 0, 'YXZ');

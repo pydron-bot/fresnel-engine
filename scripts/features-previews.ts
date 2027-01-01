@@ -2,7 +2,14 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FEATURES } from '../examples/features/catalog';
-import { levels, offSwitch, type Index, type Pair, type Report } from '../examples/features/compare/data';
+import {
+  frameCounts,
+  levels,
+  offSwitch,
+  type Index,
+  type Pair,
+  type Report,
+} from '../examples/features/compare/data';
 import { ENGINE_VERSION } from '../src/version';
 
 const root = 'examples/public/quality';
@@ -48,7 +55,9 @@ for (const { slug } of FEATURES) {
       )
         throw Error('Invalid or oversized WebP for ' + slug + '/' + picture);
       files.set(join(root, slug, picture), bytes);
-      pair[key] = { picture, software: true, same: r.same };
+      const frame = frameCounts(r);
+      if (!frame) throw Error('Expected untimed software frame counts for ' + slug + '/' + picture);
+      pair[key] = { picture, software: true, same: r.same, frame };
     }
     clean.rows[tier] = pair;
   }

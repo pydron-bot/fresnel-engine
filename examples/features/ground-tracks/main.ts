@@ -209,7 +209,8 @@ function go(next: Kind): void {
   car.place(aim.x, aim.z, 1.7);
   walker.place(centre() + 1, kind === 'sand' ? 1 : 3, 0.8);
   // Somebody has been here for a minute already: the ground has something to tell from the first picture on.
-  const rounds = small ? 42 : 56;
+  // Compare follows the same drive before shutter release on all five levels.
+  const rounds = small && !measuring ? 42 : 56;
   for (let i = 0; i < rounds; i++) {
     for (let j = 0; j < 20; j++) move(0.05);
     ground.uFront.value = env.waveFrontZ;

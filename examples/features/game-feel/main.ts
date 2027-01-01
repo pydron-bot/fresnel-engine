@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 import * as T from 'three/webgpu';
 import {
   backendFromUrl,
@@ -405,7 +406,7 @@ renderer.render(scene, camera);
 await load.done();
 
 const prevGamepad = { jump: false, swing: false, open: false, slow: false };
-let lastTime = performance.now();
+let lastTime = measuring ? 0 : performance.now();
 let rafId = 0;
 
 function readMoveInput(): { x: number; z: number; lookX: number; lookY: number } {
@@ -656,9 +657,10 @@ function frame(now: number): void {
   lastTime = now;
   step(realDt);
   course.updateTrees(camera, realDt);
-  rafId = requestAnimationFrame(frame);
+  if (!measuring) rafId = requestAnimationFrame(frame);
 }
-rafId = requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else rafId = requestAnimationFrame(frame);
 
 // Read-only / test inspection hook for automated proof capture
 (window as unknown as Record<string, unknown>).__gameFeel = {

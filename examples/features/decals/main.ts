@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
@@ -343,7 +344,7 @@ bindViewportResize(canvas, (w, h) => {
 renderer.render(scene, camera);
 await load.done();
 
-let t0 = performance.now();
+let t0 = measuring ? 0 : performance.now();
 let raf = 0;
 const loop = (now: number) => {
   const dt = Math.min(0.05, (now - t0) / 1000);
@@ -351,9 +352,10 @@ const loop = (now: number) => {
   moverCar.position.z = ((now * 0.0022) % 26) - 13;
   controls.update(dt);
   renderer.render(scene, camera);
-  raf = requestAnimationFrame(loop);
+  if (!measuring) raf = requestAnimationFrame(loop);
 };
-raf = requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else raf = requestAnimationFrame(loop);
 
 (window as unknown as Record<string, unknown>).__decals = {
   backend: info.backendName,
