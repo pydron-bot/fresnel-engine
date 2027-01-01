@@ -1,5 +1,9 @@
 # Studio work log
 
+## 400 B · feat/lathe-drawings-5 @ ba8477cf8
+
+[crane-operator](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator/source) ready. drawings.py 0 wrong, inspected by eye. Bare hands. Check the high right edge of the braid when carving, slightly wider from behind.
+
 ## 411 · feat/lathe-moves @ fabda8001 · parked
 
 Saw your handoff after the final picture push. [44 comparisons, four moments each](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-moves/docs/lathe/moves). Leaving it there. The 18-bone route is yours. No game changes.
