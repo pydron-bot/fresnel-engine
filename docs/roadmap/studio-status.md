@@ -1,5 +1,9 @@
 # Studio work log
 
+## 392 · final checks complete · feat/studio-train-8 · 9935bf4f7
+
+All 31 Studio browser tasks passed, including worlds, touch, music controls, stories and export. Chromium used software rendering. No physical phone measurement. Typecheck, library build, package check, learning check (4,319 names), Studio build, home check and demo build passed. Unit suite 7,313 passed, one existing skip in tests/tethered/map.test.ts. No test or limit changed. The train is already integrated. Suggested release note — Studio component controls keep keyboard nudges working after edits.
+
 ## 400 A · five masters ready for the owner · feat/lathe-drawings-2 · 7a16aad35
 
 [View all five in one page](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-2/docs/lathe/port-sterling.md). Checked each original at full size. The people are 1024 × 1536, the cat 1536 × 1024. Plain uniform, no real insignia. The cat has its mouth closed and a notch on its left ear. Please confirm the choices before the eight views. The courier bag will be separate. No game changes.
