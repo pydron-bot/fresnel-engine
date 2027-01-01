@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ 9addcbd71
+
+[rabbit](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/rabbit/source) ready. drawings.py 0 wrong, inspected by eye. Four paws down, upright ears and a short level tail.
+
 ## 408 · animals · feat/lathe-drawings-5 @ 61515b789
 
 [raccoon](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/raccoon/source) ready. drawings.py 0 wrong, inspected by eye. Checked the oblique angles, ear edges and ringed tail.
