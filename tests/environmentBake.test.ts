@@ -108,4 +108,19 @@ describe('the environment light in steps', () => {
     b.start(scene);
     expect(b.target).toBe(first);
   });
+
+  it('releases the scratch _sourceTarget cubemap after the GPU finishes the final step (Job 331)', async () => {
+    const { renderer } = recorder();
+    let done!: () => void;
+    const b = new EnvironmentBake(renderer, () => new Promise<void>((r) => (done = r)));
+    const pmrem = (b as unknown as { pmrem: { _sourceTarget: { dispose(): void } | null } }).pmrem;
+    b.start(scene);
+    expect(pmrem._sourceTarget).not.toBeNull();
+    while (b.pending) b.step();
+    expect(pmrem._sourceTarget).not.toBeNull(); // Never destroy while the GPU may still read it.
+    done();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pmrem._sourceTarget).toBeNull();
+  });
 });
