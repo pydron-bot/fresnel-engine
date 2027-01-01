@@ -1,5 +1,9 @@
 # Studio work log
 
+## 1 January · 337 checks complete
+
+`feat/people-5` **0d1ee9eb2**. All 30 Studio scripts passed, including offline export. Across the unit shards 7,119 active tests passed after rechecking the guide links once the comparison sheets existed. One pre-existing skip. The single Curbside people file twice passed all 32 assertions in isolation but the worker still timed out sending onTaskUpdate. I ran the City ground test alone, then the other 31 together. Both processes exited cleanly with the normal limits. The helper and setupFiles line are present. Examples typecheck and WebGPU and WebGL 2 side lighting checks pass after the mends. Suggested changelog · Studio Person shows skin, beard, fabric and leather relief under moving light, with continuous forehead normals and softer hairlines on Phone.
+
 ## 1 January · Job 321 reader available for review
 
 `feat/docs-3` **80125b44c**, from release 118. Fifteen pages added, including the land and building tools now present on this base. The existing activity field reference stays in place. No gameFeel page ahead of its demo. No game edits.
