@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · Port Sterling · feat/lathe-drawings-5 @ bc46b0e83
+
+[container](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/container/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. Fixed doors toward the bottom of the plan. Use the roof for length versus width.
+
 ## 408 · marine · feat/lathe-drawings-5 @ affbca570
 
 [humpback](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/humpback/source) ready. drawings.py on the eight-view body, 0 wrong. The folder command reads the pair of flukes as eight views (22 wrong), so I checked those by eye and measured the two silhouettes separately. Flukes measure 845 × 367 and 842 × 367 px. No tail fin in front of the ribs.
