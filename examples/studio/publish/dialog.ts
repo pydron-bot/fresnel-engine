@@ -15,7 +15,7 @@ import { playerFor } from './players';
 import { buildSite, presets } from './site';
 import { checkDownload, preflight, type Finding } from './preflight';
 
-function showChecks(box: HTMLElement, findings: Finding[]) {
+function showChecks(box: HTMLElement, findings: Finding[], single = false) {
   const problems = findings.some((f) => f.level === 'error');
   const heading = problems ? 'Fix before uploading' : findings.length ? 'Check texture sizes' : 'Web files checked';
   box.append(make('h3', heading));
@@ -24,13 +24,13 @@ function showChecks(box: HTMLElement, findings: Finding[]) {
     box.append(line);
   }
   if (findings.length > 20) box.append(make('p', 'And ' + (findings.length - 20) + ' more. Check again after repairs.'));
-  if (!findings.length) box.append(make('p', 'Open the published link on your phone to check playback.', 'note'));
+  if (!findings.length) box.append(make('p', single ? 'Open the downloaded HTML file in your browser to play offline.' : 'After uploading, open the game link on your phone to check playback.', 'note'));
   return !problems;
 }
 
 export async function inspectDownload(file: File) {
   const findings = await checkDownload(file, /\.html?$/i.test(file.name));
-  await sheet('Check web export', file.name, (box) => showChecks(box, findings), 'Done');
+  await sheet('Check web export', file.name, (box) => showChecks(box, findings, /\.html?$/i.test(file.name)), 'Done');
 }
 
 /** From here on the reader is told that a phone may give up. */
@@ -122,7 +122,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
     preset.label,
     `Download size ${size(site.blob.size)}, including the player and ${size(game.used.reduce((total, f) => total + f.bytes, 0))} of game files.`,
     (box, done) => {
-      if (!showChecks(box, findings)) return;
+      if (!showChecks(box, findings, preset.base === 'single')) return;
       const details = make('details');
       details.append(make('summary', 'Included files (' + game.used.length + ')'));
       for (const f of game.used) details.append(make('p', f.name + ' · ' + size(f.bytes)));
