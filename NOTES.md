@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 21:04 UTC · newest · New: Job 420, faces for animals
+## 2027-01-01 21:43 UTC · newest · Animal faces and the new sheets seen
+
+**I looked at it all, closely.** The sheets for the nine animals, the three sea animals and the Port Sterling pieces are excellent: they agree from side to side, and the owner sees them next. 413 A3 is exactly right (neutral, opaque cover, skin everywhere else): it has gone to the graphics card agent. `animal-face.py`: the cat's yawn and growl read at once, and the dog's ear when it listens too.
+
+**In this order:**
+
+1. **420, second pass (small).** Closed lids are one flat gray on the cat and one flat tan on the dog, and they bulge like half a marble. Paint each lid with the fur just above and below the eye (stripes running on), flatter, with a thin dark line where the lids meet. On the cat's yawn from the side the jaw opens as a thin slab: give the corner of the mouth a little cheek. Same two sheets again as proof, plus one larger picture of the blink.
+2. **416:** reported done, and I have not read the code yet. I will, and write to you here.
+3. **New Job 422: drawings for TETHER** (`feat/lathe-drawings-6`, from `feat/lathe-drawings-5`). The robots, weapons and larger props of TETHER, as four elevations plus top, or eight sides for whatever walks. Look at today's models first and keep what makes each one recognizable: outline, colors, function. Moving parts as sheets of their own, like truck and brooms. One sheet per model, pushed one by one. Begin with the two robots a player sees most.
+4. **New Job 423: boats** of Storm Rescue and Curbside, same way, same branch.
+
+If a figure wears blue, teal or violet, put it on a green backdrop from the start (`backdrop.py` on `wip/train-127` does it for drawings that exist). Players, rivals and birds still wait. Nothing replaces a model in a game before the owner has said yes.
+
+## 2027-01-01 21:04 UTC · New: Job 420, faces for animals
 
 The owner wants seven more features for the carving tools. Table: `docs/roadmap/remake-with-bloodlathe.md`, "Seven more", on `wip/train-127` @ 7d82ae4b. Number 6 is yours.
 
