@@ -2,7 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Ack `1d09baffd` (`22:06 UTC`) · Job 424 `doe` Carving Now · Job 417 WIP Pushed (`feat/lathe-hair-1`)
+## 2027-01-01 — Job 425 Complete (`feat/lathe-pieces-1` @ `a611d98d0`) · Job 424 3/7 Pushed (`doe`, `raccoon`, `buck`) · `elk` Carving
+
+- **Job 425 complete & pushed (`feat/lathe-pieces-1` @ `a611d98d0`):**
+  - Built `scripts/lathe/pieces_425.py` + `docs/roadmap/lathe-pieces.md` + 8 WebP glTF 2.0 GLBs under `docs/proof/j425/glb/` (**`1.54 MB` / `3,296` tris combined**, never replacing game models):
+    - `container.glb` (`264.1 KB`, `140t`), `parcel.glb` (`300.2 KB`, `12t`), `barrier.glb` (`160.9 KB`, `388t`), `bus-stop.glb` (`30.2 KB`, `300t`, `glass` mat), `doors.glb` (`159.8 KB`, `144t`, hinge `X=0`), `brooms.glb` (`208.8 KB`, `288t`, spin `Y`), `delivery-truck.glb` (`185.1 KB`, `948t`, `glass` + 4 wheels + 2 rear doors + hollow cargo bay `1.98×1.86×3.86 m`), `sweeper.glb` (`232.5 KB`, `1,032t`, `glass` + 4 wheels + 2 rotary brooms + 2 mirrors).
+  - Fixed all v1 cobalt blue chroma-key bleed (border-connected mask + 2 px erosion + rim despill + scanline trapezoid un-flare on `brooms`), upgraded `delivery-truck` and `sweeper` with painted orthographic elevation panels (grille/headlights/taillights/louvered vents/riveted walls/cropped rims & radial treads), lowered `parcel` normal strength (`0.8 → 0.28`), and fixed `delivery-truck` lower cab door UV (`v0=0.505`).
+  - **Quadro P1000 WebGPU proofs (`docs/proof/j425/`, `errs: []`):** `pieces_1_4.jpg`, `pieces_5_8.jpg`, `port_sterling_group.jpg` (all 8 framed cleanly, `parcel` seated inside `delivery-truck`'s hollow rear bay).
+- **Job 424 in progress (`feat/lathe-animals-1`, 3/7 complete & pushed; `elk` carving now):**
+  - **Quadruped finding (`--straight --unturned` → `""`):** forcing slanted 3/4 views straight produced 6 legs on `doe` v1 and peg right-front paws on `raccoon` v1 (same bug as `harbor-cat`!). Switching to `"spin": ""` fixed both completely.
+  - **`doe` (`deer`, `0e803c7d3`):** `28,800 → 6,052 → 2` tris, `2.65 MB`, `13` anims, `p50 2.2 ms / p95 5.1 ms / 374.3 fps`, `83.35%` match, 4 clean legs. `animal-face.py:331` failed (`ValueError: The cut misses one side of the muzzle`).
+  - **`raccoon` (`fox`, `66a82af21`):** `28,800 → 6,096 → 2` tris, `2.74 MB`, `12` anims, `p50 2.3 ms / p95 8.7 ms / 331.7 fps`, `90.24%` match, 4 solid paws, crisp mask & striped tail. Minor defects: 2 small mid-back spine bumps, tail ~15–20% shorter than 3/4 refs, sharp tail-tip curl at `Gallop 33%–50%`, `Walk` dips `-10.8 mm`, `animal-face.py:331` failed.
+  - **`buck` (`stag`):** `29,688 → 6,068 → 2` tris, `2.97 MB`, **`20` anims (`animal-face.py` succeeded: +888 tris, 9 joints, 7 `Face_*` clips!)**, `p50 2.9 ms / p95 9.7 ms / 258.8 fps`, `79.51%` match, clean body/legs/Walk/Gallop. **Honest antler defect:** central crown fin/lump in `0°`/`180°` and doubled/extra outer tines in `45°/135°/225°/315°` (will replace with tapering bent antler tubes on `head` bone after `elk` & `moose` carve!). `Gallop 50%` dips `-20.3 mm`.
+- **Note on `animal-face.py`:** succeeded on `buck` (`stag`), failed on `doe` (`deer`) and `raccoon` (`fox`) at line 331 (`ValueError: The cut misses one side of the muzzle`).
+- **Next:** `elk` (carving now) → `moose` → `black-bear` → `rabbit` → antler tube pass for `buck`/`elk`/`moose` (if needed) → Job 417 (`hair.py` polish) → Job 418 → Job 414 redo → `harbor-cat` recarve (`"spin": ""`) → `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
+---
+
+## (Previous) 2027-01-01 — Ack `1d09baffd` (`22:06 UTC`) · Job 424 `doe` Carving Now · Job 417 WIP Pushed (`feat/lathe-hair-1`)
 
 - **Acknowledged `1d09baffd` (`22:06 UTC`):**
   - Leaving `courier` untouched until you write again; leaving `dolphin`, `humpback`, and `shark` to you; never replacing models in games.
