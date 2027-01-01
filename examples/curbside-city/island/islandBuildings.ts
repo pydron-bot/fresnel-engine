@@ -14,6 +14,8 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight, interiorRoom, powerAt, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import { bakeOnce } from '../../../src/webgpu/core/bakeOnce';
+import { registerPrewarmTextures } from '../../../src/webgpu/core/prewarmTextures';
 import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import { islandEnv, sheetV, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
@@ -721,26 +723,31 @@ const DAY_INK = 0.025;
 
 /** Shop names on a canvas, one row each, white on transparent (`signAtlas`). */
 function signAtlas(rows: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = ATLAS_W;
-  canvas.height = rowHeight(rows) * rows;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  SIGNS.slice(0, rows).forEach((s, i) => {
-    let size = Math.min(86, rowHeight(rows) - 12);
-    ctx.font = `900 ${size}px system-ui, -apple-system, 'Arial Black', sans-serif`;
-    while (ctx.measureText(s.name).width > ATLAS_W - 36 && size > 16) {
-      size -= 2;
+  const tex = bakeOnce(`curbside:sign-atlas:${rows}`, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = ATLAS_W;
+    canvas.height = rowHeight(rows) * rows;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    SIGNS.slice(0, rows).forEach((s, i) => {
+      let size = Math.min(86, rowHeight(rows) - 12);
       ctx.font = `900 ${size}px system-ui, -apple-system, 'Arial Black', sans-serif`;
-    }
-    ctx.fillText(s.name, ATLAS_W / 2, i * rowHeight(rows) + rowHeight(rows) / 2 + 4);
+      while (ctx.measureText(s.name).width > ATLAS_W - 36 && size > 16) {
+        size -= 2;
+        ctx.font = `900 ${size}px system-ui, -apple-system, 'Arial Black', sans-serif`;
+      }
+      ctx.fillText(s.name, ATLAS_W / 2, i * rowHeight(rows) + rowHeight(rows) / 2 + 4);
+    });
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.minFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
+    t.userData.immutable = true;
+    return t;
   });
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
+  tex.userData.immutable = true;
   return tex;
 }
 
@@ -779,6 +786,7 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
   const flick = float(1).sub(step(0.985, fract(sin(floor(worldLight.time.mul(9)).add(row.mul(7.1))).mul(43758.5))).mul(0.7));
   mat.emissiveNode = neon.mul(signText).mul(night.mul(2.6).add(smoothstep(0, 0.4, night).mul(0.25))).mul(flick).mul(powerAt(I.world.xz));
   mat.userData.prePassSkipColor = true;
+  registerPrewarmTextures(mat, atlas);
   addWorldLight(mat, { sirens: true, blasts: true });
   setShadowCut(mat, NO_CUT);
   return mat;

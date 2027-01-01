@@ -1912,13 +1912,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // Officers and thrown out drivers climb out of a car by the motion the player has for it.
     moreClips: (_kind, rig) => boardClips(bodySkeleton(rig)),
   });
+  await rest('people');
   let crowdRngState = (cityData.seed || 1337) >>> 0;
   const nextCrowdRand = (): number => {
     crowdRngState = (Math.imul(crowdRngState, 1664525) + 1013904223) >>> 0;
     return crowdRngState / 4294967296;
   };
   const activeStreetCitizens = new Set<number>();
-  const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
+  const pedModels: CharacterModel[] = [];
+  for (let i = 0; i < crowd.pedestrians.length; i++) {
+    const p = crowd.pedestrians[i];
     const cit = citizenRoster.pickCitizenNear(p.x, p.z, sky.hour, activeStreetCitizens, nextCrowdRand);
     p.citizenId = cit.id;
     activeStreetCitizens.add(cit.id);
@@ -1926,11 +1929,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     m.root.position.set(p.x, streetHeight(p.x, p.z), p.z);
     m.root.rotation.y = p.yaw;
     scene.add(m.root);
-    return m;
-  });
+    pedModels.push(m);
+    if (i % 2 === 1) await rest('people');
+  }
+  await rest('people');
   /** Where each of them is drawn, and the bodies the nearest ones have for themselves (`people/near.ts`). */
   const walkers = pedModels.map((m, i) => new Somebody(i, m));
   const nearPeople = new NearPeople(pipeline.tier, (x, z) => Math.max(citySurfaceHeight(x, z), visualParity.island.laid.underfoot(x, z)));
+  await rest('people');
   /**
    * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
    * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
@@ -1970,7 +1976,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
   };
   const crowdSeedOrigin = cityData.places.spawn ?? graph.nodes[0] ?? { x: 0, z: 0 };
-  crowd.seedAround(crowdSeedOrigin.x, crowdSeedOrigin.z, refreshPedModelAppearance);
+  for (const label of crowd.seedAroundSteps(crowdSeedOrigin.x, crowdSeedOrigin.z, refreshPedModelAppearance)) {
+    await rest(label);
+  }
 
   // Phase 5 (v4.9.0): Stray Dogs & Leashed Dog Walkers, Coastal Seagulls & Northridge 8-Species Wildlife Herds!
   await rest('people');

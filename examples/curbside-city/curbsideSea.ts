@@ -260,7 +260,7 @@ const LAMP_MAX_DIST2 = 280 * 280;
 const SPRAY_MAX_DIST2 = 135 * 135;
 
 /** So many rows of the coast are read in one step of {@link CurbsideSea.build}. */
-const ROWS = 8;
+const ROWS = 2;
 
 /** What the sea is told of the land: how deep it is, how sheltered, what stands in it and what lies over it. */
 function readCoast(opts: CurbsideSeaOptions) {

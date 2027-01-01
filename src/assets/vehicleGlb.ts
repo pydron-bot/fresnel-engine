@@ -136,6 +136,7 @@ export function downscaleImage(t: THREE.Texture, maxSize: number): boolean {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img as CanvasImageSource, 0, 0, cw, ch);
   t.image = canvas;
+  t.userData.immutable = true;
   t.needsUpdate = true;
   return true;
 }

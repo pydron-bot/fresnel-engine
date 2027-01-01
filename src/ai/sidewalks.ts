@@ -1070,11 +1070,19 @@ export class SidewalkCrowdSim {
 
   /** Seed initial clusters of 2–4 walkers around `(cx, cz)` at `[16, 62] m`. */
   seedAround(cx: number, cz: number, onRespawn?: (ped: SidewalkPed) => void): void {
+    for (const _ of this.seedAroundSteps(cx, cz, onRespawn)) {
+      // run synchronously
+    }
+  }
+
+  /** Step-by-step version of {@link seedAround}, yielding after each cluster. */
+  *seedAroundSteps(cx: number, cz: number, onRespawn?: (ped: SidewalkPed) => void): Generator<string, void> {
     let idx = 0;
     while (idx < this.pedestrians.length) {
       const clusterSize = Math.min(this.pedestrians.length - idx, 2 + Math.floor(this.rand() * 3));
       this.spawnCluster(idx, clusterSize, cx, cz, 14, 64, null, onRespawn);
       idx += clusterSize;
+      yield 'people';
     }
   }
 
