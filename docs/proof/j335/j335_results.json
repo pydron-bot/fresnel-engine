@@ -1,0 +1,2135 @@
+[
+  {
+    "person": "player",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "IdleHip",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 8.49,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.71,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.45,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.71,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.72,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Punch",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Uppercut",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Throw",
+    "maxHits": 21,
+    "maxDepthMm": 33.8,
+    "maxWristGapCm": 10.75,
+    "garments": {
+      "hand->shirt": 21
+    },
+    "worstU": 0.71
+  },
+  {
+    "person": "player",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.75,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.75,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.75,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.75,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.41,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 6.75,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.75,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.83,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.75,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.48,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.31,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "IdleHip",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.31,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 27.82,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.1,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 33.41,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.16,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.43,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.09,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.16,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.43,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.44,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Punch",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Uppercut",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Throw",
+    "maxHits": 12,
+    "maxDepthMm": 18.8,
+    "maxWristGapCm": 46.32,
+    "garments": {
+      "hand->shirt": 12
+    },
+    "worstU": 0.71
+  },
+  {
+    "person": "player_f",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 44.01,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.78,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.73,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 29.68,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 33.05,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.34,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.34,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "player_f",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 47,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "IdleHip",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Punch",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Uppercut",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Throw",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_coat",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 0,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "IdleHip",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.36,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.35,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.16,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.35,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.4,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Punch",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Uppercut",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Throw",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.21,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.21,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.21,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.21,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.21,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.79,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 7.66,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.21,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.28,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.21,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_slim",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.94,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "IdleHip",
+    "maxHits": 20,
+    "maxDepthMm": 22,
+    "maxWristGapCm": 45.25,
+    "garments": {
+      "hand->shirt": 20
+    },
+    "worstU": 0.71
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 32.31,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.01,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 31.07,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 43.9,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 44.88,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 43.9,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.32,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.29,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Punch",
+    "maxHits": 80,
+    "maxDepthMm": 84.3,
+    "maxWristGapCm": 45.27,
+    "garments": {
+      "hand->shirt": 80
+    },
+    "worstU": 0.14
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.27,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Uppercut",
+    "maxHits": 28,
+    "maxDepthMm": 33.6,
+    "maxWristGapCm": 45.27,
+    "garments": {
+      "hand->shirt": 28
+    },
+    "worstU": 0.29
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Throw",
+    "maxHits": 460,
+    "maxDepthMm": 129.3,
+    "maxWristGapCm": 45.27,
+    "garments": {
+      "hand->shirt": 460
+    },
+    "worstU": 0.57
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.27,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 42.58,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 44.63,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 44.57,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.27,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 29.77,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 34.64,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.29,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.29,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.27,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "ped_stocky",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.43,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.6,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "IdleHip",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.6,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 30.42,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.37,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 34.49,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 47.31,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.66,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.27,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 47.31,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.66,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.68,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Punch",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.61,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.61,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Uppercut",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.61,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Throw",
+    "maxHits": 56,
+    "maxDepthMm": 43.3,
+    "maxWristGapCm": 48.61,
+    "garments": {
+      "hand->shirt": 56
+    },
+    "worstU": 0.71
+  },
+  {
+    "person": "cop",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.61,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.04,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.01,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 47.95,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.61,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 31.07,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 34.27,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.63,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.63,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 48.61,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "cop",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 49.48,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "IdleHip",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.15,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.22,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.98,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.22,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.26,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Punch",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Uppercut",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Throw",
+    "maxHits": 35,
+    "maxDepthMm": 28,
+    "maxWristGapCm": 11.26,
+    "garments": {
+      "hand->shirt": 35
+    },
+    "worstU": 0.57
+  },
+  {
+    "person": "pike",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.26,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.25,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.26,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.26,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.26,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 10.94,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 7.45,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.26,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.34,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.26,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "pike",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 11.28,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.65,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "IdleHip",
+    "maxHits": 20,
+    "maxDepthMm": 19.6,
+    "maxWristGapCm": 9.65,
+    "garments": {
+      "hand->shirt": 20
+    },
+    "worstU": 0.71
+  },
+  {
+    "person": "tuna",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 6.17,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.65,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.65,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.65,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 8.34,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 7.97,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.65,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 8.34,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 8.3,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Punch",
+    "maxHits": 147,
+    "maxDepthMm": 94.9,
+    "maxWristGapCm": 9.65,
+    "garments": {
+      "hand->shirt": 147
+    },
+    "worstU": 0.14
+  },
+  {
+    "person": "tuna",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.89,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Uppercut",
+    "maxHits": 45,
+    "maxDepthMm": 37.6,
+    "maxWristGapCm": 9.77,
+    "garments": {
+      "hand->shirt": 45
+    },
+    "worstU": 0.29
+  },
+  {
+    "person": "tuna",
+    "motion": "Throw",
+    "maxHits": 471,
+    "maxDepthMm": 132.7,
+    "maxWristGapCm": 9.67,
+    "garments": {
+      "hand->shirt": 471
+    },
+    "worstU": 0.57
+  },
+  {
+    "person": "tuna",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.67,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.65,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.67,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.67,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.67,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.5,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 5.09,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.67,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.79,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.67,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "tuna",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 9.82,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Idle",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.73,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "IdleHip",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.73,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "IdleFold",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 29.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Walk",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.51,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Run",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 33.2,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Aim",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.5,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "AimBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.83,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "AimRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.45,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Shoot",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 45.5,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "ShootBoth",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.83,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "ShootRocket",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.83,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Punch",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Punch2",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Uppercut",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Throw",
+    "maxHits": 60,
+    "maxDepthMm": 26.4,
+    "maxWristGapCm": 46.74,
+    "garments": {
+      "hand->shirt": 7,
+      "hand->pants": 53
+    },
+    "worstU": 0.57
+  },
+  {
+    "person": "vex",
+    "motion": "Fall",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Down",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 44.27,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "GetUp",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.16,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "GetUpFast",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.11,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "EnterCar",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Arrested",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 30,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Cower",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 33.58,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Cheer",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.76,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Hail",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.76,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Stagger",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 46.74,
+    "garments": {},
+    "worstU": 0
+  },
+  {
+    "person": "vex",
+    "motion": "Ride",
+    "maxHits": 0,
+    "maxDepthMm": 0,
+    "maxWristGapCm": 47.6,
+    "garments": {},
+    "worstU": 0
+  }
+]
