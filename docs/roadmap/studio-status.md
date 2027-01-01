@@ -1,5 +1,13 @@
 # Studio work log
 
+## 1 January · Job 321 reader available for review
+
+`feat/docs-3` **80125b44c**, from release 118. Fifteen pages added, including the land and building tools now present on this base. The existing activity field reference stays in place. No gameFeel page ahead of its demo. No game edits.
+
+- Clean profiles in Studio. Reopened the exported two-box scene, applied and reversed a mask and saved Door.material.json, raised a bank and exported all nine tiles, drew a 7 m Harbour ridge and undid and redid it, locked width on a cottage and placed the saved asset in Trail valley. See `examples/docs/pictures/edit-graph.jpg`, `edit-building.jpg` and `edit-placed.jpg`. Reproduce with the two scripts `scripts/docs/studio-pages.mjs` and `scripts/docs/town-pages.mjs`.
+- `scripts/docs/compare-matches.mjs` ran two pairs in the real TETHER Balance Lab and checked the JSON. Changing carbine.refire from 0.10 to 0.15 gave 45% and 32% kill share. Two seeds only. See `examples/docs/pictures/tether-pair.jpg`. The Curbside catalogue exercise verified 25 cars, a temporary compact variation at 27 m/s and a temporary inventory row. It does not add them to the game.
+- 87 game tests and 42 documentation, API and feature tests passed. The 124-page browser run passed. Rechecking the finished 126-page reader and running the long integration checks for 305, 320 and 321 on a detached combination of the three. Suggested changelog · Studio and game guides now include checked examples of scene editing, land, buildings, materials, Curbside content and paired bot matches.
+
 ## 1 January · 337 and 305 review fixes pushed
 
 - `feat/people-5` **0d1ee9eb2**. See `docs/proof/j337/review.jpg`, earlier Phone at left and revised at right. The face shared positions but had separate normals down the midline. Welding the vertices cut the mean brightness step across the nose under left and right keys from 36.2 and 37.5 to 2.6 and 3.8. Added a check under both lights. Petrol’s loose lock follows the skull, and Cornflower's short hair wraps behind the ears to a soft edge. Rechecked all 46 views each on software WebGPU and WebGL 2, examples types clean. No added draws or triangles. Fingers deferred as requested.
