@@ -3,7 +3,7 @@
  * Zero Three.js or DOM imports.
  */
 
-/** Shared tileable fine-relief material library (4x2 atlas). */
+/** Shared tileable fine-relief material library (DataArrayTexture layers + virtual `'none'` slot). */
 export type SkinMaterialKind =
   | 'knit'
   | 'canvas'
@@ -12,9 +12,14 @@ export type SkinMaterialKind =
   | 'short_fur'
   | 'worn_wood'
   | 'cast_iron'
-  | 'brushed_metal';
+  | 'brushed_metal'
+  | 'painted_metal'
+  | 'none';
 
-export const SKIN_MATERIAL_KINDS: readonly SkinMaterialKind[] = [
+/** Active texture-array layer kinds (indices `0..8`, 9 layers total in `DataArrayTexture`). */
+export type SkinMaterialLayerKind = Exclude<SkinMaterialKind, 'none'>;
+
+export const SKIN_MATERIAL_KINDS: readonly SkinMaterialLayerKind[] = [
   'knit',
   'canvas',
   'leather',
@@ -23,12 +28,13 @@ export const SKIN_MATERIAL_KINDS: readonly SkinMaterialKind[] = [
   'worn_wood',
   'cast_iron',
   'brushed_metal',
+  'painted_metal',
 ] as const;
 
 export interface SkinMaterialPreset {
   readonly kind: SkinMaterialKind;
   readonly label: string;
-  /** Atlas cell index in the 4x2 shared tile sheet (col = idx % 4, row = floor(idx / 4)). */
+  /** Array texture layer index (`-1` for `'none'`, which applies zero relief). */
   readonly tileIndex: number;
   /** Default physical repeat size in metres across the body or prop surface. */
   readonly tileMeters: number;
@@ -50,23 +56,22 @@ export interface SkinMaterialSlot {
   readonly roughnessDelta?: number;
 }
 
-/** Packed 4x2 shared tile sheet buffer: RGBA = (nx, ny, roughnessDelta, height). */
+/**
+ * Multi-layer tileable relief buffer backing a `THREE.DataArrayTexture`:
+ *   - `layers` contiguous square RGBA8 slices (`width = height = tileSize`, `depth = layers`)
+ *   - Texel format: `(nx, ny, roughnessDelta, height)` in GLB green-up tangent space
+ *   - No atlas packing -> repeat wrapping and hardware mipmaps NEVER bleed neighboring materials!
+ */
 export interface TileSheetData {
-  /** Number of columns in the atlas (4). */
-  readonly cols: number;
-  /** Number of rows in the atlas (2). */
-  readonly rows: number;
-  /** Pixel width and height of one square tile (e.g. 256). */
+  readonly layers: number;
   readonly tileSize: number;
-  /** Total atlas width (`cols * tileSize`). */
   readonly width: number;
-  /** Total atlas height (`rows * tileSize`). */
   readonly height: number;
-  /** Packed RGBA8 buffer (`width * height * 4`). */
+  /** Tightly packed RGBA8 buffer (`tileSize * tileSize * layers * 4`). */
   readonly rgba: Uint8Array;
 }
 
-/** Normalized 4-channel material weight map (`width * height * 4`, RGBA sums to 255). */
+/** Normalized 4-channel material weight map (`width * height * 4`, RGBA sums to exactly 255). */
 export interface WeightMapData {
   readonly width: number;
   readonly height: number;

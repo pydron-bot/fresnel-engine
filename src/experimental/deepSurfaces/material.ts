@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dFdx, dFdy, Discard, dot, float, Fn, If, Loop, max, mix,
+  abs, cameraPosition, clamp, dFdx, dFdy, Discard, dot, float, Fn, If, Loop, max, min, mix,
   normalWorld, positionWorld, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { DEEP_SURFACE_PRESETS, generateHeightMap } from './heights';
@@ -157,7 +157,7 @@ export function makeDeepSurfaceMaterial(
       const prevUv = curUv.sub(deltaUv);
       const prevH = float(1.0).sub(texture(pack.heightTex, prevUv).level(float(0)).r).sub(curD.sub(dLayer));
       const afterH = hMap.sub(curD);
-      const w = clamp(afterH.div(max(abs(afterH.sub(prevH)), float(0.0001))), float(0.0), float(1.0));
+      const w = clamp(afterH.div(min(afterH.sub(prevH), float(-0.0001))), float(0.0), float(1.0));
       pUv.assign(curUv.add(prevUv.sub(curUv).mul(w)));
       hitDepth.assign(clamp(mix(curD, curD.sub(dLayer), w), float(0.0), float(1.0)));
 

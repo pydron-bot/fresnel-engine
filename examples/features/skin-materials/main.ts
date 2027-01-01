@@ -1,14 +1,16 @@
 /**
- * Job 399 runnable example (`examples/features/skin-materials/`).
+ * Multi-material skin micro-detail & rigid prop POM depth example (`examples/features/skin-materials/`).
  *
  * Supports:
- *   ?glb=/url/to/model.glb   — load any glTF model (otherwise displays a 4-panel material swatch test rig)
+ *   ?glb=/url/to/model.glb      — load any glTF model
+ *   ?bakedGlb=/url/to/baked.glb — optional offline-baked phone GLB (from `scripts/lathe/skin_bake.py`)
  *   ?kind=worker|animal|robot|forklift|boat
  *   ?mode=base|detail|depth|baked
  *   ?dist=0.6|3.0
  *   ?tier=phone|high
  *   ?backend=webgpu|webgl
  *
+ * Zero load-time baking loops! Production phone baking runs offline in `scripts/lathe/skin_bake.py`.
  * Exposes `window.__skinLab` for deterministic proof capture & P1000 timing.
  */
 import * as THREE from 'three/webgpu';
@@ -19,7 +21,6 @@ import { watchGraphics } from '../graphicsStopped';
 import {
   applyDeepPropRelief,
   applySkinMicroDetail,
-  bakeMicroDetailIntoNormalMap,
   buildPropHeightTexture,
   buildWeightMap,
   createTileSheetTexture,
@@ -34,6 +35,7 @@ import {
 
 const params = new URLSearchParams(location.search);
 const glbUrl = params.get('glb');
+const bakedGlbUrl = params.get('bakedGlb');
 const kind = (params.get('kind') ?? 'boat') as 'worker' | 'animal' | 'robot' | 'forklift' | 'boat';
 const initialMode = (params.get('mode') ?? 'detail') as 'base' | 'detail' | 'depth' | 'baked';
 const tier = params.get('tier') === 'phone' ? 'phone' : 'high';
@@ -42,10 +44,10 @@ const initialDist = Number(params.get('dist') ?? '0.6');
 const spotOffsetY = Number(params.get('spotY') ?? '0');
 
 const SLOT_MAP: Record<string, readonly [SkinMaterialKind, SkinMaterialKind, SkinMaterialKind, SkinMaterialKind]> = {
-  worker: ['knit', 'canvas', 'leather', 'skin_pores'],
-  animal: ['short_fur', 'leather', 'skin_pores', 'cast_iron'],
-  robot: ['cast_iron', 'brushed_metal', 'leather', 'brushed_metal'],
-  forklift: ['cast_iron', 'brushed_metal', 'leather', 'worn_wood'],
+  worker: ['knit', 'canvas', 'skin_pores', 'none'],
+  animal: ['short_fur', 'leather', 'skin_pores', 'none'],
+  robot: ['painted_metal', 'brushed_metal', 'cast_iron', 'none'],
+  forklift: ['painted_metal', 'brushed_metal', 'cast_iron', 'leather'],
   boat: ['worn_wood', 'cast_iron', 'brushed_metal', 'canvas'],
 };
 
@@ -69,7 +71,6 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
 
-// Dramatic low sunlight from the side so relief & shadows read clearly at 0.6 m and 3.0 m
 const sunDir = new THREE.Vector3(0.88, 0.24, 0.42).normalize();
 const sun = new THREE.DirectionalLight(0xffe6c0, 3.0);
 sun.position.copy(sunDir).multiplyScalar(14);
@@ -91,8 +92,8 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 
-const sharedAtlasData = generateSharedTileSheet(256);
-const sharedAtlasTex = createTileSheetTexture(sharedAtlasData);
+const sharedArrayData = generateSharedTileSheet(256);
+const sharedArrayTex = createTileSheetTexture(sharedArrayData);
 
 function readTexRgba(tex: THREE.Texture | null, size: number): Uint8Array | null {
   const img = tex?.image as HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined;
@@ -106,34 +107,42 @@ function readTexRgba(tex: THREE.Texture | null, size: number): Uint8Array | null
   return new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer);
 }
 
+const loader = new GLTFLoader();
 let modelRoot: THREE.Object3D;
 if (glbUrl) {
-  const gltf = await new GLTFLoader().loadAsync(glbUrl);
-  modelRoot = gltf.scene;
+  modelRoot = (await loader.loadAsync(glbUrl)).scene;
 } else {
-  // Standalone default showcase: 4 curved panels showcasing worn_wood, knit, leather, and brushed_metal
   modelRoot = new THREE.Group();
   const baseMat = new THREE.MeshStandardMaterial({ color: 0xb9946e, roughness: 0.62, metalness: 0.08 });
   const slab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 0.25), baseMat);
   slab.position.set(0, 0.7, 0);
   modelRoot.add(slab);
 }
-modelRoot.traverse((o) => {
-  if ((o as THREE.Mesh).isMesh) {
-    o.castShadow = true;
-    o.receiveShadow = true;
-  }
-});
 
-const box0 = new THREE.Box3().setFromObject(modelRoot);
-modelRoot.position.y -= box0.min.y;
-modelRoot.updateMatrixWorld(true);
+const bakedRoot: THREE.Object3D | null = bakedGlbUrl ? (await loader.loadAsync(bakedGlbUrl)).scene : null;
+
+for (const rt of [modelRoot, bakedRoot]) {
+  if (!rt) continue;
+  rt.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  const b0 = new THREE.Box3().setFromObject(rt);
+  rt.position.y -= b0.min.y;
+  rt.updateMatrixWorld(true);
+}
+
 const bounds = new THREE.Box3().setFromObject(modelRoot);
 const size = bounds.getSize(new THREE.Vector3());
 const center = bounds.getCenter(new THREE.Vector3());
 scene.add(modelRoot);
+if (bakedRoot) {
+  bakedRoot.visible = false;
+  scene.add(bakedRoot);
+}
 
-// Extract first mesh texture set to synthesize a 512 RGBA material weight map & rigid-prop height map
 let hasSkinned = false;
 function findFirstStandardMaterial(root: THREE.Object3D): THREE.MeshStandardMaterial | null {
   let found: THREE.MeshStandardMaterial | null = null;
@@ -162,51 +171,17 @@ const wmData = buildWeightMap({
 });
 const wmTex = createWeightMapTexture(wmData);
 const mPerUv = estimateObjectMetersPerUv(modelRoot);
-const propHeightTex = hasSkinned ? null : buildPropHeightTexture(firstMat?.normalMap ?? null, firstMat?.map ?? null, 512, 16);
-
-// Pre-bake 2048 normal/ORM path for phone verification (zero extra shader cost!)
-let bakedNormalTex: THREE.DataTexture | null = null;
-let bakedOrmTex: THREE.DataTexture | null = null;
-
-function ensureBaked() {
-  if (bakedNormalTex) return;
-  const bn = firstMat?.normalMap ? readTexRgba(firstMat.normalMap, 1024) : null;
-  const bo = firstMat?.roughnessMap ? readTexRgba(firstMat.roughnessMap, 1024) : null;
-  const fallbackN = new Uint8Array(1024 * 1024 * 4);
-  if (!bn) {
-    for (let i = 0; i < 1024 * 1024; i++) {
-      fallbackN[i * 4] = 128; fallbackN[i * 4 + 1] = 128; fallbackN[i * 4 + 2] = 255; fallbackN[i * 4 + 3] = 255;
-    }
-  }
-  const baked = bakeMicroDetailIntoNormalMap({
-    size: 2048,
-    baseNormalRgba: bn ?? fallbackN,
-    baseNormalWidth: 1024,
-    baseNormalHeight: 1024,
-    baseOrmRgba: bo,
-    baseOrmWidth: 1024,
-    baseOrmHeight: 1024,
-    weightMap: wmData,
-    tileSheet: sharedAtlasData,
-    metersPerUvUnit: mPerUv,
-  });
-  bakedNormalTex = new THREE.DataTexture(baked.normalRgba, 2048, 2048, THREE.RGBAFormat);
-  bakedNormalTex.needsUpdate = true;
-  if (baked.ormRgba) {
-    bakedOrmTex = new THREE.DataTexture(baked.ormRgba, 2048, 2048, THREE.RGBAFormat);
-    bakedOrmTex.needsUpdate = true;
-  }
-}
+const propHeightTex = hasSkinned ? null : buildPropHeightTexture(firstMat?.normalMap ?? null, firstMat?.map ?? null, 512, 24);
 
 let activeDetail: AppliedSkinDetailHandle | null = null;
 let activeDeep: AppliedDeepPropHandle | null = null;
-let restoredBake: (() => void) | null = null;
 let currentMode: 'base' | 'detail' | 'depth' | 'baked' = initialMode;
 
 function clearMode() {
   if (activeDetail) { activeDetail.dispose(); activeDetail = null; }
   if (activeDeep) { activeDeep.dispose(); activeDeep = null; }
-  if (restoredBake) { restoredBake(); restoredBake = null; }
+  modelRoot.visible = true;
+  if (bakedRoot) bakedRoot.visible = false;
 }
 
 function setMode(mode: 'base' | 'detail' | 'depth' | 'baked') {
@@ -215,47 +190,37 @@ function setMode(mode: 'base' | 'detail' | 'depth' | 'baked') {
   document.querySelectorAll<HTMLButtonElement>('#modeBtns button').forEach((b) => {
     b.classList.toggle('on', b.dataset.mode === mode);
   });
+  const str = Number((document.getElementById('strSlider') as HTMLInputElement).value);
   if (mode === 'detail') {
     activeDetail = applySkinMicroDetail(modelRoot, {
       enabled: true,
       tier,
       slots,
       weightMap: wmTex,
-      tileSheet: sharedAtlasTex,
-      tileSize: 256,
+      tileSheet: sharedArrayTex,
       metersPerUvUnit: mPerUv,
       fadeStartMeters: 1.5,
       fadeEndMeters: 4.5,
-      strengthScale: Number((document.getElementById('strSlider') as HTMLInputElement).value),
+      strengthScale: str,
     });
   } else if (mode === 'depth' && !hasSkinned && propHeightTex && tier !== 'phone') {
     activeDeep = applyDeepPropRelief(modelRoot, {
       enabled: true,
       tier,
       heightTex: propHeightTex,
-      depthScale: kind === 'boat' ? 0.009 : 0.007,
-      sunDir,
+      depthScale: kind === 'boat' ? 0.010 : 0.007,
+      aoStrength: 0.14,
       microDetail: {
         slots,
         weightMap: wmTex,
-        tileSheet: sharedAtlasTex,
+        tileSheet: sharedArrayTex,
         metersPerUvUnit: mPerUv,
-        strengthScale: Number((document.getElementById('strSlider') as HTMLInputElement).value),
+        strengthScale: str,
       },
     });
-  } else if (mode === 'baked' && firstMat) {
-    ensureBaked();
-    const prevN = firstMat.normalMap;
-    const prevR = firstMat.roughnessMap;
-    firstMat.normalMap = bakedNormalTex;
-    if (bakedOrmTex) firstMat.roughnessMap = bakedOrmTex;
-    firstMat.needsUpdate = true;
-    const target = firstMat;
-    restoredBake = () => {
-      target.normalMap = prevN;
-      target.roughnessMap = prevR;
-      target.needsUpdate = true;
-    };
+  } else if (mode === 'baked' && bakedRoot) {
+    modelRoot.visible = false;
+    bakedRoot.visible = true;
   }
   updateStats();
 }
@@ -280,11 +245,12 @@ function updateStats() {
     `skinned=${hasSkinned}  m/UV=${mPerUv.toFixed(2)}`,
     `slots=${slots.join(', ')}`,
     `deep=${activeDeep?.applied ?? false}  detail=${activeDetail?.applied ?? false}`,
-  ].join('\n');
+    currentMode === 'baked' && !bakedRoot ? 'baked: offline via scripts/lathe/skin_bake.py (?bakedGlb=...)' : '',
+  ].filter(Boolean).join('\n');
 }
 
 document.querySelectorAll<HTMLButtonElement>('#modeBtns button').forEach((b) => {
-  b.addEventListener('click', () => setMode(b.dataset.mode as 'base' | 'detail' | 'depth'));
+  b.addEventListener('click', () => setMode(b.dataset.mode as 'base' | 'detail' | 'depth' | 'baked'));
 });
 document.querySelectorAll<HTMLButtonElement>('#distBtns button').forEach((b) => {
   b.addEventListener('click', () => setDistance(Number(b.dataset.dist)));
@@ -305,7 +271,6 @@ function animate() {
 }
 animate();
 
-// Deterministic test/benchmark hook
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).__skinLab = {
   setMode,

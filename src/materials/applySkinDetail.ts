@@ -1,21 +1,22 @@
 /**
  * Runtime WebGPU/WebGL 2 TSL multi-material fine detail (`src/materials/applySkinDetail.ts`).
  *
- * Modifies ONLY the fragment `normalNode` and `roughnessNode` on a model's existing material(s):
- *   - ZERO vertex layout changes (no tangent attribute added -> zero extra WebGPU vertex pipeline permutations)
- *   - ONE shared 4x2 tile atlas + ONE small 512 RGBA weight map per model (no second material, no second pass)
- *   - Reoriented Normal Mapping (RNM) over the model's existing normal map
- *   - Uniform physical tile size in metres across every UV island
- *   - Smooth distance fade that skips all tile fetches beyond `fadeEndMeters` (zero shimmer, zero distant cost)
- *   - OFF by default (`opts.enabled !== true` is a pure no-op!)
+ *   - Uses a `THREE.DataArrayTexture` (one standalone periodic slice per material kind) with
+ *     `RepeatWrapping` and hardware mipmaps — ZERO atlas border bleed at mip 1+!
+ *   - Uses Three.js's built-in `tangentView`, `bitangentView`, `normalView` (sign-preserving
+ *     Schüler cotangent frame with automatic back-face flip + `normalScale`).
+ *   - Respects each map's UV `channel`, `wrapS`/`wrapT`, and `matrix` (skips & warns on mismatched maps).
+ *   - Ref-counts original material state in a `WeakMap` so applying twice or across cloned meshes
+ *     sharing a material never loses `normalMap` or `roughnessMap` permanently.
+ *   - ZERO vertex layout changes, ZERO extra passes, OFF by default (`opts.enabled !== true` is a no-op).
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dFdx, dFdy, dot, float, Fn, fract, If, length, log2, max,
-  mix, normalViewGeometry, positionView, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3,
+  bitangentView, cameraPosition, clamp, dot, float, Fn, If, int, length, max,
+  mix, normalize, normalView, positionWorld, smoothstep, tangentView, texture, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { generateSharedTileSheet, SKIN_MATERIAL_PRESETS } from './tileSheet';
-import { estimateMetersPerUvUnit } from './weightMap';
+import { estimateMetersPerUvUnitFromAttributes } from './weightMap';
 import type { SkinMaterialKind, SkinMaterialSlot, TileSheetData, WeightMapData } from './types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -31,13 +32,13 @@ export interface SkinMicroDetailOptions {
     SkinMaterialKind | SkinMaterialSlot,
     SkinMaterialKind | SkinMaterialSlot,
   ];
-  /** 512x512 RGBA material weight map (or pre-built `THREE.DataTexture`). */
+  /** 512x512 RGBA material weight map (or pre-built `THREE.Texture`). */
   readonly weightMap: WeightMapData | THREE.Texture;
-  /** Optional shared 4x2 tile sheet (`TileSheetData` or pre-built `THREE.DataTexture`). */
-  readonly tileSheet?: TileSheetData | THREE.Texture;
-  /** Number of pixels along one square tile edge (used when passing a pre-built `tileSheet` texture). */
+  /** Optional shared relief array (`TileSheetData` or pre-built `THREE.DataArrayTexture`). */
+  readonly tileSheet?: TileSheetData | THREE.DataArrayTexture;
+  /** Tile size in pixels when building a default sheet. */
   readonly tileSize?: number;
-  /** Explicit UV-to-world-metres scale (auto-estimated from mesh geometry when omitted). */
+  /** Explicit UV-to-world-metres scale (auto-estimated via `getX/getY/getZ` + `matrixWorld` when omitted). */
   readonly metersPerUvUnit?: number;
   /** Distance in metres where micro-detail starts fading out (default `1.2`). */
   readonly fadeStartMeters?: number;
@@ -45,22 +46,36 @@ export interface SkinMicroDetailOptions {
   readonly fadeEndMeters?: number;
   /** Global multiplier on micro-normal relief strength (default `1.0`). */
   readonly strengthScale?: number;
-  /** Optional `THREE.WebGPURenderer` tier guard: pass `'phone'` to leave shaders completely untouched. */
+  /** Tier guard: `'phone'` leaves shaders untouched (phones use offline-baked maps). */
   readonly tier?: 'phone' | 'low' | 'medium' | 'high' | 'ultra';
 }
 
 export interface AppliedSkinDetailHandle {
   readonly applied: boolean;
+  readonly skippedMaterialCount: number;
   readonly metersPerUvUnit: number;
   readonly strengthUniform: (N & { value: number }) | null;
   dispose(): void;
 }
 
-/** Uploads a `TileSheetData` atlas to a non-sRGB `THREE.DataTexture` with mipmaps enabled. */
-export function createTileSheetTexture(sheet: TileSheetData = generateSharedTileSheet(256)): THREE.DataTexture {
-  const tex = new THREE.DataTexture(sheet.rgba, sheet.width, sheet.height, THREE.RGBAFormat);
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
+interface SavedMaterialState {
+  count: number;
+  normalMap: THREE.Texture | null;
+  normalScale: THREE.Vector2;
+  normalNode: N;
+  roughnessMap: THREE.Texture | null;
+  roughness: number;
+  roughnessNode: N;
+}
+
+const SAVED_SKIN_MATS = new WeakMap<THREE.Material, SavedMaterialState>();
+
+/** Uploads a `TileSheetData` buffer as a `THREE.DataArrayTexture` with repeat & real hardware mipmaps. */
+export function createTileSheetTexture(sheet: TileSheetData = generateSharedTileSheet(256)): THREE.DataArrayTexture {
+  const tex = new THREE.DataArrayTexture(sheet.rgba, sheet.tileSize, sheet.tileSize, sheet.layers);
+  tex.format = THREE.RGBAFormat;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
@@ -69,7 +84,7 @@ export function createTileSheetTexture(sheet: TileSheetData = generateSharedTile
   return tex;
 }
 
-/** Uploads a `WeightMapData` buffer to a linear 512x512 RGBA `THREE.DataTexture`. */
+/** Uploads a `WeightMapData` buffer to a linear RGBA `THREE.DataTexture`. */
 export function createWeightMapTexture(wm: WeightMapData): THREE.DataTexture {
   const tex = new THREE.DataTexture(wm.rgba, wm.width, wm.height, THREE.RGBAFormat);
   tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -94,17 +109,33 @@ function normalizeSlot(s: SkinMaterialKind | SkinMaterialSlot) {
   };
 }
 
-/** Computes mesh-average `metersPerUvUnit` across all indexed/non-indexed meshes under `root`. */
+/** Applies a texture's 2D affine `matrix` (`uv' = M * [uv, 1]`) inside TSL when `matrixAutoUpdate` / `matrix` isn't identity. */
+function transformUvNode(baseUv: N, tex: THREE.Texture | null): N {
+  if (!tex) return baseUv;
+  tex.updateMatrix();
+  const e = tex.matrix.elements;
+  const isId = Math.abs(e[0] - 1) < 1e-6 && Math.abs(e[4] - 1) < 1e-6 && Math.abs(e[1]) < 1e-6
+    && Math.abs(e[3]) < 1e-6 && Math.abs(e[6]) < 1e-6 && Math.abs(e[7]) < 1e-6;
+  if (isId) return baseUv;
+  return vec2(
+    baseUv.x.mul(e[0]).add(baseUv.y.mul(e[3])).add(e[6]),
+    baseUv.x.mul(e[1]).add(baseUv.y.mul(e[4])).add(e[7]),
+  );
+}
+
+/** Computes mesh-average `metersPerUvUnit` using `getX/getY/getZ` and each mesh's `matrixWorld`. */
 export function estimateObjectMetersPerUv(root: THREE.Object3D): number {
+  root.updateMatrixWorld(true);
   let num = 0;
   let den = 0;
   root.traverse((o) => {
     if (!(o as THREE.Mesh).isMesh) return;
-    const g = (o as THREE.Mesh).geometry;
+    const mesh = o as THREE.Mesh;
+    const g = mesh.geometry;
     const pos = g.getAttribute('position');
     const uvs = g.getAttribute('uv');
     if (!pos || !uvs) return;
-    const r = estimateMetersPerUvUnit(pos.array, uvs.array, g.index?.array ?? null);
+    const r = estimateMetersPerUvUnitFromAttributes(pos, uvs, g.index ?? null, mesh.matrixWorld.elements);
     num += r * pos.count;
     den += pos.count;
   });
@@ -112,26 +143,22 @@ export function estimateObjectMetersPerUv(root: THREE.Object3D): number {
 }
 
 /**
- * Applies RNM multi-material micro-detail onto all `MeshStandardNodeMaterial` / `MeshStandardMaterial`
- * meshes beneath `root` without modifying geometry vertex attributes or adding materials/passes.
- *
+ * Applies RNM multi-material micro-detail onto standard materials beneath `root`.
  * Returns `{ applied: false }` when `opts.enabled !== true` or `opts.tier === 'phone'`.
  */
 export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetailOptions): AppliedSkinDetailHandle {
   if (opts.enabled !== true || opts.tier === 'phone') {
-    return { applied: false, metersPerUvUnit: 0, strengthUniform: null, dispose() {} };
+    return { applied: false, skippedMaterialCount: 0, metersPerUvUnit: 0, strengthUniform: null, dispose() {} };
   }
 
   const ownedTex: THREE.Texture[] = [];
-  let atlasTex: THREE.Texture;
-  let tilePx = opts.tileSize ?? 256;
-  if (opts.tileSheet && (opts.tileSheet as THREE.Texture).isTexture) {
-    atlasTex = opts.tileSheet as THREE.Texture;
+  let arrayTex: THREE.DataArrayTexture;
+  if (opts.tileSheet && (opts.tileSheet as THREE.DataArrayTexture).isDataArrayTexture) {
+    arrayTex = opts.tileSheet as THREE.DataArrayTexture;
   } else {
-    const data = (opts.tileSheet as TileSheetData | undefined) ?? generateSharedTileSheet(tilePx);
-    tilePx = data.tileSize;
-    atlasTex = createTileSheetTexture(data);
-    ownedTex.push(atlasTex);
+    const data = (opts.tileSheet as TileSheetData | undefined) ?? generateSharedTileSheet(opts.tileSize ?? 256);
+    arrayTex = createTileSheetTexture(data);
+    ownedTex.push(arrayTex);
   }
 
   let weightTex: THREE.Texture;
@@ -147,13 +174,10 @@ export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetail
   const fadeEnd = float(opts.fadeEndMeters ?? 4.5);
   const uStrength = uniform(opts.strengthScale ?? 1.0);
   const slots = opts.slots.map(normalizeSlot);
-  const invCols = 1 / 4;
-  const invRows = 1 / 2;
-  const insetMin = 0.5 / tilePx;
-  const insetSpan = 1 - 1 / tilePx;
 
+  let skippedMaterialCount = 0;
   const restored: Array<() => void> = [];
-  const seenMats = new Set<THREE.Material>();
+  const seenInThisCall = new Set<THREE.Material>();
 
   root.traverse((o) => {
     if (!(o as THREE.Mesh).isMesh) return;
@@ -161,46 +185,75 @@ export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetail
     if (!mesh.geometry.getAttribute('uv')) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const m of mats) {
-      if (!m || seenMats.has(m)) continue;
-      seenMats.add(m);
+      if (!m || seenInThisCall.has(m)) continue;
+      seenInThisCall.add(m);
       const std = m as THREE.MeshStandardNodeMaterial;
       if (!(std as N).isMeshStandardMaterial && !std.isMeshStandardNodeMaterial) continue;
 
-      const origNormalMap = std.normalMap;
-      const origNormalScale = std.normalScale ? std.normalScale.clone() : new THREE.Vector2(1, 1);
-      const origNormalNode = std.normalNode;
-      const origRoughnessMap = std.roughnessMap;
-      const origRoughness = std.roughness;
-      const origRoughnessNode = std.roughnessNode;
+      let saved = SAVED_SKIN_MATS.get(m);
+      if (saved) {
+        // Already wrapped (either double-apply or shared material across clones): just increment ref-count!
+        saved.count += 1;
+        restored.push(() => {
+          const cur = SAVED_SKIN_MATS.get(m);
+          if (!cur) return;
+          cur.count -= 1;
+          if (cur.count <= 0) {
+            std.normalMap = cur.normalMap;
+            if (std.normalScale) std.normalScale.copy(cur.normalScale);
+            if (cur.normalNode === undefined) delete (std as N).normalNode; else std.normalNode = cur.normalNode;
+            std.roughnessMap = cur.roughnessMap;
+            std.roughness = cur.roughness;
+            if (cur.roughnessNode === undefined) delete (std as N).roughnessNode; else std.roughnessNode = cur.roughnessNode;
+            std.needsUpdate = true;
+            SAVED_SKIN_MATS.delete(m);
+          }
+        });
+        continue;
+      }
 
-      // Clear legacy maps so Three.js doesn't double-apply them alongside our TSL nodes.
+      // Check UV channel compatibility (refuse & warn if normal/roughness maps use different UV sets)
+      const nCh = std.normalMap?.channel ?? 0;
+      const rCh = std.roughnessMap?.channel ?? nCh;
+      if (nCh !== rCh || (nCh > 0 && !mesh.geometry.getAttribute(`uv${nCh}`))) {
+        console.warn(`[applySkinMicroDetail] Skipping material "${m.name}": unsupported or mismatched UV channels (${nCh}, ${rCh}).`);
+        skippedMaterialCount += 1;
+        continue;
+      }
+
+      saved = {
+        count: 1,
+        normalMap: std.normalMap,
+        normalScale: std.normalScale ? std.normalScale.clone() : new THREE.Vector2(1, 1),
+        normalNode: std.normalNode,
+        roughnessMap: std.roughnessMap,
+        roughness: std.roughness,
+        roughnessNode: std.roughnessNode,
+      };
+      SAVED_SKIN_MATS.set(m, saved);
+
+      const origNormalMap = saved.normalMap;
+      const origNormalScale = saved.normalScale;
+      const origRoughnessMap = saved.roughnessMap;
+      const origRoughness = saved.roughness;
+
+      // Clear legacy maps so Three.js doesn't double-apply alongside our TSL nodes.
       std.normalMap = null;
       if (origRoughnessMap) std.roughnessMap = null;
 
-      // Shared distance fade evaluated uniformly per fragment (uniform derivatives computed outside If!).
       std.normalNode = Fn(() => {
-        const vp = positionView.toVar();
-        const gN = normalViewGeometry.normalize().toVar();
-        const baseUv = uv().toVar();
+        const baseUv = uv(nCh).toVar();
+        const normUv = transformUvNode(baseUv, origNormalMap);
 
-        // Compute screen-space cotangent frame OUTSIDE any divergent branch (WGSL uniformity!)
-        const dp1 = dFdx(vp).toVar();
-        const dp2 = dFdy(vp).toVar();
-        const duv1 = dFdx(baseUv).toVar();
-        const duv2 = dFdy(baseUv).toVar();
-        const det = duv1.x.mul(duv2.y).sub(duv2.x.mul(duv1.y));
-        const invDet = float(1.0).div(max(abs(det), float(1e-6)));
-        const rawT = dp1.mul(duv2.y).sub(dp2.mul(duv1.y)).mul(invDet);
-        const rawB = dp2.mul(duv1.x).sub(dp1.mul(duv2.x)).mul(invDet);
-        const T = rawT.sub(gN.mul(dot(gN, rawT))).normalize().toVar();
-        const B = rawB.sub(gN.mul(dot(gN, rawB))).normalize().toVar();
+        // Built-in Three.js tangent basis: signed cotangent frame + automatic back-face flip!
+        const T = normalize(tangentView).toVar();
+        const B = normalize(bitangentView as N).toVar();
+        const Nv = normalize(normalView).toVar();
 
         const baseN = origNormalMap
-          ? texture(origNormalMap, baseUv).rgb.mul(2.0).sub(1.0).mul(vec3(origNormalScale.x, origNormalScale.y, 1.0)).normalize().toVar()
+          ? texture(origNormalMap, normUv).rgb.mul(2.0).sub(1.0).mul(vec3(origNormalScale.x, origNormalScale.y, 1.0)).normalize().toVar()
           : vec3(0.0, 0.0, 1.0).toVar();
 
-        // Precompute screen-space UV gradient magnitude outside If() for mip selection (avoids atlas border bleed!)
-        const uvGrad = max(length(duv1), length(duv2)).toVar();
         const dist = length(cameraPosition.sub(positionWorld)).toVar();
         const fade = float(1.0).sub(smoothstep(fadeStart, fadeEnd, dist)).mul(uStrength).toVar();
 
@@ -208,30 +261,17 @@ export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetail
         If(fade.greaterThan(0.01), () => {
           const w = texture(weightTex, baseUv).level(float(0)).toVar();
           const wSum = max(w.r.add(w.g).add(w.b).add(w.a), float(1e-4));
-          const wr = w.r.div(wSum);
-          const wg = w.g.div(wSum);
-          const wb = w.b.div(wSum);
-          const wa = w.a.div(wSum);
-          const weights = [wr, wg, wb, wa];
+          const weights = [w.r.div(wSum), w.g.div(wSum), w.b.div(wSum), w.a.div(wSum)];
 
           const dx = float(0.0).toVar();
           const dy = float(0.0).toVar();
           for (let i = 0; i < 4; i++) {
             const sl = slots[i];
+            if (sl.tileIndex < 0 || sl.normalStrength <= 0) continue;
             const rep = float(mPerUv / sl.tileMeters);
-            const col = sl.tileIndex % 4;
-            const row = Math.floor(sl.tileIndex / 4);
-            const cellBase = vec2(col * invCols, row * invRows);
-            const tiled = fract(baseUv.mul(rep));
-            const safeU = tiled.x.mul(insetSpan).add(insetMin);
-            const safeV = tiled.y.mul(insetSpan).add(insetMin);
-            const atlasUv = cellBase.add(vec2(safeU.mul(invCols), safeV.mul(invRows)));
-            const lod = clamp(log2(max(uvGrad.mul(rep).mul(float(tilePx)), float(1e-4))), float(0.0), float(5.5));
-            const samp = texture(atlasTex, atlasUv).level(lod);
-            const sx = samp.r.mul(2.0).sub(1.0).mul(float(sl.normalStrength));
-            const sy = samp.g.mul(2.0).sub(1.0).mul(float(sl.normalStrength));
-            dx.addAssign(sx.mul(weights[i]));
-            dy.addAssign(sy.mul(weights[i]));
+            const samp = texture(arrayTex, baseUv.mul(rep)).depth(int(sl.tileIndex));
+            dx.addAssign(samp.r.mul(2.0).sub(1.0).mul(float(sl.normalStrength)).mul(weights[i]));
+            dy.addAssign(samp.g.mul(2.0).sub(1.0).mul(float(sl.normalStrength)).mul(weights[i]));
           }
           const detailN = vec3(dx, dy, float(1.0)).normalize().toVar();
 
@@ -243,14 +283,14 @@ export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetail
           outTan.assign(mix(baseN, rnm, clamp(fade, float(0.0), float(1.0))).normalize());
         });
 
-        return T.mul(outTan.x).add(B.mul(outTan.y)).add(gN.mul(outTan.z)).normalize();
+        return T.mul(outTan.x).add(B.mul(outTan.y)).add(Nv.mul(outTan.z)).normalize();
       })();
 
       std.roughnessNode = Fn(() => {
-        const baseUv = uv().toVar();
-        const uvGrad = max(length(dFdx(baseUv)), length(dFdy(baseUv))).toVar();
+        const baseUv = uv(rCh).toVar();
+        const rUv = transformUvNode(baseUv, origRoughnessMap);
         const baseR = origRoughnessMap
-          ? texture(origRoughnessMap, baseUv).g.mul(float(origRoughness)).toVar()
+          ? texture(origRoughnessMap, rUv).g.mul(float(origRoughness)).toVar()
           : float(origRoughness).toVar();
         const dist = length(cameraPosition.sub(positionWorld)).toVar();
         const fade = float(1.0).sub(smoothstep(fadeStart, fadeEnd, dist)).mul(uStrength).toVar();
@@ -262,16 +302,9 @@ export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetail
           const dR = float(0.0).toVar();
           for (let i = 0; i < 4; i++) {
             const sl = slots[i];
+            if (sl.tileIndex < 0 || sl.roughnessDelta === 0) continue;
             const rep = float(mPerUv / sl.tileMeters);
-            const col = sl.tileIndex % 4;
-            const row = Math.floor(sl.tileIndex / 4);
-            const cellBase = vec2(col * invCols, row * invRows);
-            const tiled = fract(baseUv.mul(rep));
-            const safeU = tiled.x.mul(insetSpan).add(insetMin);
-            const safeV = tiled.y.mul(insetSpan).add(insetMin);
-            const atlasUv = cellBase.add(vec2(safeU.mul(invCols), safeV.mul(invRows)));
-            const lod = clamp(log2(max(uvGrad.mul(rep).mul(float(tilePx)), float(1e-4))), float(0.0), float(5.5));
-            const rd = texture(atlasTex, atlasUv).level(lod).b.mul(2.0).sub(1.0).mul(float(sl.roughnessDelta));
+            const rd = texture(arrayTex, baseUv.mul(rep)).depth(int(sl.tileIndex)).b.mul(2.0).sub(1.0).mul(float(sl.roughnessDelta));
             dR.addAssign(rd.mul(weights[i]));
           }
           outR.assign(clamp(baseR.add(dR.mul(clamp(fade, float(0.0), float(1.0)))), float(0.04), float(1.0)));
@@ -281,17 +314,26 @@ export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetail
 
       std.needsUpdate = true;
       restored.push(() => {
-        std.normalMap = origNormalMap;
-        std.normalNode = origNormalNode;
-        std.roughnessMap = origRoughnessMap;
-        std.roughnessNode = origRoughnessNode;
-        std.needsUpdate = true;
+        const cur = SAVED_SKIN_MATS.get(m);
+        if (!cur) return;
+        cur.count -= 1;
+          if (cur.count <= 0) {
+            std.normalMap = cur.normalMap;
+            if (std.normalScale) std.normalScale.copy(cur.normalScale);
+            if (cur.normalNode === undefined) delete (std as N).normalNode; else std.normalNode = cur.normalNode;
+            std.roughnessMap = cur.roughnessMap;
+            std.roughness = cur.roughness;
+            if (cur.roughnessNode === undefined) delete (std as N).roughnessNode; else std.roughnessNode = cur.roughnessNode;
+            std.needsUpdate = true;
+            SAVED_SKIN_MATS.delete(m);
+          }
       });
     }
   });
 
   return {
     applied: restored.length > 0,
+    skippedMaterialCount,
     metersPerUvUnit: mPerUv,
     strengthUniform: uStrength,
     dispose() {

@@ -1,0 +1,73 @@
+{
+  "adapter": {
+    "vendor": "nvidia",
+    "arch": "pascal",
+    "fallback": false
+  },
+  "models": {
+    "fishing-boat": {
+      "errs": [],
+      "mPerUv": 1.957,
+      "hasSkinned": false,
+      "bri06_base": 200.8,
+      "bri06_detail": 197.94,
+      "bri06_third": 198.23,
+      "detailBriDeltaPct": -1.42,
+      "thirdBriDeltaPct": -1.28,
+      "thirdMode": "depth"
+    },
+    "forklift": {
+      "errs": [],
+      "mPerUv": 0.746,
+      "hasSkinned": false,
+      "bri06_base": 116.47,
+      "bri06_detail": 116.18,
+      "bri06_third": 116.18,
+      "detailBriDeltaPct": -0.25,
+      "thirdBriDeltaPct": -0.25,
+      "thirdMode": "depth"
+    },
+    "dock-robot": {
+      "errs": [],
+      "mPerUv": 2.09,
+      "hasSkinned": true,
+      "bri06_base": 91.65,
+      "bri06_detail": 91.78,
+      "bri06_third": 91.78,
+      "detailBriDeltaPct": 0.13,
+      "thirdBriDeltaPct": 0.14,
+      "thirdMode": "baked"
+    },
+    "dock-worker": {
+      "errs": [],
+      "mPerUv": 1.674,
+      "hasSkinned": true,
+      "bri06_base": 139.16,
+      "bri06_detail": 139.06,
+      "bri06_third": 139,
+      "detailBriDeltaPct": -0.07,
+      "thirdBriDeltaPct": -0.11,
+      "thirdMode": "baked"
+    },
+    "harbor-dog": {
+      "errs": [],
+      "mPerUv": 1.118,
+      "hasSkinned": true,
+      "bri06_base": 121,
+      "bri06_detail": 120.84,
+      "bri06_third": 120.64,
+      "detailBriDeltaPct": -0.14,
+      "thirdBriDeltaPct": -0.3,
+      "thirdMode": "baked"
+    },
+    "boat-webgl-depth": {
+      "errs": []
+    },
+    "worker-webgl-detail": {
+      "errs": []
+    }
+  },
+  "deepSurfaces": {
+    "errs": []
+  }
+}
