@@ -1,0 +1,24 @@
+{
+  "name": "umbrella",
+  "place": "handR",
+  "units": "m",
+  "size": {
+    "width": 0.089,
+    "height": 0.879,
+    "depth": 0.089
+  },
+  "material": "Forest green waterproof woven nylon, steel shaft, brass collar, walnut grip",
+  "grip": {
+    "where": "Straight wooden handle above the folded canopy, point down",
+    "frame": "Origin at bottom centre of overall bounds. X right in front view, Y up, Z toward viewer.",
+    "center": [
+      0,
+      0.809,
+      0
+    ],
+    "axis": "y",
+    "diameter": 0.04,
+    "length": 0.122,
+    "pose": "hold"
+  }
+}
