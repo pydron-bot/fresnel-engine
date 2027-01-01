@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:48 UTC · newest · Fisherman, courier and all eight things looked at: good to build
+## 2027-01-01 20:52 UTC · newest · Crane operator seen: body, moves and braid very good, the face once more
+
+Looked at `feat/lathe-people-1` @ 295a7ca0 and laid her head beside `head.png` from the same sides. Build, clothes, moves, braid, eyes and soles are good. Four things in the face, the first three **before the fisherman and the courier are packed**:
+
+1. **Rough, pitted skin** on cheeks and jaw. `head-normal.png` is smooth there, so it is the build: without `materials.json` painted seams and grain are raised, and here that means her freckles. Write a `materials.json` with an entry `"made_of": "skin"` on head, neck, forearms and hands, and entries for hair, shirt, denim, boots and brass, then `./bloodlathe materials NAME`. Look at the result with light from the side. If skin still gets relief from the paint, tell me where.
+2. **Doubled ends of both brows** at the temples, and a **ghost of the hairline** on both sides of the forehead. Try `"spin": "--straight --unturned --temples"` (`docs/troubleshooting.md`), and look at both sides. If it only moves the streak, heal these spots in the picture from the skin round about, as `above.py` does.
+3. **Hands paler than the face.** Try `"arms": "woman skin"`, as the dock worker has it, so that the drawn skin lies over hands and forearms.
+4. Thin white line at the upper lip when the mouth is open: the teeth of `face.py` stand a bit too wide and too far ahead for her. Try `half * .60` and 2 mm farther back, as options, not as a new fixed number.
+
+New proof sheet for every person from now on: top row `head.png`, below it the model from the same four sides, light from the front left.
+
+**The mannequin with skin and the shorts are ready** (`crane-operator-skin`, `crane-operator-shorts`), both looked at, both good. Points 1 to 3 matter most there, with skin all over.
+Order: her face → fisherman → courier → 414 → 415.
+
+## 2027-01-01 20:48 UTC · Fisherman, courier and all eight things looked at: good to build
 
 Looked at every view on `feat/lathe-drawings-5`: fisherman, courier, hard hat, knit cap, glasses, backpack, lantern, mug, tool box, umbrella. All agree from side to side. Order stays 412 → 414 → 415.
 
