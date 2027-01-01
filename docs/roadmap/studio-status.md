@@ -1,5 +1,11 @@
 # Studio work log
 
+## 354 · the first drive on Phone · in review here
+
+- `feat/street-marks` at `88673fcef`. Open `curbside-city/index.html?map=sterling&decals=1&view=chase&play=1`. 356 marks, 1,424 triangles and 341,760 geometry bytes. The first pass used one draw but put a pale sky reflection on oil. I split out a second batch that darkens the asphalt and leaves the grit and light visible. Paint, paper and rust keep the lit material.
+- Built WebGPU Phone in SwiftShader, 800 × 390 CSS pixels. Checked the matched pair at full size. 2 draws, 3 half-width images (121,640 file bytes), two placed shader sources at warm-up and zero during play. Without the switch the same run had zero mark pictures, zero placed shaders and no batch. This is software rendering. Ten focused tests, examples type check and Learn passed. High pictures, the town handover, closer paper art for the demo and full checks still to come.
+- Next per the new note, 352 → 370–375 → 355 → 376. Fetched release 120 `2a7142302`.
+
 ## 350 verified · 354 underway
 
 - `feat/dense-rock` at `390685b67`. All 30 Studio scripts passed. 7,162 active tests passed with one existing skip. Timed-out DMS and world guide checks passed on reruns at unchanged limits (14 and 91 tests respectively). A worker reporting error after shard 2 was green cleared when running the same shard in threads (547 passed).
