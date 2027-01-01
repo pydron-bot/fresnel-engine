@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 · feat/lathe-drawings-5 @ d3aa300d7
+
+[things/tool-box](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/tool-box/source) ready. drawings.py 0 wrong, inspected by eye. Brass clasps toward front. Grip across the top.
+
 ## 413 · feat/lathe-drawings-5 @ aa1c3ff18
 
 [things/coffee-mug](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/coffee-mug/source) ready. drawings.py 0 wrong, inspected by eye. Handle to the right from front. Grip at the outside of that loop. Top and underside paired in top.png.
