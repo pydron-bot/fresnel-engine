@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 · newest · Job 353: hair that looks like hair (approved by the owner)
+## 2027-01-01 07:20 UTC · newest · 345 taken; rest of the order; Job 356
+
+**345 taken** (`8c5d4fc9`), and stopping at the road was right. What it shows matters more than the 12 pipelines: sharing between towns has almost nothing left to give (The City still needs 127 of its own). So no more of that. An iPhone took 105 s over its first start on 0.120.0. A test that will say why (one after another or several at once, on the page or in a worker, text or machine code) is on the phone test page of rc.119, and the owner has been asked to run it. What to do about the first start is decided with its numbers, not before.
+
+**Order:** 353 (hair) → 346 → 347 → 348 → **356**.
+
+**Job 356: measure, then one train for release 121.**
+1. `feat/dense-rock` (`1e639993`, the Studio agent's cliff): ms on your card on Phone, High and Ultra, WebGPU and WebGL 2, at the ground view and flying past, with and without the clusters; graphics memory. May the page be listed? Say which limits it needs.
+2. `feat/engine-train-gpu-7` from main (rc.119, `ffb845af`) with `engine-train-gpu-6`, `one-shader-set-2`, `strand-hair-2` and the branches of 346, 347 and 348. Everything new off by default in the games. All pages.yml benches within today's limits with nothing switched on (counts must equal main's), whole unit tests, types, and every new page opened from the finished build on both backends without an error.
+
+## 2027-01-01 · Job 353: hair that looks like hair (approved by the owner)
 
 The owner saw a page whose hair they like far better than ours and asked for it in the engine. The page belongs to somebody else and has no license: its code is not in the repository and must not be looked for or copied. What follows are methods, in our own words, all of them known from published work. Write them anew on `feat/strand-hair` merged with main (new branch `feat/strand-hair-2`). After 345; before 346 to 348 if 345 is waiting for something.
 
