@@ -10,6 +10,35 @@ from PIL import Image
 from glb import Glb
 from drawings import solid_of
 
+def limbs(glb, p):
+    """For each place how much it belongs to each joint that leads it."""
+    from scipy.spatial import cKDTree
+    V, W = [], []
+    for m in glb.g['meshes']:
+        a = m['primitives'][0]['attributes']
+        if not m['name'].startswith('body') or 'JOINTS_0' not in a: continue
+        j, w, v = glb.acc(a['JOINTS_0']).astype(int), glb.acc(a['WEIGHTS_0']), glb.acc(a['POSITION']); k = np.zeros((len(v), 256)); np.add.at(k, (np.arange(len(v))[:, None], j), w); V.append(v); W.append(k)
+    if not V: return np.ones((len(p), 1))
+    V, W = np.concatenate(V), np.concatenate(W); W = W[:, W.max(0) > 0.5]; d, i = cKDTree(V).query(p, k=3, workers=2); d = 1 / (d + 1e-4); out = sum(W[i[:, k]] * d[:, k, None] for k in range(3)); return out / np.maximum(out.sum(1, keepdims=True), 1e-9)
+
+def settle(p, n, c, free, L, look, tall):
+    """Where each part of the body lies in the drawing, as a shift and a size of its own, until both agree at the rim with what the sides have painted there.
+    The sides see the rim well, and so does the drawing. Gives back how far to look beside each place, and how far to trust it: a part that fits nowhere keeps its paint."""
+    rim = free & (n[:, 1] > 0.22) & (n[:, 1] < 0.55); fit = {}; lame = []; m = tall / 1.8; xz = p[:, [0, 2]]
+    for j in range(L.shape[1]):
+        k = np.flatnonzero(rim & (L[:, j] > 0.5))
+        if len(k) < 400: continue
+        k = k[:: max(1, len(k) // 2500)]; q = c[k]; mid = (xz[k].min(0) + xz[k].max(0)) / 2
+        def cost(d):
+            a, ok = look(*(mid + (xz[k] - mid) * d[2] + d[:2]).T); e = np.abs(a - q).mean(1); return np.where(ok, np.minimum(e, 80), 80).mean() + 25 * np.hypot(d[0], d[1]) / m + 12 * abs(np.log(d[2]))
+        best = (cost((0, 0, 1)), (0, 0, 1)); first = best[0]
+        for g in (0.72, 0.8, 0.9, 1, 1.12, 1.25): best = min([best] + [(cost(d), d) for d in ((i * 0.015 * m, l * 0.015 * m, g) for i in range(-4, 5) for l in range(-8, 9))])
+        for step in (0.006, 0.002): at = best[1]; best = min([best] + [(cost(d), d) for d in ((at[0] + i * step * m, at[1] + l * step * m, at[2] * g) for i in range(-2, 3) for l in range(-2, 3) for g in (0.96, 1, 1.04))])
+        (lame.append(j) if best[0] > 60 else fit.update({j: (mid, best[1])})); print(f'  part at {(p[k].mean(0) * 100).round()} cm: moved {np.round(np.array(best[1][:2]) * 1000)} mm, size {best[1][2]:.2f}, unlike {first:.0f} -> {best[0]:.0f}{", left as it is" if best[0] > 60 else ""}')
+    out = np.zeros_like(xz); w = sum(L[:, j] for j in fit) if fit else 1
+    for j, (mid, d) in fit.items(): out += L[:, j, None] * ((xz - mid) * (d[2] - 1) + d[:2])
+    lost = sum(L[:, j] for j in lame) if lame else np.zeros(len(p)); return (out / np.maximum(w, 1e-3)[:, None] if fit else out), np.clip(1 - 2 * lost, 0, 1)
+
 def lay(glb, top, size=4096):
     ci, ni = glb.sources(); col = glb.picture(ci); S = col.shape[0]; P, N = glb.places(S); on = ~np.isnan(P[..., 0]); p, n, c = P[on], N[on], col[on]
     img = np.asarray(Image.open(top).convert('RGB')).astype('f4'); s = solid_of(img) > 0; ys, xs = np.where(s)
@@ -20,18 +49,23 @@ def lay(glb, top, size=4096):
     R = 512; k = (R - 1) / (hi[0] - lo[0]); gx = ((p[:, 0] - lo[0]) * k).astype(int); gz = ((p[:, 2] - lo[2]) * k).astype(int); H = np.full((gz.max() + 2, R + 1), -9.0); np.maximum.at(H, (gz, gx), p[:, 1])
     for ax in (0, 1): H = np.maximum.reduce([np.roll(H, i, ax) for i in (-1, 0, 1)])
     free = p[:, 1] > H[gz, gx] - 0.02 * (hi[1] - lo[1])
-    z0, z1 = np.full(R + 1, np.inf), np.full(R + 1, -np.inf); np.minimum.at(z0, gx, p[:, 2]); np.maximum.at(z1, gx, p[:, 2])
-    # each column of the drawing is stretched onto the same column of the body, softly from one column to the next
-    u = xs.min() + (p[:, 0] - lo[0]) / (hi[0] - lo[0]) * (wide - 1); cols = np.arange(R + 1) / (R - 1) * (wide - 1) + xs.min(); ci_ = cols.round().astype(int).clip(0, s.shape[1] - 1)
-    t0 = np.where(s.any(0), s.argmax(0), ys.min())[ci_].astype('f4'); t1 = np.where(s.any(0), s.shape[0] - 1 - s[::-1].argmax(0), ys.max())[ci_].astype('f4')
-    bell = np.exp(-0.5 * (np.arange(-12, 13) / 5) ** 2); bell /= bell.sum(); soft = lambda v: np.convolve(np.pad(np.where(np.isfinite(v), v, np.nanmedian(v[np.isfinite(v)])), 12, 'edge'), bell, 'valid')
-    z0, z1, t0, t1 = map(soft, (z0, z1, t0, t1)); v = t0[gx] + (p[:, 2] - z0[gx]) / np.maximum(z1[gx] - z0[gx], 1e-4) * (t1[gx] - t0[gx])
-    ui, vi = u.round().astype(int).clip(0, s.shape[1] - 1), v.round().astype(int).clip(0, s.shape[0] - 1); hit = s[vi, ui] & free
+    # one scale for the whole drawing, from its longer side, and middle on middle
+    size_ = (wide - 1) / (hi[0] - lo[0]) if wide > deep else (deep - 1) / (hi[2] - lo[2]); mu, mv, mx, mz = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+    def look(x, z): ui, vi = (mu + (x - mx) * size_).round().astype(int).clip(0, s.shape[1] - 1), (mv + (z - mz) * size_).round().astype(int).clip(0, s.shape[0] - 1); return img[vi, ui], s[vi, ui]
+    # then each part of the body is settled for itself: no drawing holds head and arms exactly where the sides have them
+    d, trust = settle(p, n, c, free, limbs(glb, p), look, hi[1] - lo[1]); new, seen = look(p[:, 0] + d[:, 0], p[:, 2] + d[:, 1]); hit = seen & free
     # what the front drawing sees well stays as it is: brow, nose, toes
-    W = np.clip((n[:, 1] - 0.45) / 0.25, 0, 1) * np.clip((0.6 - n[:, 2]) / 0.2, 0, 1) * hit; new = img[vi, ui]
+    W = np.clip((n[:, 1] - 0.45) / 0.25, 0, 1) * np.clip((0.6 - n[:, 2]) / 0.2, 0, 1) * hit * trust
     # as bright as the paint it meets: compared where both are seen, in the ring between
     ring = (W > 0.05) & (W < 0.6)
     if ring.sum() > 500: new = new * (np.median(c[ring], 0) / np.maximum(np.median(new[ring], 0), 8)).clip(0.75, 1.33)
+    # a color that occurs nowhere near on the sides is a mistake (a vest in the hair): there the nearest right one goes on
+    from scipy.spatial import cKDTree
+    rim = np.flatnonzero((n[:, 1] > 0.1) & (n[:, 1] < 0.45)); rim = rim[:: max(1, len(rim) // 60000)]; do = np.flatnonzero(W > 0.02); near = cKDTree(p[rim]).query(p[do], k=40, workers=2)[1]; far_ = np.zeros(len(do))
+    for a in range(0, len(do), 50000): far_[a:a + 50000] = np.abs(c[rim[near[a:a + 50000]]] - new[do[a:a + 50000], None]).mean(2).min(1)
+    bad = far_ > 30
+    if bad.any() and not bad.all(): good = do[~bad]; new[do[bad]] = new[good[cKDTree(p[good]).query(p[do[bad]], workers=2)[1]]]
+    print(f'{bad.mean():.0%} of it did not fit and was filled from beside')
     col[on] = c * (1 - W[:, None]) + new * W[:, None]; glb.put(ci, col, size); print(f'{(W > 0.5).mean():.0%} of the skin painted from above, {((n[:, 1] > 0.7) & ~hit).mean():.0%} looks up and lies under something')
     return W
 

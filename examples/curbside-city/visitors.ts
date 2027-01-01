@@ -16,6 +16,7 @@ class Mover {
   private readonly mixer: AnimationMixer;
   private readonly moves = new Map<string, AnimationAction>();
   private now = '';
+  private mien = '';
   constructor(scene: Object3D, clips: AnimationClip[], readonly at: Spot, public yaw: number) {
     this.group.add(scene);
     this.mixer = new AnimationMixer(scene);
@@ -30,6 +31,15 @@ class Mover {
     next.reset().setEffectiveWeight(1).play();
     if (last) last.crossFadeTo(next, 0.35, false);
     this.now = name;
+  }
+  /** The face moves for itself, over whatever the body does. */
+  look(name: string) {
+    const next = this.moves.get(name);
+    if (!next || name === this.mien) return;
+    const last = this.moves.get(this.mien);
+    next.reset().setEffectiveWeight(1).play();
+    if (last) last.crossFadeTo(next, 0.25, false);
+    this.mien = name;
   }
   /** Turns toward a place, at most `rate` radians a second. Returns how far is left to turn. */
   face(to: Spot, rate: number, dt: number) {
@@ -118,6 +128,7 @@ export async function inviteVisitors(scene: Scene, height: Height) {
         if (rest < 0.6) pet.face(friend, 2.5, dt);
         pet.play(rest > 9 && rest % 14 > 9 ? 'Idle_2' : 'Idle');
       }
+      worker.look(near ? 'Face_Talk' : 'Face_Idle');
       worker.update(dt, height);
       pet.update(dt, height);
     },

@@ -5,7 +5,7 @@
 Bones only, no blend shapes: the model keeps its vertex layout and its materials, so a game needs no new shaders. At rest the face is the
 same as before. Eyes, lips and jaw are found on the model itself; nothing is typed in for one figure.
 Moves it adds, each for itself and over any move of the body: Face_Blink, Face_Idle (blinking now and then), Face_Smile, Face_Worry, Face_Angry,
-Face_Surprise, and for speaking Face_A, Face_E, Face_O, Face_M, Face_F. They move to the look in the first third and stay in it."""
+Face_Surprise, and for speaking Face_A, Face_E, Face_O, Face_M, Face_F, and Face_Talk, which strings them together. They move to the look in the first third and stay in it."""
 import json, sys
 import numpy as np
 from PIL import Image
@@ -157,7 +157,10 @@ def main(src, dst, look=None):
             if n_.startswith('cheek'): q = q * smooth(ce[1] - .012, ce[1] - .018, P[:, 1])
             F[:, b] = np.where(q > .02, q, 0)
         F *= np.minimum(1, .9 / np.maximum(F.sum(1), 1e-9))[:, None]; j = jaw(P, low)
-        rest = F.sum(1) - F[:, spots['lower'][0]]; F[:, JAW] = j * (1 - F.sum(1)); return W * (1 - F.sum(1))[:, None] + F
+        F[:, JAW] = j * (1 - F.sum(1)); left = (1 - F.sum(1))[:, None]
+        # the whole front of the face hangs on the head alone: if the neck pulled on one lip and not on the other, a slit would open at every nod
+        firm = (smooth(hinge[2] + .004, hinge[2] + .045, P[:, 2]) * smooth(chin - .034, chin - .006, P[:, 1]))[:, None]; H = np.zeros(128); H[head] = 1
+        return (W * (1 - firm) + H * firm) * left + F
     # the inside of the mouth: from the upper lip back, round and out to the lower one
     nx = 19; x = mid + half * np.sin(np.linspace(-np.pi / 2, np.pi / 2, nx)) * 1.02; o = opens(x); y0 = lipline(x); z0 = np.interp(x, cut[:, 0], cut[:, 2]); deep = np.array([0, .004, .009, .034, .046, .034, .009, .004, 0]); rise = np.array([0, .0022, .012, .013, 0, -.013, -.012, -.0022, 0]); share = np.array([0, 0, 0, 0, .5, 1, 1, 1, 1])
     tuck = np.where(share < .5, .0009, np.where(share > .5, -.0009, 0))[:, None]; Y = y0 + rise[:, None] * o + tuck; Zz = z0 - .0009 - deep[:, None] * np.maximum(o, .12); Xx = mid + (x - mid) * (1 - .25 * deep[:, None] / .046); P = np.stack([Xx, Y, Zz], -1); rim = np.stack([x, y0, z0], -1); lid_ = weights(nx, [(head, 1.)]); up_, lo_ = dress(rim, np.zeros(nx, bool), lid_), dress(rim, np.ones(nx, bool), lid_); T = np.stack([tile(1, np.linspace(0, 1, nx), np.full(nx, v)) for v in (0, .12, .3, .8, 1, .8, .3, .12, 0)])
@@ -194,13 +197,17 @@ def main(src, dst, look=None):
     ts, ls = [0], [{}]
     for s_ in (1.4, 4.9, 5.35, 9.1): ts += [s_ + t for t, _ in blink]; ls += [with_cheek(f) for _, f in blink]
     clip('Face_Idle', ts + [12], ls + [{}])
-    hold = lambda called, look_: clip(called, [0, .1, .22, .3, 1], [{}, {k: tuple(.45 * x for x in v) for k, v in look_.items()}, {k: tuple(.95 * x for x in v) for k, v in look_.items()}, look_, look_])
+    looks = {}
+    hold = lambda called, look_: looks.update({called: look_}) or clip(called, [0, .1, .22, .3, 1], [{}, {k: tuple(.45 * x for x in v) for k, v in look_.items()}, {k: tuple(.95 * x for x in v) for k, v in look_.items()}, look_, look_])
     hold('Face_Smile', part(.14, corner=(0, 3.2, 3.6, -1.2), cheek=(0, .6, 2.6, 1.0), jaw=(3.2, 0, 0, 0), lip=(0, 0, 1.4, -.6), brow_out=(0, 0, .8, 0)))
     hold('Face_Worry', part(.1, brow_in=(0, -1.2, 4.2, 0), brow_out=(0, 0, -1.6, 0), corner=(0, -.5, -3.0, 0), lower=(0, 0, .8, .4)))
     hold('Face_Angry', part(.2, brow_in=(0, -2.4, -3.8, .8), brow_out=(0, 0, 1.6, 0), corner=(0, -1.6, -1.8, 0), lip=(0, 0, .6, .4), cheek=(0, 0, 1.0, .3)))
     hold('Face_Surprise', {'brow_in': (0, 0, 4.6, 0), 'brow_out': (0, 0, 5.0, 0), 'jaw': (11, 0, 0, 0), 'corner': (0, -2.4, -.6, 0)})
     hold('Face_A', {'jaw': (13, 0, 0, 0), 'corner': (0, -.5, 0, 0), 'lip': (0, 0, 1.2, 0)}); hold('Face_E', {'jaw': (5.5, 0, 0, 0), 'corner': (0, 2.6, .8, -.8), 'lip': (0, 0, 1.2, 0), 'lower': (0, 0, -1.0, 0)})
     hold('Face_O', {'jaw': (8, 0, 0, 0), 'corner': (0, -5.0, 0, 2.0), 'lip': (0, 0, .4, 2.2), 'lower': (0, 0, 0, 2.2)}); hold('Face_M', {'corner': (0, -.8, 0, 0), 'lip': (0, 0, -.8, -.8), 'lower': (0, 0, .8, -.8)}); hold('Face_F', {'jaw': (2.5, 0, 0, 0), 'lower': (0, 0, 2.0, -2.2), 'lip': (0, 0, 1.0, .4)})
+    # talking without words, 3 seconds that close into a loop: the shapes one after the other, none quite reached, with a breath and a blink
+    say = [(0, 0), (.12, 'M'), (.24, 'A'), (.38, 'E'), (.5, 'F'), (.62, 'O'), (.78, 'M'), (.9, 'E'), (1.04, 'A'), (1.2, 'O'), (1.34, 'M'), (1.46, 0), (1.72, 0), (1.84, 'E'), (1.98, 'A'), (2.12, 'M'), (2.24, 'O'), (2.38, 'E'), (2.52, 'F'), (2.64, 'A'), (2.8, 'M'), (3, 0)]
+    clip('Face_Talk', [t for t, _ in say], [{} if not k else {b: tuple(.72 * x for x in v) for b, v in looks['Face_' + k].items()} for _, k in say])
     g.put(ci, col, S, 92)
     for i, flat in ((ni, (128, 128, 255)), (G['textures'][G['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture']['index']]['source'], (255, 130, 0))):
         a = g.picture(i); k = a.shape[0] / S; a = a.copy(); a[int(oy * k):int((oy + U) * k) + 1, int(ox * k):int((ox + 4 * U) * k) + 1] = flat

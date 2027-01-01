@@ -20,6 +20,15 @@ describe('the visitors on trial in Port Sterling', () => {
     for (const name of ['dock-worker', 'harbor-dog', 'harbor-cannon']) expect(readFileSync(`examples/public/assets/visitors/${name}.glb`).length).toBeLessThan(3_000_000);
   });
 
+  it('have every move they are asked for', () => {
+    const asked = readFileSync('examples/curbside-city/visitors.ts', 'utf8').match(/worker\.(?:play|look)\([^)]*\)/g)!.join(' ').match(/'(\w+)'/g)!.map((m) => m.slice(1, -1));
+    const file = readFileSync('examples/public/assets/visitors/dock-worker.glb'), model = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()), names = model.animations.map((a: { name: string }) => a.name);
+    expect(asked).toContain('Face_Talk');
+    for (const move of asked) expect(names).toContain(move);
+    // a face that moves by bones: no second vertex layout, so no new shaders
+    for (const mesh of model.meshes) for (const part of mesh.primitives) expect(part.targets).toBeUndefined();
+  });
+
   it('draw a thing of many pieces at once, each where it was', () => {
     const all = new Group(), look = new MeshStandardMaterial();
     for (const x of [0, 2, 5]) { const m = new Mesh(new BoxGeometry(), look); m.position.x = x; all.add(m); }
