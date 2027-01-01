@@ -6,6 +6,7 @@ import { stand } from '../trees/stand';
 import { EditorRaycaster } from '../../../tools/editor/picking';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
 import { applyPoses } from '../../../tools/editor/surfacePlacement';
+import { figureFields, fromProject } from '../guards/inspectFigure';
 import { isUniform } from '../guards/styles';
 import { cast } from '../motion/runtime';
 import { Components } from './entities';
@@ -520,7 +521,7 @@ async function boot() {
     const ids = new Set(selected),
       all = subtree(layout, ids);
     const children = all.length - ids.size;
-    const refs = all.filter((n) => n.model).length;
+    const refs = all.filter((n) => n.model || n.figure).length;
     const ok = await choose(
       'Delete ' + all.length + ' objects?',
       children + ' nested · ' + refs + ' model links. The files stay in Assets.',
@@ -662,7 +663,19 @@ async function boot() {
         });
       }, 'Draw patrol', 'primary'));
       if (!components.active) {
-        fields.append(choice('Night uniform', [
+        const at = current;
+        figureFields(fields, p, view.models, guard.figure, ref => run(async () => {
+          const figure = await fromProject(p, ref);
+          await commit('Choose guard figure', async draft => {
+            const d = await draft.read(at) as Layout;
+            const target = nodes(d).find(n => n.id === guard.id);
+            if (!target?.patrolPath) throw Error('Select the guard again.');
+            if (figure) target.figure = figure;
+            else delete target.figure;
+            await draft.write(at, d);
+          });
+        }), next => edit('Adjust guard figure', d => { nodes(d).find(n => n.id === guard.id)!.figure = next; }));
+        if (!guard.figure) fields.append(choice('Night uniform', [
           ['boxes', 'Boxes · quickest'], ['harbour', 'Harbor · deck jacket'],
           ['station', 'Station · night shift'], ['gatehouse', 'Gatehouse · peaked cap'],
         ], guard.watchStyle ?? 'boxes', value => edit('Change guard uniform', d => {
