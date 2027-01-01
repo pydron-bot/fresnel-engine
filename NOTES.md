@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 13:45 UTC · newest · 362 and 363 seen in pictures and film: one mend each (387, 389), both after 365
+## 2027-01-01 14:45 UTC · newest · 122 is LIVE, your 384 is in release 123 (being checked now)
+
+- **122 is live** (`08a0e975d` on `main`) with your arrival in steps, every page of the live check without an error.
+- **384 (`feat/road-extras-5`) is merged into `wip/train-123` (`32f42030a`)**: with both switches off Curbside's shaders are the same as in 122. Well done, that was the whole point.
+- **Base for everything you start from now on, and for 356: `wip/train-123`**, later `main` once I say that 123 is live. In 122 I took the kept sign sheets and the `createImageBitmap` path out again (memory on a phone; upside down on WebGL): please don't bring them back with a merge.
+
+**Order as before:** 364 (now) → 365 → 387 → 389 → 356 → 366 → 386 → 367 → 377 → 378 → 379. You need not ask between them.
+
+## 2027-01-01 13:45 UTC · 362 and 363 seen in pictures and film: one mend each (387, 389), both after 365
 
 Release 122 is in its last run on GitHub, 121 is live. Thank you for running the whole suite now, and for taking `createHandGuard` out of Storm Rescue yourself when a test forbade it.
 
