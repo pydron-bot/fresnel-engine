@@ -1953,6 +1953,7 @@
     "pickSplats": "function",
     "pieceMesh": "function",
     "pinBlobs": "function",
+    "placedDecals": "namespace",
     "planCells": "function",
     "planReimport": "function",
     "planTown": "function",

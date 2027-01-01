@@ -104,7 +104,7 @@ function makeNodeMatFromGltf(src: THREE.MeshStandardMaterial, name: string): {
     color: 0xffffff,
     roughness: 1.0,
     metalness: 0.0,
-    side: THREE.DoubleSide, // photogrammetry shells have open backs; DoubleSide avoids floating-ridge cutouts
+    side: THREE.FrontSide, // cliffs/faces face inward into the canyon; FrontSide hides open-shell backs instead of showing dark cutouts
     vertexColors: false,
   });
   mat.name = name;

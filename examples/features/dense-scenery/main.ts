@@ -673,10 +673,10 @@ function buildScene(kind: SceneKind): void {
     lo.name = 'dense-gorge-regular-budget';
 
     const rand = mulberry32(3230);
-    const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
+    const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), scl = new THREE.Vector3();
     const mk = (x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy: number, sz: number) => {
       const m = new THREE.Matrix4();
-      pos.set(x, y, z); q.setFromEuler(e.set(rx, ry, rz)); scl.set(sx, sy, sz);
+      pos.set(x, y, z); q.setFromEuler(e.set(rx, ry, rz, 'YXZ')); scl.set(sx, sy, sz);
       m.compose(pos, q, scl);
       return m;
     };
@@ -687,9 +687,12 @@ function buildScene(kind: SceneKind): void {
       const side = i % 2 === 0 ? -1 : 1;
       const z = -96 + (i / Math.max(1, nCliffs - 1)) * 192 + (rand() - 0.5) * 6;
       const hw = gorgeHalfWidth(z);
-      const x = gorgeCenterX(z) + side * (hw + 3.0 + rand() * 8.0);
+      // Seat open-backed photogrammetry cliff shells deep in the canyon wall, front +Z facing inward, leaning back (-rx).
+      const x = gorgeCenterX(z) + side * (hw + 8.5 + rand() * 5.0);
       const sc = 0.85 + rand() * 0.72;
-      cliffMats.push(mk(x, gorgeHeightAt(x, z) - 4.2 * sc, z, (rand() - 0.5) * 0.12, rand() * Math.PI * 2, (rand() - 0.5) * 0.12, sc, sc * (0.9 + rand() * 0.45), sc * (0.9 + rand() * 0.3)));
+      const inwardYaw = (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (rand() - 0.5) * 0.3;
+      const seatY = Math.min(gorgeHeightAt(x, z), gorgeHeightAt(x - side * 4.5 * sc, z)) - 2.2 * sc;
+      cliffMats.push(mk(x, seatY, z, -0.18 + (rand() - 0.5) * 0.06, inwardYaw, (rand() - 0.5) * 0.08, sc, sc * (0.95 + rand() * 0.45), sc * (0.9 + rand() * 0.25)));
     }
 
     const boulderMats: THREE.Matrix4[] = [];
@@ -709,15 +712,17 @@ function buildScene(kind: SceneKind): void {
 
     const faceMats: THREE.Matrix4[] = [];
     // Hero close-up rock-face ledge directly behind the close-up boulder for silhouette + normal-map comparison!
-    faceMats.push(mk(hcx + 5.8, gorgeHeightAt(hcx + 5.8, hz - 3.5) - 1.1, hz - 3.5, 0.06, -1.2, 0.02, 1.15, 1.05, 1.0));
+    faceMats.push(mk(hcx + 5.8, gorgeHeightAt(hcx + 5.8, hz - 3.5) - 1.5, hz - 3.5, -0.1, -1.2, 0.02, 1.15, 1.05, 1.0));
     const nFaces = phone ? 18 : 43;
     for (let i = 0; i < nFaces; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const z = -94 + rand() * 188;
       const hw = gorgeHalfWidth(z);
-      const x = gorgeCenterX(z) + side * (hw * 0.72 + rand() * 7.5);
+      const x = gorgeCenterX(z) + side * (hw * 0.94 + rand() * 5.8);
       const sc = 0.62 + rand() * 0.9;
-      faceMats.push(mk(x, gorgeHeightAt(x, z) - 1.4 * sc, z, (rand() - 0.5) * 0.22, rand() * Math.PI * 2, (rand() - 0.5) * 0.18, sc * (0.9 + rand() * 0.3), sc * (0.85 + rand() * 0.4), sc));
+      const inwardYaw = (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (rand() - 0.5) * 0.35;
+      const seatY = Math.min(gorgeHeightAt(x, z), gorgeHeightAt(x - side * 2.6 * sc, z)) - 1.1 * sc;
+      faceMats.push(mk(x, seatY, z, -0.18 + (rand() - 0.5) * 0.08, inwardYaw, (rand() - 0.5) * 0.08, sc * (0.9 + rand() * 0.3), sc * (0.9 + rand() * 0.4), sc));
     }
 
     // Desktop Meshlet path uses FULL-density Poly Haven scans; Phone uses the UV/normal-preserved reduced twins!

@@ -236,6 +236,7 @@ export default defineConfig({
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
         featStreetMinds: resolve(__dirname, 'examples/features/street-minds/index.html'),
         featDecals: resolve(__dirname, 'examples/features/decals/index.html'),
+        featBurning: resolve(__dirname, 'examples/features/burning/index.html'),
         featGameFeel: resolve(__dirname, 'examples/features/game-feel/index.html'),
         featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
         featCloth: resolve(__dirname, 'examples/features/cloth/index.html'),

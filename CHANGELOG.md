@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (graphics train for 119 — `feat/engine-train-gpu-5`)
+
+- **Placed lit decals (`src/experimental/decals/`, `placedDecals`):** persistent surface-wrapping mesh-cut decals (corners, curbs, uneven ground) in 1 draw call per atlas with normal/roughness/wear/wetness/distance fade, shared v1 JSON schema (`docs/roadmap/decals.md`), `examples/features/decals/`, and Port Sterling `?decals=1` trial (strictly off by default, drop-in slot ready for Studio Job 326's real atlas).
+- **Burning sheet (`src/experimental/burning/`, `examples/features/burning/`):** neutral-lamp char/brown/ember/hole redo using engine `sfxlab/burning-128|256.webp` fire flipbooks along active blocks, matte glowing-rim scraps, weak local firelight, and shadow-acne fix.
+- **Game feel courtyard (`examples/features/game-feel/`):** playable 9-trick course exercising `src/experimental/gameFeel` unchanged with ON/OFF switches, slow-mo `T`, reduced motion support, touch/keyboard/gamepad.
+- **Dense scenery (`examples/features/dense-scenery/`):** 3 CC0 Poly Haven photogrammetry rock/cliff scans (`10.71 MB`, loaded only on that page) with fair `meshopt` normal-mapped reduced twins; cliff backs sunk/turned toward the canyon floor; stays `unlisted: true` in `catalog.ts`.
+- **Lean road shader & safe boot pacing (Job 313):** hoisted noise/UV terms (`breachScars.ts`, `islandPaving.ts`, `roadSurfaceDetail.ts`), `Promise.race` 1 s timeout in `gamePipeline.ts`, and `RoadShaders.begin` waits only when `GpuLag.behind > 250 ms`.
+- **Curbside normal maps trial (`?normalMaps=1`, Job 324):** kept strictly off by default (zero bytes/shader nodes when off, guarded by `tests/normalMapsOff.test.ts`); optional local-space clearcoat micro-normal in `carFinish.ts`.
+- **Real GPU memory measurement (Job 315):** `docs/roadmap/graphics-memory.md` and `docs/benchmarks/j315-graphics-memory.csv` (zero leaked WebGPU resources across 2 full town rounds; flagged triple-allocated `PMREM.cubeUv` `24 MiB`).
+
 ## 9.0.0-rc.118
 
 ### three.js r188, eight pages to try, and quality levels side by side

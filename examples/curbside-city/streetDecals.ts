@@ -4,8 +4,20 @@
  * Probes the real road, stepped curbs, and roadside walls around the spawn street so every decal wraps flush.
  */
 import * as T from 'three/webgpu';
-import { PlacedDecalSet, type PlacedDecalSpec, type PlacedDecalStats } from '../../src/experimental/decals';
+import { PlacedDecalSet, type PlacedDecalAtlas, type PlacedDecalSpec, type PlacedDecalStats } from '../../src/experimental/decals';
 import { buildStreetDecalTextures, STREET_DECAL_ATLAS } from '../features/decals/atlas';
+
+/**
+ * Drop-in slot for Studio Job 326's real painted street-decal atlas (replacing the procedural stand-ins).
+ * Supply `atlas` matching `docs/roadmap/decals.md` v1 schema alongside loaded textures.
+ */
+export interface StreetDecalAtlasPack {
+  readonly atlas: PlacedDecalAtlas;
+  readonly albedo: T.Texture;
+  readonly normal?: T.Texture | null;
+  readonly roughness?: T.Texture | null;
+  dispose?(): void;
+}
 
 export interface SterlingDecalTrial {
   setWetness(w: number): void;
@@ -19,12 +31,14 @@ export function installSterlingDecalTrial(
   originX: number,
   originZ: number,
   yaw: number,
+  overrideAtlas?: StreetDecalAtlasPack,
 ): SterlingDecalTrial {
-  const atlasTex = buildStreetDecalTextures();
-  const decalSet = new PlacedDecalSet(STREET_DECAL_ATLAS, {
-    albedo: atlasTex.albedo,
-    normal: atlasTex.normal,
-    roughness: atlasTex.roughness,
+  const ownAtlas = overrideAtlas ? null : buildStreetDecalTextures();
+  const activeAtlas = overrideAtlas ? overrideAtlas.atlas : STREET_DECAL_ATLAS;
+  const decalSet = new PlacedDecalSet(activeAtlas, {
+    albedo: overrideAtlas ? overrideAtlas.albedo : ownAtlas!.albedo,
+    normal: overrideAtlas ? (overrideAtlas.normal ?? null) : ownAtlas!.normal,
+    roughness: overrideAtlas ? (overrideAtlas.roughness ?? null) : ownAtlas!.roughness,
   });
 
   // Collect static meshes eligible for decal wrapping (skip moving vehicles/peds/water/sky/foliage).
@@ -162,7 +176,7 @@ export function installSterlingDecalTrial(
     }
   }
 
-  decalSet.loadJSON({ version: 1, atlas: STREET_DECAL_ATLAS, decals: specs }, staticTargets);
+  decalSet.loadJSON({ version: 1, atlas: activeAtlas, decals: specs }, staticTargets);
   scene.add(decalSet.mesh);
   console.info('[Curbside] Port Sterling decals trial:', decalSet.stats());
 
@@ -174,7 +188,8 @@ export function installSterlingDecalTrial(
     dispose: () => {
       decalSet.mesh.removeFromParent();
       decalSet.dispose();
-      atlasTex.dispose();
+      if (ownAtlas) ownAtlas.dispose();
+      else overrideAtlas?.dispose?.();
     },
   };
 }
