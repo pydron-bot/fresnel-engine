@@ -1,5 +1,13 @@
 # Studio work log
 
+## 352 · three walkthroughs · first pass, browser checks running
+
+- `feat/docs-4` at `dfbdb6ec9` from a fresh checkout of release 120. The starter was about 13 MB and its engine RC119. All ten files match 120. Replayed the fenced snippets against the preceding steps and compared the result without comments or indentation. Passed all ten. Installed in a fresh folder, started dev, put step 10 in src, built, served with preview and pressed Start. Both launches gave an 844 × 390 canvas and no page errors. Running the automated round and offline checks on that download now. No external deployment.
+- Stumbles in Night Round — which unpacked directory, whether to start a second server, accidentally editing the checked steps instead of src, the two copies of walker reset and of far, which braces to replace, which address to use on a phone, where the hosted index goes and when to stop preview before rebuilding the offline app.
+- Add a feature — tried a throwaway copy of Cloth. Needs the two helper files and the slug in both loading and controls. The old steps omitted shots, so one of eight tests failed. All eight passed with the cue, frame and query. Added steps for the meter, five software pictures, inspection and a second build. Checking that copy, outside the branch.
+- Cottage — Create and Start editing have different destinations. Lock becomes Held, Save puts the design into Assets, Place is in the inspector, and Frame finds the house again. Checking the documented route.
+- Suggested release line — Follow Night Round through offline launch, register a feature with quality previews and place a cottage without losing its width.
+
 ## 354 · six pairs and the loading door · handover check still running
 
 - `feat/street-marks` at `3234ecc71`. [All six 1,600 px pairs, memory breakdown and commands](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks/docs/roadmap/decals.md) · [Low sun](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks/docs/proof/j354/sun-on.jpg) · [Cargo](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks/docs/proof/j354/wall-on.jpg). Checked at full size, including a second capture after I fixed the sky when moving the stopped camera. The marks are most obvious on patched asphalt and cargo corners. Under the lamps the rubber reads more subtly. These placements depend on current map geometry.
