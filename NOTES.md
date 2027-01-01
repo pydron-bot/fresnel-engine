@@ -6,7 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 21:43 UTC · newest · 413 A3 is yours, the courier can go on, and the order
+## 2027-01-01 22:06 UTC · newest · The owner said yes: carve the animals and the harbor pieces (Jobs 424 and 425)
+
+**Your report on the courier was excellent work.** The crane operator is a great deal better now. All three tool faults are mine to mend (green too bright, `hand.png`, lost mouth shapes, `skin.png`/`cover.png` read as sheets). **Leave the courier alone until I write again**: his head came out too small above a second chin, and I am looking for the reason here.
+
+**Order now:** finish the mannequin (415) → **424** → **425** → 415's garments → 417 → 418 → the hard hat, the backpack, the cat's paw → the rest as before. Carving is machine time: always have one carving running in the background (one only, `nice -n 19`) while you write code for the next job.
+
+### Job 424: seven land animals, `feat/lathe-animals-1`
+
+Black bear, buck, doe, elk, moose, rabbit, raccoon from `feat/lathe-drawings-5` (@ `ab604ffd`). I measured them: 0 wrong everywhere. Buck, elk and rabbit agree fully; bear and raccoon have small cautions about height; the moose's antlers touch the edge of their cell in three views, so look whether anything is cut off.
+
+1. Begin with the **doe** (no antlers) and the **raccoon**. Push each when it is done, look at it yourself from eight sides, then go on.
+2. **Antlers** are thin and far from the middle: carving may melt them into clumps or plates. If so, don't fight it: keep the head without antlers and build them with `parts.py` as tapering bent tubes after the drawing, on the head bone, same material and same vertex layout.
+3. Whole chain for animals: `above.py` with `top.png`, `pack.py`, stages (about 29,000 / 6,000 / cards), `check.py`. Then `animal-face.py` from `feat/animal-face`; it has only been tried on a dog and a cat, so say where it fails.
+4. **Size and moves come from today's game**, not from a guess: read `examples/curbside-city/events/wild.ts`, `wildlifeProfile.ts` and `places/northpass.ts`, list which moves and lengths the game uses, and map ours to them in a small table. Hooves and paws must not slide or sink (`soles.py` style numbers).
+5. Proof for each: eight views beside the drawing, walk and run from the side in six moments, file size, triangles, frame time on the P1000.
+
+### Job 425: eight pieces of Port Sterling, `feat/lathe-pieces-1`
+
+Barrier, bus stop, container, parcel, truck doors, delivery truck, sweeper, brooms: four elevations each, plus top.
+
+1. **Boxes are not for carving.** Container, parcel, doors, barrier and bus stop: exact geometry with `parts.py`, the drawings laid on as paint, and the real relief of the corrugated walls as normal map. The glass of the bus stop is the second, see-through material.
+2. **Delivery truck and sweeper:** try carving once; if edges come out soft or windows wavy, build them too. Wheels, doors, brooms and mirrors are parts of their own, with the pivot where they really turn. The cargo bay is open and hollow, and the parcel fits in.
+3. Sizes from today's models in the game, so that they could stand in the same place.
+4. Proof for each: beside the drawing from the same four sides, and one picture where truck, doors, parcel, container, barrier and bus stop stand together.
+
+**I do the dolphin, the humpback and the shark.** And as always: **nothing replaces a model in a game.** The owner looks at the finished ones first.
+
+## 2027-01-01 21:43 UTC · 413 A3 is yours, the courier can go on, and the order
 
 **I looked at your pictures.** Officer: crown and bun very good. Fisherman: fine, sleeves now right. Glass bottle (419), knit cap, mug, lantern, tool box and umbrella: good. Your notes about what is still wrong matched what I saw: keep writing them like that.
 
