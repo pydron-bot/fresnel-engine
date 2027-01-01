@@ -35,10 +35,11 @@ export function specularAaRoughness(rough: N, worldN: N, mode: N = float(2)): N 
   return applySpecularAa(rough, worldN, mode);
 }
 
-/** Uniform handles of a {@link silhouetteRimFeature} (change colour / strength live). */
+/** Uniform handles of a {@link silhouetteRimFeature} (change colour, strength and exponent live). */
 export interface SilhouetteRim {
   readonly feature: Feature;
   readonly color: THREE.UniformNode<'color', THREE.Color>;
+  readonly exponent: THREE.UniformNode<'float', number>;
   readonly strength: THREE.UniformNode<'float', number>;
 }
 
@@ -46,22 +47,28 @@ export interface SilhouetteRim {
 export const SILHOUETTE_RIM_ID = 'silhouette-rim';
 
 /**
- * View-dependent Fresnel silhouette rim (`rimColor · (1 − N·V)³ · strength`) added to the emissive slot, for
+ * View-dependent Fresnel silhouette rim (`rimColor · (1 − N·V)^exponent · strength`) added to the emissive slot, for
  * night / combat figure-ground readability. Add it with `fx(material).add(rim.feature)`.
  */
-export function silhouetteRimFeature(rimColor: THREE.ColorRepresentation, strength = 0.42): SilhouetteRim {
+export function silhouetteRimFeature(rimColor: THREE.ColorRepresentation, strength = 0.42, exponent = 3): SilhouetteRim {
   const color = uniform(new THREE.Color(rimColor));
   const uStrength = uniform(strength);
+  const uExponent = uniform(exponent);
   const feature: Feature = {
     id: SILHOUETTE_RIM_ID,
     slots: {
       emissive: (prev) => {
         const ndv = clamp(dot(normalView, positionViewDirection), 0, 1);
-        return prev.add(color.mul(pow(max(float(1).sub(ndv), 0.0001), 3.0)).mul(uStrength));
+        return prev.add(color.mul(pow(max(float(1).sub(ndv), 0.0001), uExponent)).mul(uStrength));
       },
     },
   };
-  return { feature, color: color as unknown as SilhouetteRim['color'], strength: uStrength as unknown as SilhouetteRim['strength'] };
+  return {
+    feature,
+    color: color as unknown as SilhouetteRim['color'],
+    strength: uStrength as unknown as SilhouetteRim['strength'],
+    exponent: uExponent as unknown as SilhouetteRim['exponent'],
+  };
 }
 
 /** Feature id used by {@link footprintSpecularAaFeature}. */

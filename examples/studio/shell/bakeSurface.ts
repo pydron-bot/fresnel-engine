@@ -71,6 +71,7 @@ export async function bakeSurface(
     return {
       part: c.part,
       recipe: c.recipe,
+      ...(c.rim ? { rim: { ...c.rim } } : {}),
       layers: { ...c.layers },
       ...(c.years ? { years: c.years } : {}),
       baked: kind,

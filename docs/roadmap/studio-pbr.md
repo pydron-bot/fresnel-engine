@@ -30,6 +30,8 @@ Select a box or an imported model. Open **Inspect → Material shelf** in a scen
 
 All maps except color use linear data. For extra control, **More** includes coat roughness, sheen, transmission, thickness in meters, index of refraction, iridescence, anisotropy and light depth in millimeters. Transmission can add a separate rendering pass. Light depth applies the shelf's subsurface scattering. A plain material with default index 1.5 and all physical effects off uses a standard material. Zero normal strength, occlusion strength, relief or glow avoids loading that dedicated map.
 
+To keep a silhouette visible in shadow, try [Rim light](studio-material-shelf.md#rim-light) under **Edit a copy**. Start with a low strength and compare the same surface at noon and at night.
+
 ## Scale and storage
 
 A box or a model with missing or collapsed UVs uses the shelf's world-space projection. A model with UVs keeps its layout. Studio estimates a repeat from the mesh area relative to the area of its UV triangles, then accounts for uniform scale. Stretched UV islands or nonuniform object scaling can still stretch a texture. For a moving object use a model with good UVs to keep the pattern attached.

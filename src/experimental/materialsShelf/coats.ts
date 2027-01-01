@@ -8,6 +8,8 @@ export interface Coat {
   recipe: string;
   layers: MaterialLayerSettings;
   finish?: Finish;
+  /** View-dependent edge light on the completed surface, after blending. Absent when disabled. */
+  rim?: { color: string; strength: number; exponent: number };
   stack?: Stratum[];
   years?: number;
   baked?: 'box' | 'uv';
@@ -32,6 +34,13 @@ export function canonicalCoats(value: unknown): Coat[] {
         throw Error('Invalid material age');
       if (c.baked !== undefined && (!['box', 'uv'].includes(c.baked) || !c.finish?.images?.color))
         throw Error('Invalid baked material');
+      const rim = c.rim;
+      if (rim !== undefined && (
+        !rim || typeof rim !== 'object' || Array.isArray(rim) || Object.keys(rim).length !== 3 ||
+        typeof rim.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(rim.color) ||
+        !Number.isFinite(rim.strength) || rim.strength < 0 || rim.strength > 4 ||
+        !Number.isFinite(rim.exponent) || rim.exponent < 0.5 || rim.exponent > 10
+      )) throw Error('Invalid rim light');
       const stack = c.stack === undefined ? [] : canonicalStack(c.stack);
       const { id } = getMaterialRecipe(c.recipe);
       const layers = { ...DEFAULT_LAYER_SETTINGS };
@@ -41,6 +50,7 @@ export function canonicalCoats(value: unknown): Coat[] {
         Object.keys(c).length !==
           3 +
             Number(c.finish !== undefined) +
+            Number(rim !== undefined) +
             Number(c.original !== undefined) +
             Number(c.stack !== undefined) +
             Number(c.years !== undefined) +
@@ -67,6 +77,7 @@ export function canonicalCoats(value: unknown): Coat[] {
         part: c.part,
         ...(c.original?.length ? { original: [...c.original].sort() } : {}),
         recipe: id,
+        ...(rim ? { rim: { color: rim.color.toLowerCase(), strength: rim.strength, exponent: rim.exponent } } : {}),
         ...(stack.length ? { stack } : {}),
         ...(c.years ? { years: c.years } : {}),
         ...(c.baked ? { baked: c.baked } : {}),
