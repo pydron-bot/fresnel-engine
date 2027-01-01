@@ -1,11 +1,11 @@
 /**
- * Feature page: Very dense scenery — Rocky Gorge (`8.1M` triangles) driven by native
+ * Feature page: Very dense scenery — Rocky Gorge driven by native
  * three.js r188 GPU-driven `MeshletDrawingPipeline` (Jobs 263 & 298).
  *
  * URL params:
  *  - `?scene=gorge|forest|rocks` (default: `gorge`)
  *  - `?mode=regular|meshlets|dag|clusters` (default: `meshlets` on WebGPU desktop, `regular` on WebGL 2 / phone)
- *  - `?view=path|ground|overhead|closeup` (default: `path`)
+ *  - `?view=path|ground|overhead|closeup` (gorge starts on the ground)
  *  - `?clusters=1` (shortcut to cluster-color view)
  *  - `?error=1` (`lodThreshold` in pixels, default `1.0`)
  *  - `?occ=0|1` (HZB occlusion culling, default `1`)
@@ -13,14 +13,14 @@
  *  - `?backend=webgl`
  */
 import * as THREE from 'three/webgpu';
-import { cos, float, floor, fract, mix, normalWorld, positionWorld, sin, smoothstep, vec2, vec3 } from 'three/tsl';
+import { cos, float, floor, fract, mix, normalWorld, positionWorld, sin, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { createLab } from '../shell';
 import { measuring, meter } from '../compare/measure';
 import { STAGE, startLoading } from '../loading';
-import { loadRockScans, type RockScanPack } from './scans';
+import { loadRockScans } from './scans';
 
 type SceneKind = 'gorge' | 'forest' | 'rocks';
 type DrawMode = 'regular' | 'meshlets' | 'dag' | 'clusters';
@@ -34,7 +34,7 @@ const tier = tierFromUrlOrDevice();
 const phone = tier === 'phone';
 const rawScene = (params.get('scene') ?? 'gorge').toLowerCase();
 const initialScene: SceneKind = rawScene === 'forest' || rawScene === 'rocks' ? rawScene : 'gorge';
-const rawView = (params.get('view') ?? 'path').toLowerCase();
+const rawView = (params.get('view') ?? (initialScene === 'gorge' ? 'ground' : 'path')).toLowerCase();
 const initialView: CamView =
   rawView === 'ground' || rawView === 'overhead' || rawView === 'closeup' ? rawView : 'path';
 const initErr = Number(params.get('error') ?? '1');
@@ -94,7 +94,7 @@ async function ensureMeshletPipeline(dag: boolean) {
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xc9d7e4);
-scene.fog = new THREE.FogExp2(0xd2c4b0, 0.0046);
+scene.fog = new THREE.FogExp2(0xf2d4b3, 0.0105);
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / Math.max(1, innerHeight), 0.25, 480);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -107,13 +107,13 @@ controls.maxPolarAngle = Math.PI * 0.56;
   const skyGeo = new THREE.SphereGeometry(360, 32, 16);
   const pos = skyGeo.attributes.position as THREE.BufferAttribute;
   const cols = new Float32Array(pos.count * 3);
-  const zenith = new THREE.Color(0x416fa6);
-  const horizon = new THREE.Color(0xe6cfb2);
+  const zenith = new THREE.Color(0x1f5589);
+  const horizon = new THREE.Color(0xffdeac);
   const ground = new THREE.Color(0x6e5d4b);
   const tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const h = THREE.MathUtils.clamp(pos.getY(i) / 360, -1, 1);
-    if (h >= 0) tmp.copy(horizon).lerp(zenith, Math.pow(h, 0.55));
+    if (h >= 0) tmp.copy(horizon).lerp(zenith, Math.pow(h, 0.37));
     else tmp.copy(horizon).lerp(ground, Math.min(1, -h * 3));
     cols[i * 3] = tmp.r;
     cols[i * 3 + 1] = tmp.g;
@@ -126,20 +126,20 @@ controls.maxPolarAngle = Math.PI * 0.56;
 }
 
 // Golden-hour sun raking obliquely across the canyon walls so every strata ledge, crack & block casts crisp shadows.
-scene.add(new THREE.HemisphereLight(0xd8ebff, 0xaf8c66, 1.05));
-const sun = new THREE.DirectionalLight(0xffe7c0, 3.65);
-sun.position.set(68, 56, 74);
+scene.add(new THREE.HemisphereLight(0x9ac6ff, 0xf0ab72, 1.18));
+const sun = new THREE.DirectionalLight(0xffcb86, 4.85);
+sun.position.set(24, 32, 94);
 sun.castShadow = true;
 sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048);
 sun.shadow.camera.near = 8;
 sun.shadow.camera.far = 260;
-const span = 104;
+const span = 86;
 sun.shadow.camera.left = -span;
 sun.shadow.camera.right = span;
 sun.shadow.camera.top = span;
 sun.shadow.camera.bottom = -span;
 sun.shadow.bias = -0.00035;
-sun.shadow.normalBias = 0.025;
+sun.shadow.normalBias = 0.055;
 scene.add(sun);
 
 // Winding rocky gorge centerline & terrain elevation shared by every asset layer.
@@ -157,12 +157,14 @@ function gorgeHeightAt(x: number, z: number): number {
   const hw = gorgeHalfWidth(z);
   // Subtle dry stream bed ripple/braided sandbar floor inside [-hw, +hw].
   const bedRipple =
-    Math.sin(x * 0.45 + z * 0.14) * 0.16 +
-    Math.cos(z * 0.28 - x * 0.22) * 0.12 +
-    Math.sin(z * 0.08) * 0.35;
-  const wallT = THREE.MathUtils.smoothstep(dx, hw * 0.58, hw + 28.0);
+    Math.sin(x * 0.45 + z * 0.14) * 0.16 + Math.cos(z * 0.28 - x * 0.22) * 0.12 + Math.sin(z * 0.08) * 0.35;
+  // In the scan scene the terrain backs the open cliff shells, leaving their faces exposed.
+  const cliff = currentScene === 'gorge' && scanPack;
+  const wallT = cliff
+    ? THREE.MathUtils.smoothstep(dx, hw - 3, hw + 5)
+    : THREE.MathUtils.smoothstep(dx, hw * 0.58, hw + 28.0);
   // Terraced canyon strata steps along the rise.
-  const rawRise = Math.pow(wallT, 1.38) * 24.5;
+  const rawRise = Math.pow(wallT, 1.38) * (cliff ? 8.1 + 1.6 * Math.sin(z * 0.15 + x * 0.17) : 24.5);
   const terrace = Math.sin(rawRise * 0.85) * 0.65 * wallT;
   const gully = Math.sin(z * 0.19 + Math.sin(x * 0.11) * 1.4) * 1.8 * wallT;
   const streamTrench = THREE.MathUtils.smoothstep(dx, 0, hw * 0.72) * 0.85;
@@ -202,35 +204,9 @@ function buildGorgeTerrain(): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(170, 260, segX, segZ);
   geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position as THREE.BufferAttribute;
-  const cols = new Float32Array(p.count * 3);
-  const cSand = new THREE.Color(0xc2b093);
-  const cPebble = new THREE.Color(0x9a8f7c);
-  const cSilt = new THREE.Color(0x6d6150);
-  const cRock = new THREE.Color(0x886c53);
-  const cSlate = new THREE.Color(0x5d5852);
-  const cRim = new THREE.Color(0x6b6c4a);
-  const tmp = new THREE.Color();
-
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const z = p.getZ(i);
-    const y = gorgeHeightAt(x, z);
-    p.setY(i, y);
-
-    const dx = Math.abs(x - gorgeCenterX(z));
-    const hw = gorgeHalfWidth(z);
-    const bed = 1 - THREE.MathUtils.smoothstep(dx, hw * 0.35, hw * 0.92);
-    const n = 0.5 + 0.5 * fbm3(x * 0.12, y * 0.25, z * 0.12);
-    const strataBand = 0.5 + 0.5 * Math.sin(y * 1.45 + Math.sin(z * 0.08) * 1.2);
-    tmp.copy(cRock).lerp(cSlate, strataBand * 0.55 + n * 0.2);
-    tmp.lerp(cSilt, THREE.MathUtils.smoothstep(dx, hw * 0.65, hw + 5) * (1 - THREE.MathUtils.smoothstep(y, 4, 14)) * 0.65);
-    tmp.lerp(bed > 0.01 ? cSand.clone().lerp(cPebble, n * 0.65) : tmp, bed);
-    tmp.lerp(cRim, THREE.MathUtils.smoothstep(y, 18.5, 25.0) * 0.55);
-    cols[i * 3] = tmp.r;
-    cols[i * 3 + 1] = tmp.g;
-    cols[i * 3 + 2] = tmp.b;
+    p.setY(i, gorgeHeightAt(p.getX(i), p.getZ(i)));
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
   // Organic dry desert sand, silt & pebble floor (zero atlas seam rectangles, palette-matched to Namaqualand scans).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -256,13 +232,27 @@ function buildGorgeTerrain(): THREE.Mesh {
   const nFine = v2(wz.mul(1.8));
   const nGrit = v2(wz.mul(7.5));
   const blend = nMacro.mul(0.45).add(nMid.mul(0.32)).add(nFine.mul(0.23));
-  const drySand = mix(vec3(0.24, 0.17, 0.11), vec3(0.40, 0.30, 0.21), blend);
-  const darkBank = mix(vec3(0.14, 0.10, 0.07), vec3(0.26, 0.19, 0.13), nMid.mul(0.6).add(nFine.mul(0.4)));
-  const slopeRock = smoothstep(float(0.95), float(0.70), normalWorld.y);
+  const drySand = mix(vec3(0.24, 0.17, 0.11), vec3(0.4, 0.3, 0.21), blend);
+  const darkBank = mix(vec3(0.14, 0.1, 0.07), vec3(0.26, 0.19, 0.13), nMid.mul(0.6).add(nFine.mul(0.4)));
+  const slopeRock = smoothstep(float(0.95), float(0.7), normalWorld.y);
   const highBank = smoothstep(float(2.0), float(9.0), positionWorld.y);
   const tone = mix(drySand, darkBank, slopeRock.mul(0.75).add(highBank.mul(0.35)).clamp(0, 1));
   mat.colorNode = tone.mul(nGrit.mul(0.22).add(0.89));
   mat.roughnessNode = mix(float(0.96), float(0.86), nFine);
+  if (currentScene === 'gorge' && gravel) {
+    // Lay the gravel in world metres. Patches of sand break up the repeat.
+    const uv = geo.getAttribute('uv');
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3.55, -p.getZ(i) / 3.55);
+    const [color, normal, arm] = gravel;
+    const stone = texture(color);
+    const cover = smoothstep(float(0.36), float(0.66), blend);
+    mat.colorNode = mix(tone.mul(0.62), stone.rgb.mul(vec3(1.22, 1.07, 0.96)), cover.mul(0.68).add(0.21));
+    mat.normalMap = normal;
+    mat.normalScale.set(0.6, 0.6);
+    mat.roughnessNode = texture(arm).g.mul(0.55).add(0.44);
+    mat.aoMap = arm;
+    mat.aoMapIntensity = 0.68;
+  }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'dense-gorge-terrain';
@@ -271,6 +261,7 @@ function buildGorgeTerrain(): THREE.Mesh {
 }
 
 // Smoothstep helper for sharp geological bedding steps.
+
 function stepRamp(t: number, lo: number, hi: number): number {
   const x = THREE.MathUtils.clamp((t - lo) / Math.max(1e-5, hi - lo), 0, 1);
   return x * x * (3 - 2 * x);
@@ -590,10 +581,28 @@ const rockMat = new THREE.MeshStandardNodeMaterial({ color: 0x9c8f7d, roughness:
 }
 
 await load.step('scene');
-const scanPack: RockScanPack | null = await loadRockScans(phone).catch((err) => {
-  console.warn('[dense-scenery] Rock scan load failed, using procedural fallback:', err);
-  return null;
-});
+async function loadGravel() {
+  const loader = new THREE.TextureLoader();
+  return Promise.all(
+    ['diff', 'nor_gl', 'arm'].map(async (name) => {
+      const map = await loader.loadAsync(`../../assets/dense-scenery/rocks_ground_01/rocks_ground_01_${name}_1k.jpg`);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.anisotropy = 4;
+      if (name === 'diff') map.colorSpace = THREE.SRGBColorSpace;
+      return map;
+    }),
+  );
+}
+const [gravel, scanPack] = await Promise.all([
+  loadGravel().catch((err) => {
+    console.warn('Gravel unavailable', err);
+    return null;
+  }),
+  loadRockScans(phone).catch((err) => {
+    console.warn('[dense-scenery] Rock scan load failed, using procedural fallback:', err);
+    return null;
+  }),
+]);
 
 let currentScene: SceneKind = initialScene;
 let currentView: CamView = initialView;
@@ -607,6 +616,14 @@ const ownedGeos: THREE.BufferGeometry[] = [];
 
 function clearSceneGroup(): void {
   if (activeGroup) {
+    const terrain = activeGroup.getObjectByName('dense-gorge-terrain') as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.Material
+    >;
+    terrain.material.dispose();
+    for (const group of [activeGroup, highLayer, lowLayer]) {
+      if (group) for (const obj of group.children) if (obj instanceof THREE.InstancedMesh) obj.dispose();
+    }
     scene.remove(activeGroup);
     activeGroup = null;
   }
@@ -664,68 +681,118 @@ function buildScene(kind: SceneKind): void {
     addInstanced(g, 'dense-trunks', trunkGeo, barkMat, scatterRing(phone ? 90 : 420, 5101, 6, 88, [0.9, 1.55], -0.25));
     addInstanced(g, 'dense-forest-rocks', rockGeo, rockVCMat, scatterRing(phone ? 40 : 180, 5102, 4, 84, [1.0, 2.6], 0.15));
   } else if (scanPack) {
-    // Job 323: REAL CC0 Poly Haven photogrammetry scans (~8.6M full-density tris!) set into the winding gorge
-    // at varied turns and sizes with real scanned ground. Fair `regular` side = the EXACT same 3 scans
-    // reduced with `meshopt_simplifier.simplifyWithAttributes` WITH their baked normal/albedo/ARM maps!
+    // Shared foreground. Phone omits some of the background instances.
     const hi = new THREE.Group();
     hi.name = 'dense-gorge-high';
     const lo = new THREE.Group();
     lo.name = 'dense-gorge-regular-budget';
 
     const rand = mulberry32(3230);
-    const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), scl = new THREE.Vector3();
-    const mk = (x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy: number, sz: number) => {
+    const q = new THREE.Quaternion(),
+      e = new THREE.Euler(0, 0, 0, 'YXZ'),
+      pos = new THREE.Vector3(),
+      scl = new THREE.Vector3();
+    const mk = (
+      x: number,
+      y: number,
+      z: number,
+      rx: number,
+      ry: number,
+      rz: number,
+      sx: number,
+      sy: number,
+      sz: number,
+    ) => {
       const m = new THREE.Matrix4();
-      pos.set(x, y, z); q.setFromEuler(e.set(rx, ry, rz, 'YXZ')); scl.set(sx, sy, sz);
+      pos.set(x, y, z);
+      q.setFromEuler(e.set(rx, ry, rz, 'YXZ'));
+      scl.set(sx, sy, sz);
       m.compose(pos, q, scl);
       return m;
     };
 
     const cliffMats: THREE.Matrix4[] = [];
-    const nCliffs = phone ? 20 : 28;
-    for (let i = 0; i < nCliffs; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const z = -96 + (i / Math.max(1, nCliffs - 1)) * 192 + (rand() - 0.5) * 6;
-      const hw = gorgeHalfWidth(z);
-      // Seat open-backed photogrammetry cliff shells deep in the canyon wall, front +Z facing inward, leaning back (-rx).
-      const x = gorgeCenterX(z) + side * (hw + 8.5 + rand() * 5.0);
-      const sc = 0.85 + rand() * 0.72;
-      const inwardYaw = (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (rand() - 0.5) * 0.3;
-      const seatY = Math.min(gorgeHeightAt(x, z), gorgeHeightAt(x - side * 4.5 * sc, z)) - 2.2 * sc;
-      cliffMats.push(mk(x, seatY, z, -0.18 + (rand() - 0.5) * 0.06, inwardYaw, (rand() - 0.5) * 0.08, sc, sc * (0.95 + rand() * 0.45), sc * (0.9 + rand() * 0.25)));
-    }
-
     const boulderMats: THREE.Matrix4[] = [];
-    // Place hero close-up boulder cluster right beside the `closeup` camera target (z = 19.5)!
-    const hz = 19.5;
-    const hcx = gorgeCenterX(hz);
-    boulderMats.push(mk(hcx + 2.8, gorgeHeightAt(hcx + 2.8, hz) - 0.55, hz, 0.04, -0.65, -0.05, 1.05, 1.0, 1.05));
-    const nBoulders = phone ? 18 : 35;
-    for (let i = 0; i < nBoulders; i++) {
-      const side = rand() < 0.5 ? -1 : 1;
-      const z = -88 + rand() * 176;
-      const hw = gorgeHalfWidth(z);
-      const x = gorgeCenterX(z) + side * (hw * 0.36 + rand() * hw * 0.65);
-      const sc = 0.55 + Math.pow(rand(), 1.3) * 1.15;
-      boulderMats.push(mk(x, gorgeHeightAt(x, z) - 0.55 * sc, z, (rand() - 0.5) * 0.2, rand() * Math.PI * 2, (rand() - 0.5) * 0.2, sc * (0.9 + rand() * 0.25), sc * (0.78 + rand() * 0.35), sc * (0.9 + rand() * 0.25)));
-    }
-
     const faceMats: THREE.Matrix4[] = [];
-    // Hero close-up rock-face ledge directly behind the close-up boulder for silhouette + normal-map comparison!
-    faceMats.push(mk(hcx + 5.8, gorgeHeightAt(hcx + 5.8, hz - 3.5) - 1.5, hz - 3.5, -0.1, -1.2, 0.02, 1.15, 1.05, 1.0));
-    const nFaces = phone ? 18 : 43;
-    for (let i = 0; i < nFaces; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const z = -94 + rand() * 188;
-      const hw = gorgeHalfWidth(z);
-      const x = gorgeCenterX(z) + side * (hw * 0.94 + rand() * 5.8);
-      const sc = 0.62 + rand() * 0.9;
-      const inwardYaw = (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (rand() - 0.5) * 0.35;
-      const seatY = Math.min(gorgeHeightAt(x, z), gorgeHeightAt(x - side * 2.6 * sc, z)) - 1.1 * sc;
-      faceMats.push(mk(x, seatY, z, -0.18 + (rand() - 0.5) * 0.08, inwardYaw, (rand() - 0.5) * 0.08, sc * (0.9 + rand() * 0.3), sc * (0.9 + rand() * 0.4), sc));
+    // Follow the local tangent of the winding bank. Overlap the sides of each
+    // scan and tuck the rear of the shell into the shoulder of the bank.
+    const bank = (z: number, side: number) => {
+      const edge = (t: number) => gorgeCenterX(t) + side * gorgeHalfWidth(t);
+      return { x: edge(z), yaw: (-side * Math.PI) / 2 + Math.atan((edge(z + 2) - edge(z - 2)) / 4) };
+    };
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 14; i++) {
+        const z = (i - 6) * 14 + 18 + (side > 0 ? -23 : 0) + (rand() - 0.5) * 3;
+        const { x, yaw } = bank(z, side);
+        const scale = 1.01 + rand() * 0.36;
+        cliffMats.push(
+          mk(
+            x + side * (rand() * 1.5 - 0.15),
+            -0.5,
+            z,
+            -0.08,
+            yaw + (rand() - 0.5) * 0.56,
+            (rand() - 0.5) * 0.12,
+            scale,
+            scale * (0.69 + rand() * 0.65),
+            scale,
+          ),
+        );
+      }
+      for (let i = 0; i < 22; i++) {
+        const z = -96 + i * 9 + rand() * 4;
+        const { x, yaw } = bank(z, side);
+        const scale = 0.51 + rand() * 0.62;
+        faceMats.push(
+          mk(
+            x - side * (2.7 + rand() * 0.98),
+            0.13,
+            z,
+            -0.04,
+            yaw + (rand() - 0.5) * 0.68,
+            (rand() - 0.5) * 0.16,
+            scale,
+            scale * (0.78 + rand() * 0.34),
+            scale,
+          ),
+        );
+      }
     }
 
-    // Desktop Meshlet path uses FULL-density Poly Haven scans; Phone uses the UV/normal-preserved reduced twins!
+    // A tilted shelf crosses the granite at the bend. Turn its strata into
+    // the sunlight and hide the cut edges behind the two neighbouring faces.
+    cliffMats[6] = mk(gorgeCenterX(18) - 19.0, -1.7, 16.6, -0.12, 1.43, -0.16, 1.39, 1.46, 1.07);
+    faceMats[12] = mk(gorgeCenterX(18) - 13.4, -0.6, 17.8, 0.12, 1.29, -0.14, 1.71, 1.42, 1.42);
+    faceMats[10] = mk(gorgeCenterX(18) - 15.9, -0.27, 7.7, 0.16, 1.14, 0.19, 1.43, 1.89, 1.28);
+
+    // Each scan contains two boulders. Set the pair on the lower contact point
+    // so neither can hang in the air when the dry stream bed slopes away.
+    function pair(x: number, z: number, angle: number, scale: number, height: number) {
+      const dx = Math.cos(angle) * 1.64 * scale,
+        dz = -Math.sin(angle) * 1.64 * scale;
+      const y = Math.min(gorgeHeightAt(x + dx, z + dz), gorgeHeightAt(x - dx, z - dz));
+      boulderMats.push(mk(x, y - 0.12 * scale, z, 0, angle, 0, scale, height, scale));
+    }
+    const cx = gorgeCenterX(18);
+    pair(cx - 7.4, 17.4, -1.13, 1.35, 1.29);
+    pair(cx - 5.6, 12.3, 0.8, 0.72, 0.64);
+    pair(cx - 7.5, 21.8, 0.18, 0.44, 0.48);
+    for (let i = 0; i < 33; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = -86 + rand() * 172;
+      const x = gorgeCenterX(z) + side * (4.8 + rand() * 4.2);
+      const scale = 0.35 + rand() * 0.99;
+      pair(x, z, rand() * Math.PI * 2, scale, scale * (0.8 + rand() * 0.44));
+    }
+
+    // Preserve the original Phone instance budget. Keep the foreground, then
+    // choose evenly spaced shells and stones on the rest of the trail.
+    if (phone) {
+      for (let i = 27; i >= 0; --i) if ([1, 4, 10, 13].includes(i % 14)) cliffMats.splice(i, 1);
+      for (let i = 35; i >= 3; --i) if (i % 4 >= 2) boulderMats.splice(i, 1);
+      for (let i = 43; i >= 0; --i) if (i % 2 || [0, 2, 42].includes(i)) faceMats.splice(i, 1);
+    }
+
     addInstanced(hi, 'scan-cliffs-hi', phone ? scanPack.cliff.lowGeo : scanPack.cliff.highGeo, scanPack.cliff.material, cliffMats, true, 'high', false);
     addInstanced(hi, 'scan-boulders-hi', phone ? scanPack.boulders.lowGeo : scanPack.boulders.highGeo, scanPack.boulders.material, boulderMats, true, 'high', false);
     addInstanced(hi, 'scan-faces-hi', phone ? scanPack.face.lowGeo : scanPack.face.highGeo, scanPack.face.material, faceMats, true, 'high', false);
@@ -868,13 +935,20 @@ function setView(v: CamView): void {
   } else if (v === 'overhead') {
     camera.position.set(16, 68, 72);
     controls.target.set(0, 4, -8);
+  } else if (v === 'closeup' && currentScene === 'gorge' && scanPack) {
+    const x = gorgeCenterX(18);
+    camera.position.set(x - 2.4, 1.33, 22.3);
+    controls.target.set(x - 7.4, 1.55, 17.4);
   } else if (v === 'closeup') {
-    // Frame the hero fractured outcrop at z=19.5 (right beside the path) + dry gravel & sand floor!
-    const z = 19.5;
-    const cx = gorgeCenterX(z);
-    const gy = gorgeHeightAt(cx + 3.2, z);
+    const z = 19.5,
+      cx = gorgeCenterX(z),
+      gy = gorgeHeightAt(cx + 3.2, z);
     camera.position.set(cx - 2.6, gy + 1.85, z + 5.6);
     controls.target.set(cx + 2.9, gy + 1.35, z - 0.1);
+  } else if (currentScene === 'gorge' && scanPack) {
+    const x = gorgeCenterX(18);
+    camera.position.set(x + 2.5, 2.15, 25.5);
+    controls.target.set(x - 9, 4.6, 18.0);
   } else {
     const z = 54;
     const cx = gorgeCenterX(z);
@@ -920,7 +994,7 @@ const lab = createLab('dense-scenery', [
   {
     kind: 'select', id: 'scene', label: 'Scene', value: initialScene,
     options: [
-      { value: 'gorge', label: phone ? 'Rocky gorge (reduced)' : 'Rocky gorge (~8M)' },
+      { value: 'gorge', label: phone ? 'Rocky gorge (reduced)' : 'Rocky gorge' },
       { value: 'forest', label: phone ? 'Forest (reduced)' : 'Forest' },
       { value: 'rocks', label: phone ? 'Rocks (reduced)' : 'Rocks' },
     ],
@@ -962,8 +1036,8 @@ const lab = createLab('dense-scenery', [
     kind: 'select', id: 'view', label: 'Camera', value: initialView,
     options: [
       { value: 'path', label: 'Slow canyon path' },
-      { value: 'ground', label: 'Gorge overlook' },
-      { value: 'closeup', label: 'Roots & boulders' },
+      { value: 'ground', label: 'Cliff at sunset' },
+      { value: 'closeup', label: 'Boulders' },
       { value: 'overhead', label: 'Overhead' },
     ],
     onChange: (v) => { setView(v as CamView); },

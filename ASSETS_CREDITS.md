@@ -86,7 +86,9 @@ actual glTF files here, before instancing.
   - `namaqualand_cliff_01` ("Namaqualand Cliff 01", 94,369 triangles, 7,499 on Phone, by Jenelle van Heerden & Rico Cilliers) — <https://polyhaven.com/a/namaqualand_cliff_01>
   - `namaqualand_boulders_01` ("Namaqualand Boulders 01", 40,850 triangles, 3,398 on Phone, by Greg Zaal & Jenelle van Heerden) — <https://polyhaven.com/a/namaqualand_boulders_01>
   - `rock_face_01` ("Rock Face 01", 20,174 triangles, 1,600 on Phone, by Dario Barresi) — <https://polyhaven.com/a/rock_face_01>
+  - [Rocks Ground 01](https://polyhaven.com/a/rocks_ground_01) supplies the 1k gravel maps for the stream bed.
 - Files:
+  - `dense-scenery/rocks_ground_01/*`
   - `dense-scenery/namaqualand_cliff_01/*`
   - `dense-scenery/namaqualand_cliff_01/textures/*`
   - `dense-scenery/namaqualand_boulders_01/*`
