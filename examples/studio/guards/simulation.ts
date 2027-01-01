@@ -15,6 +15,7 @@ import { collisionScene } from '../../../src/experimental/hierarchy';
 import type { Item } from '../shell/document';
 
 export interface Guard {
+  uniform?: import('./styles').GuardStyle;
   patrol: [number, number][];
   sight: number;
   angle: number;
