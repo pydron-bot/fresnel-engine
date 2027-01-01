@@ -10,12 +10,31 @@ import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
 export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string; marks?: import('../decals/document').Marks; sea?: boolean; storm?: boolean; evening?: boolean };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
+export type Item = SceneNode & { patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 /** What a component scene hands to Play. A saved scene or world has none of it, whatever its file says. */
 const LIVE = ['guard', 'barrier', 'behavior', 'pickup', 'person', 'seat', 'visualOf', 'instance'] as const;
 export function saved<T extends Layout>(doc: T): T {
-  for (const n of nodes(doc)) for (const key of LIVE) delete n[key];
+  const all = nodes(doc);
+  for (const n of all) for (const key of LIVE) delete n[key];
+  // Plain scenes store only the relative stops. Never trust runtime
+  // components in a file. Rebuild the watch from bounded coordinates.
+  const guards = new Set<string>();
+  if (!('tiles' in doc)) {
+    for (const n of all) {
+      if (n.patrolPath === undefined) continue;
+      const patrol = n.patrolPath;
+      if (!n.group || n.parent !== null || !Array.isArray(patrol) || patrol.length > 16 ||
+          patrol.some(p => !Array.isArray(p) || p.length !== 2 || !p.every(v => Number.isFinite(v) && Math.abs(v) <= 40)))
+        throw Error('Use up to 16 ground stops on a top-level guard.');
+      guards.add(n.id);
+      n.guard = {
+        patrol, sight: 7, hearing: 3, speed: 1.6, angle: 100, memory: 3,
+        notice: 'watch', lost: 'return', catch: 'signal',
+      };
+    }
+    for (const n of all) if (n.parent && guards.has(n.parent)) n.visualOf = n.parent;
+  }
   return doc;
 }
 export const uid = () => crypto.randomUUID();
@@ -171,6 +190,28 @@ export function block(name: string, position: Triple, scale: Triple, color: stri
   n.surface.color = color;
   return n;
 }
+export function uniform(paint = '#207388') {
+  const parts: Item[] = [];
+  const navy = '#203752';
+  parts.push(
+    block('Jacket', [0, 1.03, 0], [.53, .65, .36], paint),
+    block('Belt', [0, .8, 0], [.56, .12, .39], navy),
+    block('Head', [0, 1.55, 0], [.39, .4, .37], '#c28560'),
+    block('Visor', [0, 1.59, .18], [.42, .13, .08], navy),
+    block('Cap', [0, 1.78, .04], [.45, .13, .52], navy),
+    block('Badge', [0, 1.22, .19], [.43, .075, .025], '#ffd058'),
+  );
+  for (const side of [-1, 1]) {
+    parts.push(block('Boot', [side * .145, .36, 0], [.23, .72, .28], navy));
+    parts.push(block('Sleeve', [side * .34, 1.01, .05], [.14, .56, .24], '#2e5263'));
+  }
+  return parts;
+}
+export function guardAt(position: Triple): Item[] {
+  const guard: Item = { ...box(uid()), name: 'Guard', position, group: true, patrolPath: [] };
+  return [guard, ...uniform().map(part => ({ ...part, parent: guard.id }))];
+}
+
 export function carAt(position: Triple) {
   const car: Item = { ...box(uid()), name: 'Rally car', position, group: true, drive: { preset: 'sedan', grip: 1 } };
   const parts = [

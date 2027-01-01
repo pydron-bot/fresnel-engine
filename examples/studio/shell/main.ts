@@ -34,6 +34,7 @@ import { StudioSync } from '../project/sync';
 import { ask, button, choose, make, pickFile } from '../project/sheet';
 import {
   carAt,
+  guardAt,
   duplicate,
   label,
   nodes,
@@ -507,25 +508,36 @@ async function boot() {
       fields.append(make('p', unread || 'Choose a scene or world.'));
       return;
     }
-    if (components.active) {
-      const id = selected.values().next().value;
-      const guard = nodes(layout).find(n => n.id === id && n.guard);
-      if (guard) {
-        fields.append(button('Draw patrol', () => {
-          surface.off();
-          stopPainting?.();
-          drawer();
-          view.drawPatrol(guard.id, (x, z) => {
-            const cover = coverAt(nodes(layout!), x, z);
-            if (cover) return warn('“' + (cover.name ?? 'Something solid') + '” stands there. Tap open ground.');
-            if (Math.max(Math.abs(x), Math.abs(z)) > 19.5) return warn('Tap within 19.5 metres of the centre.');
-            const offset = (v: number) => Math.round(v * 10) / 10;
-            components.patrolStop(guard.id, offset(x - guard.position[0]), offset(z - guard.position[2]));
+    const id = selected.values().next().value;
+    const guard = selected.size === 1 && nodes(layout).find(n => n.id === id && n.guard);
+    if (guard) {
+      fields.append(button('Draw patrol', () => {
+        surface.off();
+        stopPainting?.();
+        drawer();
+        view.drawPatrol(guard.id, (x, z) => {
+          const cover = coverAt(nodes(layout!), x, z);
+          if (cover) return warn('“' + (cover.name ?? 'Something solid') + '” stands there. Tap open ground.');
+          if (Math.max(Math.abs(x), Math.abs(z)) > 19.5) return warn('Tap within 19.5 metres of the centre.');
+          const offset = (v: number) => Math.round(v * 10) / 10;
+          const dx = offset(x - guard.position[0]), dz = offset(z - guard.position[2]);
+          if (components.active) return components.patrolStop(guard.id, dx, dz);
+          edit('Add patrol stop', (d) => {
+            const path = nodes(d).find(n => n.id === guard.id)!.patrolPath!;
+            if (path.length >= 16) throw Error('This patrol already has 16 stops.');
+            path.push([dx, dz]);
           });
-        }, 'Draw patrol', 'primary'));
+        });
+      }, 'Draw patrol', 'primary'));
+      if (!components.active) {
+        const count = guard.patrolPath!.length;
+        fields.append(make('p', count ? count + ' of 16 stops. Returns home after the last stop.' :
+          'Standing watch. Draw stops on the ground to start a round.'));
+        if (count) fields.append(button('Remove last stop', () =>
+          edit('Remove patrol stop', d => { nodes(d).find(n => n.id === guard.id)!.patrolPath!.pop(); })));
       }
-      return components.inspect(fields, id);
     }
+    if (components.active) return components.inspect(fields, id);
     const ids = new Set(selected);
     if (!ids.size) {
       fields.append(
@@ -1003,7 +1015,7 @@ async function boot() {
       const approvedLayout=layout;
       const route:import('../logic/session').Route={};
       view.endPatrol();
-      if (components.active && layout) checkGuards(nodes(layout));
+      if (layout && !('tiles' in layout)) checkGuards(nodes(layout));
       if(components.active&&components.codeIssue)throw Error(components.codeIssue);
       if(components.active&&layout&&nodes(layout).some(n=>n.behavior)){
         // A second tap on Play must not put a second question on top of the first.
@@ -1241,9 +1253,14 @@ async function boot() {
     const kind = await choose(
       'Add object',
       '',
-      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock'].map((label) => ({ label, value: label })),
+      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock', ...(layout && !('tiles' in layout) ? ['Guard'] : [])].map((label) => ({ label, value: label })),
     );
     if (!kind) return;
+    if (kind === 'Guard' && layout && !('tiles' in layout)) {
+      const [x,z] = layout.spawn ?? [0,5];
+      add(guardAt([x > -16 ? x - 2.5 : x + 2.5, -0.5, z > -13 ? z - 5 : z + 5]));
+      return;
+    }
     if (kind === 'House') {
       drawer();
       return design(undefined, true);

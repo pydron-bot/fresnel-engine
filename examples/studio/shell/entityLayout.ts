@@ -4,7 +4,7 @@ import type { EntitiesEdit } from 'fresnel-engine/experimental';
 import { flatPatch, stride } from '../../../src/experimental/landscape';
 import { box, type SceneDocument, type Triple } from '../../../src/experimental/scene';
 import type { ResolvedEntities } from 'fresnel-engine/experimental';
-import { block, carAt, type Drive, type Item } from './document';
+import { uniform, block, carAt, type Drive, type Item } from './document';
 
 /** Leave inherited fields inherited, including headings expressed as equivalent whole turns. */
 export function setSurfacePose(doc: EntitiesEdit, pose: SnapPose, parent: string | null) {
@@ -51,21 +51,7 @@ export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<st
     const parts: Item[] = [];
     if (c.guard) {
       root.guard = c.guard as unknown as Item['guard'];
-      if (!c.prop?.model) {
-        const navy = '#203752';
-        parts.push(
-          block('Jacket', [0, 1.03, 0], [.53, .65, .36], c.paint ? paint : '#207388'),
-          block('Belt', [0, .8, 0], [.56, .12, .39], navy),
-          block('Head', [0, 1.55, 0], [.39, .4, .37], '#c28560'),
-          block('Visor', [0, 1.59, .18], [.42, .13, .08], navy),
-          block('Cap', [0, 1.78, .04], [.45, .13, .52], navy),
-          block('Badge', [0, 1.22, .19], [.43, .075, .025], '#ffd058'),
-        );
-        for (const side of [-1, 1]) {
-          parts.push(block('Boot', [side * .145, .36, 0], [.23, .72, .28], navy));
-          parts.push(block('Sleeve', [side * .34, 1.01, .05], [.14, .56, .24], '#2e5263'));
-        }
-      }
+      if (!c.prop?.model) parts.push(...uniform(c.paint ? paint : undefined));
     }
     if (c.behavior?.barrier && c.block) root.barrier = c.block.size as Triple;
     else if (c.behavior && c.block && parent === null && !angle('pitch') && !angle('roll'))

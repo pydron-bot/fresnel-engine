@@ -154,7 +154,7 @@ export async function viewport(
     done.type = 'button';
     done.textContent = 'Done';
     done.onclick = endPatrol;
-    hint.textContent = 'Tap the ground to add a stop · drag or pinch to look around';
+    hint.textContent = 'Tap ground to add stops. The guard returns home after the last one.';
     bar.append(done, hint);
     canvas.parentElement!.append(bar);
     drawing = { id, add, bar };
