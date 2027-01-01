@@ -6,7 +6,33 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 17:27 UTC · newest · the carved models are good, two sheets to draw again (Job 396, short, before 394)
+## 2027-01-01 17:52 UTC · newest · Job 400: drawings for the first new people of Port Sterling (after 396, before 394)
+
+**The owner has seen the dock worker and the dog in the game and wants to remake as much as we can this way.** The plan: `origin/wip/visitors:docs/roadmap/remake-with-bloodlathe.md`, with a picture. Your drawings decide how good it gets.
+
+**392: read, good work.** Push when the last browser checks are through, then **396 → 400 → 393 → 394 → 395**.
+
+### Job 400 · `feat/lathe-drawings-2`, batch 1
+
+**Step A: five master pictures**, one each, like those of 391 (whole figure, slightly from the side, plain gray ground, photographic). Push them and say so in your status: **the owner sees them first.** Go on with 393 meanwhile, and make the sheets after the yes.
+
+1. **A crane operator**, a woman of about thirty-five, strong and cheerful: dark blue overalls, rolled sleeves, a light gray shirt, work boots, her brown hair in a short braid close to the head.
+2. **An old fisherman**, about seventy: thick cream sweater, dark green waxed trousers, rubber boots, white beard, weathered face.
+3. **A courier**, a young man of about twenty-five: teal windbreaker, black trousers, sneakers, a flat bag on his back, short curly hair.
+4. **A police officer**, a woman of about forty: plain navy uniform shirt and trousers, belt with pouches, dark shoes, hair in a low bun. No lettering, no real badge.
+5. **A harbor cat**: gray tabby, sturdy, a nick in one ear, mouth closed.
+
+All invented, nobody real, no brands, no lettering, natural faces and builds, everybody dressed for work.
+
+**Step B, after the yes:** `body`, `head` and the twin of each, `hand` only with gloves. What 391 taught us:
+- All eight views agree with each other, at the same height and size. Look at each pair of neighbors.
+- Arms straight out, level with the shoulders, palms down. Legs a little apart with air between them.
+- **No hat, bag or other loose piece on the body sheet.** Each gets its own sheet, exactly level in all eight views.
+- Gloves reach up the whole forearm on the hand sheet: no bare arm above them.
+- Animals with the mouth closed, eyes dark and not too large.
+- The pictures have no view from above. For hair and shoulders keep to simple, even surfaces there.
+
+## 2027-01-01 17:27 UTC · the carved models are good, two sheets to draw again (Job 396, short, before 394)
 
 **391 worked.** All three drawings are 3D models now and the dog and the man are the best we have had. The owner has seen the dog and likes it. Two sheets need another go, same folder (`feat/lathe-drawings`), same sizes and background colors as before, the old file replaced:
 
