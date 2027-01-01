@@ -606,10 +606,8 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     object.scale.setScalar(grip.scale);
     wrist.add(object);
   }
-  if (outfit === 'pleats' || outfit === 'overcoat') {
-    const garment = tailor(outfit, level !== 0);
-    bind(garment.mesh, garment.weights);
-  }
+  const garment = outfit === 'pleats' || outfit === 'overcoat' ? tailor(outfit, level !== 0) : undefined;
+  if (garment) bind(garment.mesh, garment.weights);
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
   const head = new T.Group();
@@ -673,6 +671,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       }
       elapsed = 0;
       mode = key;
+      garment?.lift(mode === 'Raised');
       if (mode === 'Turn') {
         path = createRouteLocomotion(
           actor,
@@ -727,7 +726,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
       const gaitSwing =
-        mode === 'Rest' ? 0 : Math.sin(seconds * (mode === 'Run' ? 10 : 6.28)) * (mode === 'Idle' ? 0.001 : 0.009);
+        mode === 'Rest' || garment ? 0 : Math.sin(seconds * (mode === 'Run' ? 10 : 6.28)) * (mode === 'Idle' ? 0.001 : 0.009);
       const w = Math.max(0, Math.min(1, wind));
       for (let i = 0; i < hair.count; i++) {
         const rx = rest[i * 3];

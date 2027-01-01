@@ -34,13 +34,26 @@ describe.each(cast)('Set-in sleeves · %s', (id) => {
           return { top, cuff };
         }
         const rest = reach('Rest');
+        const original = position.array.slice();
         expect(rest.cuff.every((p) => p.y < 0.9)).toBe(true);
         const up = reach('Raised');
+        let lift = 0;
+        for (let i = 0; i < position.count; i++) {
+          const change = position.getY(i) - original[3 * i + 1];
+          if (change) {
+            expect(position.getX(i)).toBeGreaterThan(0.068);
+            expect(position.getY(i)).toBeGreaterThan(1.11);
+            lift = Math.max(lift, change);
+          }
+        }
+        expect(lift).toBeGreaterThan(0.035);
+        expect(lift).toBeLessThan(0.053);
         expect(up.top).toEqual(rest.top);
         expect(up.cuff.every((p) => p.y > 1.6)).toBe(true);
         const forward = reach('Forward');
         expect(forward.top).toEqual(rest.top);
         expect(forward.cuff.every((p) => p.z > 0.45)).toBe(true);
         expect(reach('Rest')).toEqual(rest);
+        expect(original.every((v, i) => position.array[i] === v)).toBe(true);
       });
 });

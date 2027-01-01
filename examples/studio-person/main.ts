@@ -16,6 +16,9 @@ const renderer = new T.WebGPURenderer({
   forceWebGL: new URLSearchParams(location.search).has('webgl'),
 });
 await renderer.init();
+// Several controls can render before the next animation frame. Give
+// every new pose its own frame so Three refreshes the skeleton as well.
+renderer.frameAutoUpdate = false;
 renderer.setSize(720, 720, false);
 const scene = new T.Scene();
 scene.background = new T.Color(0xf2eae0);
@@ -286,6 +289,7 @@ function render(
     camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
     camera.lookAt(0, cy, 0.015);
   }
+  renderer.updateFrame();
   renderer.info.reset();
   renderer.render(scene, camera);
   const { drawCalls, triangles } = renderer.info.render;

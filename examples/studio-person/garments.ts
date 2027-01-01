@@ -307,5 +307,26 @@ export function tailor(cut: Cut, phone: boolean) {
     0,
   ).mesh;
   mesh.geometry.userData.hang = { pin, rows: rows.length, stride, closed: !coat, lining };
-  return { mesh, weights };
+  // As the clavicle rises it draws up the side of the chest below
+  // the armhole too. Leave both the rim sewn inside and the hem alone.
+  // The coat shell, its lining and the jumper share this correction.
+  const position = mesh.geometry.attributes.position;
+  const shoulder: [number, number, number][] = [];
+  for (let i = 0; i < position.count; i++) {
+    if (weights[i][1] !== 'chest') continue;
+    const x = position.getX(i);
+    const y = position.getY(i);
+    if (x <= 0.068 || y <= 1.11) continue;
+    const pull = smooth(x, 0.068, 0.18) * smooth(y, 1.11, 1.375);
+    shoulder.push([i, y, 0.052 * pull]);
+  }
+  let lifted = false;
+  function lift(raised: boolean) {
+    if (raised === lifted) return;
+    lifted = raised;
+    for (const [i, y, pull] of shoulder) position.setY(i, raised ? y + pull : y);
+    position.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+  }
+  return { mesh, weights, lift };
 }
