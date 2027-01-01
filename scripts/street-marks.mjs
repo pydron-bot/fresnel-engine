@@ -10,9 +10,12 @@ const views = [
   ['rain', 22, [-166, 1.48, -98.5], [-156, 0.02, -97]],
   ['quay', 14, [-209, 1.63, -64.8], [-196, 0.6, -68.5]],
   ['wall', 15, [-204, 1.46, -71.37], [-202, 1.29, -71.03]],
+  ['bays', 14, [-208, 12.8, -59], [-198, 0, -63]],
+  ['parking', 14, [-234, 11, -95], [-229, 0, -101]],
   ['phone', 16, [-227, 1.6, -91.8], [-238, 0.5, -92.3]],
 ];
-const out = process.env.OUT ?? 'docs/proof/j354';
+const out = process.env.OUT ?? 'docs/proof/j377';
+const rainStart = process.argv.includes('--rain-start');
 const backend = process.argv.includes('--webgpu') ? 'webgpu' : 'webgl';
 const server = await preview({
   build: process.env.DIST ? { outDir: process.env.DIST } : {},
@@ -23,13 +26,13 @@ const browser = await launchGpuBrowser(backend === 'webgpu' ? 'vulkan' : 'swifts
 const errors = [];
 try {
   await mkdir(out, { recursive: true });
-  for (const tier of ['phone', 'high', 'off']) {
+  for (const tier of rainStart ? ['high'] : ['phone', 'high', 'off']) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(tier)) continue;
     const phone = tier !== 'high';
     const page = await browser.newPage({
       isMobile: phone,
       hasTouch: phone,
-      viewport: { width: phone ? 800 : 1600, height: phone ? 390 : 900 },
+      viewport: rainStart ? { width: 800, height: 450 } : { width: phone ? 800 : 1600, height: phone ? 390 : 900 },
       deviceScaleFactor: phone ? 2 : 1,
       serviceWorkers: 'block',
     });
@@ -74,11 +77,13 @@ try {
       if (/\/(marks|roughness|normal)(-phone)?-[\w-]+\.webp/.test(url)) sheets.push(url);
     });
     const q =
-      'map=sterling&play=1&view=chase&seed=519&pace=fixed&hour=13&rain=0&backend=' +
+      'map=sterling&play=1&view=chase&seed=519&' +
+      (rainStart ? 'hour=22&rain=1' : 'pace=fixed&hour=13&rain=0') +
+      '&backend=' +
       backend +
       '&tier=' +
       (phone ? 'phone' : 'high') +
-      (tier === 'off' ? '' : '&decals=1');
+      (tier === 'off' || rainStart ? '' : '&decals=1');
     console.log('Opening', q);
     await page.goto(server.resolvedUrls.local[0] + 'curbside-city/index.html?' + q, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
@@ -94,7 +99,19 @@ try {
     console.log(tier, stats, sheets);
     assert.equal(stats[1], backend === 'webgpu' ? 'WebGPU' : 'WebGL 2');
     assert.equal(stats[2], phone ? 'phone' : 'high');
-    if (tier === 'off') {
+    if (rainStart) {
+      // No game calls, detached cameras, hidden interface or trial marks.
+      await page.screenshot({ path: out + '/start-' + backend + '.jpg', quality: 93 });
+      await page.waitForFunction(() => window.__fresnel.stats().frames >= 45);
+      const weather = await page.evaluate(() => {
+        const d = window.curbsideDemo;
+        return { rain: d.weather.rainIntensity, hour: d.sky.hour, cloud: d.sky3d() };
+      });
+      console.log(weather);
+      assert(weather.rain > 0 && Math.abs(weather.hour - 22) < 0.05);
+      await page.screenshot({ path: out + '/chase-' + backend + '.jpg', quality: 93 });
+    }
+    if (tier === 'off' || rainStart) {
       assert.equal(stats[0], null);
       assert.equal(sheets.length, 0);
     } else {
@@ -158,7 +175,7 @@ try {
     }
     const programs = await page.evaluate(() => window.streetPrograms);
     console.log('Placed shader sources', programs);
-    if (tier === 'off') assert.equal(programs.warm, 0);
+    if (tier === 'off' || rainStart) assert.equal(programs.warm, 0);
     else assert(programs.warm > 0);
     assert.equal(programs.playing, 0);
     await page.close();

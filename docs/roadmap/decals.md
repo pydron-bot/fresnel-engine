@@ -5,18 +5,22 @@ Shared JSON contract for games and [Studio’s decal brush](studio-decals.md).
 - **Existing ephemeral system stays untouched:** `src/vfx/decals.ts` (`DecalSystem`: `384` flat unlit quads in 1 instanced draw for marks that come and go — skids, bullets, scorches, plasma, rubble spills).
 - **New placed system beside it:** `src/experimental/decals/` (`placedDecals`), for persistent marks that belong to the surface — oil stains, grime streaks, posters, manhole decals, painted arrows, graffiti tags, water-damage drips, stickers on cars, curb paint — wrapping cleanly around corners, over curbs, on uneven ground, and across vehicle panels.
 
-## Port Sterling and the loading door · 354
+## Port Sterling and the loading door · 354 and 377
 
 With the site running, open `curbside-city/index.html?map=sterling&play=1&view=chase&decals=1`. Head through the port sign, then turn onto the apron and walk to the end of the first red container. Remove `decals=1` for a normal launch. Custom maps are excluded because these coordinates belong to the published town.
 
-The harbor batches 356 marks into 1,424 triangles (341,760 geometry bytes). The first draw darkens the existing pavement so aggregate, lights and reflections still show through oil, tire rubber and tar. The second lights paint, rusty edges and paper with the atlas normals and roughness. Both use the same three pictures, distance fade and wetness. All faces are known at load time. Positions match the map, quay hardware and Blender cargo dimensions. Keep them in step if those assets change. The map has no gas pumps. A unit test exercises the pump rule using an added prop.
+The harbor batches 424 marks into 1,696 triangles (407,040 geometry bytes). The first draw darkens the existing pavement so aggregate, lights and reflections still show through oil, tire rubber and tar. The second lights paint, rusty edges and paper with the atlas normals and roughness. Both use the same three pictures, distance fade and wetness. All faces are known at load time. Positions match the map, quay hardware and Blender cargo dimensions. Keep them in step if those assets change. The map has no gas pumps. A unit test exercises the pump rule using an added prop.
 
 | Setting in Sterling | Colour | Normal and roughness, each | Files |
 | --- | --- | --- | ---: |
-| Phone and Low | 672 × 448 | 336 × 224 | 121,640 bytes |
-| Medium and up | 1,344 × 896 | 672 × 448 | 376,256 bytes |
+| Phone and Low | 672 × 448 | 336 × 224 | 125,718 bytes |
+| Medium and up | 1,344 × 896 | 672 × 448 | 397,322 bytes |
 
-These are file sizes. Phone RGBA textures including mipmaps use about 2.3 MiB when decoded. Without the switch there is no mark batch, image request or shader. The scene below shows the same simulation frame twice by switching both batches together.
+The packing step now draws three marks at each atlas resolution. The repair follows the lane, with a slightly chipped cut and a seam of darker tar. The wheel tracks have two contact strips spaced about 1.45 m apart on the road. Two overlapping lengths pass through the patch. At the quay they lead from the apron to the loading stripe. At a parking pocket the second length straightens out. Moss climbs one corner of the door and darkens close to the sill. There are no extra shader samples. Studio shares the new stamps. Existing projects with embedded sheets keep their own art.
+
+These are file sizes. Phone RGBA textures including mipmaps use about 2.3 MiB when decoded. Without the switch there is no mark batch, image request or shader. The second pass on RC120 shows the [tar line and tire run](../proof/j377/road-on.jpg), [opposite lane on the phone tier](../proof/j377/phone-on.jpg), [tracks on the loading apron](../proof/j377/quay-on.jpg) and [growth at the sill](../proof/j377/wall-on.jpg). These are new runs. Vehicles and passers-by can move between runs.
+
+The original six pairs below record the first pass. Each pair shows the same simulation frame twice by switching both batches together. The night pair changed weather and hour just before stopping the loop and moving the camera. For an actual rainy start in chase view use the separate test below.
 
 | View | Without | With |
 | --- | --- | --- |
@@ -39,6 +43,7 @@ npm test -- tests/placedDecals.test.ts tests/sterlingWear.test.ts
 npx vite build
 OUT=/tmp/street-corner node scripts/street-demo.mjs
 OUT=/tmp/sterling node scripts/street-marks.mjs --webgpu
+OUT=/tmp/rain node scripts/street-marks.mjs --rain-start
 STERLING_MARKS=1 node scripts/memory-check.mjs webgpu towns
 ```
 
