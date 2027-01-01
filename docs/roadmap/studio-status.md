@@ -1,5 +1,12 @@
 # Studio work log
 
+## 354 · six pairs and the loading door · handover check still running
+
+- `feat/street-marks` at `3234ecc71`. [All six 1,600 px pairs, memory breakdown and commands](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks/docs/roadmap/decals.md) · [Low sun](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks/docs/proof/j354/sun-on.jpg) · [Cargo](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-marks/docs/proof/j354/wall-on.jpg). Checked at full size, including a second capture after I fixed the sky when moving the stopped camera. The marks are most obvious on patched asphalt and cargo corners. Under the lamps the rubber reads more subtly. These placements depend on current map geometry.
+- `node scripts/street-demo.mjs` passed on software WebGL 2 and WebGPU at 390 and 1280 including an edit, 200 placements and Clear. High in Sterling uses 376,256 file bytes, 2 draws, 2 placed shader sources warmed and 0 new ones in play. Normal launches skip it all. Cold WebGPU Phone shows 356 marks, Palmera none. The complete towns run has restarted after two terminations. Full regression still pending.
+- Suggested release line — Try worn pavement, tire marks and rusty cargo in Port Sterling with `?decals=1`. Inspect the same 24 marks on the Decals page.
+- 352 underway. The public RC119 download has exactly the same ten step files as the new release branch.
+
 ## 354 · the first drive on Phone · in review here
 
 - `feat/street-marks` at `88673fcef`. Open `curbside-city/index.html?map=sterling&decals=1&view=chase&play=1`. 356 marks, 1,424 triangles and 341,760 geometry bytes. The first pass used one draw but put a pale sky reflection on oil. I split out a second batch that darkens the asphalt and leaves the grit and light visible. Paint, paper and rust keep the lit material.
