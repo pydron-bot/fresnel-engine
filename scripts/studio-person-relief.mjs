@@ -18,6 +18,7 @@ const browser = await launchGpuBrowser();
 try {
   for (const id of ['sienna', 'petrol', 'cornflower']) {
     if (process.argv.includes('--face') && id !== 'sienna') continue;
+    if (process.argv.includes('--curls') && id !== 'cornflower') continue;
     const page = await browser.newPage({ viewport: { width: 760, height: 980 } });
     const errors = [];
     page.on('pageerror', (e) => {
@@ -54,6 +55,7 @@ try {
         });
       for (const [view, [fn, ...args]] of Object.entries(views)) {
         if (process.argv.includes('--face') && !['left', 'right', 'rear', 'cheek', 'front'].includes(view)) continue;
+    if (process.argv.includes('--curls') && id !== 'cornflower') continue;
         const stats = await page.evaluate(({ fn, phone, args }) => window[fn](phone, ...args), { fn, phone, args });
         assert.equal(stats.backend, gl ? 'WebGL 2' : 'WebGPU');
         const name = [id, phone ? 'phone' : 'high', view].join('-');

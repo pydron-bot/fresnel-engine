@@ -200,7 +200,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     const x = (rx + ripple) * Math.sin(angle);
     const z = 1172 + (rz + ripple) * Math.cos(angle);
     return {
-      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v + (style === 'curl' ? 100 * v ** 4 : 0), z), 0),
+      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v + (style === 'curl' ? 29 * v ** 4 : 0), z), 0),
       color: new T.Color().setScalar(0.34),
       uv: [u * 2, 1 - v * 0.9],
     };
@@ -571,14 +571,19 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
   if (style === 'curl') {
     const count = phone ? 12 : 56;
     for (let i = 0; i < count; i++) {
-      const angle = 2.9 * (i / (count - 1) - .5);
+      const angle = 2.65 * (i / (count - 1) - 0.5);
       const phase = i * 2.4;
-      locks.grid(1, phone ? 5 : 17, (u,v) => {
+      locks.grid(1, phone ? 5 : 17, (u, v) => {
+        // Keep the root in the wave. Hook the end across the shorter
+        // underlayer, below the hairline, turning the strand edge-on.
         const belly = Math.sin(v * Math.PI);
-        const t = angle + .12 * Math.sin(phase + v * 7) + (u - .5) * belly * .039;
-        const r = 280 + 72 * belly + 13 * Math.cos(phase + 7 * v);
-        const p = cut(xyz(Math.sin(t)*r, 317 + v*(450 + 59*Math.sin(phase)), 1180 + Math.cos(t)*r),phase);
-        return { p, uv: [.42 + u*.028, 1 - v], color: new T.Color().setScalar(1.11 + .35*Math.cos(phase)) };
+        const width = (u - 0.5) * Math.pow(belly, 0.72);
+        const t = angle + 0.15 * Math.sin(phase + v * 8) + width * 0.073;
+        const r = 287 + 51 * belly + 16 * Math.cos(phase + 7 * v) - 56 * v ** 5;
+        const h = 541 + v * (314 + 24 * Math.sin(phase) - 61 * angle ** 2);
+        const p = cut(xyz(Math.sin(t) * r, h, 1192 + Math.cos(t) * r), phase);
+        p.y -= 0.005 * v * Math.sin(Math.PI * 1.03 * v) + 0.003 * width;
+        return { p, uv: [0.42 + u * 0.028, 1 - v], color: new T.Color().setScalar(1.24 + 0.35 * Math.cos(phase)) };
       });
     }
   }
