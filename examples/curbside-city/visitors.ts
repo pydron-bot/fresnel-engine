@@ -4,6 +4,7 @@
  * `&me=worker`: the worker is the player instead. He has our own bones and moves (`scripts/lathe/ours.py`, `moves.ts`).
  */
 import { AnimationMixer, Box3, Group, LoopRepeat, MathUtils, Mesh, type AnimationAction, type AnimationClip, type BufferGeometry, type Material, type Object3D, type Scene } from 'three';
+import { Wardrobe } from '../../src/kits/characters/dress';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -88,6 +89,7 @@ export function inOnePiece(model: Object3D): Mesh {
 /** Somebody to play as: new copies of the body, or of its bones alone, with the moves that fit it. */
 export class Figure {
   private face?: Mover;
+  private things?: Wardrobe;
   private hurt = 0;
   private health = 1;
   constructor(private readonly scene: Object3D, readonly clips: AnimationClip[]) {}
@@ -97,6 +99,7 @@ export class Figure {
     this.face = new Mover(body, this.clips.filter((c) => c.name.startsWith('Face_')), { x: 0, z: 0 }, 0);
     body.removeFromParent();
     this.face.look('Face_Idle');
+    this.things = new Wardrobe(body);
     return body;
   }
   bones(): Object3D {
@@ -112,6 +115,8 @@ export class Figure {
     this.hurt = Math.max(0, this.hurt - dt);
     this.face?.look(this.hurt || health < 0.34 ? 'Face_Scared' : aiming ? 'Face_Angry' : 'Face_Idle');
     this.face?.update(dt, () => 0);
+    for (const side of ['L', 'R'] as const) this.things?.hand(side, aiming ? 'hold' : 'relaxed');
+    this.things?.update(dt);
   }
 }
 

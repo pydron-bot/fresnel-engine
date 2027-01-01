@@ -1711,7 +1711,9 @@
               "text": "Find two treasures, unlock a gate and take your game offline.",
               "kind": "how-to",
               "reader": "studio",
-              "live": ["studio"],
+              "live": [
+                "studio"
+              ],
               "studio": "studio"
             },
             {

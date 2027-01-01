@@ -40,7 +40,7 @@ const view = (i: number) => {
   return a.componentType === 5126 ? new Float32Array(bin.buffer.slice(at, at + n * 4)) : new Uint8Array(bin.buffer, at, n);
 };
 const skin = g.skins[0], inverse = view(skin.inverseBindMatrices), ground: BodyPoint[] = [];
-const bones = skin.joints.map((j: number) => { const n = g.nodes[j].name; return n.startsWith('face_') ? 'head' : n; }) as HumanoidBone[];
+const bones = skin.joints.map((j: number) => { const n = g.nodes[j].name; return n.startsWith('face_') ? 'head' : n.replace(/^(index(tip)?|finger(s|tips)|thumb)(?=[LR]$)/, 'hand'); }) as HumanoidBone[];
 const matrices = bones.map((_, k) => new THREE.Matrix4().fromArray(inverse, k * 16));
 for (const mesh of g.meshes) for (const p of mesh.primitives) {
   const pos = view(p.attributes.POSITION), joints = view(p.attributes.JOINTS_0), weights = view(p.attributes.WEIGHTS_0);

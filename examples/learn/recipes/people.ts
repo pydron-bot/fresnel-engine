@@ -1,5 +1,5 @@
 import * as people from 'fresnel-engine/characters';
-import { Vector3 } from 'three/webgpu';
+import { Object3D, Vector3 } from 'three/webgpu';
 
 /** Make a mirrored pair of shoulders, a torso and a curved strap. Use metres. */
 export function outfit() {
@@ -203,4 +203,17 @@ export function helpers() {
 export function handRoom() {
   const capsules = people.defaultBodyCapsules();
   return capsules.map(({ boneName, rx, rz }) => ({ boneName, wide: rx * 2, deep: rz * 2 }));
+}
+
+/** Give somebody a lantern and put it down again. A hat works the same: `wear(hat, { place: 'crown', band: 0.2 })`. */
+export function dressing() {
+  const { root } = people.buildHumanoidRig(people.humanoidDims());
+  const wardrobe = new people.Wardrobe(root);
+  const lantern = new Object3D(), ground = new Object3D();
+  wardrobe.hold(lantern, 'R', { thick: 0.02, hangs: true });
+  // once a frame, after the body has moved
+  wardrobe.update(1 / 60);
+  const inHand = wardrobe.held('R') === lantern;
+  wardrobe.takeOff(lantern, ground);
+  return { inHand, free: wardrobe.held('R') === undefined, fingers: wardrobe.hasFingers };
 }

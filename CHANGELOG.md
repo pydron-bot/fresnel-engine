@@ -10,8 +10,13 @@
 **Carved models**
 - `scripts/lathe/ours.py` gives a carved person the engine's 18 bones in place of Bloodlathe's 65, and keeps the bones of the face. `moves.ts` then adds the engine's 26 standard moves, made for the length of these legs and arms. Foot placement, hands on a wheel and falls work without further files.
 - `face.py` knows four more looks, laughing, winking, sad and scared, and the angry and worried ones are far stronger. A smile that was drawn into the face is taken out where it doesn't belong.
+- Each hand has five small bones now. Hands rest half open in place of two fists.
 - `soles.py` measures how each move stands on the ground.
 - `stages.mjs` makes two lighter stages of a carved model: about 6,000 triangles for the middle distance, and a flat card for far away. No game picks them by itself yet. Pictures at 2, 8 and 25 meters: `docs/lathe/stages/`.
+
+**Dressing people and putting things in their hands** (first part, [the plan](docs/roadmap/dress-and-hold.md))
+- `Wardrobe` in `fresnel-engine/characters`: hats, glasses, a pack or a belt go to their place on the body, scaled to the person. Things go into a hand, and the fingers close as far as the thing is thick. A lantern hangs straight down however the arm turns. What is put down stays where it is in the world.
+- Six ways to hold a hand: relaxed, open, fist, hold, pinch and point.
 
 **Studio**
 - A guard can wear a model of your own. Pick a GLB with a standing and a walking move under **Guard figure**. Studio measures its stride, so the boots keep pace with the ground, and the downloaded game carries the model along. Guide: `docs/roadmap/guard-figures/`.
