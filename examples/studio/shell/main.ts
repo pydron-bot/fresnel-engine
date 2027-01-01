@@ -1,3 +1,4 @@
+import { inspectorHeight } from './inspectorHeight';
 import { stand } from '../trees/stand';
 import { EditorRaycaster } from '../../../tools/editor/picking';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
@@ -70,6 +71,7 @@ function drawer(id = '') {
   for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]'))
     tab.setAttribute('aria-expanded', String(tab.dataset.for === id));
   if (narrow.matches && id) el(id).querySelector('button')?.focus();
+  if (id === 'inspector') revealField();
 }
 for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
   const id = tab.dataset.for!;
@@ -89,6 +91,7 @@ for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
       ),
     );
 }
+const revealField = inspectorHeight(el('inspector'), narrow);
 let noticeTimer = 0;
 function warn(message: string) {
   const note = el('notice');
@@ -140,6 +143,13 @@ async function boot() {
   window.addEventListener('unhandledrejection', (e) => error(e.reason));
   const view = await viewport(canvas, el('telemetry'), log, select, move, cast, stand, new EditorRaycaster());
   el('backend').textContent = view.backend;
+  // The CSS tray leaves a smaller real canvas. The same projection is used for picking.
+  const tray = el('inspector');
+  const reframe = () => {
+    if (narrow.matches && tray.classList.contains('open') && !canvas.hidden && tray.dataset.height !== 'Full')
+      view.frameInspector();
+  };
+  new ResizeObserver(reframe).observe(tray);
   let stopPainting: (() => void) | undefined;
   const shelf = new Shelf(
     p,
@@ -453,6 +463,7 @@ async function boot() {
     tree();
     inspect();
     view.mark(selected);
+    reframe();
   }
   const multiple = button('Select several', () => {
     multi = !multi;
@@ -614,7 +625,7 @@ async function boot() {
           });
         });
       }));
-      properties(fields, p, layout, n, edit);
+      properties(fields, p, layout, n, edit, view.previewTransform);
     }
     else
       fields.append(

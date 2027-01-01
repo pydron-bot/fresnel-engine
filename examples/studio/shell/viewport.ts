@@ -219,6 +219,29 @@ export async function viewport(
     controls.update();
     invalidate();
   }
+  /** Tight framing in the uncovered part of the stage, from the current orbit direction. */
+  function frameInspector() {
+    if (!doc || !selection.visible || !selected.size || activeScene !== scene || !canvas.clientWidth) return;
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, aspect));
+    const radius = selection.box.getSize(new T.Vector3()).length() * 0.5;
+    selection.box.getCenter(controls.target);
+    camera.position.copy(controls.target).addScaledVector(direction, 1.08 * radius / Math.sin(half));
+    controls.update();
+    invalidate();
+  }
+  // The document, undo stack and saved project only change at pointer-up.
+  function previewTransform(node: Item) {
+    const object = objects.get(node.id);
+    if (!object || activeScene !== scene || !selected.has(node.id)) return;
+    object.position.fromArray(node.position);
+    object.quaternion.fromArray(node.rotation);
+    object.scale.fromArray(node.scale);
+    object.updateWorldMatrix(true, true);
+    selection.box.copy(boundsOf(view.root, [object])).expandByScalar(0.06);
+    invalidate();
+  }
   let guards: ReturnType<typeof watch>;
   let behaviors: ReturnType<typeof playBehaviors>;
   let trip:ReturnType<typeof journey>|undefined;
@@ -772,6 +795,8 @@ export async function viewport(
     },
     show,
     focus,
+    frameInspector,
+    previewTransform,
     mark,
     models,
     modelPosition(ref: string) {
