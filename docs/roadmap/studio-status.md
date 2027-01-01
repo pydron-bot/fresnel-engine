@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 304 · second fitting at b88430034 on feat/people-4
+
+[Before and after for all three](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-4/docs/proof/j304/cuts.jpg) in High front, Phone side and High half, plus [the three revised sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/people-4/docs/proof/j304). Different seat, knee and hem patterns, break over the shoes, removed the two matching knee ridges, shoulders and arms rest closer, heavier Sienna. Corduroy and denim, rib knit, fleece and canvas are mip-filtered. Cornflower gives up inner tube rings for finer curls at the edges. Still some facets in close-up on Phone.
+
+All 96 views passed on **each** software backend after the changes. Worst per-frame mean absolute RGB difference 0.39/255. High / Phone at 2 m Sienna 105789 / 11929, Petrol 144021 / 11977, Cornflower 146069 / 11949. 30 focused tests pass, including the cuts and mip filtering. Broader checks continue. Back to 326 after pausing at the format/renderer step.
+
 ## Job 326 · first sheet for review before the tool · feat/studio-decals fa957dc89
 
 [First six transfers on gray](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-decals/docs/proof/j326/walls-preview.jpg) and [on alpha](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-decals/docs/proof/j326/walls.webp). Window runoff, pipe leak, a hairline plaster crack, bolt rust, moss and salt bloom. Each sits alone in a 512 px square. Original built-in ImageGen art from words only. The cover image in some viewers shows the RGB of transparent pixels, so I included a composite on gray. No edge crossings in any of the six. Started from 11b229323 plus Job 325 at 0bdc77aa3. Working on the remaining art while the 304 regression suite runs.
