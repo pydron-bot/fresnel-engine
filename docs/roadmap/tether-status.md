@@ -2,7 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 419 Pushed (`feat/lathe-worn-1`) · Moving to Job 412 Vertical-`top.png` Rebuilds & Faces
+## 2027-01-01 — Job 412 Repacks: `crane-operator` & `fisherman` Updated on `feat/lathe-people-1` (Vertical `top.png`, `materials.json`, `heal_skin.py`, Teeth Options)
+
+- **Applied all feedback from `8379c4c55` and `21b8996c2` on `feat/lathe-people-1`:**
+  - Updated `scripts/lathe/` from `origin/wip/train-127` @ `7d82ae4be` (`drawings.py`, `above.py`, `ours.py`, `moves.ts`, `soles.py`, `pack.py`, `glb.py`, `face.py`).
+  - Added optional `--teeth-width=` (default `0.70`) and `--teeth-back=` (default `0.0`) flags to `face.py` (passed `0.60` / `0.002` for `crane-operator`).
+  - Strengthened `glb.py:filled` to also flood pure-black specks (`rgb.max() <= 10`) inside painted triangles from neighboring valid texels.
+  - Added `scripts/lathe/heal_skin.py` to smooth face-skin normal pitting and heal outer-brow temple streaks.
+- **Root-cause measurement — why `materials.json` `"made_of": "skin"` alone did not remove cheek pitting:**
+  - Measured cheek normal tilt on `crane-operator`: **`6.96°` mean (`p90 17.65°, max 49.09°`)** in `crane-operator-plain.glb` (before `materials`) vs **`10.80°` mean (`p90 22.84°, max 64.69°`)** *after* `materials.json` with `"made_of": "skin"` (`16.0%` orange in `materials-seen.png`) — `corr(abs(freckle_hp), tilt) = 0.071`. So Bloodlathe's `materials` relief generator still adds isotropic pitted relief over `skin` zones, independent of freckle paint.
+  - `heal_skin.py` smoothed face-skin normals from **`12.68° → 7.40°`** (`crane-operator`) and **`14.20° → 7.44°`** (`fisherman`), removing the cheek pitting cleanly under front-left light.
+- **`crane-operator` (`docs/proof/j412/crane-operator/`, `2.34 MB`, `30,984 → 6,118 → 2` tris, `42` anims, `89.73%`, `RESULT: good`, `errs=0` on Quadro P1000):**
+  - `"arms": "woman skin"` matched hands seamlessly to forearms and face; vertical `top.png` + `above.py` (`1%` unfilled) completely fixed the crown braids (zero shards/black spots at `50°` & `82°` overhead).
+  - `--teeth-width=0.60 --teeth-back=0.002` eliminated the white lip line on closed lips and sits cleanly in `Smile`/`Laugh`/`A`/`O`/`E`.
+  - **Honest remaining notes:** tiny faint brow-shadow sliver persists just outside her left temple despite `--temples` and `heal_skin.py` (`6,449` px); two small yellow leather misclassifications on worn knee dirt (`materials-seen.png`); subtle smudge on upper-left sleeve from `above.py`.
+- **`fisherman` (`docs/proof/j412/fisherman/`, `2.44 MB`, `31,133 → 6,089 → 2` tris, `42` anims, `89.78%`, `RESULT: good`, `errs=0` on Quadro P1000):**
+  - Vertical `top.png` + `above.py` (`2%` unfilled) fixed almost all crown shards; face-to-`head.png` match is very sharp and smooth under front-left light.
+  - `"arms": "man cut=0.95 skin"` kept cream cable-knit sweater sleeves (`body`, RGB `[191,171,153]`) out to `|x| = 0.578 m` (`arms` starts `0.527 m`, `arms-skin` to `0.779 m`, i.e., wrist + hand). Note: `elbow`-to-`wrist` step shows a boxy sleeve cuff seam where the thicker sweater meets the bare hand, and **~6 tiny dark-brown triangles** remain on the silver crown at `82°` overhead (darker gray `rgb ~ 20–40` inside triangles, above the `<= 10` threshold).
+- **New proofs added:** `<name>_head_compare.jpg` (`head.png` top row vs model bottom row, front-left light) and `<name>_crown_50deg.jpg` (`50°` above @ `1 m` + `82°` overhead @ `0.85 m`).
+- **Next:** testing `police-officer` (`drawings.py`: `"The drawings agree."`); holding `courier` until non-blue jacket/green-screen redraw, and holding **Job 415** until explicit `"413 A3"` handoff in `NOTES.md`.
+
+---
+
+## (Previous) 2027-01-01 — Job 419 Pushed (`feat/lathe-worn-1`) · Moving to Job 412 Vertical-`top.png` Rebuilds & Faces
 
 - **Job 419 completed & pushed (`feat/lathe-worn-1`, `scripts/lathe/parts.py`, `scripts/lathe/props/{bottle,coffee-mug}.json`, `examples/public/assets/things/bottle.glb`, `docs/proof/j419/bottle-glass-proof.png`):**
   - Reusable declarative builder `parts.py` driven by `prop.json`: `lathe`, `hollow_lathe` (outer wall + rounded rim + inner cavity + optional punt), `tube`, `band`/`strap`, `rounded_box`, `box`. Supports optional single second `glass` material (`alphaMode: "BLEND"`, low roughness, double-sided; hard assertion `1 <= materials <= 2`). Packs via `scripts/lathe/pack.py` (WebP).
