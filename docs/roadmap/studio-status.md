@@ -1,5 +1,12 @@
 # Studio work log
 
+## 343 · Studio train six available for review · 342 fitting views checked
+
+- `feat/studio-train-6` at `a33e6cd59` starts on `95f85aa94` (119 merge). The GPU train was still absent on GitHub at 03:18 UTC. Both trials, the four lossless replacements, the reader additions and people 5 are together. There is no game directory diff. [One list of what changed and where to try it](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-6/docs/roadmap/studio-train-6.md).
+- **New to try** has two actual frames. Compare trials links to two rows in the feature catalog with Phone and High controls, independent of measured cost data. Verified both pictures, all four links and 44 px targets at widths 320, 390 and 1280. The new reader page `docs/game-feel.html` includes two code samples. Ran the courtyard on WebGL 2, clicked Roll ×10 and +20 s idle. Full checks remain in progress.
+- **342** on `feat/garments-hang` at `8d460b9fd` passed 18 garment tests, types, library, package, example build and 16 fitting views per backend on software WebGPU and WebGL 2. Checked all 32. Both buttons, lining and opening are visible. Movement below the hip is still for 319.
+- The full batches on 342 and the earlier 305/320/321 combination are still running. Some timeouts and a world recovery assertion need isolated reruns. No limits changed.
+
 ## 1 January · 342 available for the graphics agent
 
 `feat/garments-hang` **8d460b9fd** from **0d1ee9eb2**. Chestnut in `/studio-person/index.html?garment=overcoat` or `?garment=pleats`. Study committed first. See `docs/proof/j342/study.jpg`, `phone.jpg` and `high.jpg`. In the fitting view the person stays at rest. The sleeves, pullover, lapels, collar, lining, skirt and tights are on her skeleton. There is no lower cloth motion of our own.
