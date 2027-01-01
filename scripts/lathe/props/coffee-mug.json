@@ -1,0 +1,38 @@
+{
+  "name": "coffee-mug",
+  "max_tris": 3000,
+  "texture_size": 1024,
+  "extras": { "fit": { "thick": 0.009 } },
+  "swatches": {
+    "ivory": { "kind": "enamel", "color": [224, 214, 198], "rough": 0.22 },
+    "rim": { "kind": "enamel", "color": [34, 74, 42], "rough": 0.22 }
+  },
+  "parts": [
+    {
+      "type": "hollow_lathe",
+      "swatch": "ivory",
+      "inner_swatch": "ivory",
+      "segs": 28,
+      "wall": 0.0028,
+      "bottom_thick": 0.006,
+      "center": [0, 0, 0.083],
+      "outer": [[0.038, -0.049], [0.0465, -0.042], [0.047, 0.0], [0.047, 0.045]]
+    },
+    {
+      "type": "lathe",
+      "swatch": "rim",
+      "segs": 28,
+      "center": [0, 0, 0.083],
+      "profile": [[0.0468, 0.042], [0.049, 0.0455], [0.0465, 0.049], [0.0442, 0.0455]]
+    },
+    {
+      "type": "tube",
+      "swatch": "ivory",
+      "radius": 0.0052,
+      "segs": 8,
+      "oval_ratio": 1.25,
+      "cap_ends": false,
+      "points": [[0, 0.030, 0.038], [0, 0.032, 0.017], [0, 0.025, 0.004], [0, 0.012, 0.0], [0, -0.012, 0.0], [0, -0.025, 0.004], [0, -0.032, 0.017], [0, -0.030, 0.038]]
+    }
+  ]
+}
