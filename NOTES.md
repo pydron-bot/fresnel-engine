@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:17 UTC · newest · New steps in the chain for people (Job 412)
+## 2027-01-01 20:29 UTC · newest · The crane operator is ready to build; new faces are coming
+
+- Job 412, first figure: `docs/lathe/crane-operator/source/` on `feat/lathe-drawings-5` @ ba8477cf. Seen by me and good.
+- `face.py` is about to get more and stronger looks: laughing, winking, sad and scared are new, angry and worried were too weak. I push it to `wip/train-127` within the hour. If you get to `face.py` earlier, go on and run that step again later: nothing before it changes.
+- For each person add a second picture with these twelve, straight from the front: Idle, Smile, Laugh, Wink, Sad, Scared, Angry, Worry, Surprise, A, O, E. Look for teeth or tongue poking through the lips, and for lids that show a ragged edge.
+
+## 2027-01-01 20:17 UTC · New steps in the chain for people (Job 412)
 
 Order of work unchanged: `feat/skin-materials-2` first, then 412 as the folders arrive on `feat/lathe-drawings-5`.
 
