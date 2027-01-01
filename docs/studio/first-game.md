@@ -66,7 +66,7 @@ Press **Play** and hold **↑** or **W**. Pick up the coin and apple. At **Found
 
 ## 11. Keep an editable copy
 
-Choose **Files · Publish → Export** to keep your project as a ZIP. To share a playable copy, choose **Publish game → Single file → Download Pine Hill.html**.
+Open **Files · Publish** on a phone or **Files & publish** on a wide screen. Choose **Export ZIP** to keep an editable copy. To share a playable copy, choose **Publish game → Single file → Download Pine Hill.html**.
 
 ![The Single file dialog with the game ready to download.](../../examples/docs/pictures/pine-hill-single.jpg)
 

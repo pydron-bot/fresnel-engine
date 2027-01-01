@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { getMaterialRecipe } from '../../../src/experimental/materialsShelf/recipes';
 import type { Item } from './document';
 
-type Shape = 'gold' | 'apple' | 'key' | 'gate' | 'goal';
+type Shape = 'gold' | 'apple' | 'key' | 'gate' | 'goal' | 'speaker';
 
 /** Bake the colours of the small parts into one mesh. Share it across copies in this view. */
 function makeShape(kind: Shape) {
@@ -16,7 +16,14 @@ function makeShape(kind: Shape) {
     for (let i = 0; i < mesh.attributes.position.count; i++) colors.push(color.r, color.g, color.b);
   }
   const gold = 0xffb315, light = 0xffeb88;
-  if (kind === 'gold') {
+  if (kind === 'speaker') {
+    part(new T.BoxGeometry(.48, .74, .32), 0x182f40, -.17);
+    part(new T.CylinderGeometry(.29, .15, .26, 20).rotateX(Math.PI / 2), gold, -.17, 0, .25);
+    part(new T.CylinderGeometry(.19, .19, .02, 20).rotateX(Math.PI / 2), 0x233f51, -.17, 0, .39);
+    part(new T.SphereGeometry(.09, 10, 6), light, -.17, 0, .41);
+    for (const r of [.27, .46])
+      part(new T.TorusGeometry(r, .035, 6, 16, 1.9).rotateZ(-.95), gold, .03, 0, .15);
+  } else if (kind === 'gold') {
     part(new T.CylinderGeometry(.47, .47, .16, 24).rotateX(Math.PI / 2), gold);
     for (const side of [-1, 1]) {
       part(new T.TorusGeometry(.408, .034, 5, 24), light, 0, 0, side * .08);
@@ -56,7 +63,7 @@ export function dressKit(items: Item[], find: (id: string) => T.Object3D | undef
   const restore: (() => void)[] = [];
   let paint: T.MeshStandardMaterial | undefined, coin: T.MeshStandardMaterial | undefined;
   for (const n of items) {
-    const shape = n.opensAt ? 'gate' : n.winText ? 'goal' : n.prize;
+    const shape = n.soundPoint ? 'speaker' : n.opensAt ? 'gate' : n.winText ? 'goal' : n.prize;
     if (!shape || shape === 'model') continue;
     const obj = find(n.id);
     if (!(obj instanceof T.Mesh)) continue;

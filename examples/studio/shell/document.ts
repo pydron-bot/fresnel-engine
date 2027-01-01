@@ -152,7 +152,7 @@ export function movedPositions(doc: Layout, ids: Set<string>, x: number, z: numb
 /** The old origin can sit inside another object, including the starter finish gate.
  * Keep the origin when free. Check nearby ground before falling back to manual adjustment. */
 export function initialModelPosition(
-  doc: SceneDocument, bounds: Box3, occupied: Box3[], near: [number, number] = [0, 0],
+  doc: SceneDocument, bounds: Box3, occupied: Box3[], near?: [number, number],
 ): Triple {
   const size = bounds.getSize(new Vector3());
   const center = bounds.getCenter(new Vector3());
@@ -160,18 +160,28 @@ export function initialModelPosition(
   const test = new Box3();
   const stride = (width: number) => Math.max(1, width + .5);
   const offset = (i: number) => (i % 2 ? 1 : -1) * Math.ceil(i / 2);
-  // Exhaust a row on both sides before trying the next. A large building with
-  // two small trees beside it can already fill the first nine candidate spots.
+  const [sx, sz] = doc.spawn ?? [0, 5];
+  // Keep the familiar row when adding library models at the origin. For a
+  // requested spot try the closest free footprint in any direction.
+  const [cx, cz] = near ?? [0, 0];
+  const candidates: [number, number][] = [];
   for (let row = 0; row <= 80; row++) {
-    const z = near[1] + offset(row) * stride(size.z);
-    if (Math.abs(z) + size.z / 2 > 20 && row) continue;
+    const z = cz + offset(row) * stride(size.z);
+    if (Math.abs(z) + size.z / 2 > 20 && size.z <= 40) continue;
     for (let col = 0; col <= 80; col++) {
-      const x = near[0] + offset(col) * stride(size.x);
-      if (Math.abs(x) + size.x / 2 > 20 && col) continue;
-      delta.set(x - center.x, groundAt(doc.terrain, x, z) - bounds.min.y, z - center.z);
-      test.copy(bounds).translate(delta).expandByScalar(.1);
-      if (!occupied.some(b => b.max.y > test.min.y + .2 && b.intersectsBox(test))) return delta.toArray();
+      const x = cx + offset(col) * stride(size.x);
+      if (Math.abs(x) + size.x / 2 > 20 && size.x <= 40) continue;
+      candidates.push([x, z]);
     }
+  }
+  const distance = ([x, z]: [number, number]) => (x - cx) ** 2 + (z - cz) ** 2;
+  if (near) candidates.sort((a, b) => distance(a) - distance(b));
+  for (const [x, z] of candidates) {
+    delta.set(x - center.x, groundAt(doc.terrain, x, z) - bounds.min.y, z - center.z);
+    test.copy(bounds).translate(delta).expandByScalar(.1);
+    if (test.min.x <= sx + .5 && test.max.x >= sx - .5 && test.min.z <= sz + .5 && test.max.z >= sz - .5) continue;
+    if (!occupied.some(b => b.max.y > test.min.y + .2 && b.min.x <= test.max.x && b.max.x >= test.min.x &&
+        b.min.z <= test.max.z && b.max.z >= test.min.z)) return delta.toArray();
   }
   return [-center.x, groundAt(doc.terrain, 0, 0) - bounds.min.y, -center.z];
 }

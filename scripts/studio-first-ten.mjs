@@ -169,6 +169,10 @@ async function audit(phone) {
       await add('Goal');
       await open('inspector');
       const message = page.getByLabel('Finish message', { exact: true });
+      assert.equal(await message.getAttribute('maxlength'), '64');
+      await message.fill('   ');
+      await message.press('Enter');
+      assert.equal(await message.inputValue(), 'You made it!');
       await message.fill('Welcome to Pine Hill!');
       await message.press('Enter');
       await ready();
@@ -176,7 +180,9 @@ async function audit(phone) {
     }
     await add('Sound point');
     await open('inspector');
+    if (kit) await page.getByLabel('Range (m)', { exact: true }).fill('17');
     await act(btn('Listen'));
+    await ready();
     await btn('Stop preview').waitFor();
     await shot('sound');
     await act(btn('Stop preview'));

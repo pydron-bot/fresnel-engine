@@ -7,15 +7,31 @@ import { button, make } from '../project/sheet';
 import { label, nodes, spec, subtree, type Drive, type Item, type Layout } from './document';
 
 let stopPreview: (() => void) | undefined;
-export function stopSoundPreview() { stopPreview?.(); }
-function audition(spot: Spot) {
-  const listen = button('Listen', async () => {
-    if (listen.textContent === 'Stop preview') { stopSoundPreview(); return; }
-    stopSoundPreview();
+let preview: { id: string; button: HTMLButtonElement; spot: Spot; gain?: GainNode } | undefined;
+export function stopSoundPreview(keep?: string) {
+  if (keep && keep === preview?.id) return;
+  stopPreview?.();
+  preview = undefined;
+}
+function audition(id: string, spot: Spot) {
+  if (preview?.id === id) {
+    if (preview.spot.voice !== spot.voice) stopPreview?.();
+    if (preview.gain) preview.gain.gain.value = spot.volume;
+    preview.spot = spot;
+    return preview.button;
+  }
+  stopSoundPreview();
+  const listen = button('Listen', toggle);
+  preview = { id, spot, button: listen };
+  async function toggle() {
+    if (!preview || preview.id !== id) return;
+    const spot = preview.spot;
+    if (stopPreview) { stopPreview(); return; }
     let audio: AudioContext | undefined;
     const close = () => {
       if (stopPreview !== close) return;
       stopPreview = undefined;
+      if (preview?.id === id) preview.gain = undefined;
       listen.textContent = 'Listen';
       void audio?.close().catch(() => {});
     };
@@ -26,6 +42,7 @@ function audition(spot: Spot) {
       const source = audio.createBufferSource(), gain = audio.createGain();
       source.buffer = audio.createBuffer(1, samples.length, audio.sampleRate);
       source.buffer.getChannelData(0).set(samples);
+      preview.gain = gain;
       gain.gain.value = spot.volume;
       source.connect(gain).connect(audio.destination);
       source.onended = close;
@@ -36,7 +53,7 @@ function audition(spot: Spot) {
       close();
       listen.textContent = 'Sound unavailable · Retry';
     }
-  });
+  }
   return listen;
 }
 
@@ -179,7 +196,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
   if (n.winText) panel.append(textField('Finish message', n.winText, v => change('Set finish message', m => m.winText = v), 64),
     make('small', 'Up to 64 characters. Reach the gold marker to finish.'));
   if (n.soundPoint) {
-    panel.append(audition(n.soundPoint));
+    panel.append(audition(n.id, n.soundPoint));
     const set = (changeTo: Partial<Spot>) =>
       change('Edit sound point', m => Object.assign(m.soundPoint!, changeTo));
     panel.append(

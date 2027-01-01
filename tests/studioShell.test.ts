@@ -118,6 +118,15 @@ it('places an imported model with an offset origin beside the gate and ignores t
   expect(placed.getCenter(new Vector3()).z).toBe(0);
 });
 
+it('reserves the player start and the footprint of a floating marker', () => {
+  const bounds = new Box3(new Vector3(-.4, -.5, -.4), new Vector3(.4, .5, .4));
+  const doc = { version: 1 as const, nodes: [], spawn: [0, 0] as [number, number] };
+  const high = bounds.clone().translate(new Vector3(1.3, 4, 0));
+  const [x, , z] = initialModelPosition(doc, bounds, [high], [0, 0]);
+  expect(Math.hypot(x, z)).toBeCloseTo(1.3);
+  expect(x).not.toBeCloseTo(1.3);
+});
+
 it('turns the outline with the cottage, including the roof but excluding hidden detail', () => {
   const root = new Group(), house = new Group();
   root.add(house);

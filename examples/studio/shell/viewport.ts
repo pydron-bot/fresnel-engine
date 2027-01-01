@@ -247,7 +247,13 @@ export async function viewport(
     const direction = camera.position.clone().sub(controls.target).normalize();
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, aspect));
-    const radius = worldBox.getSize(new T.Vector3()).length() * 0.5;
+    // Look down over the posts when the finish is on the far side of a gate.
+    if (nodes(doc).some(n => selected.has(n.id) && n.winText)) {
+      direction.y = Math.max(direction.y, 1.5);
+      direction.normalize();
+    }
+    const marker = nodes(doc).some(n => selected.has(n.id) && (n.soundPoint || n.prize));
+    const radius = Math.max(marker ? 1.25 : 0, worldBox.getSize(new T.Vector3()).length() * 0.5);
     worldBox.getCenter(controls.target);
     camera.position.copy(controls.target).addScaledVector(direction, 1.08 * radius / Math.sin(half));
     controls.update();
@@ -278,7 +284,7 @@ export async function viewport(
     // Ordinary layout changes in a flat scene need no GPU resource churn.
     // The specialized views below own their own terrain, lighting, poses and decals.
     const flat = (d: Layout) => !('tiles' in d) && !d.terrain && !d.marks && !d.sea && !d.storm && !d.evening &&
-      !nodes(d).some(n => kitItem(n) || n.guard || n.person || n.instance || n.visualOf);
+      !nodes(d).some(n => kitItem(n) || n.soundPoint || n.guard || n.person || n.instance || n.visualOf);
     if (!reset && doc && doc !== data && !('tiles' in data) && flat(doc) && flat(data) && view.moveBoxes(data.nodes)) {
       doc = data;
       selected = ids;
@@ -464,7 +470,7 @@ export async function viewport(
     if (!('tiles' in copy)) {
       sounds = listen(nodes(copy), message => log(message, undefined, 'warning'));
       // Sound markers belong in the editor only.
-      if (sounds) copy.nodes = copy.nodes.filter(n => !(n as Item).soundPoint);
+      copy.nodes = copy.nodes.filter(n => !(n as Item).soundPoint);
     }
     const effects = nodes(copy).filter(n => n.effect);
     const loadFire = effects.length ? (await import('../effects/fire')).playEffects : undefined;

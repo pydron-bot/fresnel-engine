@@ -632,7 +632,8 @@ async function boot() {
       rows.append(make('p', needle ? 'No objects match “' + query + '”.' : unread ? 'Nothing to show.' : !layout && !designer.active ? 'Choose a scene first.' : 'Choose ＋ Add above to place your first object.', 'inset'));
   }
   function inspect() {
-    stopSoundPreview();
+    const point = layout && selected.size === 1 && nodes(layout).find(n => selected.has(n.id) && n.soundPoint);
+    stopSoundPreview(point ? point.id : undefined);
     fields.replaceChildren();
     if (!layout) {
       fields.append(make('p', unread || 'Choose a scene or world.'));
@@ -1494,16 +1495,21 @@ async function boot() {
       if (nodes(layout).filter(n => n.soundPoint).length >= 16) return warn('This scene already has 16 sound points.');
       const [x, z] = layout.spawn ?? [0, 5];
       warn(narrow.matches ? 'Wind chimes added. Open Inspect to listen.' : 'Wind chimes added. Choose Listen to preview.');
-      add([{
-        ...box(uid()), name: 'Sound point', position: [x + (x > 17 ? -2 : 2), 1, z > -15 ? z - 4 : z + 4],
-        scale: [.45, .45, .45], surface: {color: '#ffb648', roughness: .4, metalness: .2},
+      const marker: Item = {
+        ...box(uid()), name: 'Sound point',
+        scale: [.56, .56, .56], surface: {color: '#ffb648', roughness: .4, metalness: .2},
         soundPoint: {voice: 'chime', volume: .65, radius: 18},
-      }]);
+      };
+      marker.position = view.boxPosition(marker, [x + (x > 17 ? -2 : 2), z > -15 ? z - 4 : z + 4])!;
+      marker.position[1] += .8;
+      add([marker]);
       return;
     }
     if (kind === 'Guard' && layout && !('tiles' in layout)) {
       const [x,z] = layout.spawn ?? [0,5];
-      add(guardAt([x > -16 ? x - 1.25 : x + 1.25, -0.5, z > -13 ? z - 5 : z + 5]));
+      const [gx, , gz] = view.boxPosition({ ...box(uid()), scale: [1, 1.8, 1] },
+        [x > -16 ? x - 2.4 : x + 2.4, z > -13 ? z - 5 : z + 5])!;
+      add(guardAt([gx, -.5, gz]));
       warn(narrow.matches ? 'Guard added. Open Inspect → Draw patrol to make the guard walk.' : 'Guard added. Choose Draw patrol to make the guard walk.');
       return;
     }
@@ -1517,7 +1523,8 @@ async function boot() {
       return;
     }
     if (kind === 'Car') {
-      add(carAt([0, -0.45, 0]));
+      const [x, , z] = view.boxPosition({ ...box(uid()), scale: [2.15, 1.3, 4.25] }) ?? [0, 0, 0];
+      add(carAt([x, -0.45, z]));
       return;
     }
     const n = box(uid());
