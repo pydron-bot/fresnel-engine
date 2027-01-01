@@ -1,3 +1,4 @@
+import type { Hold } from './hands';
 import * as T from 'three/webgpu';
 import { face, complexion, eyes, smile } from './head';
 import { createStudioSkinMaterial, type StudioSkinHandle } from './skinLook';
@@ -172,26 +173,31 @@ function render(
   const wind = Number(windSlider.value) / 100;
   const close = view.selectedIndex >= 9;
   const distance = close ? 0 : view.selectedIndex - 5;
-  motion.hidden = distance < 0;
+  const hold = view.selectedIndex >= 11 ? (view.value as Hold) : undefined;
+  motion.hidden = distance < 0 || !!hold;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
   if (distance >= 0) {
     for (const p of current) p.mesh.removeFromParent();
     current = [];
     const level = distance === 0 ? Number(phone) : distance;
-    const lk = `${level}:${outfit}`;
+    const lk = `${level}:${outfit}:${hold ?? ''}`;
     if (!levels.has(lk))
-      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit));
+      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit, hold));
     visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
+    visible.play(hold ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const height = adult?.height ?? 1;
     const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
     const aim = (inspection ? 1.32 : 0.865) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
-    if (close) {
+    if (hold) {
+      const point = visible.handPoint();
+      camera.position.copy(point).add(new T.Vector3(-0.14, 0.076, 0.25));
+      camera.lookAt(point);
+    } else if (close) {
       const shoe = view.selectedIndex === 10;
       const point = visible.focus(shoe);
       point.y -= shoe ? 0.03 : 0.045;
@@ -302,7 +308,14 @@ Object.assign(window, {
     view.selectedIndex = 5 + lod;
     motion.value = key;
     rig.selectedIndex = 0;
-    return render({}, seconds, angle);
+    const stats = render({}, seconds, angle);
+    // Include the head and the whole prop even when only fingers are in shot.
+    let fullTriangles = 0;
+    visible?.group.traverseVisible((part) => {
+      if (part instanceof T.Mesh)
+        fullTriangles += (part.geometry.index?.count ?? part.geometry.attributes.position.count) / 3;
+    });
+    return { ...stats, fullTriangles };
   },
   halfFigure: (phone: boolean, angle: number) => {
     tier.selectedIndex = Number(phone);
