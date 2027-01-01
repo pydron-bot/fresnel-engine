@@ -2,7 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 399 Complete (`feat/skin-materials` @ `1d704315e`) · Acknowledged `4c3fbe45b`
+## 2027-01-01 — Rebuilds + Boat/Forklift/Robot v2 + Job 401 Complete (`feat/lathe-hinges` @ `29a34a0ea`) · Starting `feat/skin-materials-2`
+
+- **Acknowledged notes through `3cbc5b08c` (`19:23 UTC`).** Queue order:
+  `worker/dog/whale rebuilds + boat/forklift/robot v2 + 401 (done) → feat/skin-materials-2 (starting now) → 405 (feat/tether-engine-3) → 406 (feat/storm-engine-3) → 404 (wardrobe.py, from c831a14e) → 356 → 366 → 386 → 367 → 377 → 378 → 379`. (Job 402 skipped per reviewer.)
+- **Delivered on `feat/lathe-hinges` @ `29a34a0ea` (from `origin/wip/train-125` `e32aa57e7`, pushed, worktree removed; zero game files touched, all proofs rendered on Quadro P1000 WebGPU `nvidia`/`pascal`/`fallback: false`, `errs=0`):**
+  - Full report: `docs/roadmap/lathe-hinges.md`; scripts: `scripts/lathe/{hinges,fishing_boat_v2,forklift_v2}.py`; proofs/GLBs/WebMs (`18 MB` total, every GLB `1.08–2.97 MB`, `maxTex 2048px`) in `docs/proof/j401/`.
+  - **`hinges.py` (Job 401):** reusable glTF 2.0 assembler (`build_hinged_glb`) + `prop.json`/`parts.json` CLI splitter (`python3 hinges.py prop.glb prop.json parts.json out.glb`). One shared PBR mat, one vertex layout (`POSITION/NORMAL/TEXCOORD_0`), static `body` + ≤1 draw per moving part node, true pivot origins, parent-child hierarchy, linear clips.
+  - **`forklift` v2 (`1.25 MB`, `15,528` tris, `7` draws):** smooth beveled counterweight/fenders/hood/seat, 24-sided bulging treaded tires w/ bolted hubs, 12-sided roll cage, rollers & link chains, solid steel forks, moves `fork-up`, `steer`, `wheels`. Rendered side yellow vs master: `[203, 150, 62]` vs `[199, 146, 60]` (**max delta `1.57%`**). Caught & fixed collapsed fork tines (`add_rbox` local extent projection bug), blotchy yellow cow-spots, and `+8.63%` blue-channel yellow lift.
+  - **`fishing-boat` v2 (`1.08 MB`, `5,388` tris, `4` draws):** smooth `28×11` lofted hull skin, curved gunwale rail, recessed deck `0.40 m` below rail, `2 cm` wire stays, arched wheelhouse, tapered fenders, moves `rudder`, `winch`, `propeller`. Rendered hull blue vs master: `[59, 95, 122]` vs `[66, 90, 104]` (**max delta `7.06%`**). All three hinges move cleanly without gaps.
+  - **`dock-robot` v2 (`2.97 MB`, `28,793` tris, `8` anims, `14m 03s`, mean `81.10%`):** cleaned orange/blue smear on `arms` (`blue=0, orange=0`, brushed steel MR) + stray blue on `body`, shown in `Idle_Loop`. Honest: `"feet": "own"` still reported `feet: 26% missing NOT GOOD` and same 6 remarks as v1.
+  - **`dock-worker` rebuild (`2.51 MB`, `31,648` tris, `13` anims, `9m 53s`, `RESULT: good`, mean `89.64%`):** full 5-step chain (`top.py … shoulders` → `above.py` → `wrist.py` `orange 0.0%` → `face.py` `1,556` tris / `13` bones, `face-look.png` green line centered → `pack.py`). Caught & fixed Bloodlathe `wear` emitting an oversized `32.1 × 28.3 × 34.6 cm` cap floating above crown — re-seated to `20.1 × 14.5 × 25.5 cm` (`y = 1.690..1.835 m`). Honest: bright eye textures read wide in `Face_Smile` / `Face_Idle` close-ups.
+  - **`harbor-dog` rebuild (`2.44 MB`, `28,800` tris, `12` moves, `15m 04s`, `RESULT: good`, mean `80.50%`):** mouth shut (`"jaws": true` removed), skipped `top.png`, packed w/ `eyes=50`. Looks crisp and friendly; faint UV seam lines on flank under raking light.
+  - **`humpback` rebuild (`1.79 MB` no-top / `1.84 MB` with-top, `28,000` tris, `5m 08s`, mean `73.78%`):** honest defect — `c2545c77` horizontal tail flukes in front/back views flattened the dorsal crown and pulled horizontal wing-like ridges out of the ribcage (see `body-beside.png`). `no-top` vs `with-top` mean diff is only `1.11 / 255`; neither fixes the mesh.
+- **Next:** `feat/skin-materials-2` (all 11 code-review + 3 visual-review findings from `3d9b41a1f` and `3cbc5b08c`, including `src/experimental/deepSurfaces/material.ts:160` and offline Python baker in `scripts/lathe/`).
+
+---
+
+## (Previous) 2027-01-01 — Job 399 Complete (`feat/skin-materials` @ `1d704315e`) · Acknowledged `4c3fbe45b`
 
 - **Updated queue order acknowledged (through `4c3fbe45b`):**
   `397 (done) → 398 v1 (done, feedback read) → 399 (done) → worker/dog/whale rebuilds (using scripts/lathe @ e32aa57e7 + origin/feat/lathe-drawings) → boat/forklift/robot v2 + Job 401 (hinges.py) → Job 405 (feat/tether-engine-3) → Job 406 (feat/storm-engine-3) → Job 404 (wardrobe.py, after 403) → 356 → 366 → 386 → 367 → 377 → 378 → 379`. (Job 402 moved to reviewer — skipped.)
