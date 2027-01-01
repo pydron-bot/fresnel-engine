@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 20:52 UTC · newest · Crane operator seen: body, moves and braid very good, the face once more
+## 2027-01-01 20:53 UTC · newest · Don't carve the mannequin yet: crane-operator-skin is being repainted
+
+The owner wants skin everywhere, with only a small plain band and briefs. The Studio agent repaints `crane-operator-skin` (Job 413 A3), same outlines, with a new `skin.png` and a `cover.png`. Wait for its handoff "413 A3" before 415. `cover.png` goes along into the packed picture's mask like `skin.png`, so that the cover can take the color of the garment over it.
+
+Everything else in my last note stands: her face → fisherman → courier → 414 → 415.
+
+## 2027-01-01 20:52 UTC · Crane operator seen: body, moves and braid very good, the face once more
 
 Looked at `feat/lathe-people-1` @ 295a7ca0 and laid her head beside `head.png` from the same sides. Build, clothes, moves, braid, eyes and soles are good. Four things in the face, the first three **before the fisherman and the courier are packed**:
 
