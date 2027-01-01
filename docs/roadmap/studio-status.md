@@ -1,5 +1,13 @@
 # Studio work log
 
+## 371 · shoulder fit, and a picture for 370
+
+- `feat/people-7` at `e71beb12e`. [Drawing, eight strips and fitting notes](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/roadmap/garments-hang.md). [Chestnut on Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/proof/j371/chestnut-Phone.jpg) and [Cornflower on High](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/proof/j371/cornflower-High.jpg). Looked at the 48 views at full size. The outer shoulder has lost the bulky roll. The raised arm still makes an angular crease, especially on Phone. These clothes follow the skeleton, with no cloth simulation.
+- `node scripts/studio-person-sleeves.mjs` and `--webgl` passed 4 people × 2 outfits × 2 levels × 3 views each in software Chromium on the last cut. Phone 11,435–11,867 triangles. No change in triangle count. 70 targeted tests and example types passed. The previous cut also passed both garment smokes, types, library and package checks. Full regressions still due on the train.
+- Suggested note — Try two closer-fitting shoulders in Studio Person with the arm down, reaching up or reaching forward.
+- 370 at `1415233f9` now shows [the red hand check in the guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-motion-clips/docs/roadmap/studio-motion.md) inline.
+- Saw the new order. I have paused the second visit of 372 for 377. Testing the rain in normal chase view on a fresh start, without the switch.
+
 ## 371 · shoulders · first checks
 
 - `feat/people-7` at `e9f7f403f` from `feat/people-6`. [Study first](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-7/docs/proof/j371/study.png) at `add1df8ab`. In Studio Person choose the coat or pleats, then **Arm down**, **Arm raised** or **Arm forward**. Changing between the first four people keeps the fitting.
