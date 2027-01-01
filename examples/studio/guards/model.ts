@@ -3,6 +3,7 @@ import {
 } from 'three';
 import type { ModelCatalog } from '../../../tools/editor/models';
 import type { Item } from '../shell/document';
+import { attachOutfit } from '../dress/attach';
 import { checkFigure } from './figure';
 
 type Models = Pick<ModelCatalog, 'clips' | 'instance'>;
@@ -93,7 +94,9 @@ export function dressModel(item: Item, items: Item[], object: (id: string) => Ob
   const hidden: Object3D[] = [];
   const pivot = new Group();
   pivot.add(root);
+  let outfit: ReturnType<typeof attachOutfit> | undefined;
   function dispose() {
+    outfit?.dispose();
     pivot.removeFromParent();
     mixer.stopAllAction();
     mixer.uncacheRoot(root);
@@ -131,6 +134,7 @@ export function dressModel(item: Item, items: Item[], object: (id: string) => Ob
       walk.time = progress * walk.getClip().duration;
       walk.weight = weight;
       mixer.update(0);
+      outfit?.step(dt);
     }
     mixer.setTime(0);
     step(0, 0, 0);
@@ -139,6 +143,7 @@ export function dressModel(item: Item, items: Item[], object: (id: string) => Ob
       const part = object(n.id);
       if (part?.visible) { hidden.push(part); part.visible = false; }
     }
+    if (item.outfit) outfit = attachOutfit(root, item.outfit, models);
     parent.add(pivot);
     return { step, dispose, stride };
   } catch (e) {

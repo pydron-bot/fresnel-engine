@@ -209,6 +209,8 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   }
   try {
     for (const item of nodes(layout)) {
+      for (const part of Object.values(item.outfit ?? {}))
+        if (part.model && !models[part.model]) throw Error('Repair the missing Dress model.');
       if (item.drive) spec(item.drive);
       if (item.figure) checkFigure(item.figure, modelClips.get(item.figure.model) ?? []);
     }
