@@ -30,11 +30,13 @@ The places are measured once on the skin of each person: width and height of the
 ## Mannequins and clothes
 
 - **Who:** the players and the people in the street, who should look different from one another or change clothes. Characters with one look, like the old fisherman, stay carved in their clothes: folds drawn on the very person look best, and cost one draw.
-- **The mannequin** wears a plain, close-fitting base layer with long sleeves and long legs, never less. A few builds are enough: two women and two men, slim and broad, each with heads to choose from.
-- **The garment is carved too.** The same person is drawn twice, in the same pose and at the same size: in the base layer and dressed. Where the dressed shape lies outside the plain one, there is the garment. It becomes a shell of its own, with its own picture, takes its weights from the body below it, and the body is left out where the garment hides it.
+- **The mannequin has skin all the way:** arms, shoulders, neck, legs and bare feet with toes, so that shorts, a T-shirt, a skirt or sandals simply work. Underneath, every mannequin wears plain fitted trunks to the upper thigh and a plain sleeveless top, part of the body and never taken off. Adults only: children are always modeled in their clothes.
+- A few builds are enough: two women and two men, slim and broad, each with heads to choose from. The skin is marked in a mask of its own, so that one body can have many skin tones, the same on the face and the legs.
+- **The body file stays whole.** Each garment brings a list of the parts of the body it hides. Long trousers hide the legs, shorts only the upper part, and taking them off shows everything again.
+- **The garment is carved too.** The same person is drawn twice, in the same pose and at the same size: as a mannequin and dressed. Where the dressed shape lies outside the plain one, there is the garment. It becomes a shell of its own, with its own picture, and takes its weights from the body below it.
 - **On another build** each point of the garment keeps its distance to the skin below it, so a shirt cut for one person fits the next.
 - **Loose parts** such as an open coat or a skirt hang on the engine's cloth later.
-- **First trial:** the crane operator and her overalls. She exists dressed, and is drawn once more in the base layer. Beside each other: carved whole, and mannequin with overalls. If the second looks as good in the walk, the run and while sitting, the players are made this way.
+- **First trial:** the crane operator and her overalls. She exists dressed, and is drawn once more as a mannequin with bare arms, legs and feet. Then a pair of shorts and a T-shirt on the same body. Beside each other: carved whole, and mannequin with overalls. If the second looks as good in the walk, the run and while sitting, the players are made this way.
 
 ## In Studio
 
@@ -46,7 +48,7 @@ A **Dress** panel: drop a thing on a person, it jumps to its place, and can be m
 | --- | --- |
 | Places, hands, `dress()`, taking and giving, a dressing room page | engine (this branch) |
 | Drawings of the first eight things: hard hat, knit cap, glasses, backpack, lantern, coffee mug, tool box, umbrella | Studio agent, job 413 |
-| The crane operator in the base layer | Studio agent, job 413 A |
+| The crane operator as a mannequin with skin | Studio agent, job 413 A |
 | The eight things in 3D, and her overalls as a garment | graphics card agent, jobs 414 and 415 |
 | The Dress panel in Studio | Studio agent, job 416, once `dress()` is in |
 
@@ -54,6 +56,7 @@ A **Dress** panel: drop a thing on a person, it jumps to its place, and can be m
 
 - The same hat sits right on all carved people and on Curbside's own, with no hair through it.
 - The overalls fit two different builds, and no skin shows through them in the walk, the run and while sitting.
+- In shorts and a T-shirt there is skin wherever the cloth ends, with no edge, gap or change of color at the hem, the neck and the wrists.
 - Somebody picks up a mug, walks with it, puts it down, and the fingers close round the handle each time.
 - Nothing floats or cuts through a hand in the walk, the run and while sitting, measured and looked at from the front, the side and behind.
 - No new shaders in a game that doesn't use it.
