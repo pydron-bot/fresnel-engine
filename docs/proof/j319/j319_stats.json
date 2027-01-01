@@ -1,0 +1,178 @@
+[
+  {
+    "backend": "webgpu",
+    "outfit": "cardigan",
+    "label": "Walk (high)",
+    "triangles": 144333,
+    "draws": 12,
+    "clothTris": 240,
+    "clothPts": 110,
+    "stepMs": 0.3,
+    "minClearMm": 9.04
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "cardigan",
+    "label": "Turn (high)",
+    "triangles": 144333,
+    "draws": 12,
+    "clothTris": 240,
+    "clothPts": 110,
+    "stepMs": 0.1,
+    "minClearMm": 8.69
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "cardigan",
+    "label": "Sit (high)",
+    "triangles": 144333,
+    "draws": 12,
+    "clothTris": 240,
+    "clothPts": 110,
+    "stepMs": 0.2,
+    "minClearMm": 8.14
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "cardigan",
+    "label": "Walk (phone)",
+    "triangles": 12025,
+    "draws": 12,
+    "clothTris": 88,
+    "clothPts": 42,
+    "stepMs": 0.1,
+    "minClearMm": 13.87
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "pleated-skirt",
+    "label": "Walk (high)",
+    "triangles": 144581,
+    "draws": 12,
+    "clothTris": 488,
+    "clothPts": 234,
+    "stepMs": 0.4,
+    "minClearMm": 8.15
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "pleated-skirt",
+    "label": "Turn (high)",
+    "triangles": 144581,
+    "draws": 12,
+    "clothTris": 488,
+    "clothPts": 234,
+    "stepMs": 0.4,
+    "minClearMm": 12.51
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "pleated-skirt",
+    "label": "Sit (high)",
+    "triangles": 144581,
+    "draws": 12,
+    "clothTris": 488,
+    "clothPts": 234,
+    "stepMs": 0.4,
+    "minClearMm": 8.14
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "pleated-skirt",
+    "label": "Walk (phone)",
+    "triangles": 12133,
+    "draws": 12,
+    "clothTris": 196,
+    "clothPts": 96,
+    "stepMs": 0.1,
+    "minClearMm": 9.36
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "wool-coat",
+    "label": "Walk (high)",
+    "triangles": 144655,
+    "draws": 14,
+    "clothTris": 562,
+    "clothPts": 244,
+    "stepMs": 0.5,
+    "minClearMm": 8.83
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "wool-coat",
+    "label": "Turn (high)",
+    "triangles": 144655,
+    "draws": 14,
+    "clothTris": 562,
+    "clothPts": 244,
+    "stepMs": 0.4,
+    "minClearMm": 13.95
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "wool-coat",
+    "label": "Sit (high)",
+    "triangles": 144655,
+    "draws": 14,
+    "clothTris": 562,
+    "clothPts": 244,
+    "stepMs": 0.5,
+    "minClearMm": 8.14
+  },
+  {
+    "backend": "webgpu",
+    "outfit": "wool-coat",
+    "label": "Walk (phone)",
+    "triangles": 12177,
+    "draws": 14,
+    "clothTris": 240,
+    "clothPts": 103,
+    "stepMs": 0.1,
+    "minClearMm": 10.74
+  },
+  {
+    "backend": "webgl",
+    "outfit": "pleated-skirt",
+    "label": "Walk (GL2 high)",
+    "triangles": 144581,
+    "draws": 12,
+    "clothTris": 488,
+    "clothPts": 234,
+    "stepMs": 0.6,
+    "minClearMm": 8.15
+  },
+  {
+    "backend": "webgl",
+    "outfit": "pleated-skirt",
+    "label": "Sit (GL2 high)",
+    "triangles": 144581,
+    "draws": 12,
+    "clothTris": 488,
+    "clothPts": 234,
+    "stepMs": 0.5,
+    "minClearMm": 8.14
+  },
+  {
+    "backend": "webgl",
+    "outfit": "pleated-skirt",
+    "label": "Walk (GL2 phone)",
+    "triangles": 12133,
+    "draws": 12,
+    "clothTris": 196,
+    "clothPts": 96,
+    "stepMs": 0.1,
+    "minClearMm": 9.36
+  },
+  {
+    "backend": "webgl",
+    "outfit": "pleated-skirt",
+    "label": "Turn (GL2 high)",
+    "triangles": 144581,
+    "draws": 12,
+    "clothTris": 488,
+    "clothPts": 234,
+    "stepMs": 1.4,
+    "minClearMm": 12.51
+  }
+]

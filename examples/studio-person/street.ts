@@ -1,6 +1,7 @@
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
 import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
+import { dressPerson, type DressedPerson, type EverydayOutfitId } from '../../src/experimental/cloth/dress';
 import type { OutfitPreset } from './body';
 import * as T from 'three/webgpu';
 import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/assets/humanoid/rig';
@@ -519,7 +520,13 @@ function castMotion(id: Adult) {
   });
 }
 
-export function street(level: number, portrait: Piece[], id?: Adult, outfit: OutfitPreset = 'default') {
+export function street(
+  level: number,
+  portrait: Piece[],
+  id?: Adult,
+  outfit: OutfitPreset = 'default',
+  wardrobe: EverydayOutfitId = 'none',
+) {
   const group = new T.Group(),
     actor = new T.Group();
   const motion = id ? castMotion(id) : clips;
@@ -619,6 +626,24 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   }
   const hair = moving.find((p) => p.mesh.name === 'Chestnut waves')?.mesh.geometry.attributes.position;
   const rest = hair?.array.slice() ?? null;
+  const actorScale = id ? people[id] : null;
+  const dressed: DressedPerson | null =
+    wardrobe !== 'none'
+      ? dressPerson(
+          {
+            root: rig.root,
+            bones: rig.bones,
+            heightScale: dims.h / 1.77,
+            widthScale: actorScale ? actorScale.shoulders : 1,
+            depthScale: actorScale ? actorScale.depth : 1,
+            hipScale: actorScale ? actorScale.hips : 1,
+          },
+          wardrobe,
+          { tier: level === 0 ? 'high' : 'phone' },
+        )
+      : null;
+  // Keep cloth meshes outside `actor` so world-space Verlet vertices never double-transform during `Turn`.
+  if (dressed) group.add(dressed.group);
   const mixer = new T.AnimationMixer(rig.root);
   let mode = '',
     elapsed = 0;
@@ -652,6 +677,18 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
             heightAt: () => 0,
           },
         );
+      } else if (mode === 'Sit') {
+        // Standard seated posture (feet flat on floor, knees bent 85° forward, relaxed arms on lap).
+        rig.bones.hips.position.y = 0.50 * (dims.h / 1.77);
+        rig.bones.thighL.rotation.x = -1.48;
+        rig.bones.thighR.rotation.x = -1.48;
+        rig.bones.shinL.rotation.x = 1.48;
+        rig.bones.shinR.rotation.x = 1.48;
+        rig.bones.spine.rotation.x = -0.05;
+        rig.bones.upperArmL.rotation.x = -0.45;
+        rig.bones.upperArmR.rotation.x = -0.45;
+        rig.bones.lowerArmL.rotation.x = -0.95;
+        rig.bones.lowerArmR.rotation.x = -0.95;
       } else if (mode === 'Rest') {
         const spread = id ? posture[id][4] * T.MathUtils.DEG2RAD : 0.106;
         rig.bones.upperArmL.rotation.z = spread;
@@ -668,9 +705,22 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       const dt = seconds - elapsed;
       path.update(dt > path.report().duration ? dt % path.report().duration : dt);
       actor.position.set(0, 0, 0);
-    } else mixer.setTime(seconds);
+    } else if (mode !== 'Sit' && mode !== 'Rest') mixer.setTime(seconds);
+    if (dressed) {
+      const w = Math.max(0, Math.min(1, wind));
+      const dt = Math.max(0, seconds - elapsed);
+      if (dt === 0) dressed.settle(14);
+      else {
+        const steps = Math.min(24, Math.max(1, Math.ceil(dt / (1 / 60))));
+        const h = dt / steps;
+        for (let s = 0; s < steps; s++) dressed.update(h, [w * 4.5, 0, -w * 1.6]);
+      }
+    }
     elapsed = seconds;
     group.updateMatrixWorld(true);
+    // Keep skinned garments in lockstep when jumping synchronously between poses (e.g. Walk -> Sit).
+    skeleton.update();
+    if (skeleton.boneTexture) skeleton.boneTexture.needsUpdate = true;
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
       const gaitSwing =
@@ -691,5 +741,5 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       hair.needsUpdate = true;
     }
   }
-  return { group, play };
+  return { group, play, dressed };
 }

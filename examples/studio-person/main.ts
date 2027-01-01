@@ -5,6 +5,7 @@ import { street } from './street';
 import { fitPiece, people, type Adult } from './cast';
 import { hair, roots, crop } from './hair';
 import { dress, type OutfitPreset } from './body';
+import type { EverydayOutfitId } from '../../src/experimental/cloth/dress';
 import type { Pose } from './mesh';
 import image from './diffuse.jpg?url';
 
@@ -50,6 +51,7 @@ const tier = document.querySelector<HTMLSelectElement>('#tier')!;
 const view = document.querySelector<HTMLSelectElement>('#view')!;
 const smileButton = document.querySelector<HTMLButtonElement>('#smile')!;
 const outfitPicker = document.querySelector<HTMLSelectElement>('#outfit')!;
+const wardrobePicker = document.querySelector<HTMLSelectElement>('#wardrobe')!;
 const windSlider = document.querySelector<HTMLInputElement>('#wind')!;
 const bareButton = document.querySelector<HTMLButtonElement>('#bare')!;
 bareButton.onclick = () => {
@@ -130,6 +132,7 @@ function render(
   (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
+  const wardrobe = (wardrobePicker?.value || 'none') as EverydayOutfitId;
   const wind = Number(windSlider.value) / 100;
   const distance = view.selectedIndex - 5;
   motion.hidden = distance < 0;
@@ -139,9 +142,9 @@ function render(
     for (const p of current) p.mesh.removeFromParent();
     current = [];
     const level = distance === 0 ? Number(phone) : distance;
-    const lk = `${level}:${outfit}`;
+    const lk = `${level}:${outfit}:${wardrobe}`;
     if (!levels.has(lk))
-      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit));
+      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit, wardrobe));
     visible = levels.get(lk)!;
     scene.add(visible.group);
     visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
@@ -220,7 +223,7 @@ function tick(ms: number) {
   );
   frame = requestAnimationFrame(tick);
 }
-motion.onchange = rig.onchange = view.onchange = tier.onchange = outfitPicker.onchange = windSlider.oninput = () => render();
+motion.onchange = rig.onchange = view.onchange = tier.onchange = outfitPicker.onchange = wardrobePicker.onchange = windSlider.oninput = () => render();
 smileButton.onclick = () => {
   smiling = !smiling;
   smileButton.setAttribute('aria-pressed', String(smiling));
@@ -255,5 +258,7 @@ Object.assign(window, {
     return render(pose);
   },
   setOutfit: (o: OutfitPreset) => { outfitPicker.value = o; return render(); },
+  setWardrobe: (w: EverydayOutfitId) => { wardrobePicker.value = w; return render(); },
+  clothStats: () => visible?.dressed ? { ...visible.dressed.stats, minClearanceM: visible.dressed.measureClearance() } : null,
   setWind: (w: number, t = lastTime) => { windSlider.value = String(Math.round(w * 100)); return render({}, t); },
 });
