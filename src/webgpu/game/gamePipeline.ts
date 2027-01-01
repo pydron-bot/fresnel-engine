@@ -1517,7 +1517,8 @@ export class GamePipeline {
           }
           let bitmap: ImageBitmap | null = null;
           const rawImg = map.image as (HTMLImageElement | HTMLCanvasElement | OffscreenCanvas | undefined);
-          if (paced && typeof createImageBitmap === 'function' && rawImg) {
+          // (WebGL doesn't turn an ImageBitmap the right way up: it has the picture itself.)
+          if (paced && this.isWebGPU && typeof createImageBitmap === 'function' && rawImg) {
             const isImgEl = typeof (rawImg as HTMLImageElement).naturalWidth === 'number'
               && (rawImg as HTMLImageElement).complete !== false
               && (rawImg as HTMLImageElement).naturalWidth > 0;
@@ -1527,7 +1528,7 @@ export class GamePipeline {
               && typeof HTMLCanvasElement !== 'undefined' && rawImg instanceof HTMLCanvasElement
               && rawImg.width > 0 && rawImg.height > 0;
             if (isImgEl || isOffscreen || isStaticCanvas) {
-              bitmap = await createImageBitmap(rawImg as ImageBitmapSource).catch(() => null);
+              bitmap = await createImageBitmap(rawImg as ImageBitmapSource, { premultiplyAlpha: 'none' }).catch(() => null);
               if (this.disposed) {
                 bitmap?.close();
                 break;

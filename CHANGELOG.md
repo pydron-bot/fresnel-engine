@@ -1,5 +1,27 @@
 # Changelog
 
+## 9.0.0-rc.122
+
+### A smoother way into the next town, and motions from a video in Studio
+
+**Curbside 0.121.3**
+- The next town gets ready in smaller steps. From the City to Port Sterling the longest still moment went from about 2.5 s to 0.4 s on a computer held to a quarter of its speed (not a phone).
+- To try: new marks in Port Sterling's streets with `?map=sterling&decals=1`. Road repairs with a tar edge, tire prints into the bays, moss in the corners, torn posters.
+
+**Studio**
+- **Joint motion:** turn the measured joints of a video into a motion for a character. Cut it, change its speed, pin a hand or a foot, and see in red where a hand goes into the clothes. The video itself is never asked for. [How to](https://deeek.org/fresnel-engine/docs/roadmap/studio-motion.html)
+- From an empty project to a game without a stumble: place a local sound, give a guard his round, and the game opens in front of the house, not in its wall. Ten such things were found by going the way a newcomer goes.
+- The people in the person study have hands that close round a cup, a wheel or a rail, a lined overcoat, a pleated skirt, and shoulders without padding.
+
+**Site and docs**
+- The quality pages show each feature beside itself at every level, and can be used by touch.
+- New guides: put your first game online, add a feature to the engine, and a cottage you can find again.
+
+**Engine**
+- A waiting world builds its picture effects, pictures and first frames in steps (`GamePipeline.prewarm({ pace })`); `SidewalkCrowdSim.seedAroundSteps`.
+- The nine tricks of game feel can be tried in Storm Rescue and TETHER with `?feel=1`. Off by default.
+- `scripts/video-motion`: getting out of a low car, and into a van. Not in the game yet.
+
 ## 9.0.0-rc.121
 
 ### Curbside on an iPhone: shaders are made beside the game

@@ -1,5 +1,10 @@
 # Curbside
 
+## [0.121.3] - 2027-01-01 — Smaller steps into the next town
+
+- The next town's people, signs, pictures and first frames are made ready in smaller steps, so the picture holds still for less time on the way there.
+- To try in Port Sterling: `?decals=1` adds road repairs, tire prints, oil, moss and torn posters.
+
 ## [0.121.2] - 2027-01-01 — Shaders beside the game
 
 - On an iPhone each new shader stopped the picture for up to a second. A worker now makes it first, and the game takes the finished one.
