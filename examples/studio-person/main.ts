@@ -303,19 +303,29 @@ live.onclick = () => {
 };
 render();
 Object.assign(window, {
-  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number) => {
+  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number, measureAll = false) => {
     tier.selectedIndex = Number(phone);
     view.selectedIndex = 5 + lod;
     motion.value = key;
     rig.selectedIndex = 0;
     const stats = render({}, seconds, angle);
-    // Include the head and the whole prop even when only fingers are in shot.
-    let fullTriangles = 0;
-    visible?.group.traverseVisible((part) => {
-      if (part instanceof T.Mesh)
-        fullTriangles += (part.geometry.index?.count ?? part.geometry.attributes.position.count) / 3;
+    if (!measureAll || !visible) return stats;
+    // Submit the entire figure and prop for the budget check. The renderer
+    // also counts the final colour pass, which a sum of mesh indices misses.
+    const culled: T.Mesh[] = [];
+    visible.group.traverseVisible((part) => {
+      if (part instanceof T.Mesh && part.frustumCulled) {
+        culled.push(part);
+        part.frustumCulled = false;
+      }
     });
-    return { ...stats, fullTriangles };
+    try {
+      renderer.info.reset();
+      renderer.render(scene, camera);
+      return { ...stats, fullTriangles: renderer.info.render.triangles };
+    } finally {
+      for (const part of culled) part.frustumCulled = true;
+    }
   },
   halfFigure: (phone: boolean, angle: number) => {
     tier.selectedIndex = Number(phone);

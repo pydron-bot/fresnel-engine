@@ -36,7 +36,7 @@ try {
     for (const phone of [true, false]) {
       for (const [name, view] of Object.entries({ hand: 4, cup: 6, wheel: 7, rail: 8, walk: 0 })) {
         const stats = await page.evaluate(
-          ([phone, view]) => window.streetView(phone, view, view === 0 ? 'Walk' : 'Rest', 0.33, 0.4),
+          ([phone, view]) => window.streetView(phone, view, view === 0 ? 'Walk' : 'Rest', 0.33, 0.4, true),
           [phone, view],
         );
         const key = [id || 'chestnut', phone ? 'phone' : 'high', name].join('-');
