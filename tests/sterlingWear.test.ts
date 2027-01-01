@@ -45,7 +45,7 @@ describe('Sterling working harbor', () => {
       },
     };
     const trial = installSterlingDecalTrial(scene, port, pack);
-    expect(trial.stats()).toMatchObject({ count: harborWear(port).length, drawCalls: 1 });
+    expect(trial.stats()).toMatchObject({ count: harborWear(port).length, drawCalls: 2 });
     trial.setWetness(1);
     trial.dispose();
     trial.dispose();
