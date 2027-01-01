@@ -1,3 +1,4 @@
+import { diffuseSkin, facialRelief } from './skinLayers';
 import * as T from 'three/webgpu';
 import { attribute, texture, uv, mix, normalMap, vec2, vec3, float } from 'three/tsl';
 import { Surface, xyz, curve, smooth, lerp, canvasMap, type Vertex } from './mesh';
@@ -155,10 +156,10 @@ function contour(s: number, y: number, bottom: boolean) {
 }
 // Very fine tangent-space relief with an independent roughness channel.
 // The same pore tile wraps the neck without stretching the diffuse atlas.
-export function complexion(map: T.Texture, neck = false) {
+export function complexion(map: T.Texture, neck = false, sculpted = false) {
   const m = new T.MeshSSSNodeMaterial({ side: T.DoubleSide, ior: 1.38 });
   const side = attribute('portraitSide', 'vec3');
-  const base = neck ? texture(map, uv()).rgb : mix(texture(map, uv()).rgb, texture(map, side.xy).rgb, side.z);
+  const base = sculpted ? diffuseSkin(map, neck) : neck ? texture(map, uv()).rgb : mix(texture(map, uv()).rgb, texture(map, side.xy).rgb, side.z);
   const relief = canvasMap(256, 256, (c) => {
     const a = c.createImageData(256, 256);
     let seed = 6;
@@ -174,6 +175,11 @@ export function complexion(map: T.Texture, neck = false) {
   m.colorNode = base;
   m.roughnessNode = detail.a;
   m.normalNode = normalMap(detail.rgb, vec2(0.33, 0.33));
+  if (sculpted && !neck) {
+    const face = facialRelief();
+    m.aoNode = face.shade;
+    m.normalNode = face.normal;
+  }
   m.thicknessColorNode = base.mul(vec3(1, 0.24, 0.11));
   m.thicknessAttenuationNode = float(0.08);
   m.thicknessAmbientNode = float(0.31);

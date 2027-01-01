@@ -71,11 +71,12 @@ function create(phone: boolean, street = false, outfit: OutfitPreset = 'default'
     ? undefined
     : createStudioSkinMaterial(atlas, {
         phone,
+        sculpted: id === 'sienna',
         delight: 0,
         relief: id === 'sage' || id === 'petrol' ? 0.88 : 0.65,
         crease: id === 'sage' ? 1.2 : id === 'petrol' ? 0.65 : 0,
       });
-  const head = skin.build(handle?.material ?? complexion(atlas), 'Face');
+  const head = skin.build(handle?.material ?? complexion(atlas, false, id === 'sienna'), 'Face');
   const pieces = [
     head,
     ocular.eyes,

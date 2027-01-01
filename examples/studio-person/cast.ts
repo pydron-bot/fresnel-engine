@@ -14,7 +14,7 @@ export const people = {
   petrol: {
     width: 1.074, jaw: 0.052, chin: -0.036, eye: -0.25, brow: -2, cheek: 5,
     bridge: -5, nose: 0.14, neck: 1.09, shoulders: 1.05, headSize: 1.035,
-    depth: 1.2, height: 0.919, hips: 1.19,
+    depth: 1.2, height: 0.919, hips: 1.095,
     skin: 0xd29775, hair: 0xb6aea0, brows: 0x5c4737,
     iris: ['#613d29', '#422319', '#261910'],
   },
@@ -146,8 +146,8 @@ export function fitPiece(piece: ReturnType<Surface['build']>, id: Adult, street:
       const collar = 1 - smooth(-v.p.y, 0.13, 0.29);
       if (top && id === 'petrol') {
         const waist = bell((v.p.y + 0.456) / 0.159) * (1 - (v.arm ?? 0));
-        v.p.x *= 1 + waist * 0.28;
-        v.p.z += 0.033 * waist * smooth(v.p.z, 0, 0.09);
+        v.p.x *= 1 + waist * 0.18;
+        v.p.z += 0.021 * waist * smooth(v.p.z, 0, 0.09);
       }
       if (top && (id === 'sienna' || id === 'cornflower')) {
         const drape = bell((v.p.y + 0.466) / 0.19) * (1 - (v.arm ?? 0));

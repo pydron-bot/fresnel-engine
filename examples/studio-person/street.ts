@@ -1,3 +1,4 @@
+import { relief } from './relief';
 import { trouserFabric, wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
@@ -266,7 +267,10 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
             hand ? 815 + (h - 815) * scale : h,
             (z - (d + pleat) * Math.cos(a)) * scale,
           ).multiplyScalar(0.001),
-          color: new T.Color(shade).multiplyScalar(light),
+          uv: near && look ? hand
+            ? [u, (128 + (h - 701) * .82) / 256]
+            : [u, Math.min(.48, h / 240)] : undefined,
+          color: new T.Color(shade).multiplyScalar(hand && look ? 1 : light),
         };
       },
       sign > 0,
@@ -489,7 +493,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   const plainCount = g.indices.length;
   g.indices.push(...twill);
   const geometry = g.build(
-    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.86 }),
+    new T.MeshStandardMaterial({ ...(near && look ? relief('glove') : {}), vertexColors: true, side: T.DoubleSide, roughness: 0.86 }),
     'Street clothes',
     0,
   ).mesh;
