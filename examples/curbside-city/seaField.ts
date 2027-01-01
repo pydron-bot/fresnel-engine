@@ -175,8 +175,11 @@ export function lakeOf(map: { surfaces?: unknown }): Outline | null {
  * Kept on a grid, worked out once: every hull asks it many times a step.
  */
 export const lakeShore = (poly: Outline): ((x: number, z: number) => number) => allAtOnce(lakeShoreSteps(poly));
-/** {@link lakeShore} in small steps. */
-export function* lakeShoreSteps(poly: Outline): Steps<(x: number, z: number) => number> {
+/** {@link lakeShore} grid baked in small chunks (same exact `Float32Array` values regardless of chunking). */
+export function* bakeLakeShoreGridSteps(
+  poly: Outline,
+  cellsPerYield = Math.max(16, Math.floor(4000 / Math.max(1, poly.length))),
+): Steps<{ x0: number; z0: number; cols: number; rows: number; grid: Float32Array; exact: (x: number, z: number) => number }> {
   const exact = (x: number, z: number): number => {
     let near = Infinity, inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -188,10 +191,22 @@ export function* lakeShoreSteps(poly: Outline): Steps<(x: number, z: number) => 
   };
   const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), x0 = Math.min(...xs) - LAKE_ROUND, z0 = Math.min(...zs) - LAKE_ROUND;
   const cols = Math.ceil((Math.max(...xs) + LAKE_ROUND - x0) / LAKE_CELL) + 1, rows = Math.ceil((Math.max(...zs) + LAKE_ROUND - z0) / LAKE_CELL) + 1, grid = new Float32Array(cols * rows);
+  let done = 0;
+  const limit = Math.max(1, cellsPerYield);
   for (let r = 0; r < rows; r++) {
-    if (r % 8 === 7) yield 'the lake';
-    for (let c = 0; c < cols; c++) grid[r * cols + c] = exact(x0 + c * LAKE_CELL, z0 + r * LAKE_CELL);
+    for (let c = 0; c < cols; c++) {
+      grid[r * cols + c] = exact(x0 + c * LAKE_CELL, z0 + r * LAKE_CELL);
+      if (++done >= limit && (r < rows - 1 || c < cols - 1)) {
+        done = 0;
+        yield 'the lake';
+      }
+    }
   }
+  return { x0, z0, cols, rows, grid, exact };
+}
+/** {@link lakeShore} in small steps. */
+export function* lakeShoreSteps(poly: Outline): Steps<(x: number, z: number) => number> {
+  const { x0, z0, cols, rows, grid, exact } = yield* bakeLakeShoreGridSteps(poly);
   return (x, z) => {
     const u = (x - x0) / LAKE_CELL, v = (z - z0) / LAKE_CELL, c = Math.floor(u), r = Math.floor(v);
     if (c < 0 || r < 0 || c >= cols - 1 || r >= rows - 1) return exact(x, z);
