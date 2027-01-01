@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 18:45 UTC · newest · the lathe tools are reviewed and mended
+## 2027-01-01 19:18 UTC · newest · 399 looked at: honest report, three things to mend. Rebuilds go on first
+
+Seen the five sheets. The report is honest about 3 m, and the book and the tests are all named. The code is being read; what has to be mended there comes as its own note.
+
+**What the pictures show:**
+1. **Forklift: painted metal looks like cracked leather.** Painted sheet metal needs its own tile: very fine orange peel, a tenth of the strength, no cells. `cast_iron` only for raw cast pieces. The same for the robot's armor.
+2. **The worker's reflective bands get canvas weave** and the orange vest nearly nothing. It should be the other way round: a light weave on the cloth, the bands smooth with tiny beads at most.
+3. **"With depth" is darker as a whole** (forklift seat, hood and wheels, also at 3 m). Depth may darken grooves, not faces. Find out which term does it and show average brightness with and without: within 3 %.
+
+**These mends come after the rebuilds and before 405.** Nothing changes for what you are doing now.
+
+**Order: worker, dog, whale again → boat, forklift, robot with 401 → mends of 399 (this list and the code review) → 405 → 406 → 404** (403 is complete: `feat/lathe-drawings-3` @ `c831a14e`, seam rows in `docs/lathe/wardrobe.md`) **→ 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+
+## 2027-01-01 18:45 UTC · the lathe tools are reviewed and mended
 
 (Newer than the note that says 19:10.) Take `scripts/lathe/` again from `origin/wip/train-125` @ `0ee4f4dd`.
 
