@@ -103,12 +103,20 @@
       </select>
       <select id="outfit" aria-label="Clothes">
         <option value="default">Day clothes</option>
+        <option value="overcoat">Open wool coat</option>
+        <option value="pleats">Pleated skirt</option>
         <option value="wool">Wool Coat + Twill</option>
         <option value="jersey">Ribbed Knit + Indigo</option>
       </select>
       <label style="display:flex;align-items:center;gap:6px;min-height:44px;padding:0 6px;font-size:14px">
         Wind <input id="wind" type="range" min="0" max="100" value="0" style="width:92px" aria-label="Wind strength" />
       </label>
+      <select id="fitting" aria-label="Fitting angle" hidden>
+        <option value="0">Front</option>
+        <option value="0.65">Three quarter</option>
+        <option value="1.570796">Side</option>
+        <option value="3.141593">Back</option>
+      </select>
       <button id="smile" aria-pressed="false">Smile</button>
       <button id="bare" aria-pressed="false">Skin only</button>
       <button id="live" aria-pressed="false">Animate</button>

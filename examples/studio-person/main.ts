@@ -66,6 +66,13 @@ bareButton.onclick = () => {
   bareButton.setAttribute('aria-pressed', String(bareButton.getAttribute('aria-pressed') !== 'true'));
   render();
 };
+const fitting = document.querySelector<HTMLSelectElement>('#fitting')!;
+if (id) {
+  for (const item of outfitPicker.querySelectorAll('option[value=overcoat],option[value=pleats]')) item.remove();
+} else {
+  const choice = url.searchParams.get('garment');
+  if (choice === 'overcoat' || choice === 'pleats') outfitPicker.value = choice;
+}
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 const closeSkin = new Map<boolean, StudioSkinHandle>();
 // Paint the short growth into the rest surface, so the hairline follows
@@ -147,6 +154,7 @@ for (const s of selectors) {
 }
 picker.onchange = () => {
   url.searchParams.set('person', picker.value);
+  url.searchParams.delete('garment');
   for (const s of selectors) url.searchParams.set(s.id, String(s.selectedIndex));
   location.assign(url);
 };
@@ -170,11 +178,18 @@ function render(
   (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
+  const tailoring = outfit === 'overcoat' || outfit === 'pleats';
+  if (tailoring) {
+    angle = Number(fitting.value);
+    inspection = undefined;
+  }
+  fitting.hidden = !tailoring;
+  view.hidden = tailoring;
   const wind = Number(windSlider.value) / 100;
-  const close = view.selectedIndex >= 9;
-  const distance = close ? 0 : view.selectedIndex - 5;
-  const hold = view.selectedIndex >= 11 ? (view.value as Hold) : undefined;
-  motion.hidden = distance < 0 || !!hold;
+  const close = !tailoring && view.selectedIndex >= 9;
+  const distance = tailoring || close ? 0 : view.selectedIndex - 5;
+  const hold = !tailoring && view.selectedIndex >= 11 ? (view.value as Hold) : undefined;
+  motion.hidden = distance < 0 || tailoring || !!hold;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
   if (distance >= 0) {
@@ -186,7 +201,7 @@ function render(
       levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit, hold));
     visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(hold ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
+    visible.play(hold || tailoring ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const height = adult?.height ?? 1;
     const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
@@ -286,6 +301,7 @@ motion.onchange =
   rig.onchange =
   view.onchange =
   tier.onchange =
+  fitting.onchange =
   outfitPicker.onchange =
   windSlider.oninput =
     () => render();
