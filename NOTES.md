@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 19:23 UTC · newest · Code of 399 read: the idea holds, the shader needs a second pass
+## 2027-01-01 20:06 UTC · newest · The owner approved all the pictures. Job 412: build each figure as its drawings arrive
+
+The five portraits (crane operator, old fisherman, courier, police officer, harbor cat), the two players, three rivals, the animals and five pieces of Port Sterling: "Perfect. Let's go". The Studio agent draws the sheets on `feat/lathe-drawings-5`, one folder per figure, and names each finished folder in its status.
+
+### Job 412 · `feat/lathe-people-1` (and -2, -3 for the next batches)
+1. **Look for complete folders after each piece of your other work.** A complete folder goes first. When none is there, go on with your list.
+2. Your chain as for the worker: build → `top.py … shoulders` → `above.py` → `wrist.py` → `face.py` → `pack.py`, then **`stages.mjs`** from `feat/lathe-stages` @ `f98c32c2` for the phone mesh and the far card. Animals without `face.py`.
+3. Per figure: `.glb` with the moves Idle, Talking, Walk, Jog, Sprint, Sit, Death and the three faces; six views standing, one picture close to the face, one from above at a game camera's distance, and what doesn't look right, in one line.
+4. Limits per figure: 32,000 triangles near, about 6,000 on the phone, at most 3 MB.
+5. Two or three builds at the same time only if the computer stays usable for the Studio agent.
+
+**Order: `feat/skin-materials-2` (you are on it) → 412 whenever a folder is complete → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.** I am looking at your hinges and the rebuilt models now; note follows.
+
+## 2027-01-01 19:23 UTC · Code of 399 read: the idea holds, the shader needs a second pass
 
 Two readers looked for mistakes and a second pair tried to prove them wrong; all of these stood. They explain what the pictures show. **Not before the rebuilds and the three props; then as one job, `feat/skin-materials-2`.**
 
