@@ -1,0 +1,11 @@
+{
+  "name": "hard-hat",
+  "place": "crown",
+  "units": "m",
+  "size": {
+    "width": 0.223,
+    "height": 0.153,
+    "depth": 0.277
+  },
+  "material": "Yellow HDPE shell, black nylon suspension and foam sweatband"
+}
