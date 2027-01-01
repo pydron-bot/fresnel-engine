@@ -46,6 +46,8 @@ import {
 } from './projectManifest';
 import { isScriptFile, keepScripts, scriptEngine } from './projectScript';
 import { sha256Hex } from './worldAssets';
+import { headKey, textKey, assetKey, journalKey, lockName, UNDO_STEPS, type Head, type Step } from './projectRecords';
+import { versionKey, retainedFiles, quotaError, releaseAutomatic } from './projectVersions';
 
 export interface ProjectWrite {
   /** Write nothing unless this key holds a record of this commit (null: holds nothing). */
@@ -115,23 +117,6 @@ export interface ProjectContents {
   /** The manifest as the folder has it, when files in it are to be somewhere else. */
   held?: ProjectManifest;
 }
-interface Step {
-  /** What was done to the project after this state. */
-  label: string;
-  at: number;
-  /** Checksum of the manifest, which is kept like a document. */
-  manifest: string;
-}
-interface Head {
-  commit: string;
-  revision: number;
-  at: number;
-  manifest: string;
-  past: Step[];
-  future: Step[];
-  /** When it was put in the bin. */
-  deleted?: number;
-}
 interface Journal {
   project: string;
   commit: string;
@@ -144,17 +129,10 @@ interface Journal {
   /** Files that have to be there before it can be finished. */
   assets: { hash: string; bytes: number; name: string }[];
 }
-const UNDO_STEPS = 50;
 /** A deleted project can be brought back for this long. */
 export const PROJECT_BIN_DAYS = 30;
 /** Without locks between pages, a younger journal may still be somebody's running save. */
 const LIVE_JOURNAL_MS = 120_000;
-
-const headKey = (p: string) => `head:${p}`;
-const textKey = (p: string, hash: string) => `text:${p}:${hash}`;
-const assetKey = (p: string, hash: string) => `asset:${p}:${hash}`;
-const journalKey = (p: string, commit: string) => `journal:${p}:${commit}`;
-const lockName = (p: string) => 'fresnel-project:' + p;
 
 export interface ProjectInfo {
   id: string;
@@ -289,7 +267,7 @@ export class ProjectStore {
   /** Delete it for good. */
   async purge(id: string) {
     await this.backend.exclusive(lockName(id), async () => {
-      const keys = [headKey(id)];
+      const keys = [headKey(id), versionKey(id)];
       for (const kind of ['text', 'asset', 'journal', 'cache']) keys.push(...(await this.backend.keys(`${kind}:${id}:`)));
       await this.backend.write({ delete: keys });
     });
@@ -306,6 +284,24 @@ export class ProjectStore {
     assets: ReadonlyMap<string, () => Promise<ArrayBuffer>>;
     label: string;
   }): Promise<ProjectSave & { head: string }> {
+    try {
+      return await this.persist(change);
+    } catch (error) {
+      if (!quotaError(error)) throw error;
+      // Versions are optional. Keep the current head and named versions intact.
+      const id = change.project;
+      const freed = await this.backend.exclusive(lockName(id), async () => {
+        if (!this.backend.sharedLock || !(await releaseAutomatic(this.backend, id))) return false;
+        await this.collect(id);
+        return true;
+      });
+      if (!freed) throw error;
+      const result = await this.persist(change);
+      result.notes.push('Storage was short. Removed unnamed versions to save the latest edit. Export a backup.');
+      return result;
+    }
+  }
+  private async persist(change: Parameters<ProjectStore['save']>[0]): Promise<ProjectSave & { head: string }> {
     const { project, base, texts, assets, label } = change;
     return this.backend.exclusive(lockName(project), async () => {
       const mine = await this.withMissing(project, change.mine, texts, base?.manifest);
@@ -436,11 +432,15 @@ export class ProjectStore {
     });
     return out;
   }
+  /** @internal Release unreferenced files after pruning local checkpoints. */
+  async reclaim(id: string) {
+    await this.backend.exclusive(lockName(id), () => this.collect(id));
+  }
   /** Under the project lock. Repair missing history even when another tab may be saving. */
   private async collect(id: string) {
     const head = (await this.backend.get(headKey(id))) as Head | undefined;
     if (!head) return;
-    const live = new Set<string>();
+    const live = new Set(await retainedFiles(this.backend, id));
     const retain = (m: ProjectManifest) => {
       for (const d of Object.values(m.documents)) live.add(textKey(id, d.hash));
       for (const a of Object.values(m.assets)) live.add(assetKey(id, a.hash));
