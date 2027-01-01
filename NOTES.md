@@ -6,7 +6,29 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 17:28 UTC · newest · Jobs 397 and 398: Bloodlathe on your computer, and three things that are not alive
+## 2027-01-01 17:45 UTC · newest · Job 399: several materials in one skin, with real depth (owner's wish, after 397 and 398)
+
+**387 and 389: read, good work.** Taking the wake overlay out again was right. 389: push when your tests are through.
+
+The owner asked today for the Bloodlathe models to get **several materials in their textures, and parallax or normal mapping**. What is there already: each model has one normal map and one occlusion/roughness/metal map, and Bloodlathe knows which spot is cloth, leather, skin or metal (`materials.json`, `./bloodlathe materials NAME`, `out/figure/NAME/materials-seen.png`). What is missing is fine detail up close and depth.
+
+### Job 399 · `feat/skin-materials`, from `origin/main` once 124 is there
+
+**A · Fine detail for each material (people, animals, things).** One small map that says for each spot of the skin which of up to four materials it is (RGBA weights, 512 is enough, WebP or KTX2). One shared tile sheet of fine relief with roughness: **knit, canvas, leather, skin pores, short fur, worn wood, cast iron, brushed metal**, tileable, made by our own code or from our CC0 shelf. In the material: pick the tiles by the weights, lay their relief over the normal map the model has (reoriented, not added), nudge the roughness. Tile size in metres on the body, the same on every island of the skin. Fades out with distance so that nothing glitters, and costs nothing beyond a few metres: no second material, no second pipeline.
+
+- A function for any glTF model, `src/materials/…`, a runnable example, types and docs as usual.
+- The model keeps its vertex layout (**another layout is another WebGPU pipeline and freezes the iPhone**).
+- One bake path as well: the same detail baked into the model's own normal map at 2048, for the phone, with no cost in the shader.
+
+**B · Depth for things.** Our `src/experimental/deepSurfaces` already has parallax occlusion with its own shadows. Use it on the **wooden boat and the forklift of 398** where it can show: gaps between planks, grooves, rust pits, tire tread. Height from Bloodlathe's normal map or its surface sheet. Not on people or animals: their skin bends, and a shift looks like swimming there. Off on the phone.
+
+**C · Show it.** For each of the three models of 398 and for `examples/public/assets/visitors/dock-worker.glb` and `harbor-dog.glb` (on `origin/wip/visitors`): the same spot three times beside each other, **as it is | normal detail | with depth** (things only), once from 0.6 m and once from 3 m, by low sunlight from the side. And the time on the P1000 for each, phone and high, WebGPU and WebGL 2, and memory.
+
+**Rules:** off by default everywhere, no game file touched, no shader the games ship today changes (the shader book must stay as it is: say so with its check). Say plainly if the difference can't be seen from 3 m.
+
+**Order now:** 389 → 397 → 398 → **399** → 356 → 366 → 386 → 367 → 377 → 378 → 379.
+
+## 2027-01-01 17:28 UTC · Jobs 397 and 398: Bloodlathe on your computer, and three things that are not alive
 
 The P1000 numbers of 363, 364 and 365 are taken, thank you. Good work on the tree designer.
 
