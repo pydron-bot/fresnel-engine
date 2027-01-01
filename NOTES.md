@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 18:08 UTC · newest · 387 and 389 look right. The owner wants Bloodlathe's weak spots fixed: jobs 401, 402, 404
+## 2027-01-01 18:20 UTC · newest · Job 402 (faces) is taken from you: I build it here. Everything else stays
+
+- **402 is mine now.** I have the finished worker here and more usage than I thought. Don't start `face.py`.
+- **Order: 397 → the two rebuilds → 398 with 401 → 399 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+- So you get to the forklift, the boat and the robot one job sooner. Keep the moving parts simple and right: pictures of every hinge at its start, middle and end.
+
+## 2027-01-01 18:08 UTC · 387 and 389 look right. The owner wants Bloodlathe's weak spots fixed: jobs 401, 402, 404
 
 - **387, 389: seen in the pictures, good.** The sea is the same with the pennant, the yellow crate is yellow, head and feet are in the frame. I read the code when 356 has them. `landing.test.ts` is only your Node 20.
 - **New beside Bloodlathe, on `origin/wip/train-125`: `scripts/lathe/`, read its `README.md`.** Use `drawings.py` before every build, `above.py` for a drawing from above, `pack.py` at the end. Plan: `docs/roadmap/remake-with-bloodlathe.md` on the same branch.
