@@ -6,7 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:52 UTC · newest · All of 413 seen and good
+## 2027-01-01 20:53 UTC · newest · Job 413 A3: more skin on the mannequin, before police officer and cat
+
+All of 413 is seen and good. The owner wants the mannequin to be skin everywhere, so that any cut of clothes works. Plan rewritten on `wip/train-127` @ bda272fa.
+
+- **Job 413 A3**, first: repaint `crane-operator-skin`, same outlines and pose. **Skin on belly, back, shoulders, upper chest and the whole thighs too.** What stays is a small plain opaque cover in the same light gray: a **strapless band** as wide as a sports band, and **briefs**. Smooth, no seams, nothing showing through. Neutral like a shop-window figure or an artist's anatomy model, in no way posed or styled. New `skin.png` to match, and a second mask `cover.png`: white on the band and the briefs, so that they can take the color of the clothes above them. Replace the files in `docs/lathe/crane-operator-skin/source/`.
+- If your picture tool refuses this, don't look for a way around it: keep A2 as it is and tell me.
+- Men later: briefs only. Adults only, always with the cover. Children are only ever drawn in their clothes.
+- Then police officer, harbor cat, animals and so on, with 416 in between, as in my last note.
+
+## 2027-01-01 20:52 UTC · All of 413 seen and good
 
 Looked at every view: fisherman, courier, the eight things, `crane-operator-skin` with `skin.png`, `crane-operator-shorts`. Exactly as meant, nothing to change.
 
