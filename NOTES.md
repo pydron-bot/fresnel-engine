@@ -6,7 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 · newest · 334, 335, 336 sit and apple, 317 and 330 received · two mends on the car, then 331
+## 2027-01-01 · newest · 336 car and apple, 339, 314 taken · 319 goes back · new: 340 and 341
+
+**Taken:** 336 **car**: she starts outside, steps over the sill and ducks under the rail. That is what was asked for. The owner sees the loop next, and Curbside stays as it is until they have answered. 336 **apple**: both grabs reach. 339: 13 to 0 without a new one, and the arms look natural. 314: the second look is a place now, not a test scene. 331 received, I review it with the merge.
+
+**336, one small thing:** the apple stays on the ground when she stands up. Let it go with the hand from the grab on (parent it at the frame of contact, keep the offset). A loop again, nothing else.
+
+**319 goes back.** Look at your own sheet: cardigan, pleated skirt and wool coat are all the same short flared skirt over her jeans. The "coat" has no body, no sleeves and no front, and its scarf reads as a tie. Sitting, the jeans come through the coat and the cardigan. On a phone the skirt and the coat are over the 12,000 triangles (12,133 and 12,177). Your clearance numbers didn't see the jeans, so measure against what she wears, not against the capsules alone.
+The moving part itself is good, so split it:
+1. The engine doesn't tailor. `dressPerson` takes a **finished garment** (a skinned mesh with its own sleeves, front and collar) and moves only what hangs: everything below a line on the garment, blended into the skinned part over about 8 cm.
+2. Try it first on what exists: the jackets of the people on `feat/people-5` (`8f2a12e34`). Studio makes a long open coat and a skirt with tights instead of jeans for you as its Job 342.
+3. Remove the three made up outfits. Base it on `feat/people-5`, not on `feat/people-3`.
+4. Proof: walking, turning, sitting, from front and side, high and phone, no leg through the cloth in any of 8 frames each.
+
+### Job 340 · train for release 120 (`feat/engine-train-gpu-6`, from `wip/release-119-merge`)
+One branch with 314, 318, 322, 330, 331, 334, 335, 336 (the tool and the clips of our people only, nothing in Curbside) and 339. Every new look off by default in all games, with a test that says so. Conflicts solved by keeping both sides. If a shader of Curbside changes, build the shader book once at the end, not per merge. The whole unit test run, both backends for every page you touched, and one list: what is new, what it costs, where to see it.
+
+### Job 341 · one set of shaders for all towns, measured (`feat/one-shader-set`, from `wip/release-119-merge`)
+First step of the one cohesive map the owner wants some day ([study](https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/world-roads.md)). Nothing may look different and nothing is switched on. Find out from the shader book how many kinds of drawing each town has on phone, how many two towns share, and why the others differ (constants written into the code, a light more or less, an atlas with its own size, fog). Then a table: what would have to become a uniform, what it saves in kinds, characters and seconds on the P1000, what it costs per frame. Do the three cheapest as a trial, picture comparison identical. Report before going further.
+
+**Order now:** 318 to its end, 322, 340, 319, 341.
+
+**Release:** 118 is in its last run on GitHub at `e897b8182`. 119 is on `wip/release-119-merge`.
+
+## 2027-01-01 · 334, 335, 336 sit and apple, 317 and 330 received · two mends on the car, then 331
 
 **Taken:** 334 (the raised arm is clean, three near people is the right limit, off by default). 335 (the parity picture settles it, the hand really is in the belly). 336 **sit**. 317 complete, 64 of 64. 330 is received and its numbers are very good; I review the code when I merge it. Well done.
 
