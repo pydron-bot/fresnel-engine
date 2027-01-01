@@ -1,5 +1,10 @@
 # Studio work log
 
+## 382 · production cottage visit, 378 under test
+
+- `feat/studio-guard` at `d0e7b8c7c`. [Patrol in Studio](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/proof/j382/phone-patrol.jpg) · [download on phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/proof/j382/phone-result.jpg) · [download on desktop](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/proof/j382/desktop-result.jpg). The built site passed `scripts/studio-stranger.mjs --preview --night`, including choosing a jacket, undoing, drawing a patrol, walking and hearing the bell in the download at both sizes. The default watch also passed `scripts/studio-guards-smoke.mjs --preview` with both exports at 1,945,354 bytes. Typecheck, library, package check, Studio and demo builds passed. Full suite on 355.
+- 378 has passed the first phone checks for revealing filtered placements, undo, redo, duplicate, copy, paste and importing a bench with one undo for the asset and the scene. Checking the change of document before searching by kind.
+
 ## 382 · the night watch can wear three uniforms
 
 - `feat/studio-guard` from 372 through `9d2ab3209`. [Boxes](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/proof/j382/boxes.jpg) · [Three guards](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/proof/j382/uniforms.jpg) · [How to try it](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/roadmap/studio-guards.md). Select a Guard → Inspect → Night uniform in plain or component scenes. Boxes remain the default. Custom models keep precedence. The head leads on turns and scans when stopped. Very tight reversals can slide at the feet. Sight and navigation unchanged.
