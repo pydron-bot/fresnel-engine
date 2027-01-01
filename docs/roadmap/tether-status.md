@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 335 Done (`feat/clip-check`) · Starting Job 317 Batch 2
+
+- **Files on `feat/clip-check` (based on `origin/wip/release-118-fix` `ba24a8df2`):**
+  - `scripts/clip-check.mjs`: standalone 6-orthographic-side (`+Z/-Z/+X/-X/+Y/-Y`) red occlusion/clipping checker using Möller-Trumbore 3-ray majority-vote watertight volume tests on real animated skinned meshes (zero bundler required; supports `--selftest`, `--all`, `--glb=`, `--motion=`, `--steps=`, `--out=`).
+  - `tests/clipCheck.test.ts` (**`2/2` PASS**).
+- **Synthetic self-test (`j335_selftest.jpg`):**
+  - Clean mannequin: **`0` hits, `0 mm`** (completely silent).
+  - Fault A (inner skin scaled out through shirt): **`90` hits, `73.6 mm`**.
+  - Fault B (hand pushed into torso): **`32` hits, `150 mm`**.
+- **Full 9 Curbside people × 26 motions scan (`234` checks, `8` frames/motion, completed in `< 15 s` on P1000; no test limits enforced yet):**
+  - Full table: [j335_table.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-check/docs/proof/j335/j335_table.md) & `j335_results.json`.
+  - Proof sheets (visually inspected): [j335_selftest.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-check/docs/proof/j335/j335_selftest.jpg), [j335_five_worst.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-check/docs/proof/j335/j335_five_worst.jpg).
+  - **Key honest findings:**
+    - Genuine heavy clipping caught: **`tuna · Throw (u=0.43)`** (`256` hits, `203.8 mm`, `hand->shirt: 238`), **`ped_stocky · Throw (u=0.43)`** (`255` hits, `198.7 mm`, `hand->shirt: 237`), **`tuna · Punch (u=0.14)`** (`121` hits, `201.7 mm`), **`ped_stocky · Punch (u=0.14)`** (`71` hits, `194.9 mm`), **`vex · Throw (u=0.57)`** (`61` hits, `136.5 mm`, `hand->pants: 41`). Stocky belly proportions cause wind-up hands to plunge straight into the torso.
+    - Benign waist-hem overlap: **`pants->shirt: 9–18`** appears across most clips because the shirt hem naturally drapes over the tucked trouser waistband (we kept the raw numbers honest and noted the distinction; `ped_coat` had only `1/26` flagged because its coat shell avoids the waist-hem condition).
+- **Starting next (`42d0242ba` order):** **Job 317 batch 2 (`feat/quality-compare-p1000`, currently `17.42 MiB` ≤ `25 MiB`)** → **330** → **331** → **318** → **319** → **314 (second look)** → **322 (flames)**.
+
 ## 2027-01-01 — Job 334 Done (`feat/helper-joints`) · Starting Job 335
 
 - **Files on `feat/helper-joints` (based on `origin/wip/release-118-fix` `ba24a8df2`):**
