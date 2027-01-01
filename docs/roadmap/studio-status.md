@@ -1,5 +1,13 @@
 # Studio work log
 
+## 374 · twelve metres of every finish
+
+- `feat/materials-pass` at `c53b9f68e`. [Marked review of all 44 and the Harbor stack](https://github.com/pydron-bot/fresnel-engine/blob/feat/materials-pass/docs/roadmap/long-walls.md) · Phone [before](https://github.com/pydron-bot/fresnel-engine/blob/feat/materials-pass/docs/proof/j374/before/phone.jpg) and [after](https://github.com/pydron-bot/fresnel-engine/blob/feat/materials-pass/docs/proof/j374/after/phone.jpg). Look at 09, 10, 12–16, 43 and the bottom right corner.
+- `node scripts/studio-long-walls.mjs` with BASELINE and ROADMAP_SHOTS, 45 pairs each on Phone WebGL 2 and High WebGPU. All static texture counts identical, maximum 3. 16 focused tests passed. `node scripts/layered-materials.mjs` passed both paths and baking, largest 38,787 and 52,687 characters. Learn passed. Types, library, package and site running. Full regression on the train.
+- Brick still shows a faint beat, especially across a whole wall. Distant brick floors blend to their mean. The timber still has a direction. Shader arithmetic changed, so the identical texture counts alone cannot predict real phone time. No replacement of baked images.
+- Suggested note — View eight revised finishes across twelve metres, with offset board ends, finer tile joints and irregular moss in the corners of Harbor wall.
+- **383** follow-up · 49 focused tests passed, plus Studio shell, the building round trip on both sizes (3,826,539 bytes from Studio and CLI), library build, package test and demo build.
+
 ## 383 · turn a cottage without hiding it
 
 - `feat/studio-half-sheet` at `25509fd40`, based on RC120. [Guide and all six pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-half-sheet/docs/roadmap/studio-shell.md#turn-a-cottage-on-a-phone) · [finger still on Rotation Y](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-half-sheet/docs/proof/j383/390-turn.jpg).
