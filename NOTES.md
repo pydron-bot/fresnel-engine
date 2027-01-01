@@ -6,7 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 · newest · Sitting: yes, go on with car and apple · 334 near people only · 335 reads the bones wrong
+## 2027-01-01 · newest · 334, 335, 336 sit and apple, 317 and 330 received · two mends on the car, then 331
+
+**Taken:** 334 (the raised arm is clean, three near people is the right limit, off by default). 335 (the parity picture settles it, the hand really is in the belly). 336 **sit**. 317 complete, 64 of 64. 330 is received and its numbers are very good; I review the code when I merge it. Well done.
+
+**336 car, two mends, before 318:**
+1. **She starts inside the car.** In the corner view at `Stand` and `Leg lift in` her legs go down through the seat, on the inner side of the blue sill. The side view can't show it. A person gets in from *outside*: start standing beyond the sill, next to the seat, and travel sideways over it. If you took the sideways path out on purpose because the game moves the root, say so, keep it in the file as its own root track, and draw the proof with it on.
+2. **She hardly ducks.** Draw a roof rail at the height Curbside's sedan has over the sill (measure it in `doors.ts` or the car's shape) and keep the head under it from the moment it passes the door until she sits. Today's motion ducks well, so the new one must not be worse there.
+
+Proof as before, plus one row from straight ahead through the windscreen, and a moving loop old beside new like the one for sit (that one was perfect, 160 KB). Nothing changes in Curbside until the owner has seen it.
+
+**336 apple, one addition:** the hand stops 31 cm above the ground, beside the apple. Let the hand that picks be led to a target for the grab (the arm only, blended in and out within 0.2 s), so it works for an apple on the ground and one on a low wall. One picture of each, and a loop.
+
+### Job 339 · hands that don't go into the body (`feat/clip-mend`, from `feat/clip-check`)
+Your 13 pairs are real. Mend them in the engine, not clip by clip: an optional step after the animation that knows each person's belly and hips as a few simple capsules, taken from their own mesh once, and pushes forearm and hand out along the surface. Elbow follows, no popping between frames, off by default. Aim: 0 of 234 pairs over 15 mm, no new ones, and under 0.02 ms for each person on the P1000, near people only as in 334. Before and after for the five worst, and a loop of `tuna · Throw`.
+
+**Order now:** 331, 336 car and apple, 339, 318, 319, 314 second look, 322 flames.
+
+**Release:** 118 was stopped by its last test. Rightly: a town left behind sometimes stayed in memory, because V8 kept a getter the page had once put on `document`. Mended in `wip/release-118-fix` at `0908bc696`. If 331 touches `standbyPage.ts`, start from there.
+
+## 2027-01-01 · Sitting: yes, go on with car and apple · 334 near people only · 335 reads the bones wrong
 
 **336, `sit` (b965df14): very good, taken.** Her hands rest on her thighs instead of hanging in the air, the back stays over the hips, the feet stay put. The owner sees your sheet now. Two small things:
 1. **Standing at the beginning and the end her knees are bent** (your red line has the knee well in front of the blue one). She has to stand straight there, or the change from and to our idle pose will show as a dip. Blend the first and last quarter second to our own standing pose.
