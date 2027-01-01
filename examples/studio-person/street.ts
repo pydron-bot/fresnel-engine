@@ -1,3 +1,4 @@
+import { addHand, heldObject, type Hold } from './hands';
 import { relief } from './relief';
 import { trouserFabric, wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
@@ -48,7 +49,7 @@ const blue = 0x202934,
 // Each pattern piece runs from the inseam to the outside of the leg.
 // Above the fork it joins the opposite leg instead. Reuse boundary indices
 // so the normals and joint weights agree even at full stride.
-function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
+function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult, holding = false) {
   const cols = high ? 23 : 6;
   const shared = new Map<string, number>();
   const pelvis = [
@@ -102,7 +103,9 @@ function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
   const rows = [...pelvis.map((p) => p[0]), ...lower];
   const levels = high
     ? rows.flatMap((h, j) => (j + 1 === rows.length || j < pelvis.length ? [h] : [h, (h + rows[j + 1]) / 2]))
-    : rows;
+    // Invest the two hidden waistband loops in the fingers. The close grip
+    // views also drop intermediate trouser loops outside the framing.
+    : rows.filter(h => h !== 974 && h !== 962 && (!holding || ![900,829,810,159,235].includes(h)));
   const ridge = (d: number, w: number) => Math.exp(-(d * d) / (w * w));
   for (const sign of [1, -1]) {
     const thigh = sign === 1 ? 'thighL' : 'thighR',
@@ -132,7 +135,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
           }
           if (key) shared.set(id, g.vertices.length);
           row.push(g.vertices.length);
-          const [w, d, z] = h >= 796 ? pelvis[j].slice(1) : profiles.map((p) => curve(heights, p, -h));
+          const [w, d, z] = h >= 796 ? pelvis.find((row) => row[0] === h)!.slice(1) : profiles.map((p) => curve(heights, p, -h));
           const transition = smooth(h, 796, 884);
           const x =
             h >= 796 ? w * lerp(0.5 - 0.5 * Math.cos(a), Math.sin(a * 0.5), transition) : 85 - w * Math.cos(a);
@@ -235,7 +238,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
 
 // Loft contours read in millimetres from the turn sheet. The same profiles
 // lose the small folds, seams and separate fingers at street distances.
-function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
+function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default', hold?: Hold) {
   const adult = id && people[id];
   const look = outfit === 'default' && (id === 'sienna' || id === 'petrol' || id === 'cornflower') ? wardrobe[id] : undefined;
   const skin = adult?.skin ?? peach;
@@ -246,6 +249,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
     weights: Weight[] = [];
   const count = high ? 34 : near ? 8 : tiny ? 6 : 9;
   const twill: number[] = [];
+  let grip: ReturnType<typeof addHand> | undefined;
   function rings(sign: number, rows: Ring[], weight: (height: number) => Weight, n = count, hand = false) {
     g.grid(
       n,
@@ -255,9 +259,9 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         const [h, w, d, x, z, tint = blue] = rows[j];
         const pleat = tint === blue && !tiny ? Math.sin(4 * a + j) * 1.9 : 0;
         weights.push(weight(h));
-        // Taper the fingers about the wrist, darken each crease and warm the knuckles.
+        // The distant mitten still tapers from the same wrist.
         const scale = hand ? lerp(0.89, 1, smooth(h, 781, 845)) : 1;
-        const knuckle = hand && (h === 748 || h === 728 || h === 774);
+        const knuckle = hand && h === 748;
         const cloth = look && tint === blue ? look.trousers : look && tint === pine ? look.top : tint;
         const shade = hand && !adult ? (knuckle ? 0xbb775c : 0xc9896b) : tint === peach ? skin : cloth;
         const welt = !hand && near && look && h === 36*.95;
@@ -268,9 +272,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
             hand ? 815 + (h - 815) * scale : h,
             (z - (d + pleat) * Math.cos(a)) * scale,
           ).multiplyScalar(0.001),
-          uv: near && look ? hand
-            ? [u, (128 + (h - 701) * .82) / 256]
-            : [u, Math.min(.48, h / 240)] : undefined,
+          uv: near && look ? [u, Math.min(.48, h / 240)] : undefined,
           color: new T.Color(shade).multiplyScalar(hand && look ? 1 : light),
         };
       },
@@ -279,7 +281,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   }
   const fixed = (key: HumanoidBone) => (): Weight => [key, key, 0];
   if (near) {
-    trousers(g, weights, high, look ? id : undefined);
+    trousers(g, weights, high, look ? id : undefined, !!hold);
     twill.push(...g.indices.splice(0));
   } else
     rings(
@@ -334,60 +336,16 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         [62, 51, 115, 83, 47, leather],
         [46, 53, 132, 83, 63, 0xdbcdb4],
         ...(near ? [[36, 54, 132, 83, 63, 0xb29d80]] : []),
-        [28, 54, 132, 83, 63, leather],
+        ...(high || !near ? [[28, 54, 132, 83, 63, leather]] : []),
         [26, 55, 133, 83, 63, 0xbc9463],
         [4, 54, 131, 83, 63, gum],
         [2, 1, 1, 83, 62, gum],
       ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, look ? (y < 28 ? look.sole : look.shoes) : t] as Ring),
       fixed(foot),
     );
-    const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
-    const palm = [
-      [855, 15, 16, 196, -5],
-      [815, 21, 25, 201, -5],
-      [789, 22, 35, 211, 0],
-      [748, 21, 38, 215, -2],
-      [732, 18, 34, 215, 0],
-      [near ? 725 : 673, near ? 1 : 14, near ? 1 : 24, 206, 0],
-    ] as Ring[];
-    rings(
-      sign,
-      palm.map(([y, w, d, x, z]) => [y, w, d, x, z, peach]),
-      (h) => [s === 'L' ? 'lowerArmL' : 'lowerArmR', hand, 1 - smooth(h, 783, 848)],
-      6,
-      true,
-    );
     if (near) {
-      for (let k = 0; k < 4; k++) {
-        const z = k * 18 - 28,
-          y = [687, 670, 663, 671][k];
-        rings(
-          sign,
-          [
-            [751, 9, 9, 214, z, peach],
-            [728, 9, 9, 209, z, peach],
-            [(y + 736) / 2, 9, 8, 195, z, peach],
-            [y + 25, 8, 7, 176, z + 1, peach],
-            [y + 26, 1, 1, 171, z + 2, peach],
-          ],
-          fixed(hand),
-          high ? 12 : 4,
-          true,
-        );
-      }
-      rings(
-        sign,
-        [
-          [805, 12, 12, 205, 21, peach],
-          [774, 14, 14, 196, 33, peach],
-          [751, 11, 11, 188, 44, peach],
-          [730, 9, 9, 183, 44, peach],
-          [724, 1, 1, 181, 44, peach],
-        ],
-        fixed(hand),
-        high ? 14 : 4,
-        true,
-      );
+      const part = addHand(g, weights, sign, high, skin, id, sign === 1 ? hold : undefined);
+      if (sign === 1) grip = part;
       for (let l = 0; l < (high && id !== 'petrol' ? 6 : 0); l++) {
         g.grid(4, 2, (u, v) => {
           weights.push([foot, foot, 0]);
@@ -403,6 +361,22 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         });
       }
     } else {
+      const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
+      const palm = [
+        [855, 15, 16, 196, -5],
+        [815, 21, 25, 201, -5],
+        [789, 22, 35, 211, 0],
+        [748, 21, 38, 215, -2],
+        [732, 18, 34, 215, 0],
+        [673, 14, 24, 206, 0],
+      ] as Ring[];
+      rings(
+        sign,
+        palm.map(([y, w, d, x, z]) => [y, w, d, x, z, peach]),
+        (h) => [s === 'L' ? 'lowerArmL' : 'lowerArmR', hand, 1 - smooth(h, 783, 848)],
+        6,
+        true,
+      );
       const arm: HumanoidBone = s === 'L' ? 'upperArmL' : 'upperArmR',
         lower: HumanoidBone = s === 'L' ? 'lowerArmL' : 'lowerArmR';
       rings(
@@ -518,7 +492,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
     if (outfit === 'default') trousersMat.vertexColors = true;
     (geometry as T.Mesh).material = [geometry.material, trousersMat];
   }
-  return { geometry, weights };
+  return { geometry, weights, grip };
 }
 
 // Bias the upper body in local space. Give the arms room to swing on
@@ -558,7 +532,7 @@ function castMotion(id: Adult) {
   });
 }
 
-export function street(level: number, portrait: Piece[], id?: Adult, outfit: OutfitPreset = 'default') {
+export function street(level: number, portrait: Piece[], id?: Adult, outfit: OutfitPreset = 'default', hold?: Hold) {
   const group = new T.Group(),
     actor = new T.Group();
   const motion = id ? castMotion(id) : clips;
@@ -584,7 +558,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     part.bind(skeleton, new T.Matrix4());
     group.add(part);
   }
-  const { geometry, weights } = clothing(level, id, outfit);
+  const { geometry, weights, grip } = clothing(level, id, outfit, hold);
   if (id) {
     const a = people[id];
 
@@ -612,6 +586,15 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     g.computeVertexNormals();
   }
   bind(geometry, weights);
+  const wrist = rig.bones.handL;
+  const bindWrist = wrist.getWorldPosition(new T.Vector3());
+  if (grip && hold) {
+    const object = heldObject(hold,level === 0);
+    object.name = hold;
+    object.position.copy(grip.centre).sub(bindWrist);
+    object.scale.setScalar(grip.scale);
+    wrist.add(object);
+  }
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
   const head = new T.Group();
@@ -699,6 +682,11 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
           rig.bones.lowerArmL.rotation.x = -posture[id][5] * T.MathUtils.DEG2RAD;
           rig.bones.lowerArmR.rotation.x = -posture[id][6] * T.MathUtils.DEG2RAD;
         }
+        if (hold) {
+          rig.bones.upperArmL.rotation.z = 0.24;
+          rig.bones.upperArmL.rotation.x = -0.23;
+          rig.bones.lowerArmL.rotation.x = -1.34;
+        }
         rig.bones.thighL.rotation.z = 0.016;
         rig.bones.thighR.rotation.z = -0.016;
       } else mixer.clipAction(motion.find((c) => c.name === mode)!).play();
@@ -734,5 +722,8 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     const bone = shoe ? rig.bones.footL : rig.bones.handL;
     return bone.getWorldPosition(new T.Vector3());
   }
-  return { group, play, focus };
+  function handPoint() {
+    return wrist.localToWorld((grip?.centre.clone() ?? bindWrist.clone()).sub(bindWrist));
+  }
+  return { group, play, focus, handPoint };
 }
