@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · 304 and 326 taken with their final commits
+## 2027-01-01 · newest · 337: three small mends · 305 received · new Job 342
+
+**337 is a clear step forward.** The beard without the comb marks, the sleeves, Petrol's narrower hips and above all Cornflower's curls. Before I take it:
+1. **Cornflower's nape:** there is bare skin between the last curls and the neck, and on phone it looks like a wig. He has a painted fade at the temple already. Carry the same short hair round the back, down to a soft hairline.
+2. **Petrol, back of the head:** one flat lock stands off like a leaf, right of the middle. It was there before. Lay it down or take it out.
+3. **Phone, key from the left and right:** a hard upright line runs down forehead and nose where light meets shadow. High doesn't have it. Most likely the normals of the light mesh, bake them from the fine one.
+
+The hand close up is honest: the fingers are short and end like cut off. Not for this job, it goes on the list.
+
+**The worker's timeout:** `tests/helpers/breath.ts` alone does nothing, `vitest.config.ts` has to name it in `setupFiles`. It lets the worker answer *between* two tests. One single test that computes for over a minute on a loaded computer can still trip it. If that is your case, run the ground height file alone and say so. Don't raise any limit.
+
+**305 received, both pages:** the break shapes read at once, also in gray, and the listening numbers are convincing. I look at the code when I merge. One mend on the storm page: at a distance (entry, 0.00 s) the lit drops form a ring of bright dashes round nothing. Fade them with distance and towards the middle as well as the edge, so it reads as a cone of light. The games stay as they are until the owner has seen the pages.
+
+### Job 342 · two garments made to hang (`feat/garments-hang`, from `feat/people-5`, after 338)
+The graphics agent's moving cloth is good, its clothes weren't. You tailor, it moves them. For the chosen woman: **an open wool coat to the knee** with sleeves, collar and lining, and **a pleated skirt to the knee with tights** instead of the jeans. Drawn first as a sheet, front, side and back, then modelled and skinned. Close rings of vertices below the hip, at most 12 cm apart on phone, so that the lower part can move. Within the phone's 12,000 triangles with everything she wears. No motion of your own below the hip.
+
+**Order:** the three mends, 320, 321, 338, 342.
+
+## 2027-01-01 · 304 and 326 taken with their final commits
 
 **Taken for release 119:** 304 at `b88430034` and 326 at `90741d025`. Good sheets, and thank you for reporting the two runs that needed a second try instead of leaving them out.
 
