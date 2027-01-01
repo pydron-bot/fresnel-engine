@@ -4,7 +4,16 @@ Source drawings: `origin/feat/lathe-drawings-5` @ `ab604ffde`.
 Builder: `scripts/lathe/pieces_425.py` (WebP-compressed glTF 2.0, `EXT_texture_webp`, exact dimensions aligned to `examples/curbside-city/sterling.ts`).
 Never replaces models inside Curbside — proofs only, for owner review.
 
-## Outputs (`docs/proof/j425/glb/`, total 1.54 MB / 3,296 tris)
+## Second Pass (`scripts/lathe/pieces_425_v2.py` — per `2e7a52540`)
+
+- **`delivery-truck.glb` (`369.4 KB`, `7,196` tris — inside `4k–8k` target):** rounded `3–4.5 cm` bevels on cab, bumpers, fuel tank, toolbox & cargo box; **raked windshield (`~16°`)** with tilted A-pillars & dark rubber seals; **framed door windows** with quarter-window mullion + visible seats, headrests, dashboard & steering wheel; **corrugated ribbed exterior** on opened rear doors + distinct **braced galvanized inner faces** with locking rods.
+- **`sweeper.glb` (`411.6 KB`, `7,572` tris — inside `4k–8k` target):** rounded `4–6 cm` bevels on yellow hopper, exhaust cowling & chassis skirt; **leaning panoramic windshield (`~14°`)** & **swept-down pointed side windows**; **brooms tucked cleanly under the front corners** close to the front wheels on **solid steel swing arms** bolted to the front bumper.
+- **`brooms.glb` (`111.7 KB`, `352` tris):** replaced curved scanline texture with **straight vertical fiber bundles** running cleanly from metal plate to rim (zero wavy water bending).
+- **`doors.glb` (`185.5 KB`, `588` tris):** all 4 narrow side edges textured from the door's weathered painted/rusted rim (zero plain gray).
+- **`port_sterling_group.jpg` (`1600 × 900`, `1.7 m` eye height):** all 8 pieces grounded & unclipped, **`dock-worker.glb` standing right beside the delivery truck for 1:1 human scale**, `parcel` seated inside the truck's open hollow bay, `bus-stop` visible behind cab.
+- Total across all 8 GLBs: **`1.83 MB` / `16,748` tris** (`errs: []` on Quadro P1000 WebGPU).
+
+## First Pass (`scripts/lathe/pieces_425.py`)
 
 | Piece | Size | Tris | Mats | Nodes / Pivots | Notes |
 | --- | ---: | ---: | ---: | --- | --- |
