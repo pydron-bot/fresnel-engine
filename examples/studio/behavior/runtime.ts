@@ -1,6 +1,6 @@
 import {runGraph} from '../logic/graph';
 import type {Channel} from '../logic/session';
-import { Vector3, type Object3D } from 'three';
+import { Box3, Vector3, type Object3D } from 'three';
 import type { Item } from '../shell/document';
 import { compatible, type Binding, type Value, type Program } from './document';
 
@@ -195,13 +195,23 @@ export function playBehaviors(
     collision.addOrientedBox(item.id, at.x, at.z, width, depth, Math.atan2(dir.x, dir.z), 'solid', height, item.opensAt ? at.y - height / 2 : at.y);
     return across * across;
   }
+  const total = active.filter(n => n.prize).length;
   const slots = active.map((item) => {
     const node = object(item.id)!;
-    syncBarrier(item, node, 0);
+    const required = Math.min(item.opensAt ?? 0, total);
+    const y = node.position.y;
+    if (item.opensAt && !required) node.position.y += 2.6;
+    syncBarrier(item, node, node.position.y - y);
+    let bounds: Box3 | undefined;
+    if (item.prize === 'model') {
+      node.updateWorldMatrix(true, true);
+      const box = new Box3().setFromObject(node);
+      if (!box.isEmpty()) bounds = box;
+    }
     const platform = item.behavior?.program.code.some((i) => i.op === 'standing') ? item.platform : undefined;
     // A live edit belongs to this session. Keep the scene's approved source and program together.
     const binding = item.behavior && { ...item.behavior };
-    return { item, binding, node, graph:binding?.program.graph && runGraph(binding.program.graph), platform, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
+    return { item, binding, node, graph:binding?.program.graph && runGraph(binding.program.graph), platform, y, bounds, required, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
   });
   /** Barriers that moved, longest waiting first. Each is put where its block is by the time its turn comes. */
   const moved = new Set<(typeof slots)[number]>();
@@ -220,8 +230,7 @@ export function playBehaviors(
   status.setAttribute('role', 'status');
   status.style.cssText =
     'position:absolute;top:12%;left:50%;transform:translateX(-50%);color:white;background:#12243bed;padding:8px 14px;border-radius:12px;pointer-events:none;z-index:8;max-width:90%;overflow-wrap:anywhere';
-  const total = active.filter(n => n.prize).length;
-  const count = total || active.some(n => n.opensAt) ? document.createElement('output') : undefined;
+  const count = total ? document.createElement('output') : undefined;
   function updateCount() {
     if (count) count.textContent = 'Found ' + keys.size + ' / ' + total;
   }
@@ -249,7 +258,11 @@ export function playBehaviors(
       if (s.failed) continue;
       if (item.prize === 'gold' && node.visible && !motion?.matches) node.rotation.y = s.heading + time * .85;
       node.getWorldPosition(pos);
-      const distance = Math.hypot(player.x - pos.x, player.z - pos.z);
+      const b = s.bounds;
+      const distance = b ? Math.hypot(
+        Math.max(b.min.x - player.x, 0, player.x - b.max.x),
+        Math.max(b.min.z - player.z, 0, player.z - b.max.z),
+      ) : Math.hypot(player.x - pos.x, player.z - pos.z);
       if (item.pickup && node.visible && distance <= item.pickup.radius) {
         node.visible = false;
         keys.add(item.pickup.key);
@@ -260,7 +273,7 @@ export function playBehaviors(
         show(item.prize ? 'Collected ' + (item.name || 'gold') : 'Key · ' + item.pickup.key, 1.2);
       }
       if (item.opensAt) {
-        if (keys.size >= item.opensAt) {
+        if (keys.size >= s.required) {
           const before = node.position.y - s.y;
           node.position.y = Math.min(s.y + 2.6, node.position.y + 0.065);
           // Sound as the opening clears the player, after the last pickup's click.
@@ -268,7 +281,7 @@ export function playBehaviors(
             moved.add(s);
             channel?.sound('bass');
           }
-        } else if (distance < 3 && time > until) show('Gate · Find ' + (item.opensAt - keys.size) + ' more', 1);
+        } else if (distance < 3 && time > until) show('Gate · Find ' + (s.required - keys.size) + ' more', 1);
         continue;
       }
       const binding = s.binding;

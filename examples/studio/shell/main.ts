@@ -376,7 +376,7 @@ async function boot() {
     if (save.conflicts.length) warn('Both versions were saved. Review the copies in project files.');
     for (const s of save.notes) log(s, undefined, 'warning');
   };
-  const edit: Edit = (title, change) => {
+  const edit: Edit = (title, change, committed) => {
     const id = current;
     run(() =>
       commit(title, async (draft) => {
@@ -385,7 +385,7 @@ async function boot() {
         setNodes(d, nodes(d));
         if (nodes(d).some(kitItem)) saved(structuredClone(d));
         await draft.write(id, d);
-      }),
+      }).then(committed),
     );
   };
   const designer = new Designer(
@@ -493,8 +493,12 @@ async function boot() {
     const source = clipboard;
     if (!source || source.document !== current || !layout || components.active) return;
     drawer();
+    let copies: string[];
     edit('Paste selection', d => {
-      selected = new Set(paste(d, source.items, source.offset * (source.copies + 1)));
+      copies = paste(d, source.items, source.offset * (source.copies + 1));
+    }, () => {
+      if (!copies.length) return warn('A scene can have only one goal.');
+      selected = new Set(copies);
       source.copies++;
     });
   }
@@ -502,8 +506,12 @@ async function boot() {
     drawer();
     const ids = new Set(selected);
     const offset = view.copyOffset();
+    let copies: string[];
     edit('Duplicate selection', (d) => {
-      selected = new Set(duplicate(d, ids, offset));
+      copies = duplicate(d, ids, offset);
+    }, () => {
+      if (!copies.length) return warn('A scene can have only one goal.');
+      selected = new Set(copies);
     });
   }
   async function remove() {

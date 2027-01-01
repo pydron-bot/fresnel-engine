@@ -518,7 +518,6 @@ export async function viewport(
       activeScene = play.scene;
       playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
-      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress, copy.showWatch === true);
       if(stand)for(const id of stand.ids){
         const object=play.object(id);
         if(object)object.visible=false;
@@ -541,6 +540,7 @@ export async function viewport(
               });
             }
           });
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress, copy.showWatch === true);
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
     }
     if (loadFire) {

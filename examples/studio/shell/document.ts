@@ -73,7 +73,7 @@ export function goalOf(all: Item[]) {
   const end = all.find(n => n.winText) ?? all.find(n => n.parent === null && n.name === 'Finish' && !kitItem(n));
   if (!end) return;
   const required = all.reduce((max, n) => Math.max(max, n.opensAt ?? 0), 0);
-  return { ...end, required };
+  return { ...end, required: Math.min(required, all.filter(n => n.prize).length) };
 }
 export const uid = () => crypto.randomUUID();
 export const label = (n: SceneNode) => n.name ?? n.id;
@@ -224,6 +224,8 @@ export function duplicate(doc: Layout, ids: Set<string>, offset = 0.6) {
   return paste(doc, subtree(doc, ids), offset);
 }
 export function paste(doc: Layout, group: Item[], offset = 0.6) {
+  group = group.filter(n => !n.winText);
+  if (!group.length) return [];
   const existing = new Set(nodes(doc).map(n => n.id));
   const chosen: string[] = [];
   const keys = new Map(group.map((n) => [n.id, uid()]));

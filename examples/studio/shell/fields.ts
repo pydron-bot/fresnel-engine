@@ -50,11 +50,16 @@ export function field(title: string, input: HTMLElement) {
   l.append(input);
   return l;
 }
-export function textField(title: string, value: string, write: (v: string) => void) {
+export function textField(title: string, value: string, write: (v: string) => void, limit?: number) {
   const input = make('input');
   input.setAttribute('aria-label', title);
   input.value = value;
-  input.onchange = () => write(input.value.trim());
+  if (limit) input.maxLength = limit;
+  input.onchange = () => {
+    const next = input.value.trim();
+    if (limit && !next) input.value = value;
+    else write(next);
+  };
   input.onkeydown = (e) => {
     if (e.key === 'Enter') input.blur();
   };
@@ -138,7 +143,7 @@ export function numberField(
   wrap.append(handle, input);
   return wrap;
 }
-export type Edit = (title: string, change: (d: Layout) => void) => void;
+export type Edit = (title: string, change: (d: Layout) => void, committed?: () => void) => void;
 export function properties(panel: HTMLElement, project: GameProject, doc: Layout, n: Item, edit: Edit, preview: (node: Item) => void) {
   function change(title: string, update: (target: Item, d: Layout) => void) {
     edit(title, (d) =>
@@ -167,10 +172,11 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
   if (n.opensAt) {
     const count = nodes(doc).filter(m => m.prize).length;
     panel.append(numberField('Open after', n.opensAt, v => change('Set gate count', m => m.opensAt = v), 1, 1, 999),
-      make('small', count < n.opensAt ? 'Add ' + (n.opensAt - count) + ' more to open this gate.' :
+      make('small', count < n.opensAt ? !count ? 'Nothing to find. The gate starts open.' :
+        count === 1 ? 'There is only 1 to find.' : 'There are only ' + count + ' to find.' :
         'There are ' + count + ' to find. The goal waits for this gate too.'));
   }
-  if (n.winText) panel.append(textField('Finish message', n.winText, v => change('Set finish message', m => m.winText = v)),
+  if (n.winText) panel.append(textField('Finish message', n.winText, v => change('Set finish message', m => m.winText = v), 64),
     make('small', 'Up to 64 characters. Reach the gold marker to finish.'));
   if (n.soundPoint) {
     panel.append(audition(n.soundPoint));
