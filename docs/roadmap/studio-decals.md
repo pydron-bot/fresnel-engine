@@ -34,7 +34,7 @@ Each pair uses the Town designer’s row house and road, with the same camera di
 
 The 16 screenshots were repeated with software WebGL 2. The largest frame mean absolute difference was 0.17 out of 255 per RGB channel (Phone, rainy wall at 15 m). On both backends and both screens the editor test checked copying, changing layer order, deleting, scatter, undo, redo, importing a picture, opening after reload and running the published game with the network disabled. It checks that the player builds decal geometry. The starting camera faces away from the marks.
 
-These are totals for the review scene. The 12 starter marks use one batch. Changing to an imported picture starts a separate batch so that overlapping marks keep their order. The three starter WebPs take 383,640 bytes before embedding. Uncompressed RGBA with mipmaps amounts to about 9.2 MiB across all three maps. No device frame times were measured.
+These are totals for the review scene. The 12 starter marks use one batch. Changing to an imported picture starts a separate batch so that overlapping marks keep their order. The three starter WebPs take 376,256 bytes before embedding. Uncompressed RGBA with mipmaps amounts to about 9.2 MiB across all three maps. No device frame times were measured.
 
 [Art sources and prompts](../proof/j326/prompts.md) · [Renderer contract](decals.md)
 
