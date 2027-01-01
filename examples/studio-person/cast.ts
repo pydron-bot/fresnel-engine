@@ -6,8 +6,8 @@ import { smooth, type Surface } from './mesh';
 export const people = {
   sienna: {
     width: 1.093, jaw: 0.098, chin: 0.04, eye: -0.22, brow: 3.5, cheek: 4,
-    bridge: -6, nose: 0.45, neck: 1.28, shoulders: 1.21, headSize: 1.065,
-    depth: 1.28, height: 1.013, hips: 1.13,
+    bridge: -6, nose: 0.45, neck: 1.28, shoulders: 1.29, headSize: 1.09,
+    depth: 1.36, height: 1.001, hips: 1.185,
     skin: 0x814b32, hair: 0x261f1d, brows: 0x37251d,
     iris: ['#48291b', '#362218', '#241616'],
   },
@@ -151,7 +151,7 @@ export function fitPiece(piece: ReturnType<Surface['build']>, id: Adult, street:
       }
       if (top && (id === 'sienna' || id === 'cornflower')) {
         const drape = bell((v.p.y + 0.466) / 0.19) * (1 - (v.arm ?? 0));
-        v.p.x *= 1 + drape * (id === 'sienna' ? 0.23 : 0.14);
+        v.p.x *= 1 + drape * (id === 'sienna' ? 0.28 : 0.115);
         v.p.z *= 1 + drape * 0.15;
       }
       // During walks the skeleton group supplies the shoulder scale.

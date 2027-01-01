@@ -87,3 +87,36 @@ it('varies the resting shoulders and elbows without changing the gait or leaking
   }
   expect(sample()).toEqual(base);
 });
+
+it('keeps separate trouser patterns at both near levels with mip-filtered fabric', () => {
+  for (const level of [0, 1]) {
+    const profiles = ['sienna', 'petrol', 'cornflower'].map((id) => {
+      const { group } = street(level, [], id as Adult);
+      const part = group.children.find((o): o is T.SkinnedMesh => o instanceof T.SkinnedMesh)!;
+      const cloth = (part.material as T.MeshStandardMaterial[])[1];
+      expect(cloth.map?.generateMipmaps).toBe(true);
+      expect(cloth.map?.minFilter).toBe(T.LinearMipmapLinearFilter);
+      const { index, groups, attributes } = part.geometry;
+      const p = attributes.position;
+      // Width of one leg in the unposed pattern. Use only trouser indices,
+      // since hands and shoes overlap the height of the fabric.
+      function width(h: number) {
+        let left = Infinity, right = -Infinity;
+        for (let i = groups[1].start; i < groups[1].start + groups[1].count; i++) {
+          const n = index!.getX(i);
+          if (p.getX(n) <= 0 || Math.abs(h - p.getY(n)) > 0.02) continue;
+          left = Math.min(left, p.getX(n));
+          right = Math.max(right, p.getX(n));
+        }
+        return (right - left) * group.scale.x;
+      }
+      const [thigh, knee, cuff] = [0.67, 0.447, 0.095].map(width);
+      expect(thigh).toBeGreaterThan(knee);
+      expect(cuff).toBeGreaterThan(0.09);
+      cloth.map!.dispose();
+      return cuff / knee;
+    });
+    expect(profiles[1]).toBeLessThan(profiles[0]);
+    expect(profiles[2]).toBeGreaterThan(profiles[1]);
+  }
+});

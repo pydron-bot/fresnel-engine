@@ -251,11 +251,14 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
         [674, 2935, 92, 100, 0],
         [674, 2943, 58, 60, 0],
       );
-    // Add ease below the shoulder seam and gather the fabric into the cuff.
+    // Carry the shoulder point into the sleeve. Ease into the elbow,
+    // then taper to the cuff. Keep wrist and sleeve opening registered.
     if (look) for (const row of sections) {
-      const puff = smooth(row[1], 1190, 1580) * (1 - smooth(row[1], 2650, 2890));
-      row[2] *= 1 + (look === 'cornflower' ? 0.34 : 0.26) * puff;
-      row[3] *= 1 + 0.19 * puff;
+      const ease = smooth(row[1], 1330, 1780) * (1 - smooth(row[1], 2510, 2890));
+      const hang = smooth(row[1], 1230, 1660) * (1 - smooth(row[1], 2120, 2880));
+      row[0] += hang * (look === 'sienna' ? 34 : 18);
+      row[2] *= 1 + (look === 'cornflower' ? 0.17 : 0.06) * ease;
+      row[3] *= 1 + 0.11 * ease;
     }
     const sleeve = street ? (phone ? sections : refine(sections, 4)) : sections;
     const n = rim.length;

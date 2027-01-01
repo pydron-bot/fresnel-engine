@@ -1,4 +1,4 @@
-import { wardrobe } from './wardrobe';
+import { trouserFabric, wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
 import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
@@ -149,26 +149,30 @@ function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
           const toe = ridge(h - 119 + 27 * along + step, 18) - 0.62 * ridge(h - 150 + 26 * along + step, 15);
           const dart = ridge(h - 679 - 73 * along - step, 25) * smooth(along, -0.5, 1);
           const relief = style
-            ? (front < 0 ? 4 * knee : 2.8 * dart) + (tapered ? 3 : 8) * toe + 2.6 * hip
+            ? (front < 0 ? 4 * knee : 2.8 * dart) + (tapered ? 4 : 8) * toe + 2.6 * hip
             : 4.5 * knee + 4.1 * ankle + 3.8 * hip;
           const fold = relief * (1 - 0.45 * Math.cos(3 * a));
           const dx = -along * relief * 0.6 * (1 - smooth(h, 766, 796));
           const depth = spread * (d + fold + 2 * Math.sin(5 * a + 0.01 * h));
-          const seat = style ? Math.sin(a) * ridge(h - 824, 89) * (tapered ? 0.22 : 0.15)
+          const seat = style ? Math.sin(a) * ridge(h - 824, 89) * (tapered ? 0.106 : 0.13)
             : h >= 796 ? Math.sin(a) * ridge(h - 825, 35) * 0.09 : 0;
           const dz = depth + d * seat * (front > 0 ? 0.38 : 1);
           const hem = 1 - smooth(h, 90, 205);
           const y = h + ridge(h - 92, 32) * 2.7 * Math.sin(3 * a);
-          const side = style ? ridge(h - 815, 116) * (tapered ? 17 : jeans ? 12 : 5) * smooth(x, 22, 163) +
+          const side = style ? ridge(h - 815, 116) * (tapered ? 11 : jeans ? 11 : 5) * smooth(x, 22, 163) +
             3 * bend - along * drape * 4 : 0;
           const drop = style ? hem * ((tapered ? 3 : jeans ? 27 : 32) - front * 8 * spread + 4 * along) : 0;
-          const push = style ? 13 * bend + (front > 0 ? 18 * hem * spread : -5 * ridge(h - 327, 68)) : 0;
+          const push = style ? 8 * bend + (front > 0 ? 17 * hem * spread : -5 * ridge(h - 327, 68)) : 0;
           const border = i === cols ? (style ? 1.14 : 1.55) : i === 0 ? 0.68 : 1;
           const worn = front > 0
             ? (style ? 0.18 : 0.38) * ridge(h - 470 + along * 23, 68) + 0.25 * ridge(h - 697, 113)
             : 0.2 * ridge(h - 848, 91);
+          const pressed = style
+            ? 0.17 * toe + 0.13 * dart - 0.14 * ridge(h - 105 + 21 * along, 12) +
+              (tapered ? 0.12 * ridge(x - 89, 8) : 0.10 * Math.cos(a * 7 + h * 0.026) * drape)
+            : 0;
           const wash =
-            (1 + spread * worn + 0.06 * Math.cos(28 * a + h / 23)) *
+            (1 + pressed + spread * worn + 0.06 * Math.cos(28 * a + h / 23)) *
             border *
             (1 + relief * (style ? 0.029 : 0.064) + 0.08 * Math.sin(11 * a + sign * h * 0.009)) *
             (h === 953 || h === 97 ? 0.54 : front > 0 && h >= 862 && i === 1 ? 0.76 : 1);
@@ -492,7 +496,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   if (twill.length) {
     geometry.geometry.addGroup(0, plainCount, 0);
     geometry.geometry.addGroup(plainCount, twill.length, 1);
-    const trousersMat: T.Material =
+    const trousersMat: T.Material = look ? trouserFabric(look) :
       outfit === 'wool'
         ? createFabricMaterial({ color: 0x323942, accentColor: 0x1e242b, weave: 'twill', uvScale: 10, seams: false })
         : outfit === 'jersey'
@@ -501,9 +505,9 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
               ...getMaterialRecipe('denim'),
               tileMeters: 0.032,
               relief: 0.07,
-              baseColor: look?.trousers ?? blue,
-              altColor: look ? new T.Color(look.trousers).multiplyScalar(1.3).getHex() : 0x40526a,
-              accentColor: look ? new T.Color(look.trousers).multiplyScalar(0.6).getHex() : 0x101a26,
+              baseColor: blue,
+              altColor: 0x40526a,
+              accentColor: 0x101a26,
               sheen: 0.13,
             }).material;
     if (outfit === 'default') trousersMat.vertexColors = true;
@@ -517,9 +521,9 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
 const posture = {
   // Spine pitch, shoulder turn, shoulder drop, chin, relaxed arm spread,
   // and elbow bends (degrees, left then right).
-  sienna: [1.6, -2, 1, 0.8, 6, 6, 5],
-  petrol: [3, 2.3, 0.9, -2, 6.7, 8, 9],
-  cornflower: [-1, 6.1, -2, -0.6, 2.2, 4, 11],
+  sienna: [1.6, -2, 1, 0.8, 1.25, 6, 5],
+  petrol: [3, 2.3, 0.9, -2, 2.4, 8, 9],
+  cornflower: [-1, 6.1, -2, -0.6, 0.5, 4, 11],
   brick: [2, -6, 2, 2, 4, 5, 3],
   sage: [7, 4, -1, -6, 2.5, 17, 11],
   indigo: [-2, 9, 4, -1, 3, 2, 15],
