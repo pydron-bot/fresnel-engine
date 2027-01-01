@@ -65,6 +65,13 @@ bareButton.onclick = () => {
   bareButton.setAttribute('aria-pressed', String(bareButton.getAttribute('aria-pressed') !== 'true'));
   render();
 };
+const fitting = document.querySelector<HTMLSelectElement>('#fitting')!;
+if (id) {
+  for (const item of outfitPicker.querySelectorAll('option[value=overcoat],option[value=pleats]')) item.remove();
+} else {
+  const choice = url.searchParams.get('garment');
+  if (choice === 'overcoat' || choice === 'pleats') outfitPicker.value = choice;
+}
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 const closeSkin = new Map<boolean, StudioSkinHandle>();
 // Paint the short growth into the rest surface, so the hairline follows
@@ -143,9 +150,14 @@ const selectors = [tier, view, rig, motion];
 for (const s of selectors) {
   const i = Number(url.searchParams.get(s.id));
   if (Number.isInteger(i) && i >= 0 && i < s.length) s.selectedIndex = i;
+  else {
+    const byVal = [...s.options].findIndex((o) => o.value.toLowerCase() === String(url.searchParams.get(s.id)).toLowerCase() || o.text.toLowerCase() === String(url.searchParams.get(s.id)).toLowerCase());
+    if (byVal >= 0) s.selectedIndex = byVal;
+  }
 }
 picker.onchange = () => {
   url.searchParams.set('person', picker.value);
+  url.searchParams.delete('garment');
   for (const s of selectors) url.searchParams.set(s.id, String(s.selectedIndex));
   location.assign(url);
 };
@@ -169,9 +181,17 @@ function render(
   (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
+  const tailoring = outfit === 'overcoat' || outfit === 'pleats';
+  const liveGarment = tailoring && (url.searchParams.has('motion') || playing || motion.value !== 'Idle');
+  if (tailoring && !liveGarment) {
+    angle = Number(fitting.value);
+    inspection = undefined;
+  }
+  fitting.hidden = !tailoring || liveGarment;
+  view.hidden = tailoring && !liveGarment;
   const wind = Number(windSlider.value) / 100;
-  const close = view.selectedIndex >= 9;
-  const distance = close ? 0 : view.selectedIndex - 5;
+  const close = !tailoring && view.selectedIndex >= 9;
+  const distance = tailoring || close ? 0 : view.selectedIndex - 5;
   motion.hidden = distance < 0;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
@@ -184,11 +204,11 @@ function render(
       levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit));
     visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
+    visible.play(tailoring && !liveGarment ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const height = adult?.height ?? 1;
-    const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
+    const radius = inspection?.distance ?? (tailoring ? 2.45 : [2, 5, 15, 40][distance]);
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
-    const aim = (inspection ? 1.32 : 0.865) * height;
+    const aim = (inspection ? 1.32 : motion.value === 'Climb' && liveGarment ? visible.hipWorldY() - 0.05 : 0.865) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
     if (close) {
@@ -280,6 +300,7 @@ motion.onchange =
   rig.onchange =
   view.onchange =
   tier.onchange =
+  fitting.onchange =
   outfitPicker.onchange =
   windSlider.oninput =
     () => render();

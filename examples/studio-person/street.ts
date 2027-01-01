@@ -1,3 +1,4 @@
+import { tailor } from './garments';
 import { relief } from './relief';
 import { trouserFabric, wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
@@ -50,8 +51,8 @@ const blue = 0x202934,
 // Each pattern piece runs from the inseam to the outside of the leg.
 // Above the fork it joins the opposite leg instead. Reuse boundary indices
 // so the normals and joint weights agree even at full stride.
-function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
-  const cols = high ? 23 : 6;
+function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult, covered = false) {
+  const cols = high ? 23 : covered ? 5 : 6;
   const shared = new Map<string, number>();
   const pelvis = [
     [1014, 131, 85, 0],
@@ -205,7 +206,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean, style?: Adult) {
         const start = front < 0 ? (high ? 3 : 1) : high ? 10 : Math.min(3, cols - 1),
           end = front < 0 ? (high ? 12 : Math.min(4, cols)) : high ? 19 : Math.min(7, cols);
         const pocket = front < 0 || h >= 900;
-        if (pocket) {
+        if (pocket && !covered) {
           const base = g.vertices.length;
           for (const line of [prev, row]) {
             for (let i = start; i <= end; i++) {
@@ -241,6 +242,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   const adult = id && people[id];
   const look = outfit === 'default' && (id === 'sienna' || id === 'petrol' || id === 'cornflower') ? wardrobe[id] : undefined;
   const skin = adult?.skin ?? peach;
+  const tailored = outfit === 'overcoat' || outfit === 'pleats';
   const high = level === 0,
     near = level < 2,
     tiny = level === 3;
@@ -280,10 +282,10 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
     );
   }
   const fixed = (key: HumanoidBone) => (): Weight => [key, key, 0];
-  if (near) {
-    trousers(g, weights, high, look ? id : undefined);
+  if (near && outfit !== 'pleats') {
+    trousers(g, weights, high, look ? id : undefined, outfit === 'overcoat');
     twill.push(...g.indices.splice(0));
-  } else
+  } else if (!near)
     rings(
       1,
       [
@@ -322,7 +324,16 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
       [97, 61, 64, 84, -2, 0x1c2133],
       [91, 61, 65, 84, -3],
     ];
-    if (!near)
+    if (outfit === 'pleats') {
+      // Tights follow the knee and calf. The upper section sits inside
+      // the skirt and still closes the view through the hem.
+      rings(sign, [
+        [916, 65, 70, 75, -5], [830, 80, 90, 82, -5], [735, 72, 81, 84, 0],
+        [640, 61, 69, 84, 4], [545, 53, 58, 84, 7], [470, 46, 54, 84, 10],
+        [432, 44, 48, 84, 7], [380, 48, 54, 84, -2], [328, 50, 59, 84, -10],
+        [252, 40, 46, 84, -12], [154, 28, 33, 84, -10], [82, 29, 32, 84, -7],
+      ].map(([y,w,d,x,z])=>[y,w,d,x,z,0x383436] as Ring),leg, high?28:10);
+    } else if (!near)
       rings(
         sign,
         rows.filter((_, j) => [0, 2, 4, 6, 9, 11, 15].includes(j)),
@@ -340,7 +351,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         [26, 55, 133, 83, 63, 0xbc9463],
         [4, 54, 131, 83, 63, gum],
         [2, 1, 1, 83, 62, gum],
-      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, look ? (y < 28 ? look.sole : look.shoes) : t] as Ring),
+      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, tailored ? (y < 28 ? 0x332821 : y < 62 ? 0x69422b : 0x845335) : look ? (y < 28 ? look.sole : look.shoes) : t] as Ring),
       fixed(foot),
     );
     const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
@@ -400,7 +411,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
               y * 0.95 - 7 * v + Math.sin(Math.PI * u) * 7,
               (85 + l * (high ? 11.7 : 16.2) + v * 6) * 0.93,
             ).multiplyScalar(0.001),
-            color: new T.Color(look === wardrobe.sienna ? 0x38251d : v === 0 ? 0xa58a67 : 0xfff9e7),
+            color: new T.Color(tailored ? 0x492e1f : look === wardrobe.sienna ? 0x38251d : v === 0 ? 0xa58a67 : 0xfff9e7),
           };
         });
       }
@@ -517,7 +528,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
               accentColor: 0x101a26,
               sheen: 0.13,
             }).material;
-    if (outfit === 'default') trousersMat.vertexColors = true;
+    if (outfit === 'default' || outfit === 'overcoat') trousersMat.vertexColors = true;
     (geometry as T.Mesh).material = [geometry.material, trousersMat];
   }
   return { geometry, weights };
@@ -615,6 +626,11 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     g.computeVertexNormals();
   }
   const trousersMesh = bind(geometry, weights);
+  let hangGarment: T.SkinnedMesh | undefined;
+  if (outfit === 'pleats' || outfit === 'overcoat') {
+    const garment = tailor(outfit, level !== 0);
+    hangGarment = bind(garment.mesh, garment.weights);
+  }
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
   const head = new T.Group();
@@ -661,19 +677,38 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       moving.push(piece);
     }
   }
-  // Wrap the finished garment (`Pine jersey` — jacket/cardigan/pullover on `people-5`)
-  // with `dressPerson`: zero tailoring, +0 triangles, moves only what hangs below the waist line.
-  const dressed: DressedGarmentHandle | undefined = jerseyMesh
-    ? dressPerson(jerseyMesh, {
-        hangLineY: 1.09,
-        blendHeight: 0.08,
+  // Wrap either Studio's structured hanging garment (`overcoat` / `pleats` via `userData.hang`)
+  // or the finished `Pine jersey` jacket/pullover with `dressPerson`: +0 triangles, +0 draw calls.
+  const allCaps = createHumanoidClothColliders(rig.bones, 1.0);
+  const legCaps = allCaps.filter((c) => /thigh|shin/.test(c.bone.name));
+  const handCaps = allCaps.filter((c) => /lowerArm|hand/.test(c.bone.name));
+  const isPhone = level !== 0;
+  const dressed: DressedGarmentHandle | undefined = hangGarment
+    ? dressPerson(hangGarment, {
+        hangLineY: outfit === 'overcoat' ? 0.92 : 1.04,
         underMeshes: [trousersMesh],
-        colliders: createHumanoidClothColliders(rig.bones, 1.0),
-        clearance: 0.01,
-        bandHalfHeight: 0.055,
-        coneCos: 0.88,
+        colliders: legCaps,
+        outerColliders: handCaps,
+        clearance: outfit === 'overcoat' ? (isPhone ? 0.044 : 0.022) : (isPhone ? 0.028 : 0.014),
+        minFrontHalfGap: 0.036,
+        bandHalfHeight: outfit === 'overcoat' ? (isPhone ? 0.085 : 0.055) : (isPhone ? 0.068 : 0.055),
+        coneCos: isPhone ? 0.84 : 0.88,
+        followStiffness: outfit === 'overcoat' ? 0.14 : 0.16,
+        stiffness: 0.80,
+        gravity: 9.81,
+        iterations: 3,
       })
-    : undefined;
+    : jerseyMesh
+      ? dressPerson(jerseyMesh, {
+          hangLineY: 1.09,
+          blendHeight: 0.08,
+          underMeshes: [trousersMesh],
+          colliders: allCaps,
+          clearance: 0.01,
+          bandHalfHeight: 0.055,
+          coneCos: 0.88,
+        })
+      : undefined;
   const hair = moving.find((p) => p.mesh.name === 'Chestnut waves')?.mesh.geometry.attributes.position;
   const rest = hair?.array.slice() ?? null;
   const mixer = new T.AnimationMixer(rig.root);
@@ -721,8 +756,8 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
         }
         rig.bones.thighL.rotation.z = 0.016;
         rig.bones.thighR.rotation.z = -0.016;
-      } else if (mode === 'Sit') {
-        // Pose driven explicitly in the frame update below (no bundled Sit clip on people-5).
+      } else if (mode === 'Sit' || mode === 'Stop' || mode === 'Climb') {
+        // Pose driven explicitly in the frame update below.
       } else mixer.clipAction(motion.find((c) => c.name === mode)!).play();
     }
     const prevElapsed = elapsed;
@@ -730,6 +765,47 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       const dt = seconds - elapsed;
       path.update(dt > path.report().duration ? dt % path.report().duration : dt);
       actor.position.set(0, 0, 0);
+    } else if (mode === 'Stop') {
+      // Decelerating stride coming to a balanced two-foot stop (cloth swings forward with inertia!).
+      const phase = Math.max(0, 1 - seconds / 1.1);
+      const env = phase * phase;
+      const step = Math.sin(seconds * 6.5) * env;
+      const restY = dims.offsets.hips.y;
+      rig.bones.hips.position.set(0, restY - 0.025 * Math.abs(step), 0);
+      rig.bones.hips.rotation.set(0, step * 0.14, 0);
+      rig.bones.spine.rotation.set(0.08 * env, -step * 0.08, 0);
+      rig.bones.chest.rotation.set(0.03 * env, -step * 0.08, 0);
+      rig.bones.thighL.rotation.set(-0.46 * step, 0, 0.025);
+      rig.bones.thighR.rotation.set(0.46 * step, 0, -0.025);
+      rig.bones.shinL.rotation.set(Math.max(0, 0.55 * step) + 0.04, 0, 0);
+      rig.bones.shinR.rotation.set(Math.max(0, -0.55 * step) + 0.04, 0, 0);
+      rig.bones.upperArmL.rotation.set(0.32 * step, 0, 0.14);
+      rig.bones.upperArmR.rotation.set(-0.32 * step, 0, -0.14);
+      rig.bones.lowerArmL.rotation.set(-0.22 * env - 0.10, 0, 0);
+      rig.bones.lowerArmR.rotation.set(-0.22 * env - 0.10, 0, 0);
+    } else if (mode === 'Climb') {
+      // Climbing 3 steps (`0.18 m` rise per step): alternating high knee lift + forward lean.
+      const rate = 1.6;
+      const u = seconds * rate;
+      const sIdx = Math.min(2.999, Math.max(0, u));
+      const p = sIdx * Math.PI;
+      const liftL = Math.max(0, Math.sin(p));
+      const liftR = Math.max(0, -Math.sin(p));
+      const restY = dims.offsets.hips.y;
+      rig.bones.hips.position.set(0, restY + sIdx * 0.18 - 0.04 * (1 - Math.abs(Math.sin(p))), 0);
+      rig.bones.hips.rotation.set(0, Math.sin(p) * 0.08, Math.sin(p) * 0.04);
+      rig.bones.spine.rotation.set(0.18, -Math.sin(p) * 0.05, 0);
+      rig.bones.chest.rotation.set(0.06, -Math.sin(p) * 0.04, 0);
+      rig.bones.thighL.rotation.set(-0.98 * liftL + 0.18 * liftR, 0, 0.05);
+      rig.bones.thighR.rotation.set(-0.98 * liftR + 0.18 * liftL, 0, -0.05);
+      rig.bones.shinL.rotation.set(1.18 * liftL + 0.12, 0, 0);
+      rig.bones.shinR.rotation.set(1.18 * liftR + 0.12, 0, 0);
+      rig.bones.footL.rotation.set(-0.20 * liftL, 0, 0);
+      rig.bones.footR.rotation.set(-0.20 * liftR, 0, 0);
+      rig.bones.upperArmL.rotation.set(-0.42 * liftR + 0.25 * liftL, 0, 0.18);
+      rig.bones.upperArmR.rotation.set(-0.42 * liftL + 0.25 * liftR, 0, -0.18);
+      rig.bones.lowerArmL.rotation.set(-0.48, 0, 0);
+      rig.bones.lowerArmR.rotation.set(-0.48, 0, 0);
     } else if (mode === 'Sit') {
       // Progressive sit cycle (0 -> standing, 0.5 -> 90° seated, 0.875 -> deep seated rest).
       const u = Math.max(0, Math.min(1, seconds < 1e-4 ? 0 : Math.min(1, seconds * 1.45)));
@@ -739,14 +815,14 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       rig.bones.hips.rotation.set(0, 0, 0);
       rig.bones.spine.rotation.set(lerp(0, 0.09, s), 0, 0);
       rig.bones.chest.rotation.set(lerp(0, -0.04, s), 0, 0);
-      rig.bones.thighL.rotation.set(lerp(0, -1.46, s), 0, lerp(0.016, 0.06, s));
-      rig.bones.thighR.rotation.set(lerp(0, -1.46, s), 0, lerp(-0.016, -0.06, s));
+      rig.bones.thighL.rotation.set(lerp(0, -1.46, s), 0, lerp(0.016, 0.08, s));
+      rig.bones.thighR.rotation.set(lerp(0, -1.46, s), 0, lerp(-0.016, -0.08, s));
       rig.bones.shinL.rotation.set(lerp(0, 1.48, s), 0, 0);
       rig.bones.shinR.rotation.set(lerp(0, 1.48, s), 0, 0);
       rig.bones.footL.rotation.set(lerp(0, -0.05, s), 0, 0);
       rig.bones.footR.rotation.set(lerp(0, -0.05, s), 0, 0);
-      rig.bones.upperArmL.rotation.set(lerp(0, -0.35, s), 0, 0.14);
-      rig.bones.upperArmR.rotation.set(lerp(0, -0.35, s), 0, -0.14);
+      rig.bones.upperArmL.rotation.set(lerp(0, -0.35, s), 0, 0.18);
+      rig.bones.upperArmR.rotation.set(lerp(0, -0.35, s), 0, -0.18);
       rig.bones.lowerArmL.rotation.set(lerp(0, -0.78, s), 0, 0);
       rig.bones.lowerArmR.rotation.set(lerp(0, -0.78, s), 0, 0);
     } else mixer.setTime(seconds);
@@ -757,7 +833,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     if (dressed) {
       const stepDt = switched || seconds < prevElapsed ? 0 : Math.min(0.05, Math.max(0, seconds - prevElapsed));
       if (switched || seconds < prevElapsed) dressed.reset();
-      dressed.step(stepDt, { x: wind * 3.2, y: 0, z: -wind * 1.1 });
+      dressed.step(stepDt, { x: wind * 4.2, y: 0, z: -wind * 0.6 });
     }
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
@@ -783,9 +859,12 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     const bone = shoe ? rig.bones.footL : rig.bones.handL;
     return bone.getWorldPosition(new T.Vector3());
   }
+  function hipWorldY() {
+    return rig.bones.hips.getWorldPosition(new T.Vector3()).y;
+  }
   function measureCloth() {
     if (!dressed) return null;
     return { ...dressed.measureClearance(), ...dressed.stats };
   }
-  return { group, play, focus, measureCloth };
+  return { group, play, focus, hipWorldY, measureCloth };
 }

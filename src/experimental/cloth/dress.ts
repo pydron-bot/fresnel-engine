@@ -23,15 +23,34 @@ const DEFAULT_UNDER_EXCLUDE_BONES = [
   'neck', 'head', 'footL', 'footR',
 ] as const;
 
+export interface HangSpec {
+  /** Zero-based row ring pinned strictly to its skinned positions. Free motion starts at `pin + 1`. */
+  pin: number;
+  /** Exclusive row count (hem is row `rows - 1`). */
+  rows: number;
+  /** Vertices per row (`index = row * stride + column`). */
+  stride: number;
+  /** True on closed tubes (skirts); false on open fronts (coats — edges never cross). */
+  closed: boolean;
+  /** Offset added to shell vertex index for paired inner lining vertex (`0` on single-layer skirts). */
+  lining: number;
+}
+
 export interface DressPersonOptions {
-  /** Bind-local height (m) where dynamic hanging begins. Above this line, `blend === 0`. */
+  /** Bind-local height (m) where dynamic hanging begins (ignored when `hang` is set). */
   hangLineY: number;
   /** Transition zone (m) below `hangLineY` over which motion blends `0 -> 1`. Default `0.08`. */
   blendHeight?: number;
+  /** Optional structured garment record; falls back to `garment.geometry.userData.hang`. */
+  hang?: HangSpec;
+  /** Minimum open-front gap half-width (m) on open coats (`closed === false`). Default `0.032`. */
+  minFrontHalfGap?: number;
   /** Actual worn under-garment / body meshes (e.g. trousers/tights) to stay outside of. */
   underMeshes?: readonly THREE.SkinnedMesh[];
-  /** Optional backup capsule colliders (e.g. `createHumanoidClothColliders(rig.bones)`). */
+  /** Inner backup capsule colliders (legs/pelvis — cloth stays OUTSIDE). */
   colliders?: readonly WornCapsuleCollider[];
+  /** Outer arm/hand capsules (cloth is deflected gently INWARD so hands never pass through cloth). */
+  outerColliders?: readonly WornCapsuleCollider[];
   /** Garment bones excluded from hanging simulation (sleeves, cuffs, collar). */
   excludeBones?: readonly string[];
   /** Under-mesh bones ignored when extracting legs/pelvis/torso shell. */
@@ -86,6 +105,10 @@ export interface GarmentClearanceReport {
   maxPenetrationM: number;
   /** Height (m, world Y) of the worst point for quick debugging. */
   worstY: number;
+  /** Minimum signed front-edge opening width (m) on open coats (`null` for closed garments). */
+  minFrontGapM?: number | null;
+  /** True if any outer hand/forearm capsule overlaps the hanging cloth shell. */
+  handHits?: number;
 }
 
 export interface DressedGarmentStats {
@@ -539,16 +562,20 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   }
 
   const blendHeight = Math.max(0.01, opts.blendHeight ?? 0.08);
+  const hang = opts.hang ?? (geo.userData?.hang as HangSpec | undefined);
+  const hasHang = Boolean(hang && hang.rows > hang.pin + 1 && hang.stride > 2);
   const hangLineY = opts.hangLineY;
+  const minFrontHalfGap = opts.minFrontHalfGap ?? 0.032;
   const excluded = excludedBoneSet(garment.skeleton, opts.excludeBones ?? DEFAULT_EXCLUDE_BONES);
   const underExclude = opts.underExcludeBones ?? DEFAULT_UNDER_EXCLUDE_BONES;
   const underMeshes = opts.underMeshes ?? [];
   const colliders = opts.colliders ?? [];
+  const outerColliders = opts.outerColliders ?? [];
   const clearance = opts.clearance ?? 0.008;
   const bandHalfY = opts.bandHalfHeight ?? 0.036;
   const coneCos = opts.coneCos ?? 0.91;
-  const followStiffness = Math.max(0.02, Math.min(0.95, opts.followStiffness ?? 0.34));
-  const stiffness = Math.max(0.05, Math.min(0.95, opts.stiffness ?? 0.72));
+  const followStiffness = Math.max(0.02, Math.min(0.95, opts.followStiffness ?? (hasHang ? 0.14 : 0.34)));
+  const stiffness = Math.max(0.05, Math.min(0.95, opts.stiffness ?? (hasHang ? 0.80 : 0.72)));
   const damp = 1 - Math.max(0.02, Math.min(0.3, opts.damping ?? 0.11));
   const gravity = opts.gravity ?? 9.81;
   const iterations = Math.max(1, Math.min(6, opts.iterations ?? 3));
@@ -559,31 +586,65 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   const origNorm = geo.attributes.normal ? new Float32Array(geo.attributes.normal.array as Float32Array) : null;
   const triCount = geo.index ? geo.index.count / 3 : totalVerts / 3;
 
-  // Select ONLY hanging non-sleeve vertices below `hangLineY`.
+  // Select hanging vertices (structured `hang` shell rows `pin+1..rows-1`, OR unstructured `< hangLineY`).
   const activeIndices: number[] = [];
   const blendWeightsArr: number[] = [];
+  const liningIndices: number[] = [];
+  const activeRowArr: number[] = [];
+  const activeColArr: number[] = [];
   const vertToActive = new Int32Array(totalVerts).fill(-1);
   let restMinY = Infinity;
   let restMaxY = -Infinity;
+  let effectiveHangLineY = hangLineY;
 
-  for (let i = 0; i < totalVerts; i++) {
-    if (vertexIsExcluded(siAttr, swAttr, i, excluded)) continue;
-    const ry = restPos[i * 3 + 1];
-    if (ry >= hangLineY) continue;
-    const w = smoothstep01((hangLineY - ry) / blendHeight);
-    if (w <= 0) continue;
-    vertToActive[i] = activeIndices.length;
-    activeIndices.push(i);
-    blendWeightsArr.push(w);
-    if (ry < restMinY) restMinY = ry;
-    if (ry > restMaxY) restMaxY = ry;
+  if (hasHang && hang) {
+    effectiveHangLineY = restPos[hang.pin * hang.stride * 3 + 1];
+    const freeSpan = Math.max(1, hang.rows - 1 - hang.pin);
+    for (let r = hang.pin + 1; r < hang.rows; r++) {
+      const frac = (r - hang.pin) / freeSpan;
+      // Smooth ramp off pinned ring (`r === pin+1` soft enough to move freely yet never tear seam!).
+      const w = r === hang.pin + 1 ? 0.55 : Math.min(1, 0.55 + frac * 0.9);
+      for (let c = 0; c < hang.stride; c++) {
+        const vi = r * hang.stride + c;
+        if (vi >= totalVerts) continue;
+        vertToActive[vi] = activeIndices.length;
+        activeIndices.push(vi);
+        blendWeightsArr.push(w);
+        liningIndices.push(hang.lining > 0 && vi + hang.lining < totalVerts ? vi + hang.lining : -1);
+        activeRowArr.push(r);
+        activeColArr.push(c);
+        const ry = restPos[vi * 3 + 1];
+        if (ry < restMinY) restMinY = ry;
+        if (ry > restMaxY) restMaxY = ry;
+      }
+    }
+  } else {
+    for (let i = 0; i < totalVerts; i++) {
+      if (vertexIsExcluded(siAttr, swAttr, i, excluded)) continue;
+      const ry = restPos[i * 3 + 1];
+      if (ry >= hangLineY) continue;
+      const w = smoothstep01((hangLineY - ry) / blendHeight);
+      if (w <= 0) continue;
+      vertToActive[i] = activeIndices.length;
+      activeIndices.push(i);
+      blendWeightsArr.push(w);
+      liningIndices.push(-1);
+      activeRowArr.push(-1);
+      activeColArr.push(-1);
+      if (ry < restMinY) restMinY = ry;
+      if (ry > restMaxY) restMaxY = ry;
+    }
   }
 
   const activeCount = activeIndices.length;
   const activeIdx = new Int32Array(activeIndices);
+  const liningIdx = new Int32Array(liningIndices);
   const blendW = new Float32Array(blendWeightsArr);
+  const activeRow = new Int32Array(activeRowArr);
+  const activeCol = new Int32Array(activeColArr);
 
-  // Build unique edge constraints among active vertices so the hem moves cohesively without tearing.
+  // Build structural weft, warp, diagonal shear, and bending skip-2 edge constraints.
+  // For open coats (`hang.closed === false`), NEVER link column `stride - 1` back to column `0`!
   const constraints: EdgeConstraint[] = [];
   const seenEdge = new Set<number>();
   const addEdge = (va: number, vb: number) => {
@@ -598,9 +659,36 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     const dx = restPos[vb * 3] - restPos[va * 3];
     const dy = restPos[vb * 3 + 1] - restPos[va * 3 + 1];
     const dz = restPos[vb * 3 + 2] - restPos[va * 3 + 2];
-    constraints.push({ a: lo, b: hi, rest: Math.hypot(dx, dy, dz) });
+    constraints.push({ a: lo, b: hi, rest: Math.sqrt(dx * dx + dy * dy + dz * dz) });
   };
-  if (geo.index) {
+  if (hasHang && hang) {
+    const { pin, rows, stride, closed } = hang;
+    for (let r = pin + 1; r < rows; r++) {
+      for (let c = 0; c < stride; c++) {
+        const vi = r * stride + c;
+        // Horizontal weft (respect open front!)
+        if (c + 1 < stride) addEdge(vi, vi + 1);
+        else if (closed) addEdge(vi, r * stride);
+        // Horizontal bend skip-2 (holds pressed pleats crisp!)
+        if (c + 2 < stride) addEdge(vi, vi + 2);
+        else if (closed) addEdge(vi, r * stride + ((c + 2) % stride));
+        // Vertical warp + diagonal shear
+        if (r + 1 < rows) {
+          const down = (r + 1) * stride;
+          addEdge(vi, down + c);
+          if (c + 1 < stride) {
+            addEdge(vi, down + c + 1);
+            addEdge(vi + 1, down + c);
+          } else if (closed) {
+            addEdge(vi, down);
+            addEdge(r * stride, down + c);
+          }
+        }
+        // Vertical bend skip-2 (wool coat drape stiffness!)
+        if (r + 2 < rows) addEdge(vi, (r + 2) * stride + c);
+      }
+    }
+  } else if (geo.index) {
     const idx = geo.index;
     for (let t = 0; t < idx.count; t += 3) {
       const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
@@ -694,21 +782,106 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       tmpCapB.set(col.b[0], col.b[1], col.b[2]).applyMatrix4(col.bone.matrixWorld);
       const abx = tmpCapB.x - tmpCapA.x, aby = tmpCapB.y - tmpCapA.y, abz = tmpCapB.z - tmpCapA.z;
       const ab2 = abx * abx + aby * aby + abz * abz || 1e-9;
-      const minR = col.radius + clearance * 0.6;
+      const minR = col.radius + clearance * 0.65;
+      const minR2 = minR * minR;
       for (let k = 0; k < activeCount; k++) {
         const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
         const t = clamp01(((px - tmpCapA.x) * abx + (py - tmpCapA.y) * aby + (pz - tmpCapA.z) * abz) / ab2);
         const qx = tmpCapA.x + abx * t, qy = tmpCapA.y + aby * t, qz = tmpCapA.z + abz * t;
         const dx = px - qx, dy = py - qy, dz = pz - qz;
-        const d = Math.hypot(dx, dy, dz);
-        if (d < minR && d > 1e-6) {
-          const push = (minR - d) * blendW[k];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < minR2 && d2 > 1e-12) {
+          const d = Math.sqrt(d2);
+          const push = (minR - d) * (hasHang ? 1.0 : blendW[k]);
           simPos[k * 3] += (dx / d) * push;
           simPos[k * 3 + 1] += (dy / d) * push;
           simPos[k * 3 + 2] += (dz / d) * push;
         }
       }
     }
+  }
+
+  /** Push cloth gently INWARD away from hands/forearms so hands never pass inside the coat or skirt. */
+  function projectOuterHands(guardLegs = false) {
+    if (!outerColliders.length) return;
+    for (const col of outerColliders) {
+      tmpCapA.set(col.a[0], col.a[1], col.a[2]).applyMatrix4(col.bone.matrixWorld);
+      tmpCapB.set(col.b[0], col.b[1], col.b[2]).applyMatrix4(col.bone.matrixWorld);
+      const abx = tmpCapB.x - tmpCapA.x, aby = tmpCapB.y - tmpCapA.y, abz = tmpCapB.z - tmpCapA.z;
+      const ab2 = abx * abx + aby * aby + abz * abz || 1e-9;
+      const minR = col.radius + 0.010;
+      const minR2 = minR * minR;
+      for (let k = 0; k < activeCount; k++) {
+        const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
+        const t = clamp01(((px - tmpCapA.x) * abx + (py - tmpCapA.y) * aby + (pz - tmpCapA.z) * abz) / ab2);
+        const qx = tmpCapA.x + abx * t, qy = tmpCapA.y + aby * t, qz = tmpCapA.z + abz * t;
+        const dx = px - qx, dy = py - qy, dz = pz - qz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < minR2 && d2 > 1e-12) {
+          const d = Math.sqrt(d2);
+          // Tuck cloth inward toward the hip centerline instead of pulling it out around the hand.
+          const toHipX = hipPos.x - qx, toHipZ = hipPos.z - qz;
+          const th = Math.sqrt(toHipX * toHipX + toHipZ * toHipZ) || 1e-6;
+          const push = (minR - d) * (guardLegs ? 1.0 : 0.85);
+          const nx = px + (toHipX / th) * push;
+          const nz = pz + (toHipZ / th) * push;
+          if (guardLegs) {
+            let blocked = false;
+            for (const lc of colliders) {
+              tmpThighP.set(lc.a[0], lc.a[1], lc.a[2]).applyMatrix4(lc.bone.matrixWorld);
+              tmpKnee.set(lc.b[0], lc.b[1], lc.b[2]).applyMatrix4(lc.bone.matrixWorld);
+              const lbx = tmpKnee.x - tmpThighP.x, lby = tmpKnee.y - tmpThighP.y, lbz = tmpKnee.z - tmpThighP.z;
+              const lb2 = lbx * lbx + lby * lby + lbz * lbz || 1e-9;
+              const lt = clamp01(((nx - tmpThighP.x) * lbx + (py - tmpThighP.y) * lby + (nz - tmpThighP.z) * lbz) / lb2);
+              const lqx = tmpThighP.x + lbx * lt, lqy = tmpThighP.y + lby * lt, lqz = tmpThighP.z + lbz * lt;
+              const safeR = lc.radius + 0.010;
+              const ld2 = (nx - lqx) ** 2 + (py - lqy) ** 2 + (nz - lqz) ** 2;
+              if (ld2 < safeR * safeR) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) continue;
+          }
+          simPos[k * 3] = nx;
+          simPos[k * 3 + 2] = nz;
+        }
+      }
+    }
+  }
+
+  /** Keep open-coat left (`c = 0..2`, `+X`) and right (`c = stride-3..stride-1`, `-X`) edges apart in hip space. */
+  const tmpHipRight = new THREE.Vector3();
+  const tmpHipFwd = new THREE.Vector3();
+  function enforceOpenFront() {
+    if (!hasHang || !hang || hang.closed) return;
+    const m = hipBone.matrixWorld.elements;
+    tmpHipRight.set(m[0], 0, m[2]).normalize();
+    tmpHipFwd.set(m[8], 0, m[10]).normalize();
+    const stride = hang.stride;
+    for (let k = 0; k < activeCount; k++) {
+      const c = activeCol[k];
+      const isLeftEdge = c <= 2;
+      const isRightEdge = c >= stride - 3;
+      if (!isLeftEdge && !isRightEdge) continue;
+      const i3 = k * 3;
+      const rx = simPos[i3] - hipPos.x;
+      const rz = simPos[i3 + 2] - hipPos.z;
+      const fwdDot = rx * tmpHipFwd.x + rz * tmpHipFwd.z;
+      if (fwdDot < 0.02) continue;
+      const lat = rx * tmpHipRight.x + rz * tmpHipRight.z;
+      const edgePad = minFrontHalfGap + (isLeftEdge ? c : stride - 1 - c) * 0.012;
+      if (isLeftEdge && lat < edgePad) {
+        const push = edgePad - lat;
+        simPos[i3] += tmpHipRight.x * push;
+        simPos[i3 + 2] += tmpHipRight.z * push;
+      } else if (isRightEdge && lat > -edgePad) {
+        const push = lat + edgePad;
+        simPos[i3] -= tmpHipRight.x * push;
+        simPos[i3 + 2] -= tmpHipRight.z * push;
+      }
+    }
+    void activeRow;
   }
 
   function projectUnderMeshes(grid: UnderGrid) {
@@ -724,7 +897,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       if (w <= 0.001) continue;
       const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
       const rx = px - hipPos.x, rz = pz - hipPos.z;
-      const r = Math.hypot(rx, rz);
+      const r = Math.sqrt(rx * rx + rz * rz);
       if (r < 0.015) continue;
       const dx = rx / r, dz = rz / r;
       const yc = Math.max(0, Math.min(grid.yBins - 1, Math.floor(((py - grid.yMin) / grid.ySpan) * grid.yBins)));
@@ -757,10 +930,150 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     }
   }
 
+  // Detect seated posture via thigh bone pitch so hanging coats/skirts drape cleanly OVER the lap
+  // instead of hanging rigidly straight down through horizontal thighs.
+  const thighBones = [
+    garment.skeleton.bones.find((b) => b.name === 'thighL'),
+    garment.skeleton.bones.find((b) => b.name === 'thighR'),
+  ].filter(Boolean) as THREE.Object3D[];
+  const tmpKnee = new THREE.Vector3();
+  const tmpThighP = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpFwdV = new THREE.Vector3();
+
+  function seatedAmount(): number {
+    let best = 0;
+    for (const tb of thighBones) {
+      tb.getWorldQuaternion(tmpQuat);
+      tmpFwdV.set(0, -1, 0).applyQuaternion(tmpQuat);
+      // Standing: down `(0, -1, 0)`. Seated: forward `(±0, 0, +1)` relative to hips.
+      const m = hipBone.matrixWorld.elements;
+      const hx = m[8], hy = m[9], hz = m[10];
+      const fDot = tmpFwdV.x * hx + tmpFwdV.y * hy + tmpFwdV.z * hz;
+      if (fDot > best) best = fDot;
+    }
+    return clamp01((best - 0.35) / 0.55);
+  }
+
+  /** Push ONLY bind-pose FRONT cloth vertices gently onto the lap (skirts) or to either side of the knees (open coats). */
+  function drapeOverSeatedThighs(seat: number, pinWorldY: number) {
+    if (seat <= 0.65 || !hasHang || !hang) return;
+    const m = hipBone.matrixWorld.elements;
+    const hfx = m[8], hfz = m[10];
+    const hfl = Math.sqrt(hfx * hfx + hfz * hfz) || 1;
+    const fx = hfx / hfl, fz = hfz / hfl;
+    const hrx = m[0], hrz = m[2];
+    const hrl = Math.sqrt(hrx * hrx + hrz * hrz) || 1;
+    const rxB = hrx / hrl, rzB = hrz / hrl;
+    const waistMaxY = pinWorldY + 0.005;
+
+    if (!hang.closed) {
+      // Open coat when seated: part the front panels cleanly beside each knee (lining stays INSIDE,
+      // back panel hangs down behind the hips/seat). Never stretch the lining across the shins!
+      const stride = hang.stride;
+      for (let k = 0; k < activeCount; k++) {
+        const vi = activeIdx[k];
+        const c = activeCol[k];
+        const i3 = k * 3;
+        const rvx = restPos[vi * 3];
+        const rvz = restPos[vi * 3 + 2];
+        const relX = simPos[i3] - hipPos.x, relZ = simPos[i3 + 2] - hipPos.z;
+        if (rvz < 0.0) {
+          // Keep back coat tail tucked calmly behind the seated pelvis.
+          const fwd = relX * fx + relZ * fz;
+          if (fwd > -0.05) {
+            const back = (fwd + 0.05) * seat;
+            simPos[i3] -= fx * back;
+            simPos[i3 + 2] -= fz * back;
+          }
+          continue;
+        }
+        // Part left front edge (`c < stride/2`) outward to +X and right front edge to -X outside thighs.
+        const sideSign = c < stride / 2 ? 1 : -1;
+        const restDrop = Math.max(0, effectiveHangLineY - restPos[vi * 3 + 1]);
+        const targetLat = sideSign * Math.max(Math.abs(rvx) + 0.015, 0.14 + Math.min(0.06, restDrop * 0.12));
+        const lat = relX * rxB + relZ * rzB;
+        if ((sideSign > 0 && lat < targetLat) || (sideSign < 0 && lat > targetLat)) {
+          const push = (targetLat - lat) * seat * 0.88;
+          simPos[i3] += rxB * push;
+          simPos[i3 + 2] += rzB * push;
+        }
+        if (simPos[i3 + 1] > waistMaxY) simPos[i3 + 1] = waistMaxY;
+      }
+      return;
+    }
+
+    for (const tb of thighBones) {
+      tb.getWorldPosition(tmpThighP);
+      tmpKnee.set(0, -0.37, 0.01).applyMatrix4(tb.matrixWorld);
+      const abx = tmpKnee.x - tmpThighP.x, aby = tmpKnee.y - tmpThighP.y, abz = tmpKnee.z - tmpThighP.z;
+      const minR = 0.082 + Math.min(clearance, 0.016);
+      const kneeFwd = (tmpKnee.x - hipPos.x) * fx + (tmpKnee.z - hipPos.z) * fz;
+      const hemFloorY = tmpKnee.y - 0.14;
+      for (let k = 0; k < activeCount; k++) {
+        const vi = activeIdx[k];
+        const rvz = restPos[vi * 3 + 2];
+        const i3 = k * 3;
+        // Keep back skirt panel anchored cleanly behind the pelvis so pulling the front
+        // forward over the knees never drags the seat panel into the thighs/buttocks.
+        if (rvz < 0.0) {
+          const backRelX = simPos[i3] - hipPos.x, backRelZ = simPos[i3 + 2] - hipPos.z;
+          const backFwd = backRelX * fx + backRelZ * fz;
+          if (backFwd > -0.10) {
+            const backPush = (backFwd + 0.10) * seat * 0.65;
+            simPos[i3] -= fx * backPush;
+            simPos[i3 + 2] -= fz * backPush;
+          }
+          continue;
+        }
+        if (rvz < 0.025) continue;
+        const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
+        const relX = px - hipPos.x, relZ = pz - hipPos.z;
+        const fwd = relX * fx + relZ * fz;
+        const lat = relX * rxB + relZ * rzB;
+        const tLat = (tmpThighP.x - hipPos.x) * rxB + (tmpThighP.z - hipPos.z) * rzB;
+        if (Math.abs(lat - tLat) > 0.14) continue;
+        const t = clamp01(((px - tmpThighP.x) * abx + (pz - tmpThighP.z) * abz) / Math.max(1e-6, abx * abx + abz * abz));
+        const qx = tmpThighP.x + abx * t, qy = tmpThighP.y + aby * t, qz = tmpThighP.z + abz * t;
+        const lapTopY = Math.min(waistMaxY, qy + minR);
+        const frontZ = Math.sqrt((px - qx) ** 2 + (pz - qz) ** 2);
+        if (py < lapTopY && frontZ < 0.16) {
+          const restDrop = Math.max(0, effectiveHangLineY - restPos[vi * 3 + 1]);
+          if (restDrop < 0.36) {
+            simPos[i3 + 1] += (lapTopY - py) * seat * 0.72;
+            simPos[i3] += fx * 0.015 * seat;
+            simPos[i3 + 2] += fz * 0.015 * seat;
+          } else {
+            const needFwd = kneeFwd + Math.min(0.055, minR * 0.55);
+            if (fwd < needFwd) {
+              const push = (needFwd - fwd) * seat * 0.78;
+              simPos[i3] += fx * push;
+              simPos[i3 + 2] += fz * push;
+            }
+            if (simPos[i3 + 1] < hemFloorY) {
+              simPos[i3 + 1] += (hemFloorY - simPos[i3 + 1]) * seat * 0.55;
+            }
+          }
+        }
+        // Keep seated front skirt from ballooning past the knees sideways on coarse phone meshes.
+        const maxLat = 0.21;
+        if (Math.abs(lat) > maxLat && fwd > kneeFwd * 0.3) {
+          const shrink = (Math.abs(lat) - maxLat) * seat * 0.45 * Math.sign(lat);
+          simPos[i3] -= rxB * shrink;
+          simPos[i3 + 2] -= rzB * shrink;
+        }
+        if (simPos[i3 + 1] > waistMaxY) simPos[i3 + 1] = waistMaxY;
+      }
+    }
+  }
+
   function step(dt: number, wind?: THREE.Vector3Like) {
     if (!activeCount) return;
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     computeTargets();
+    const seat = seatedAmount();
+    // Compute exact world Y of the pinned waistband/hip ring (never hardcode hipPos.y!).
+    const pinWorldY = hipPos.y + (effectiveHangLineY - 0.90);
 
     let minY = Infinity, maxY = -Infinity;
     for (let k = 0; k < activeCount; k++) {
@@ -782,14 +1095,18 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       const wy = wind?.y ?? 0;
       const wz = wind?.z ?? 0;
 
-      // Verlet integration + gravity + wind + anchor spring toward skinned pose.
+      // Verlet integration + speed clamp (prevents upward impulse flips without starving fast strides).
+      const maxStep = 0.075;
       for (let k = 0; k < activeCount; k++) {
         const i3 = k * 3;
         const w = blendW[k];
         const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
-        const vx = (px - prevPos[i3]) * damp;
-        const vy = (py - prevPos[i3 + 1]) * damp;
-        const vz = (pz - prevPos[i3 + 2]) * damp;
+        const rvx = (px - prevPos[i3]) * damp;
+        const rvy = (py - prevPos[i3 + 1]) * damp;
+        const rvz = (pz - prevPos[i3 + 2]) * damp;
+        const rvLen = Math.sqrt(rvx * rvx + rvy * rvy + rvz * rvz);
+        const rvS = rvLen > maxStep ? maxStep / rvLen : 1;
+        const vx = rvx * rvS, vy = rvy * rvS, vz = rvz * rvS;
         prevPos[i3] = px;
         prevPos[i3 + 1] = py;
         prevPos[i3 + 2] = pz;
@@ -800,8 +1117,9 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
         let ny = py + vy + (wy - gravity * 0.25) * w * h2;
         let nz = pz + vz + wz * w * h2 * 1.45;
         nx += (tx - nx) * pull;
-        ny += (ty - ny) * Math.max(pull, 0.52); // Preserve garment length without rubbery stretching.
+        ny += (ty - ny) * (seat > 0.65 ? pull * 0.55 : Math.max(pull, 0.52));
         nz += (tz - nz) * pull;
+        if (hasHang && ny > pinWorldY + 0.01) ny = pinWorldY + 0.01;
         simPos[i3] = nx;
         simPos[i3 + 1] = ny;
         simPos[i3 + 2] = nz;
@@ -823,7 +1141,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
         const dx = simPos[b3] - simPos[a3];
         const dy = simPos[b3 + 1] - simPos[a3 + 1];
         const dz = simPos[b3 + 2] - simPos[a3 + 2];
-        const d = Math.hypot(dx, dy, dz);
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < 1e-6) continue;
         const err = ((d - con.rest) / d) * stiffness * 0.5;
         const wa = blendW[con.a], wb = blendW[con.b];
@@ -835,13 +1153,33 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
         simPos[b3 + 1] -= dy * err * (wb / wSum) * 2;
         simPos[b3 + 2] -= dz * err * (wb / wSum) * 2;
       }
+      projectOuterHands();
       projectCapsules();
-      projectUnderMeshes(underGrid);
+      if (seat > 0.65 && hasHang && hang && !hang.closed) {
+        drapeOverSeatedThighs(seat, pinWorldY);
+        enforceOpenFront();
+      } else {
+        drapeOverSeatedThighs(seat, pinWorldY);
+        enforceOpenFront();
+        projectUnderMeshes(underGrid);
+        enforceOpenFront();
+      }
     }
-    // Final crisp worn-mesh projection guarantees zero residual penetration after constraint blend.
-    projectUnderMeshes(underGrid);
+    // Final crisp worn-mesh & open-front projection guarantees zero penetration and zero crossed edges.
+    projectCapsules();
+    if (seat > 0.65 && hasHang && hang && !hang.closed) {
+      drapeOverSeatedThighs(seat, pinWorldY);
+      enforceOpenFront();
+    } else {
+      drapeOverSeatedThighs(seat, pinWorldY);
+      enforceOpenFront();
+      projectUnderMeshes(underGrid);
+      enforceOpenFront();
+    }
+    projectOuterHands(true);
 
     // Transform world displacement back through meshWorld^-1 * inv(skinMatrix_3x3) into bind-local position.
+    // For double-layered garments (`hang.lining > 0`), apply the exact paired shell delta to its lining vertex!
     mwInv.copy(garment.matrixWorld).invert();
     mwLinearInv.setFromMatrix4(mwInv);
     const outArr = posAttr.array as Float32Array;
@@ -859,6 +1197,12 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       outArr[vi * 3] = restPos[vi * 3] + tmpBindDelta.x;
       outArr[vi * 3 + 1] = restPos[vi * 3 + 1] + tmpBindDelta.y;
       outArr[vi * 3 + 2] = restPos[vi * 3 + 2] + tmpBindDelta.z;
+      const li = liningIdx[k];
+      if (li >= 0) {
+        outArr[li * 3] = restPos[li * 3] + tmpBindDelta.x;
+        outArr[li * 3 + 1] = restPos[li * 3 + 1] + tmpBindDelta.y;
+        outArr[li * 3 + 2] = restPos[li * 3 + 2] + tmpBindDelta.z;
+      }
     }
     posAttr.needsUpdate = true;
     geo.computeVertexNormals();
@@ -867,13 +1211,48 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   }
 
   function measureClearance(cOpts: Partial<GarmentClearanceOptions> = {}): GarmentClearanceReport {
-    return measureGarmentClearance(garment, underMeshes, {
-      hangLineY,
+    const rep = measureGarmentClearance(garment, underMeshes, {
+      hangLineY: effectiveHangLineY,
       excludeBones: opts.excludeBones ?? DEFAULT_EXCLUDE_BONES,
       underExcludeBones: underExclude,
       hipBoneName: opts.hipBoneName ?? 'hips',
       ...cOpts,
     });
+    // Measure open-front gap & outer-hand intersections on current posed cloth.
+    let minFrontGapM: number | null = null;
+    if (hasHang && hang && !hang.closed) {
+      const m = hipBone.matrixWorld.elements;
+      tmpHipRight.set(m[0], 0, m[2]).normalize();
+      minFrontGapM = Infinity;
+      const stride = hang.stride;
+      for (let r = hang.pin + 1; r < hang.rows; r++) {
+        const lk = (r - hang.pin - 1) * stride;
+        const rk = lk + stride - 1;
+        if (rk >= activeCount) continue;
+        const lLat = (simPos[lk * 3] - hipPos.x) * tmpHipRight.x + (simPos[lk * 3 + 2] - hipPos.z) * tmpHipRight.z;
+        const rLat = (simPos[rk * 3] - hipPos.x) * tmpHipRight.x + (simPos[rk * 3 + 2] - hipPos.z) * tmpHipRight.z;
+        minFrontGapM = Math.min(minFrontGapM, lLat - rLat);
+      }
+      if (!Number.isFinite(minFrontGapM)) minFrontGapM = 0;
+    }
+    let handHits = 0;
+    if (outerColliders.length && activeCount) {
+      for (const col of outerColliders) {
+        tmpCapA.set(col.a[0], col.a[1], col.a[2]).applyMatrix4(col.bone.matrixWorld);
+        tmpCapB.set(col.b[0], col.b[1], col.b[2]).applyMatrix4(col.bone.matrixWorld);
+        const abx = tmpCapB.x - tmpCapA.x, aby = tmpCapB.y - tmpCapA.y, abz = tmpCapB.z - tmpCapA.z;
+        const ab2 = abx * abx + aby * aby + abz * abz || 1e-9;
+        const hr2 = (col.radius - 0.004) ** 2;
+        for (let k = 0; k < activeCount; k++) {
+          const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
+          const t = clamp01(((px - tmpCapA.x) * abx + (py - tmpCapA.y) * aby + (pz - tmpCapA.z) * abz) / ab2);
+          const qx = tmpCapA.x + abx * t, qy = tmpCapA.y + aby * t, qz = tmpCapA.z + abz * t;
+          const d2 = (px - qx) ** 2 + (py - qy) ** 2 + (pz - qz) ** 2;
+          if (d2 < hr2) handHits++;
+        }
+      }
+    }
+    return { ...rep, minFrontGapM, handHits };
   }
 
   function dispose() {
