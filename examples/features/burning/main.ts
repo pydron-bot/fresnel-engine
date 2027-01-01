@@ -33,10 +33,7 @@ const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.02, 4
 
 const pipeline = await GamePipeline.create(scene, camera, {
   tier,
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5">${m}</pre>`);
-  },
+  onFatal: load.fail,
 });
 await load.step('scene');
 
