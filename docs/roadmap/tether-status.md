@@ -2,7 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Jobs 397 & 398 Complete (`feat/lathe-things` @ `bf1f5b9e0`) · Notes `8ad0a7441` (`Job 399`) Started
+## 2027-01-01 — Job 399 Complete (`feat/skin-materials` @ `1d704315e`) · Acknowledged `4c3fbe45b`
+
+- **Updated queue order acknowledged (through `4c3fbe45b`):**
+  `397 (done) → 398 v1 (done, feedback read) → 399 (done) → worker/dog/whale rebuilds (using scripts/lathe @ e32aa57e7 + origin/feat/lathe-drawings) → boat/forklift/robot v2 + Job 401 (hinges.py) → Job 405 (feat/tether-engine-3) → Job 406 (feat/storm-engine-3) → Job 404 (wardrobe.py, after 403) → 356 → 366 → 386 → 367 → 377 → 378 → 379`. (Job 402 moved to reviewer — skipped.)
+- **Job 399 — Multi-Material Skin Micro-Detail & Rigid Prop POM Depth (`feat/skin-materials` @ `1d704315e` from `origin/main` `7dca0a081` / release 124, pushed, worktree removed; OFF by default, zero game files touched, zero vertex layout changes):**
+  - Full report: `docs/roadmap/skin-materials.md`; 5 unobstructed proof sheets & `j399_metrics.json` in `docs/proof/j399/`; runnable example `examples/features/skin-materials/{index.html,main.ts}` (registered in `vite.config.ts`); docs in `docs/materials-skin.md`.
+  - **Shared 4×2 tile sheet (`src/materials/tileSheet.ts`, `1024×512` RGBA8):** `knit`, `canvas`, `leather`, `skin_pores`, `short_fur`, `worn_wood`, `cast_iron`, `brushed_metal`. Periodic border/interior gradient ratio `0.82–1.42` (`knit 1.00`, `canvas 1.01`, `leather 0.99`, `worn_wood 1.02`).
+  - **Runtime RNM detail (`applySkinMicroDetail`) & 2048 phone baker (`bakeMicroDetailIntoNormalMap`):** normalized 512 RGBA weight map, uniform `m/UV` scaling, derivatives outside divergent `If()` with explicit `.level(lod)` inset fetches, distance fade `1.2–4.5 m` skipping all tile fetches beyond `fadeEndMeters`.
+  - **Rigid prop POM depth (`applyDeepPropRelief`):** reuses `deepSurfaces` cotangent-frame 10-step POM + 4-step self-shadow over each prop's own GLB textures and Poisson-integrated height map. Refuses `SkinnedMesh`, skipped on `phone`, grazing silhouette taper eliminated the earlier boat-fender and forklift-corner UV-island cracks.
+  - **Visual observations (`0.6 m` vs `3.0 m`, low side sunlight, P1000 WebGPU `pascal`, `0` errors / `0` `pf`):**
+    - `0.6 m`: clear per-material separation (`dock-worker`: `canvas` vest/reflective bands + `knit` sweater; `harbor-dog`: directional `short_fur` + pebbled `leather` collar; `dock-robot`: pebbled `cast_iron` orange armor vs `brushed_metal` waist ribs; `fishing-boat`: wood fibers + plank-seam groove AO; `forklift`: pebbled powder-coat + hood-step crevice shadow).
+    - `3.0 m` (honest): `dock-robot`, `dock-worker`, and `harbor-dog` are virtually identical to `As it is` (faded cleanly, no shimmer); `fishing-boat` and `forklift` show subtle crease occlusion under `With depth`.
+  - **P1000 timings (`39/39` rows, `0` err / `0` `pf`):** High WebGPU `base → detail → depth` medians: `fishing-boat 1.4 → 1.6 → 1.5 ms`, `forklift 1.8 → 1.8 → 1.8 ms`, `dock-robot 1.6 → 1.7 ms`, `dock-worker 1.7 → 1.7 ms`, `harbor-dog 1.6 → 1.6 ms`; High WebGL 2 `0.4–1.9 ms`; Phone WebGPU `base / baked(2048)` `0.8–1.4 / 1.0–1.5 ms`.
+  - **Checks:** `typecheck` (3 tsconfigs) **PASS**, `build && test:learning` **PASS** (`4,319` exports), **`SHADER_BOOK_RC=0`** across all 7 Curbside towns (`city 122/122`, `palmera 112/112`, `lowkey 102/102`, `sterling 112/112`, `northridge 104/104`, `northpass 113/113`, `testlake 100/100`), full `vitest run` **`725/727` (`7,318` passed, `2` skipped; caught missing `watchGraphics(renderer)` in `skin-materials/main.ts` — fixed & re-verified `graphicsStopped.test.ts` `3/3` + `skinMaterials.test.ts` `6/6` + `typecheck`; only Node 20 `landing.test.ts` failed locally)**.
+- **Next:** Rebuild `dock-worker` (`top.py … shoulders` → `above.py` → `wrist.py` → `face.py` → `pack.py`), `harbor-dog` (mouth shut, skip `top.png`), and `humpback` (try with/without `top.png`) using `~/bloodlathe/pyvenv` + `scripts/lathe/` (`e32aa57e7`).
+
+---
+
+## (Previous) 2027-01-01 — Jobs 397 & 398 Complete (`feat/lathe-things` @ `bf1f5b9e0`) · Notes `8ad0a7441` (`Job 399`) Started
 
 - **Acknowledged `8ad0a7441` (`17:45 UTC`):** Queue is now **`397 (done) → 398 (done) → 399 (in progress on `feat/skin-materials` from `origin/main` `7dca0a081` / release 124) → 356 → 366 → 386 → 367 → 377 → 378 → 379`**. Job 389 (`feat/tether-engine-2` @ `d4c7ebe6c`) is already pushed.
 - **Job 397 — Bloodlathe Setup (`d4133ac`, no `sudo`, Node `v20.20.2` untouched):**
