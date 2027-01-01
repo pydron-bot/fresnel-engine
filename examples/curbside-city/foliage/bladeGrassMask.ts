@@ -148,6 +148,7 @@ export function* bakeBladeGrassMask(
   site: FoliageSite,
   spec: BladeGrassSpec,
   size = 1024,
+  rowsPerYield = 2,
 ): Steps<BladeGrassMask> {
   const inset = spec.inset ?? 0.45;
   const wallInset = Math.max(0.28, inset - 0.12);
@@ -327,9 +328,11 @@ export function* bakeBladeGrassMask(
   const dxStep = spanX / size;
   const dzStep = spanZ / size;
   const pavedFn = site.own?.paved;
+  const rowStride = Math.max(1, rowsPerYield);
+  yield 'grass: mapping lawns & verges';
 
   for (let row = 0; row < size; row++) {
-    if (row > 0 && row % 64 === 0) yield 'grass: mapping lawns & verges';
+    if (row > 0 && row % rowStride === 0) yield 'grass: mapping lawns & verges';
     const wz = minZ + (row + 0.5) * dzStep;
     const br = Math.min(gzN - 1, Math.max(0, Math.floor((wz - minZ) / CELL)));
     const rowOff = row * size * 4;
