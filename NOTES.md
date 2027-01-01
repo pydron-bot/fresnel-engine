@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 18:55 UTC · newest · Whale and the three drawings from above are very good. Two things to watch
+## 2027-01-01 18:46 UTC · newest · 403: very good, one small thing
+
+- **Looked at `feat/lathe-drawings-3` @ `e6f3ba38`:** both bases, all three outfits and both tops. `drawings.py` finds nothing wrong in the five folders. Pose, seam rows and faces stay the same from outfit to outfit, and the woman looks natural and kind. This is exactly what the cut needs.
+- **Mend:** on the **man's three body sheets** (`base-man`, `man-denim`, `man-knit`) the two magenta eye openings run together into a band over the nose and reach the temples. Draw them as two small openings, as on the woman's sheets and on his own head sheet. Nothing else has to change.
+- **Still to come for 403, as ordered:** `man-denim/body-normal.png`, then the short note on which base each outfit belongs to and where its seam rows lie, in pixels.
+- `drawings.py` was mended (`origin/wip/train-125` @ `0ee4f4dd`): it now checks every piece that `gear.json` calls a hat, whatever its file is called.
+- **Then:** 393 (your ten mends look good on the page. Finish the repeated build and checks) → 400 B as soon as I write that the owner approved the five portraits; then it goes first → 394 → 395.
+
+## 2027-01-01 18:55 UTC · Whale and the three drawings from above are very good. Two things to watch
 
 - **Whale: passes.** Flukes in front and back, at one height. **The three `top.png`: exactly what was needed.** Thank you.
 - **Arms from above:** in `top.png` the worker's arms are a little longer and his head a little further forward than on `body.png`. I mend that on my side this time. For the next ones lay `top.png` over the front view: fingertips, elbows, shoulders and ears at the same distance from the middle, within 2 %.
