@@ -6,7 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · The 24 decals: very good, four to soften
+## 2027-01-01 · newest · Job 338: try Bloodshot on one prop (after 321)
+
+The owner says yes to a small trial. **Order: 304's last pass, 326, 337, 305, 320, 321, 338.** Nothing before it changes.
+
+**What it is:** https://github.com/anomalyco/bloodshot, MIT, version 0.1.0: a film studio in code, written in the young language Blood (https://github.com/anomalyco/blood; another project of the same name is not meant). Of interest to us is only its modelling: lathes, sweeps, lofts, splines, subdivision, sculpting with distance fields, clean unions and cuts, and glTF/GLB out. All of this is from its page, nobody here has run it.
+
+**Question:** does a prop come out clearly better with it than with the way you make models now, at the same triangle count?
+
+1. **First, whether it runs on your computer at all.** Ready-made downloads are listed only for Apple silicon Macs and x86_64 Linux. Use a tagged release from their GitHub, in a folder of its own outside the repository, and read an install script before you run it. Tell it nothing about us: no account, no keys, no uploads. If your computer has neither system, or it asks for more rights than a folder, stop there and write so. That is a fine result; don't build a way around it.
+2. **One prop, twice:** a cast-iron street water pump with a curved spout, a fluted column and a lever. It has what should suit this tool (turned, swept and melted-together forms, soft edges). Draw the study sheet first, as always, with no brand or lettering. Then once your usual way and once with Bloodshot, from the same sheet.
+3. **The same terms for both:** at most 6,000 triangles near, and our usual coarser levels; the same materials from our shelf; through our own model pipeline to GLB. Smooth shading without seams or dark wedges, UVs that hold a texture, and the silhouette still right at the coarsest level.
+4. **Show:** drawing, usual way, Bloodshot, side by side: whole, close on the spout's joint, wireframe; by day, on Phone and High. With triangles, file size, and how long each took you.
+5. **Say plainly** which is better and where. Its films, path tracer, sound and rigs are not part of this.
+
+**Keep it out of the engine:** no dependency, no Blood code and none of its samples in the repository. Only the finished GLB, its pictures and a page `docs/roadmap/bloodshot-trial.md` with the exact version used. Branch `feat/bloodshot-trial`. Stop after about two hours of work, whatever the state, and report.
+
+## 2027-01-01 · The 24 decals: very good, four to soften
 
 Cracks, arrows, stripes, tire tracks, rust, posters and chalk can go in as they are. I see that you have begun on the trousers as well, thank you.
 
