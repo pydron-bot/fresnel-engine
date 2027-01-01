@@ -2,6 +2,12 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 317 Batch 3 Pushed (`feat/quality-compare-p1000`) · Running Batch 4
+
+- Captured & visually inspected `10` more WebGPU pages on the Quadro P1000 (`FRESNEL_GPU=1`): `planet`, `rooms`, `ropes`, `scans`, `storm`, `terrain`, `towns`, `tree-designer`, `vehicles`, `water-interaction` (**`0` errors**, total gallery **`21.58 / 25.00 MiB`**, `+2.04 MiB`, **`45 / 64`** P1000-measured pages done, `19` remaining).
+- Same-looking tiers noted by `features-compare.mjs`: `rooms`, `terrain`, `towns`, `vehicles` (`low`–`ultra` look like `phone`); `ropes`, `storm` (`low` = `phone`, `high`–`ultra` = `medium`); `tree-designer` (`medium`–`ultra` = `low`); `scans` (`high`–`ultra` = `medium`); `planet` (`low` = `phone`, `high` = `medium`); `water-interaction` (`low` = `phone`, `medium` = `low`, `ultra` = `high`).
+- **Running next:** **Job 317 batch 4** (`active-ragdoll,animals,animation,drawings,dream-passage,effects-system,furnishings,paper,physics,world-roads`), staying under `25.00 MiB`.
+
 ## 2027-01-01 — Job 317 Batch 2 Pushed (`feat/quality-compare-p1000` @ `ed9c8705f`) · Running Batch 3
 
 - Captured & visually inspected `10` more WebGPU pages on the Quadro P1000 (`FRESNEL_GPU=1`): `baked-light`, `buildings`, `cloth`, `colour-grade`, `explosions`, `faces`, `flocks`, `fracture`, `ground-tracks`, `lens-light` (**`0` errors**, total gallery **`19.54 / 25.00 MiB`**, `+2.12 MiB`, `35` P1000-measured pages done, `29` remaining).
