@@ -67,7 +67,8 @@ bareButton.onclick = () => {
   render();
 };
 const fitting = document.querySelector<HTMLSelectElement>('#fitting')!;
-if (id) {
+const arm = document.querySelector<HTMLSelectElement>('#arm')!;
+if (id && id !== 'sienna' && id !== 'petrol' && id !== 'cornflower') {
   for (const item of outfitPicker.querySelectorAll('option[value=overcoat],option[value=pleats]')) item.remove();
 } else {
   const choice = url.searchParams.get('garment');
@@ -147,14 +148,15 @@ let smiling = false,
 const motion = document.querySelector<HTMLSelectElement>('#motion')!;
 // A fresh page frees all GPU resources from the previous cast member.
 // Preserve the framing so the same pose can be compared across people.
-const selectors = [tier, view, rig, motion];
+const selectors = [tier, view, rig, motion, fitting, arm];
 for (const s of selectors) {
   const i = Number(url.searchParams.get(s.id));
   if (Number.isInteger(i) && i >= 0 && i < s.length) s.selectedIndex = i;
 }
 picker.onchange = () => {
   url.searchParams.set('person', picker.value);
-  url.searchParams.delete('garment');
+  if (fitting.hidden) url.searchParams.delete('garment');
+  else url.searchParams.set('garment', outfitPicker.value);
   for (const s of selectors) url.searchParams.set(s.id, String(s.selectedIndex));
   location.assign(url);
 };
@@ -183,7 +185,7 @@ function render(
     angle = Number(fitting.value);
     inspection = undefined;
   }
-  fitting.hidden = !tailoring;
+  arm.hidden = fitting.hidden = !tailoring;
   view.hidden = tailoring;
   const wind = Number(windSlider.value) / 100;
   const close = !tailoring && view.selectedIndex >= 9;
@@ -204,7 +206,7 @@ function render(
       levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit, hold));
     visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(hold || tailoring ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
+    visible.play(tailoring ? arm.value : hold ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const height = adult?.height ?? 1;
     const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
@@ -310,6 +312,7 @@ motion.onchange =
   rig.onchange =
   view.onchange =
   tier.onchange =
+  arm.onchange =
   fitting.onchange =
   outfitPicker.onchange =
   windSlider.oninput =

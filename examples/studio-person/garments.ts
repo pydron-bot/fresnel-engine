@@ -210,10 +210,10 @@ export function tailor(cut: Cut, phone: boolean) {
   });
   for (const sign of [-1, 1]) {
     const sleeve: Section[] = [
-      [1401, 8, 20, 130],
-      [1382, 32, 44, 140],
-      [1357, 42, 53, 147],
-      [1300, 43, 54, 155],
+      [1322, 0, 38, 90],
+      [1326, 6, 49, 128],
+      [1311, 23, 54, 153],
+      [1266, 42, 52, 160],
       [1195, 39, 47, 161],
       [1105, 36, 42, 166],
       [1060, 38, 44, 169],
@@ -230,16 +230,21 @@ export function tailor(cut: Cut, phone: boolean) {
       (u, v, i, j) => {
         const [y, w, d, x] = sleeve[j],
           a = u * tau;
-        const wrinkle = 1.8 * Math.sin(j * 2 + a * 4) + (coat ? 5 : 0);
+        // Cut around the armhole, starting inside the chest. Tilt the
+        // section from vertical to horizontal across the deltoid. The
+        // underarm stays low even as the top follows the collar slope.
+        const rise = [48, 62, 54, 22][j] ?? 0;
+        const ease = coat ? 5 : 0;
+        const wrinkle = 1.8 * Math.sin(j * 2 + a * 4) * Math.min(1, j / 4);
         const upper = sign === 1 ? 'upperArmL' : 'upperArmR',
           lower = sign === 1 ? 'lowerArmL' : 'lowerArmR';
         return point(
-          sign * (x + (w + wrinkle) * Math.sin(a)),
-          y,
-          -6 + (d + wrinkle) * Math.cos(a),
+          sign * (x + (w + wrinkle + (j > 1 ? ease : 0)) * Math.sin(a)),
+          y + (rise + (j < 3 ? ease : 0)) * Math.sin(a),
+          -6 + (d + wrinkle + ease) * Math.cos(a),
           coat ? teal : moss,
-          j === 10 ? 0.64 : 0.96 + 0.04 * wrinkle,
-          j < 3 ? ['chest', upper, j * 0.33] : [upper, lower, 1 - smooth(y, 971, 1151)],
+          j === 10 ? 0.64 : (j === 1 ? 0.8 : 0.96) + 0.04 * (wrinkle + ease),
+          j < 4 ? ['chest', upper, [0, 0.14, 0.56, 0.95][j]] : [upper, lower, 1 - smooth(y, 971, 1151)],
         );
       },
       sign < 0,

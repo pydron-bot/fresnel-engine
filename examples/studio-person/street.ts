@@ -689,13 +689,24 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
             heightAt: () => 0,
           },
         );
-      } else if (mode === 'Rest') {
+      } else if (mode === 'Rest' || mode === 'Raised' || mode === 'Forward') {
         const spread = id ? posture[id][4] * T.MathUtils.DEG2RAD : 0.106;
         rig.bones.upperArmL.rotation.z = spread;
         rig.bones.upperArmR.rotation.z = -spread;
         if (id) {
           rig.bones.lowerArmL.rotation.x = -posture[id][5] * T.MathUtils.DEG2RAD;
           rig.bones.lowerArmR.rotation.x = -posture[id][6] * T.MathUtils.DEG2RAD;
+        }
+        // Lift the shoulder girdle with the arm. The initial offsets
+        // above are restored whenever we return to the resting pose.
+        if (mode === 'Raised' || mode === 'Forward') {
+          const raised = mode === 'Raised';
+          const arm = rig.bones.upperArmL;
+          arm.position.x += raised ? -0.004 : 0.014;
+          arm.position.y += raised ? 0.057 : 0.009;
+          arm.position.z += raised ? 0 : 0.027;
+          arm.rotation.set(raised ? -0.08 : -1.42, 0, raised ? 2.18 : 0.1);
+          rig.bones.lowerArmL.rotation.x = -0.16;
         }
         if (hold) {
           rig.bones.upperArmL.rotation.z = 0.24;
