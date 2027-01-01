@@ -68,7 +68,7 @@ beacon.beam.color.set(GOLD);
 tune(1, 3, 5);
 ```
 
-The end. **Replace everything from** `if (lit === 6)` **to the end of that** `if`. Only the two tunes are new:
+The end. Replace the whole block from `if (lit === 6)` through the closing brace of `else if (left <= 0)`. Keep the `},` that ends `onFixedUpdate`. Only the two tunes are new:
 
 ```ts file=examples/first-game/steps/9-sound.ts#end
 if (lit === 6) {

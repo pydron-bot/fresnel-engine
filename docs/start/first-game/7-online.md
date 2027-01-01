@@ -6,12 +6,14 @@ Go on in the project of [lesson 6](6-phone.md), or copy `10-phone.ts` from `step
 
 ## Build it
 
+Stop the development server with Ctrl+C. In the same terminal, beside `package.json`, run both commands in order.
+
 ```sh
 npm run build
 npm run preview
 ```
 
-The first command writes the finished game into the folder `dist`: a page, its scripts and style, the walker and the icons. That folder is all you publish. The second command shows it at an address on your computer. Play a round there, because the built game is what others get.
+The first command writes the finished game into the folder `dist`: a page, its scripts and style, the walker and the icons. That folder is all you publish. The second command shows it at an address on your computer. Open the new Local address printed by preview. Play a round there, because the built game is what others get. Then stop preview with Ctrl+C.
 
 Opening `dist/index.html` with a double click shows only [a white page](../when-something-is-wrong.md#a-white-page). A browser won't load a game's script from a file on the disk. It needs an address.
 
@@ -23,11 +25,13 @@ The game needs no program on a server, only a place that hands out files. That i
 - **A missing file is an error 404.** Some hosts answer every wrong address with your start page. Switch that off, or a missing model shows up as a strange error in the game.
 - **You may upload a folder.** Drop `dist` into the page of the host, or let it take your project from Git, run `npm run build` and publish `dist`.
 
+For a host that takes files, copy **everything inside** `dist` together. Check that `index.html` is directly inside the folder you want people to visit, with `assets` beside it. Leave `src`, `vendor` and `node_modules` on your computer. Open the published address in a fresh tab. Press Start, walk and listen. If the walker never appears, open `walker.glb` at that same address to check the file arrived.
+
 Your game may lie in a subfolder, such as `https://example.org/games/night-round/`. That works because of `base: './'` in `vite.config.ts`: every address in the built game starts from its own folder.
 
 ## Make it an app
 
-Three files in the folder `online` of your project do this. The first replaces `vite.config.ts`:
+Return to the starter folder. Copy the three files from `online` into your source project before you rebuild. A build replaces the contents of `dist`. First copy `online/vite.config.ts` over `vite.config.ts` next to `package.json`.
 
 ```ts file=examples/first-game/project/online/vite.config.ts
 import { offlineApp } from 'fresnel-engine/vite';
@@ -99,7 +103,7 @@ Run `npm run build` again. If an icon has the wrong size or a line of `app.json`
 
 ## See it run
 
-Run `npm run preview` and open the address. After a moment the title says "Ready to play offline · 3 MB". Stop the preview and reload the page. The game still starts.
+Run `npm run preview` and open its Local address on the computer. Offline storage works on localhost or HTTPS. The plain HTTP Network address from lesson 6 cannot do this. Stay on the title screen until you see **Ready to play offline** and a size in MB under Start. Stop preview with Ctrl+C and reload that same tab normally. The game still starts.
 
 Then upload `dist` and open your address on the phone:
 

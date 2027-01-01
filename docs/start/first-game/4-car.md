@@ -57,7 +57,7 @@ rig.feel = { surge: 1, speed: 1, lean: 1, shake: 1 };
 const EVENING = 90; // seconds: we have a car now
 ```
 
-**In** `begin`**, replace the two lines that put the walker back:**
+In `function begin()`, replace `walker.position.copy(start);` and the following `walker.resetInterpolation();`. Keep the similar lines in `changeSeat`.
 
 ```ts file=examples/first-game/steps/7-car.ts#again
 if (driving) changeSeat();
@@ -91,13 +91,13 @@ if (car.speed > 8 && bend) fire.emitTireSmoke(x, y, z, 0, 0);
 
 The same four keys move both. The one you don't control gets `null`: a car without a driver rolls to a stop, and a walker stands. In the car, Shift is the boost and Space the handbrake.
 
-**In the loop over the beacons, replace the line with** `const far`. The car lights beacons too:
+In the loop over the beacons replace the line starting with `const far = beacon.place`. Keep `const far = walker.position` in `changeSeat`. The car lights beacons too.
 
 ```ts file=examples/first-game/steps/7-car.ts#far
 const far = beacon.place.distanceTo((driving ? car : walker).position);
 ```
 
-**In** `onRender`**, replace everything from the first line to** `lantern.position…`:
+Keep `onRender(dt, alpha) {`. Replace the lines from `keys = input.poll(dt);` through `lantern.position.copy(who.renderPosition).y += 2;`, including both.
 
 ```ts file=examples/first-game/steps/7-car.ts#draw
 keys = input.poll(dt);

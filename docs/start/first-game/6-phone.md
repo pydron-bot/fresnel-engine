@@ -6,7 +6,7 @@ Go on in the `main.ts` of [lesson 5](5-sound.md).
 
 ## Open it on the phone
 
-`npm run dev` prints an address behind **Network**. Your phone must be in the same Wi-Fi as the computer. Type that address into the phone's browser.
+`npm run dev` prints an address behind **Network**. Your phone must be in the same Wi-Fi as the computer. Type the whole Network address, including the port, into the phone's browser. Local or `localhost` on the phone would point back to the phone itself. Use a network you trust.
 
 You see the title, but you can't walk. A phone has no W key.
 
