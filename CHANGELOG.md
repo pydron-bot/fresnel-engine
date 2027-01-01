@@ -10,6 +10,14 @@
 - On High and Ultra the road under a dark mark keeps its own motion, so it no longer smears at speed.
 - If the pictures of the marks can't be loaded, the town opens without them.
 
+**Studio**
+- Earlier versions of a project: Studio keeps one on Play, on export and each hour of editing, or when asked. Look at it, name it, export it or bring it back in one undoable step. They stay in this browser.
+- Objects and the camera can be moved from the keyboard.
+- Large scenes: in one of 5,000 objects, selecting went from 231 to 19 ms and undo from 445 to 86 ms (software browser).
+
+**Site**
+- All 67 feature pages opened on four settings without an error. Evening street no longer draws its mirrors when nothing moved, the materials shelf no longer draws a shadow for a lamp that is off, and the tree designer opens sooner.
+
 ## 9.0.0-rc.123
 
 ### Studio on a phone: turn a cottage without hiding it, and find what was just made
