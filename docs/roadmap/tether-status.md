@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 317 Batch 2 Pushed (`feat/quality-compare-p1000` @ `ed9c8705f`) · Running Batch 3
+
+- Captured & visually inspected `10` more WebGPU pages on the Quadro P1000 (`FRESNEL_GPU=1`): `baked-light`, `buildings`, `cloth`, `colour-grade`, `explosions`, `faces`, `flocks`, `fracture`, `ground-tracks`, `lens-light` (**`0` errors**, total gallery **`19.54 / 25.00 MiB`**, `+2.12 MiB`, `35` P1000-measured pages done, `29` remaining).
+- Same-looking tiers noted by `features-compare.mjs`:
+  - `baked-light`: `low`, `medium`, `high`, `ultra` all look like `phone`.
+  - `buildings`: `low`–`ultra` all look like `phone`.
+  - `colour-grade`: `low`–`ultra` all look like `phone`.
+  - `faces`: `low` looks like `phone`; `high`–`ultra` look like `medium`.
+  - `cloth`: `low` looks like `phone`; `high`–`ultra` look like `medium`.
+  - `ground-tracks`: `low` looks like `phone`. `lens-light`: `low` looks like `phone`.
+- **Running next:** **Job 317 batch 3** (`planet,rooms,ropes,scans,storm,terrain,towns,tree-designer,vehicles,water-interaction`), staying under `25.00 MiB`.
+
 ## 2027-01-01 — Job 335 Done (`feat/clip-check`) · Starting Job 317 Batch 2
 
 - **Files on `feat/clip-check` (based on `origin/wip/release-118-fix` `ba24a8df2`):**
