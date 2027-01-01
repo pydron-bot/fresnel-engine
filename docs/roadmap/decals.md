@@ -31,6 +31,15 @@ The original six pairs below record the first pass. Each pair shows the same sim
 | Cargo wall at 2 m | [Off](../proof/j354/wall-off.jpg) | [On](../proof/j354/wall-on.jpg) |
 | Phone | [Off](../proof/j354/phone-off.jpg) | [On](../proof/j354/phone-on.jpg) |
 
+### Rain in normal play
+
+Open `curbside-city/index.html?map=sterling&play=1&view=chase&seed=519&hour=22&rain=1&backend=webgpu&tier=high`. Leave the car stationary. For the fallback replace `webgpu` with `webgl`. Neither launch calls the picture controls or loads the trial marks.
+
+- [WebGL 2](../proof/j377/chase-webgl.jpg) showed grey clouds at a measured rain intensity of 0.79.
+- [WebGPU](../proof/j377/chase-webgpu.jpg) could still show stars through gaps with the first panorama on screen. Rain was 0.84. The sky updates in 24 strips and blends between pictures. In [another run after three completed panoramas](../proof/j377/settled-webgpu.jpg) the port was overcast at 0.65. These are separate starts. The weather intensity can differ even with the same map seed.
+
+The black sky in the staged shot did not recur during these normal launches. The earlier script called the real weather switch but stopped the simulation three frames later. Do not use a stopped, repositioned camera to judge changing cloud cover. These checks used software Chromium at 800 × 450. They do not establish timing on a phone.
+
 In `features/decals/index.html`, drag to orbit, pinch or scroll to inspect the stamps, or choose one of the 24 pictures and tap the wall, road, drain or step. Try the rain switch under the night lamp. **Load 200** replaces earlier edits with exactly 200 marks. **Clear** removes them. This inspection page uses a closer level of detail than the game. The game never requests the inspection sheet.
 
 Run from the repository root with dependencies installed. The first three commands verify the two atlas builds and the Phone downsample. The browser scripts use the built site. Set `OUT` to a temporary folder for local screenshots.
@@ -44,6 +53,7 @@ npx vite build
 OUT=/tmp/street-corner node scripts/street-demo.mjs
 OUT=/tmp/sterling node scripts/street-marks.mjs --webgpu
 OUT=/tmp/rain node scripts/street-marks.mjs --rain-start
+OUT=/tmp/rain node scripts/street-marks.mjs --rain-start --webgpu
 STERLING_MARKS=1 node scripts/memory-check.mjs webgpu towns
 ```
 

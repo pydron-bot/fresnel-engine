@@ -110,6 +110,13 @@ try {
       console.log(weather);
       assert(weather.rain > 0 && Math.abs(weather.hour - 22) < 0.05);
       await page.screenshot({ path: out + '/chase-' + backend + '.jpg', quality: 93 });
+      if (weather.cloud.active) {
+        // At frame 45 only the first panorama may be visible. Let two more
+        // pictures finish so the second has completely blended in.
+        await page.waitForFunction(() => window.curbsideDemo.sky3d().completedPictures >= 3, null, {timeout: 900000, polling: 500});
+        console.log('Settled', await page.evaluate(() => window.curbsideDemo.sky3d()));
+        await page.screenshot({ path: out + '/settled-' + backend + '.jpg', quality: 93 });
+      }
     }
     if (tier === 'off' || rainStart) {
       assert.equal(stats[0], null);
