@@ -545,31 +545,44 @@ async function boot() {
   const pasteButton = button('Paste', pasteSelection, 'Paste selection');
   pasteButton.hidden = true;
   search.after(multiple, pasteButton);
+  // Reuse the hierarchy across transforms and undo. Buttons retain an ID, never an old document.
+  type Row = { id: string; title: string; depth: number; kind: string; instance: Item['instance']; button: HTMLButtonElement };
+  let treeRows: Row[] = [];
   function tree() {
     const query = search.value.trim(), needle = query.toLowerCase(),
       rows = el('rows'),
       top = el('tree').scrollTop;
     const buttons: HTMLButtonElement[] = [];
+    const next: Row[] = [];
+    let unchanged = true;
     for (const { node: n, depth } of sceneRows(layout ? nodes(layout).filter((n) => !n.visualOf) : [])) {
       if (!matches(n, needle)) continue;
-      const b = make('button', label(n));
-      const { instance } = n as Item;
+      const title = label(n);
+      const { instance, id } = n as Item;
       const kind = (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇';
+      const held = treeRows[next.length];
+      const pressed = String(selected.has(id));
+      if (held && held.id === id && held.depth === depth && held.title === title && held.instance === instance && held.kind === kind) {
+        if (held.button.getAttribute('aria-pressed') !== pressed) held.button.setAttribute('aria-pressed', pressed);
+        buttons.push(held.button);
+        next.push(held);
+        continue;
+      }
+      unchanged = false;
+      const b = make('button', title);
+      next.push({ id, title, depth, kind, instance, button: b });
       const icon = make('span', instance === 'missing' ? '!' : instance ? '◈' : kind);
       icon.ariaHidden = 'true';
       if (instance) b.title = instance === 'missing' ? 'Its prefab is missing' : 'Instance of a prefab';
       if (instance === 'missing') b.classList.add('warning');
       b.prepend(icon);
       b.style.paddingLeft = 8 + Math.min(7, depth) * 14 + 'px';
-      b.setAttribute('aria-pressed', String(selected.has(n.id)));
-      b.dataset.node = n.id;
+      b.setAttribute('aria-pressed', pressed);
+      b.dataset.node = id;
       b.onclick = (e) => {
-        select(n.id, e.ctrlKey || e.shiftKey || e.metaKey);
+        select(id, e.ctrlKey || e.shiftKey || e.metaKey);
         if (narrow.matches && !multi && !e.shiftKey) drawer('inspector');
-        else
-          rows
-            .querySelector<HTMLButtonElement>('[data-node="' + CSS.escape(n.id) + '"]')
-            ?.focus({ preventScroll: true });
+        else b.focus({ preventScroll: true });
       };
       b.ondblclick = () => view.focus();
       buttons.push(b);
@@ -585,7 +598,23 @@ async function boot() {
         buttons.push(b);
       }
     }
-    rows.replaceChildren(...buttons);
+    treeRows = next;
+    if (unchanged && buttons.length && buttons.length === next.length &&
+        rows.contains(buttons[0]) && rows.querySelectorAll('button').length === buttons.length) return;
+    if (buttons.length > 240) {
+      // Leave all rows searchable and in the tab order. The browser can skip
+      // layout and paint of distant groups until scrolling or focusing them.
+      const groups: HTMLElement[] = [];
+      for (let i = 0; i < buttons.length; i += 40) {
+        const group = make('div');
+        const chunk = buttons.slice(i, i + 40);
+        group.style.contentVisibility = 'auto';
+        group.style.containIntrinsicBlockSize = 'auto ' + chunk.length * 44 + 'px';
+        group.append(...chunk);
+        groups.push(group);
+      }
+      rows.replaceChildren(...groups);
+    } else rows.replaceChildren(...buttons);
     el('tree').scrollTop = top;
     if (!buttons.length)
       rows.append(make('p', needle ? 'No objects match “' + query + '”.' : unread ? 'Nothing to show.' : 'Add an object to begin.', 'inset'));
@@ -969,6 +998,7 @@ async function boot() {
     if (changed && focused !== search) search.value = '';
     const restoreWidget =
       focused instanceof HTMLElement && el('view').contains(focused) ? focused.dataset.widget : undefined;
+    if (hud) treeRows = [];
     designer.show(hud, changed, jump);
     if (restoreWidget && !changed)
       el('view')

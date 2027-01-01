@@ -484,9 +484,24 @@ export class ProjectStore {
   }
 
   // ---- what is in a document -----------------------------------------------------------------
+  private factsKey(project: string, entry: Pick<ProjectDocumentEntry, 'kind' | 'hash'>) {
+    return `cache:${project}:facts1:${entry.kind}:${entry.hash}`;
+  }
+  /** @internal Warm a small batch of reference summaries. Read full documents one by one on cache misses. */
+  async warmReferences(project: string, entries: ProjectDocumentEntry[]) {
+    const keys = new Set(entries.map((d) => this.factsKey(project, d)));
+    await Promise.all([...keys].map(async (key) => {
+      if (this.facts.has(key)) return;
+      const facts = await this.backend.get(key) as Facts | undefined;
+      if (facts) {
+        if (this.facts.size >= 512) this.facts.delete(this.facts.keys().next().value!);
+        this.facts.set(key, facts);
+      }
+    }));
+  }
   /** References and a short description, worked out once for each version of a document and kept in the cache. */
   async factsOf(project: string, entry: Pick<ProjectDocumentEntry, 'kind' | 'hash'>, texts?: ReadonlyMap<string, string>): Promise<Facts> {
-    const key = `cache:${project}:facts1:${entry.kind}:${entry.hash}`;
+    const key = this.factsKey(project, entry);
     // Bound the per-tab cache even where cross-tab locking prevents collection.
     if (this.facts.size >= 512 && !this.facts.has(key)) this.facts.delete(this.facts.keys().next().value!);
     const known = this.facts.get(key) ?? ((await this.backend.get(key)) as Facts | undefined);
@@ -893,8 +908,14 @@ export class GameProject {
     const out: ProjectReference[] = [];
     const m = this.current;
     if (m.entry) out.push(resolveProjectRef(m, null, { ref: m.entry, at: 'entry' }, this.store.dependencies));
-    for (const [id, d] of Object.entries(m.documents))
-      for (const found of (await this.store.factsOf(this.id, d)).refs) out.push(resolveProjectRef(m, id, found, this.store.dependencies));
+    const docs = Object.entries(m.documents);
+    for (let i = 0; i < docs.length; i += 24) {
+      const batch = docs.slice(i, i + 24);
+      if (docs.length > 8) await this.store.warmReferences(this.id, batch.map(([, d]) => d));
+      for (const [id, d] of batch)
+        for (const found of (await this.store.factsOf(this.id, d)).refs)
+          out.push(resolveProjectRef(m, id, found, this.store.dependencies));
+    }
     return out;
   }
   async describe(id: string) {

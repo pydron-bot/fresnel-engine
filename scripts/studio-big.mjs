@@ -96,6 +96,9 @@ try {
   await page.waitForFunction(() => document.querySelector('#saved')?.textContent === '✓ Saved');
   const open = await page.evaluate(() => ({
     ms: Math.round(performance.now()),
+    afterModules: Math.round(
+      performance.now() - performance.getEntriesByType('navigation')[0].domContentLoadedEventStart,
+    ),
     rows: document.querySelectorAll('#rows [data-node]').length,
   }));
   console.log('shell open', open);
@@ -145,6 +148,8 @@ try {
           );
         const undo = await act(() => document.querySelector('#undo').click());
         if (+field().value !== x) throw Error('Undo missed ' + i);
+        if (!row.isConnected || row.getAttribute('aria-pressed') !== 'true')
+          throw Error('Selection lost its hierarchy button during a transform');
         results.samples.push({ select, move, undo });
       }
 
@@ -163,6 +168,19 @@ try {
   );
   console.log(result);
   await memory('edited');
+  const last = page.locator('#rows [data-node="item4999"]');
+  await last.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#rows [data-node="item4999"][aria-pressed="true"]').waitFor();
+  assert(
+    await last.evaluate((row) => {
+      const panel = row.closest('#tree').getBoundingClientRect(),
+        r = row.getBoundingClientRect();
+      return r.top >= panel.top && r.bottom <= panel.bottom + 1;
+    }),
+    'Keyboard access at the far end of a large hierarchy',
+  );
+  await page.locator('#rows [data-node="item2"]').click();
   if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: join(process.env.ROADMAP_SHOTS, 'depot.jpg') });
   await page.close();
   const interrupted = await home();

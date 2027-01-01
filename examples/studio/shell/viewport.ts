@@ -273,6 +273,16 @@ export async function viewport(
   function clearPoses(){for(const remove of posed.splice(0))remove();}
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false, tile?: [number, number]) {
+    // Ordinary layout changes in a flat scene need no GPU resource churn.
+    // The specialized views below own their own terrain, lighting, poses and decals.
+    const flat = (d: Layout) => !('tiles' in d) && !d.terrain && !d.marks && !d.sea && !d.storm && !d.evening &&
+      !nodes(d).some(n => n.guard || n.person || n.instance || n.visualOf);
+    if (!reset && doc && doc !== data && !('tiles' in data) && flat(doc) && flat(data) && view.moveBoxes(data.nodes)) {
+      doc = data;
+      selected = ids;
+      highlight();
+      return;
+    }
     editWeather?.dispose();
     models.setEvening(data.evening === true);
     editWeather = weather(scene, data);
