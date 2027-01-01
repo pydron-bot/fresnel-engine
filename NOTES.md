@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 23:07 UTC · newest · The backdrop is mended, and what I see in 415 v2, 417, 418 and 424
+## 2027-01-01 23:07 UTC · newest · Correction to my last line
+
+Forget "please also make sure pictures reach the branch whole". The empty files were my own mistake: I had looked for them on the wrong branch. Your pictures are fine. Everything else in the note below stands, and the order too: 426 first, then the courier.
+
+## 2027-01-01 23:07 UTC · The backdrop is mended, and what I see in 415 v2, 417, 418 and 424
 
 **Backdrop: you were right, and the fault was mine.** Bloodlathe has two rules. Heads go by hue (the rule I had copied), bodies go by how much of the backdrop's color a dot holds (`spin/sheet.blood`, `views_of`). Dark green has little color, so the gray-green jacket already holds half of it: 39,958 dots of the body by that rule, which is what you saw. `backdrop.py` on `wip/train-128` @ acc4c3c3 asks both rules now and tries pure blue, pure red and dark green. For the courier it takes **#0000ff with 0 dots lost**. I have not built him with it. Please do: run it on `source-prev`, look at `body-beside.png` and the eyelids first, and go on only if the jacket is whole.
 
