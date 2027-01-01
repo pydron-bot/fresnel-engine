@@ -140,7 +140,13 @@ export function projectsHome(status: (text: string) => void) {
     el('projects').replaceChildren(...items);
   }
 
-  el('project-new').onclick = () => void create();
+  // Loading the templates can span several Enter presses on a slow phone.
+  let creating = false;
+  el('project-new').onclick = async () => {
+    if (creating) return;
+    creating = true;
+    try { await create(); } finally { creating = false; }
+  };
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-design]')) b.onclick = () => void design(b.dataset.design!, b.textContent!);
   el('project-import').onclick = async () => {
     const file = await pickFile('.zip,application/zip,application/x-zip-compressed');

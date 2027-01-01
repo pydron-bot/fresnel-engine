@@ -1,3 +1,5 @@
+import { keyboardAccess } from '../keyboard';
+keyboardAccess();
 /** One project: what is in it, what in it is broken and how to mend that, and what else this browser holds. */
 import {
   assetOf,

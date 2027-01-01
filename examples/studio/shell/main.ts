@@ -1,3 +1,5 @@
+import { keyboardAccess } from '../keyboard';
+keyboardAccess();
 import { inspectorHeight } from './inspectorHeight';
 import { stand } from '../trees/stand';
 import { EditorRaycaster } from '../../../tools/editor/picking';
@@ -81,13 +83,16 @@ function revealRow() {
     panel.scrollTop += item.top - visible.top - (panel.clientHeight + header - item.height) / 2;
 }
 function drawer(id = '') {
+  const old = narrow.matches && !id ? document.querySelector<HTMLElement>('.panel.open') : null;
+  const giveBack = old && old.contains(document.activeElement);
   drawerRevision++;
-  for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
+  for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', narrow.matches && panel.id === id);
   for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]'))
-    tab.setAttribute('aria-expanded', String(tab.dataset.for === id));
+    tab.setAttribute('aria-expanded', String(narrow.matches && tab.dataset.for === id));
   if (id === 'inspector') revealField();
   if (narrow.matches && id) el(id).querySelector('button')?.focus({ preventScroll: true });
   if (id === 'tree') revealRow();
+  if (giveBack) document.querySelector<HTMLButtonElement>('[data-for="' + old.id + '"]')?.focus();
 }
 for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
   const id = tab.dataset.for!;
@@ -107,6 +112,7 @@ for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
       ),
     );
 }
+narrow.addEventListener('change', () => drawer());
 const revealField = inspectorHeight(el('inspector'), narrow);
 let noticeTimer = 0;
 function warn(message: string) {
@@ -1470,9 +1476,11 @@ async function boot() {
   el('redo').onclick = () => historyStep(true);
   window.addEventListener('keydown', (e) => {
     if (
+      e.defaultPrevented ||
       document.querySelector('dialog[open]') ||
-      e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLSelectElement
+      (e.target instanceof HTMLElement && e.target.isContentEditable) ||
+      e.target instanceof HTMLTextAreaElement ||
+      (e.key !== 'Escape' && (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement))
     )
       return;
     const mod = e.metaKey || e.ctrlKey;

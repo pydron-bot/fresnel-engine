@@ -1,0 +1,77 @@
+/* Two contrasting edges stay visible over both the lit preview and dark chrome. */
+:root :focus-visible {
+  outline: 3px solid #80ffe0 !important;
+  outline-offset: -4px !important;
+  box-shadow: inset 0 0 0 6px #07171e !important;
+  scroll-margin: 5px;
+}
+@media (forced-colors: active) {
+  :root :focus-visible {
+    outline-color: Highlight !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+:root dialog.sheet :is(button, span, small, h2) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  height: auto;
+  flex-shrink: 0;
+}
+:root dialog.sheet button {
+  padding-block: 6px;
+}
+:root .panel button:focus-visible {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+:root .panel:focus-within {
+  scroll-padding-block: 56px 6px;
+}
+:root #tree #rows button:focus-visible span {
+  white-space: normal;
+  overflow: visible;
+}
+:root #files button:focus-visible b {
+  white-space: normal;
+  overflow: visible;
+}
+@media (max-width: 340px), (max-height: 330px) {
+  :root body:has(#stage) > header,
+  :root #toolbar,
+  :root body:has(#stage) > nav {
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+  :root #toolbar > *,
+  :root body:has(#stage) > :is(header, nav) > * {
+    flex-shrink: 0;
+  }
+  :root #docs {
+    min-width: 100px;
+  }
+  :root body:has(#stage) .projectInfo {
+    min-width: 110px;
+  }
+  :root #toolbar i {
+    display: none;
+  }
+  :root dialog[open] {
+    overflow: auto;
+  }
+  :root dialog[open] :is(header, footer) {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  :root dialog[open] button {
+    overflow-wrap: anywhere;
+  }
+}

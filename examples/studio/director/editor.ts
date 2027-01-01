@@ -1,3 +1,5 @@
+import { keyboardAccess } from '../keyboard';
+keyboardAccess();
 import { publishPanel, importKey } from './publish';
 import { moveDirectorGoal, publishBundle, readBundle } from './release';
 import { campaignPanel } from './campaign';
