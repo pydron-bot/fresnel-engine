@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Put drawings on another backdrop, without drawing them again.
 
-    python3 scripts/lathe/backdrop.py FOLDER [00b428]
+    python3 scripts/lathe/backdrop.py FOLDER [b01010]
 
-Everything as blue as a blue backdrop is cut away with it: a teal jacket, a violet scarf. Bloodlathe
-takes any backdrop, it reads the color from the picture's upper and lower edge. So this finds the
-backdrop from the edges inwards, takes its light out of the soft outline, and puts green there
-instead. Give a color that is nowhere on the drawing. The drawings are written to FOLDER/source-new,
-the old ones stay as they are. Normal sheets keep their own backdrop and are copied.
+Everything that leans to blue is cut away with a blue backdrop: a teal jacket, a violet scarf, a gray
+whale. Bloodlathe takes any backdrop, it reads the color from the picture's upper and lower edge. So
+this finds the backdrop from the edges inwards, takes its light out of the soft outline, and puts
+another color there. Without a color it takes dark red, or dark green where the figure itself is red or
+brown. Both are dark in green on purpose: round the eyes Bloodlathe reads the tone of the skin from every
+dot that is as green as the skin, and a bright green backdrop gives green eyelids.
+The drawings are written to FOLDER/source-new, the old ones stay as they are. Normal sheets keep their
+own backdrop and are copied.
 """
 import os, shutil, sys
 import numpy as np
@@ -46,21 +49,38 @@ def moved(a, new, sure=26.0, soft=3):
     return out.round().clip(0, 255).astype(np.uint8), 1 - part
 
 
+def clash(a, new):
+    """Which dots Bloodlathe takes for this backdrop, by its own rule (kit/backdrop.blood, Backdrop.at)."""
+    a, new = a.astype(np.float32), np.array(new, np.float32)
+    own, all_ = a - a.min(-1, keepdims=True), new - new.min()
+    light, most, much, full = a.max(-1), new.max(), np.linalg.norm(own, axis=-1), np.linalg.norm(all_)
+    return (light > 0.5 * most) & (much / np.maximum(light, 1) > 0.58 * full / most) & ((own * all_).sum(-1) > 0.95 * much * full)
+
+
 def main():
-    folder, tint = sys.argv[1].rstrip('/'), (sys.argv + ['00b428'])[2]
-    new = [int(tint[k:k + 2], 16) for k in (0, 2, 4)]
+    folder = sys.argv[1].rstrip('/')
+    of = lambda t: [int(t[k:k + 2], 16) for k in (0, 2, 4)]
     there, into = f'{folder}/source', f'{folder}/source-new'
     os.makedirs(into, exist_ok=True)
+    sheets = {}
     for name in sorted(os.listdir(there)):
-        if not name.endswith('.png') or 'normal' in name:
+        # a normal sheet has colors of its own, and white on black says where something is: no backdrop in either
+        if name.endswith('.png') and 'normal' not in name and name not in ('skin.png', 'cover.png'):
+            sheets[name] = np.asarray(Image.open(f'{there}/{name}').convert('RGB'))
+        else:
             shutil.copy(f'{there}/{name}', f'{into}/{name}')
-            continue
-        a = np.asarray(Image.open(f'{there}/{name}').convert('RGB'))
-        out, part = moved(a, new)
-        # the new color must be nowhere on the figure
-        clash = (np.linalg.norm(out.astype(float) - new, axis=2) < 70) & (part < 0.02)
+    tints = sys.argv[2:3] or ['b01010', '003c08']
+    cost = {}
+    for tint in tints:
+        taken = [clash(a, of(tint)) & (moved(a, of(tint))[1] < 0.02) for n, a in sheets.items() if n in ('body.png', 'head.png', 'flukes.png')]
+        cost[tint] = sum(int(t.sum()) for t in taken)
+    tint = min(tints, key=cost.get)
+    for name, a in sheets.items():
+        out, part = moved(a, of(tint))
         Image.fromarray(out).save(f'{into}/{name}')
-        print(f'{name}: {part.mean():.0%} backdrop' + (f', {clash.sum()} dots of the figure are close to the new color: take another one' if clash.sum() > 40 else ''))
+        print(f'{name}: {part.mean():.0%} backdrop')
+    print(f'the new backdrop is #{tint}: {cost[tint]} dots of the figure are like it' + (f' ({", ".join(f"{cost[t]} with #{t}" for t in tints if t != tint)})' if len(tints) > 1 else ''))
+    if cost[tint] > 400: print('That is a lot: give another color')
 
 
 if __name__ == '__main__':

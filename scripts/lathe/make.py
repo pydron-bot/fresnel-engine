@@ -36,7 +36,7 @@ def main(folder, *words):
         ('face', '4-wrist', '5-face', lambda i, o: py('face.py', i, o, os.path.join(steps, 'face.png')), None),
         ('ours', '5-face', '6-ours', lambda i, o: py('ours.py', i, o, 'keep=' + moves), None),
         ('moves', '6-ours', '7-moves', lambda i, o: ['npx', 'vite-node', os.path.join(HERE, 'moves.ts'), i, o], None),
-        ('pack', '7-moves', '8-game', lambda i, o: py('pack.py', i, o, color, relief, ','.join(m for m in moves_of(i) if not (m.startswith('Face_') and len(m) == 6))), None),
+        ('pack', '7-moves', '8-game', lambda i, o: py('pack.py', i, o, color, relief, ','.join(moves_of(i))), None),
         ('soles', '8-game', None, lambda i, o: py('soles.py', i, 'Idle,Walk,Run'), None)]
     known = [p[0] for p in plan]; odd = (without | {said.get('from', 'drawings')}) - set(known)
     if odd: raise Stop(f'There is no step {", ".join(sorted(odd))}. The steps: {", ".join(known)}')
@@ -52,6 +52,8 @@ def main(folder, *words):
             if 'model' in said: shutil.copyfile(said['model'], o); note('done', step, 'taken from ' + said['model']); continue
             if 'repo' not in said: raise Stop('Say model=BUILT.glb, or repo= with the folder of Bloodlathe')
             command = lambda i, o: [os.path.join(said['repo'], 'bloodlathe'), 'better', name]
+            arms = json.load(open(os.path.join(said['repo'], 'studio', 'creatures', name, 'brief.json'))).get('arms', '')
+            if ' skin' in arms and not os.path.exists(os.path.join(said['repo'], 'studio', 'creatures', name, 'source', 'hand.png')): raise Stop(f'brief.json says "arms": "{arms}". The word skin needs a drawing source/hand.png, and there is none. Take the word out: the hands then get the tone of the face')
         if step in without or (leave and step == 'wrist'):
             if o: shutil.copyfile(i, o)
             note('NOT DONE', step, leave or 'you said without=' + step); continue

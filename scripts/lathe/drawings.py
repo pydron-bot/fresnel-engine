@@ -121,7 +121,7 @@ def main(args):
         hats = {'hat', 'cap', 'helmet'} | {os.path.splitext(os.path.basename(p.get('paint', {}).get('picture', '')))[0] for p in gear.get('pieces', []) if p.get('kind') == 'hat'}
         for f in sorted(os.listdir(os.path.join(d, 'source'))):
             n = f[:-4]
-            if not f.endswith('.png') or n in ('master', 'hand', 'surface', 'prop', 'top') or n.endswith('-normal'): continue
+            if not f.endswith('.png') or n in ('master', 'hand', 'surface', 'prop', 'top', 'skin', 'cover', 'flukes') or n.endswith('-normal'): continue
             jaws = bool(brief.get('jaws')) if 'animal' in brief else None
             b, m = check(os.path.join(d, 'source', f), worn=n in hats, jaws=jaws); bad += b; mind += m
         bad += above(d)
