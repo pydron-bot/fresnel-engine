@@ -14,7 +14,6 @@
  */
 import * as THREE from 'three/webgpu';
 import { lightingHealth, noteLighting } from '../../core/lightingHealth';
-import { gpuIdle } from './gpuIdle';
 import { checkTexture, type Verdict, type Within } from './textureCheck';
 
 /** Bad bakes in a row that are made again at once. */
@@ -116,9 +115,7 @@ export class CheckedEnvironment {
     if (verdict === 'good') {
       lightingHealth.good++;
       this.bad = 0;
-      this.publish();
-      this.releaseSpare();
-      return;
+      return this.publish();
     }
     this.bad++;
     if (verdict === 'unread') lightingHealth.unread++;
@@ -130,25 +127,9 @@ export class CheckedEnvironment {
       const done = take ? 'used as it is' : this.spare ? 'refused, the one before it stays' : verdict === 'broken' ? 'wiped' : 'baked again';
       noteLighting(`the sky's environment was ${verdict} on the GPU: ${done}`);
     }
-    if (take) {
-      this.publish();
-      this.releaseSpare();
-    }
+    if (take) this.publish();
     // (Also the spare: a bake doesn't draw on every pixel, and what is left between would be found broken again.)
     else if (verdict === 'broken') this.wipe(this.spare ?? this.live);
-  }
-
-  /** Free the idle staging cubemap after GPU copy finishes (never during retries or in-flight bakes). */
-  private releaseSpare(): void {
-    const spare = this.spare;
-    if (!spare || this.open === spare) return;
-    const seq = this.asked;
-    void gpuIdle(this.renderer).then(() => {
-      if (this.disposed || this.spare !== spare || this.open === spare || this.asked !== seq) return;
-      spare.removeEventListener('dispose', this.drop);
-      spare.dispose();
-      this.spare = null;
-    });
   }
 
   private publish(): void {
