@@ -132,6 +132,8 @@ export interface IslandSkyExtras {
   richClouds?: boolean;
   /** Optional HDR lift uniform (`pipeline.hdrLift`: 0 in SDR, >0 when HDR active) to raise sun/moon disc past white. */
   hdrLift?: N;
+  /** Trial flag (Job 341, default false): gate reef-dusk / meteors via uniforms so towns share one sky shader. */
+  sharedSky?: boolean;
 }
 
 /** The storm the sky paints: cloud overhead, a bank of it to one side, lightning in it (each 0 … 1). */
@@ -311,7 +313,21 @@ export function createIslandSky(
       if (aurora) c.addAssign(aurora.light(d, up));
     });
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
-    if (own?.show === 'reef-dusk') {
+    if (extras?.sharedSky) {
+      const uReefOn = uniform(own?.show === 'reef-dusk' ? 1 : 0);
+      const uMeteorsOn = uniform(own?.show === 'meteors' ? 1 : 0);
+      const dusk = uLow.z.mul(smoothstep(0, 0.04, up));
+      const reef = mix(vec3(1, 0.32, 0.055), vec3(0.69, 0.08, 0.26), smoothstep(0.02, 0.23, up));
+      c.assign(mix(c, reef, dusk.mul(exp(up.mul(-3))).mul(toward.mul(0.35).add(0.55)).mul(uReefOn)));
+      const a = (TSL.atan as N)(d.z, d.x).mul(0.95493).toVar();
+      const t = (TSL.fract as N)(time.mul(0.21).add(floor(a).mul(0.5))).toVar();
+      const x = (TSL.fract as N)(a).sub(0.14);
+      const tail = t.mul(2.4).sub(x).toVar();
+      const line = up.sub(0.42).add(x.mul(0.46)).abs();
+      const streak = smoothstep(0, 0.005, tail).mul(exp(max(0, tail).mul(-12))).mul(exp(line.mul(-370)));
+      const mask = smoothstep(0, 0.08, x).mul(smoothstep(0, 0.1, up));
+      c.addAssign(vec3(0.5, 0.85, 1).mul(streak).mul(mask).mul(night).mul(3).mul(uMeteorsOn));
+    } else if (own?.show === 'reef-dusk') {
       const dusk = uLow.z.mul(smoothstep(0, 0.04, up));
       const reef = mix(vec3(1, 0.32, 0.055), vec3(0.69, 0.08, 0.26), smoothstep(0.02, 0.23, up));
       c.assign(mix(c, reef, dusk.mul(exp(up.mul(-3))).mul(toward.mul(0.35).add(0.55))));

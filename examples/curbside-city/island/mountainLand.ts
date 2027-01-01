@@ -38,10 +38,12 @@ export class Canopy {
   readonly texture: THREE.DataTexture;
   private readonly cols: number;
   private readonly rows: number;
+  private readonly uRect: N;
   constructor(private readonly lift: WorldLift) {
-    const { cols, rows, cell } = lift.grid;
+    const { cols, rows, cell, minX, minZ } = lift.grid;
     this.cols = Math.ceil(((cols - 1) * cell) / CANOPY_CELL);
     this.rows = Math.ceil(((rows - 1) * cell) / CANOPY_CELL);
+    this.uRect = uniform(new THREE.Vector4(minX, minZ, this.cols * CANOPY_CELL, this.rows * CANOPY_CELL));
     this.texture = new THREE.DataTexture(new Uint8Array(this.cols * this.rows * 4), this.cols, this.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.texture.userData.keepCpuData = true;
     this.texture.name = 'canopy';
@@ -80,10 +82,13 @@ export class Canopy {
     this.texture.needsUpdate = true;
   }
 
-  /** Linear crown colour (rgb) and how high the crowns stand, m (a), at xz. */
-  at(xz: N): N {
+  /** Linear crown colour (rgb) and how high the crowns stand, m (a), at xz. `uniformBounds` (Job 341 trial, default false) reads `uRect` instead of baking map bounds. */
+  at(xz: N, uniformBounds = false): N {
     const { minX, minZ } = this.lift.grid;
-    const t = (texture(this.texture, xz.sub(vec2(minX, minZ)).div(vec2(this.cols * CANOPY_CELL, this.rows * CANOPY_CELL))) as N).level(0).toVar();
+    const uvCoord = uniformBounds
+      ? xz.sub(this.uRect.xy).div(this.uRect.zw)
+      : xz.sub(vec2(minX, minZ)).div(vec2(this.cols * CANOPY_CELL, this.rows * CANOPY_CELL));
+    const t = (texture(this.texture, uvCoord) as N).level(0).toVar();
     return vec4(t.rgb.mul(t.rgb), t.a.mul(40));
   }
 

@@ -1,0 +1,230 @@
+{
+  "gpu": "nvidia / pascal / ",
+  "warmupMs": 85.3,
+  "out": [
+    {
+      "label": "tree_impostor (189, sterling/palmera)",
+      "id": 189,
+      "vertBytes": 4538,
+      "fragBytes": 12012,
+      "parseMedianMs": 14.4,
+      "pipeMedianMs": 224.6,
+      "pipeSamples": [
+        228,
+        242,
+        225,
+        224,
+        223
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "tree_impostor (221, lowkey/testlake)",
+      "id": 221,
+      "vertBytes": 4538,
+      "fragBytes": 12013,
+      "parseMedianMs": 14.4,
+      "pipeMedianMs": 220,
+      "pipeSamples": [
+        223,
+        213,
+        220,
+        226,
+        218
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "sky_3d (85, city)",
+      "id": 85,
+      "vertBytes": 1122,
+      "fragBytes": 8351,
+      "parseMedianMs": 8.5,
+      "pipeMedianMs": 112.9,
+      "pipeSamples": [
+        121,
+        107,
+        114,
+        110,
+        113
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "sky_3d (244, sterling)",
+      "id": 244,
+      "vertBytes": 1122,
+      "fragBytes": 8497,
+      "parseMedianMs": 8.8,
+      "pipeMedianMs": 112.2,
+      "pipeSamples": [
+        113,
+        110,
+        112,
+        112,
+        117
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "sky_3d (225, lowkey)",
+      "id": 225,
+      "vertBytes": 1122,
+      "fragBytes": 8517,
+      "parseMedianMs": 8.7,
+      "pipeMedianMs": 109.3,
+      "pipeSamples": [
+        109,
+        109,
+        111,
+        109,
+        110
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "mountainLand (224, lowkey)",
+      "id": 224,
+      "vertBytes": 2584,
+      "fragBytes": 30416,
+      "parseMedianMs": 31,
+      "pipeMedianMs": 423.7,
+      "pipeSamples": [
+        454,
+        424,
+        413,
+        399,
+        496
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "mountainLand (305, testlake)",
+      "id": 305,
+      "vertBytes": 2584,
+      "fragBytes": 30407,
+      "parseMedianMs": 36.3,
+      "pipeMedianMs": 456.5,
+      "pipeSamples": [
+        467,
+        424,
+        474,
+        457,
+        441
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "island_lines (84, city)",
+      "id": 84,
+      "vertBytes": 2584,
+      "fragBytes": 31732,
+      "parseMedianMs": 33,
+      "pipeMedianMs": 424.5,
+      "pipeSamples": [
+        462,
+        425,
+        410,
+        416,
+        445
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "road_paveGlow (81, city)",
+      "id": 81,
+      "vertBytes": 2557,
+      "fragBytes": 42476,
+      "parseMedianMs": 43.8,
+      "pipeMedianMs": 653.8,
+      "pipeSamples": [
+        636,
+        595,
+        682,
+        655,
+        654
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "road_paveGlow (195, palmera)",
+      "id": 195,
+      "vertBytes": 2614,
+      "fragBytes": 59299,
+      "parseMedianMs": 62,
+      "pipeMedianMs": 989.2,
+      "pipeSamples": [
+        984,
+        971,
+        989,
+        1028,
+        1052
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "road_paveGlow (241, sterling)",
+      "id": 241,
+      "vertBytes": 2734,
+      "fragBytes": 31289,
+      "parseMedianMs": 31,
+      "pipeMedianMs": 453.7,
+      "pipeSamples": [
+        495,
+        461,
+        450,
+        454,
+        449
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "large_worldNoise_pbr (30)",
+      "id": 30,
+      "vertBytes": 2869,
+      "fragBytes": 32962,
+      "parseMedianMs": 36.8,
+      "pipeMedianMs": 466.3,
+      "pipeSamples": [
+        477,
+        466,
+        448,
+        438,
+        475
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "med_worldNoise (31)",
+      "id": 31,
+      "vertBytes": 2887,
+      "fragBytes": 24518,
+      "parseMedianMs": 33.8,
+      "pipeMedianMs": 367.4,
+      "pipeSamples": [
+        365,
+        366,
+        367,
+        375,
+        371
+      ],
+      "pipeErr": null
+    },
+    {
+      "label": "tiny_unlit_depth (20)",
+      "id": 20,
+      "vertBytes": 1689,
+      "fragBytes": 1418,
+      "parseMedianMs": 2.5,
+      "pipeMedianMs": 49.1,
+      "pipeSamples": [
+        51,
+        49,
+        49,
+        50,
+        49
+      ],
+      "pipeErr": null
+    }
+  ]
+}
