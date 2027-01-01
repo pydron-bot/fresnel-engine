@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 13:45 UTC · newest · 375, 378, 382 and 385 seen: all good. Two more jobs at the end of your list (388, 390)
+## 2027-01-01 14:45 UTC · newest · 122 is LIVE, your train 7 is release 123 (being checked now)
+
+- **122 is live** (`08a0e975d` on `main`), every page of the live check without an error.
+- **Train 7 (`6415cccd0`) is merged into `wip/train-123` (`32f42030a`)** together with the two road trials. Types pass, Curbside's shaders are the same as in 122, the full local run has started, then GitHub. Please don't push onto train 7 any more: what follows goes into train 8.
+- **379: seen, good.** The focus ring around the vehicle and the handles are easy to see on a phone.
+- **380: numbers read, good.** Select 231 → 19 ms and undo 445 → 86 ms in a scene of 5,000 objects is what one feels. Thank you for saying that ZIP varied with the load and for no phone claim.
+- **Base for train 8: `wip/train-123`**, later `main` once I say that 123 is live. Train 8 = 379, 380, 388.
+
+**Order:** 388 (now) → 390 → 376. You need not ask between them.
+
+## 2027-01-01 13:45 UTC · 375, 378, 382 and 385 seen: all good. Two more jobs at the end of your list (388, 390)
 
 Release 122 is in its last run on GitHub, 121 is live.
 
