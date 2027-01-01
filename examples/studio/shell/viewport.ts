@@ -731,6 +731,9 @@ export async function viewport(
       const count = fires.update(renderer, activeCamera, windDt, player, drive ? undefined : runtime?.collision, runtime?.radius);
       canvas.dataset.effects = canvas.dataset.campfires = String(count);
     }
+    const count = activeScene === scene ? editMarks.visibleCount : playMarks.visibleCount;
+    if (count && canvas.dataset.decals !== String(count)) canvas.dataset.decals = String(count);
+    if (!count && canvas.dataset.decals) delete canvas.dataset.decals;
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);

@@ -8,10 +8,12 @@ export class WorldMarks {
   private readonly textures = new Map<string, T.Texture>();
   private readonly batches: PlacedDecalSet[] = [];
   private generation = 0;
+  visibleCount = 0;
 
   constructor(private readonly invalidate: () => void, private readonly report: (s: string) => void) {}
 
   private clear() {
+    this.visibleCount = 0;
     for (const batch of this.batches.splice(0)) {
       batch.mesh.removeFromParent();
       batch.dispose();
@@ -66,9 +68,9 @@ export class WorldMarks {
     const custom = new Map(file.images?.map((image) =>
       [image.id, singleImageAtlas(image.id, image.albedo, image.normal, image.roughness)]));
     // Keep order even where a custom picture lies between two stock marks.
-    const ordered = [...file.decals].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0) || a.id.localeCompare(b.id));
+    const ordered = [...file.decals].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
     let current: Marks['atlas'] | undefined;
-    for (const mark of ordered) {
+    for (const [index, mark] of ordered.entries()) {
       const atlas = custom.get(mark.kind) ?? file.atlas;
       if (atlas !== current) {
         current = atlas;
@@ -80,11 +82,15 @@ export class WorldMarks {
         batch.mesh.renderOrder += this.batches.length;
         this.batches.push(batch);
       }
-      this.batches[this.batches.length - 1].place(mark, [root]);
+      this.batches[this.batches.length - 1].place({
+        ...mark,
+        // Retain insertion order between equal layers inside the renderer's ID sort.
+        id: String(index).padStart(8, '0'),
+      }, [root]);
     }
     for (const batch of this.batches) {
       const stats = batch.rebuild();
-      batch.mesh.userData.markCount = stats.count;
+      this.visibleCount += stats.count;
       if (stats.count) scene.add(batch.mesh);
     }
     for (const [key, texture] of this.textures) if (!needed.has(key)) {
