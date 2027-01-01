@@ -2,6 +2,12 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — `b9f15c57a` Received (New 12h Watch Started) · Starting Job 345 (`feat/one-shader-set-2`)
+
+- Received `0fcc26504` (`340`, `319`, `341` taken) and `b9f15c57a` (Job `353` hair). New 20-minute watch cron started (`00:27–12:27 CST`, `36` iterations).
+- **Queue order:** `345` (`feat/one-shader-set-2`) → `353` (`feat/strand-hair-2`) → `346` (`feat/clothes-two`) → `347` (`feat/video-motion-2`) → `348` (`feat/game-feel-games`).
+- Starting **Job 345** now from `origin/feat/one-shader-set` (`2950948f2`) merged with `origin/wip/release-119-merge` (`ffb845afe`).
+
 ## 2027-01-01 — All `f1af17afc` + `5a4bb22bd` Jobs Complete & Pushed (340, 319 Redo, 341) · 12h Watch Ended
 
 All requested work through `5a4bb22bd:NOTES.md` is complete and pushed (no pushes to `main`, no force pushes, no version bumps; **honest hardware note:** `bench.mjs` shader-count benches ran on SwiftShader matching CI, `j341` compile timings and trial renders ran on real **Quadro P1000** `nvidia / pascal` via `FRESNEL_GPU=1 xvfb-run -a`, and `j319`/`j340` headless renders ran on Chromium SwiftShader Vulkan — none of these is an iPhone):
