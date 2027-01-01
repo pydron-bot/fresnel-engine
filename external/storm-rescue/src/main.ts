@@ -4,6 +4,7 @@ import { agxGradeNode, bindViewportResize, delegateTaps, EngineLoop, LoadProgres
 import { drawLaunchImages, fillHomeScreen, installOffline } from 'fresnel-engine/offline';
 import { backendFromUrl, GamePipeline } from 'fresnel-engine/webgpu';
 import { Controls } from './input';
+import { parseStormFeel, StormFeel } from './feel';
 import { Game, STEP } from './game';
 import { Kit } from './kit';
 import { Saves } from './save';
@@ -89,6 +90,7 @@ async function boot(): Promise<void> {
   });
   game = new Game(scene, pipe, tier, kit, world, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
   game.hdrOverride = hdrParam;
+  game.feel = new StormFeel(parseStormFeel(query));
   const play = game;
   pipe.setView(scene, play.rig.camera);
   let width = innerWidth, height = innerHeight;
@@ -132,6 +134,7 @@ async function boot(): Promise<void> {
       get renderScale() { return pipe.governor.budget.renderScale; },
       get waterPro() { return world.waterProActive; },
       get hdr() { return pipe.hdr; },
+      get feel() { return play.feel?.state ?? null; },
       get state() {
         const { story, boat, mode } = play;
         return {
