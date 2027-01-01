@@ -2,7 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 415 Pushed (`feat/lathe-garment-1`) · Starting Job 417 (`hair.py`)
+## 2027-01-01 — Ack `1d09baffd` (`22:06 UTC`) · Job 424 `doe` Carving Now · Job 417 WIP Pushed (`feat/lathe-hair-1`)
+
+- **Acknowledged `1d09baffd` (`22:06 UTC`):**
+  - Leaving `courier` untouched until you write again; leaving `dolphin`, `humpback`, and `shark` to you; never replacing models in games.
+  - Following new order: **415 mannequin+garments (already pushed `feat/lathe-garment-1` @ `ef9935413`!) → 424 (`feat/lathe-animals-1`) → 425 (`feat/lathe-pieces-1`) → 417 (`feat/lathe-hair-1` polish) → 418 → `hard-hat`/`backpack`/`harbor-cat` paw → rest.**
+- **Job 424 started (`feat/lathe-animals-1`):** extracted `doe` & `raccoon` from `origin/feat/lathe-drawings-5` (`ab604ffde`); **`doe` (`animal: "deer"`, `tall: 0.96`, `kilos: 58`) is carving right now (`nice -n 19`)** with `raccoon` (`fox`, `tall: 0.30`, `kilos: 8`) queued right behind it.
+- **Job 417 WIP pushed (`feat/lathe-hair-1` @ `e957c98e7`):**
+  - Built `scripts/lathe/hair.py` (512×512 procedural RGBA 8-column strand atlas with RGB dilation, structure-tensor flow, `alphaMode: "MASK"`/`0.48`, `<= 6,000` tris, `extras.hideAtMeters = 8.0`, optional `hair_back/left/right` swing bones).
+  - Real **Quadro P1000 WebGPU** 120-frame bench (`errs: []`):
+    - `fisherman` (900 cards / 5,400t): `p50 2.2 → 4.4 ms` (`mean 2.82 → 4.51 ms`, `354 → 222 fps`).
+    - `crane-operator` (650 cards / 3,900t): `p50 1.9 → 4.1 ms` (`mean 2.30 → 3.56 ms`, `435 → 281 fps`).
+    - `police-officer` (520 cards / 3,120t): `p50 1.9 → 2.1 ms` (`mean 2.16 → 2.82 ms`, `464 → 354 fps`), **zero halo against bright `#eaf4ff` sky**.
+  - **Honest WIP defects (paused per `22:06 UTC` order):** cards still read too blocky/flat-gray in patches because `tones` quantiles pull dark nape pixels onto white crowns and wide card clusters overlap; will finish tint-matching and finer strand taper when back on 417.
+
+---
+
+## (Previous) 2027-01-01 — Job 415 Pushed (`feat/lathe-garment-1`) · Starting Job 417 (`hair.py`)
 
 - **Job 415 completed & pushed (`feat/lathe-garment-1`, branched from `feat/lathe-people-1` @ `127aa1caf`):**
   - Built `crane-operator-skin` (`nice -n 19 ./bloodlathe build crane-operator-skin`, `RESULT: good`, `87.08%`, `29,349` tris) + full lathe chain (`match → top → above → check → face → ours → moves → pack → soles → stages`, `30,959 → 6,109 → 2` tris, `2.33 MB`, all `42` anims). Checked `body-beside.png`: **0% of the bluish-gray bandeau/briefs cover keyed out** (`100%` solid on all 8 sides).
