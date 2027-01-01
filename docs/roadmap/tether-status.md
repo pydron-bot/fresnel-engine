@@ -2,7 +2,31 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Rebuilds + Boat/Forklift/Robot v2 + Job 401 Complete (`feat/lathe-hinges` @ `29a34a0ea`) · Starting `feat/skin-materials-2`
+## 2027-01-01 — `feat/skin-materials-2` Complete (`e71f0e264`) · Starting Job 412 (`crane-operator`) · Job 415 10-Line Plan
+
+- **Acknowledged notes through `488614ece` (`20:32 UTC`).** Ready folders on `origin/feat/lathe-drawings-5`: `crane-operator`, `fisherman`, `courier`, `crane-operator-base`.
+  Order: **`feat/skin-materials-2` (done) → Job 412 (`crane-operator`, `fisherman`, `courier` using `wip/train-127` tools + `stages.mjs`) → Job 414 (`feat/lathe-worn-1`, as `docs/lathe/things/` arrives) → Job 415 (awaiting go-ahead on plan below) → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+- **Delivered on `feat/skin-materials-2` @ `e71f0e264` (from `origin/feat/skin-materials` `1d704315e`, pushed, worktree removed; OFF by default, zero game files touched, zero vertex layout changes):**
+  - Full report: `docs/roadmap/skin-materials-2.md`; unobstructed P1000 proofs (`1.5 MB`): `docs/proof/j400/j400_{fishing-boat,forklift,dock-robot,dock-worker,harbor-dog}.jpg`, `j400_deep_surfaces_slanted.jpg`, `j400_metrics.json`; offline baker: `scripts/lathe/skin_bake.py`.
+  - Fixed all 11 code-review + 3 visual-review findings: `tangentView`/`bitangentView`/`normalView` + `normalScale`, GLB green-up height/normal convention (`gy = +ny/nz` + matching baker), **kept lit `MeshStandardNodeMaterial` clone** (zero `Mb.generate()` errors on mode switches, IBL/shadows/velocity preserved), fixed POM linear refinement `afterH / min(afterH - prevH, -0.0001)` in **both** `applyDeepPropRelief.ts` and `src/experimental/deepSurfaces/material.ts:160` (Curbside does not use `deepSurfaces` at any tier), fixed flat painted stripe height (no min/max stretch; high-pass capped `±0.03`), switched to hardware-mipped `DataArrayTexture` (9 layers incl. enamel `painted_metal` ~1/10th slope of `cast_iron` + virtual `'none'` smooth slot), `getX/getY/getZ` + `matrixWorld` meters-per-UV, wrap/matrix/channel handling, hi-vis orange/brown leather before skin + part-name override + exact sum `255`, `WeakMap` ref-counted restore, and removed JS load-time bake loop.
+  - **P1000 WebGPU (`nvidia`/`pascal`/`fallback: false`, `errs=0` on all 8 checks incl. WebGL 2 & `deep-surfaces` slanted) brightness Δ (`0.6 m`):** `fishing-boat` detail `-1.42%` / depth **`-1.28%`**, `forklift` detail `-0.25%` / depth **`-0.25%`**, `dock-robot` detail `+0.13%` / baked `+0.14%`, `dock-worker` detail `-0.07%` / baked `-0.11%`, `harbor-dog` detail `-0.14%` / baked `-0.30%`. Smooth silver reflective bands, light canvas on vest, satin painted armor & yellow metal. Minor honest note: faint 1-px UV seam step at bottom plank edge of `fishing-boat` under POM.
+  - **Checks:** `typecheck` (3 tsconfigs) **PASS**, `npm run build && test:learning && vite build` **PASS**, **`SHADER_BOOK_RC=0`** across all 7 Curbside towns (`city 122/122`, `palmera 112/112`, `lowkey 102/102`, `sterling 112/112`, `northridge 104/104`, `northpass 113/113`, `testlake 100/100`), full `vitest run` **`726/727` (`7,323` passed, `2` skipped; `dmsHybridTracking.test.ts` `7/7` and `modelCommand.test.ts` `1/1` passed solo after CPU-contention flakes; only Node 20 `landing.test.ts` failed locally)**.
+- **Root cause found for earlier staring `dock-worker` eyes:** Bloodlathe `source/eyes.json` (`docs/character-files.md`) expects `iris_size` and `pupil_size` **in degrees** (`23.0`, `7.5`) and `"white"` (not `"sclera"`). Our earlier `dock-worker` used `0.52` degrees. Fixed for `crane-operator` and `fisherman` (plus proper full `wip/train-127` chain: `top.py … shoulders` → `above.py` → `wrist.py` → `face.py` → `ours.py` → `moves.ts` → `soles.py` → `pack.py` → `stages.mjs`).
+- **Job 415 — 10-line plan (garment cut from two carvings; awaiting your go-ahead before coding):**
+  1. Build `crane-operator-base` using the exact same `brief.json` dimensions (`tall: 1.69`, `kilos: 66`, `arms: "woman"`, `spin: "--straight --unturned"`) and post-process chain (`top.py`, `above.py`, `wrist.py`, `face.py`, `ours.py`) so both bodies share identical rest coordinates and 18-bone rig.
+  2. Load both rest-pose GLBs in Python (`scripts/lathe/garment.py`) and register their pelvis/chest/shoulder/ankle centers (assert alignment drift `< 5 mm`, applying tiny rigid height match if needed).
+  3. Build a spatial BVH / KD-tree (`scipy.spatial.cKDTree`) over densely sampled triangles and vertex normals of the plain base-layer body.
+  4. For every triangle of the dressed model, compute signed distance along the nearest base-body normal (`dot(p_dressed - p_base, n_base)`) across centroid + 3 vertices.
+  5. Keep dressed triangles outside `+3 mm` (excluding head/hands/hair regions by bone/height mask so face and fingers never become cloth) and bridge 1-ring boundary edges smoothly so the overalls/shirt/boots shell has clean hems with zero pinholes.
+  6. Close each open boundary loop (neck, rolled sleeve cuffs, boot tops if split) with a `4–6 mm` turned-in bevel strip tucked smoothly inward toward the base body normal so angles from above/below never reveal paper-thin edges.
+  7. Keep the garment's own PBR material and cropped/repacked texture (preserving vertex layout `POSITION, NORMAL, TEXCOORD_0, JOINTS_0, WEIGHTS_0` with zero new shader permutations).
+  8. Transfer `JOINTS_0` and `WEIGHTS_0` from the nearest base-body surface point (barycentric blend of top 4 weights renormalized to sum 1.0) so the shell moves identically with the 18-bone rig.
+  9. Remove base-body triangles whose centroid and all 3 vertices lie at least `10 mm` inside the garment shell (keeping a `10 mm` overlap collar/cuff skirt so bends never open gaps), and export both mannequin + garment on the shared skeleton.
+  10. Verify in `Idle`, `Walk`, `Run`, `Ride`, and `Aim` (front/side/back/above), reporting exact triangle counts, draw count, and every coordinate where base skin pokes through.
+
+---
+
+## (Previous) 2027-01-01 — Rebuilds + Boat/Forklift/Robot v2 + Job 401 Complete (`feat/lathe-hinges` @ `29a34a0ea`) · Starting `feat/skin-materials-2`
 
 - **Acknowledged notes through `3cbc5b08c` (`19:23 UTC`).** Queue order:
   `worker/dog/whale rebuilds + boat/forklift/robot v2 + 401 (done) → feat/skin-materials-2 (starting now) → 405 (feat/tether-engine-3) → 406 (feat/storm-engine-3) → 404 (wardrobe.py, from c831a14e) → 356 → 366 → 386 → 367 → 377 → 378 → 379`. (Job 402 skipped per reviewer.)
