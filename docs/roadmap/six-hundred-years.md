@@ -62,4 +62,6 @@ The owner's idea: the Studio agent and the graphics agent each have a tool that 
 5. **1900 with the storm, then 2000, then 2100.** One release each, so there is something new to see each time.
 6. **The film, sound and music.** No voices.
 
+**Also asked for, on January 1, 2027: one person in ultra quality**, to try out for this demo: 750,000 to 1,000,000 triangles, fully animated. It starts once the models being carved now are done. Drawings first, an invented adult; then body, hands, face, eyes, teeth, hair and cloth, all of it moving. Judged close up beside a photograph, and its speed on the owner's laptop.
+
 After each step the owner sees pictures and decides.

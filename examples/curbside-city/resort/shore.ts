@@ -175,6 +175,15 @@ export function skyway(m: Mesher, { graph, field, land, detail }: Shore, solids:
         was = [x, z];
       }
     }
+    // The floor under the road, as the canals' bridges have it: the road is painted and hides nothing, and the sea is
+    // drawn after it. All the way: the land falls away below the road well before the shore, and is drawn coarser far
+    // off. In rows close enough for the road's kinks: it may not look through the paving.
+    const rows = Math.ceil(E.length / 3.5);
+    for (let i = 0; i <= rows; i++) {
+      const row = m.position.length / 3;
+      for (const u of [-1, -0.5, 0, 0.5, 1]) { const [x, z] = at((E.length * i) / rows, u * half); m.vertex(x, FLOOR - 0.06, z, 0, 1, 0, CONCRETE, 'plaster'); }
+      if (i) for (let k = 0; k < 4; k++) m.quad(row - 5 + k, row - 4 + k, row + 1 + k, row + k);
+    }
     // The parapets' blocks, in lengths short enough for its bends: the same however finely it is drawn.
     const count = Math.ceil(E.length / 9), long = E.length / count;
     for (const side of [-1, 1]) for (let k = 0; k < count; k++) {
