@@ -17,3 +17,24 @@ Set `ROADMAP_SHOTS` to an existing directory for a view of the depot. This uses 
 The file shelf reads cached reference summaries in batches of at most 24. A missing summary still reads one full document at a time. Hierarchy buttons keep their identity while selection and transforms change. A flat scene of ordinary boxes reuses its meshes for transform edits and Undo. Changes to hierarchy, materials, models or the terrain take the full rebuild path. ZIP export overlaps up to eight small compression jobs with disk reads and writes their results in path order. Files over 128 KiB are compressed individually.
 
 The focused tests are in `tests/studioBig.test.ts`. They check picking after transforms, full fallback before an unsafe update, cache misses, ordering, progress, byte stability and mixed file sizes.
+
+## Measurements on the shared test machine
+
+Medians from three alternating runs per checkout, in milliseconds, on headless Chromium with software WebGPU and a 1280 × 800 viewport. The before checkout was `846255238` with the same measurement script except for the button-identity assertion. The editing rows report the median of each run's three samples and then the median across runs.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| Open workspace, including Vite | 6,497 | 5,834 |
+| Portion after DOMContentLoaded started | 1,320 | 957 |
+| Open the store alone again | 137 | 110 |
+| Select | 231 | 19 |
+| Move through the inspector | 796 | 300 |
+| Undo | 445 | 86 |
+| Standalone scene save | 146 | 133 |
+| Export ZIP | 573 | 553 |
+
+The two slowest actions were opening and moving. Long hierarchies now defer offscreen layout in groups of 40 without dropping keyboard targets. Moving reuses buttons and ordinary box meshes. Typed edits and undo still go through the same store. The harness focuses the last row and checks its selection, then checks the visible name and the inspector there after recovery.
+
+Post-GC JavaScript heap at home, open and after editing and exporting went from 6.25 / 27.16 / 59.66 MiB to 6.66 / 27.48 / 59.53 MiB. Memory is effectively flat between builds. Export took 374–687 ms after and 537–633 ms before. Those ranges overlap, so the small median difference is inconclusive. Navigation also varied with server load. These figures are neither device budgets nor measurements of a shipping build.
+
+All six recoveries ended with 5,000 objects, 201 documents and 42 undo entries. The recovered name was “Last delivery”. One Undo brought back “Parcel 4999”.
