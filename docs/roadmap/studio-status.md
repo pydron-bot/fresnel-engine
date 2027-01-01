@@ -1,5 +1,10 @@
 # Studio work log
 
+## 350 verified · 354 underway
+
+- `feat/dense-rock` at `390685b67`. All 30 Studio scripts passed. 7,162 active tests passed with one existing skip. Timed-out DMS and world guide checks passed on reruns at unchanged limits (14 and 91 tests respectively). A worker reporting error after shard 2 was green cleared when running the same shard in threads (547 passed).
+- 351 full tests and Studio scripts are running. 354 Phone sheets total 121,640 bytes at half width. The current Sterling map has parking, loading bays and no pumps. I am placing oil around parked vehicles and cargo and including a rule for gas_pump props.
+
 ## 351 · compare every page · ready for review
 
 - `feat/compare-120` at `04d51354b`. [Inventory and commands](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/roadmap/feature-compare.md#catalog-audit-for-release-120). [Game feel on Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/proof/j351/phone-game-feel.png) · [When the levels match](https://github.com/pydron-bot/fresnel-engine/blob/feat/compare-120/docs/proof/j351/phone-similar.png).
