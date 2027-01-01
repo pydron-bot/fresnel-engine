@@ -6,11 +6,12 @@ Compares paint and fine detail. The head is always compared. The body only while
 the drawing, so before ours.py. The sheet has three rows for each drawing: drawing, model, and the model with the wrong spots in red.
 WRONG is what spoils a model; then it ends with 1. "look at" is small or a matter of taste. The limits come from three people: one good, one with a
 ghost of a hairline, one with a broken crown and sleeves cut short. The top of the head, which no side shows, is searched for black spots.
+The drawings of a head may bend a little first, since no two agree; so a faint ghost of a hairline comes only as "look at": `match.py` is what removes it.
 It does not judge how rough the skin is: the good one and the bad ones measured alike. A second end of a brow is often too small for it: look yourself."""
 import io, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import gaussian_filter, distance_transform_edt, label, maximum_filter, minimum_filter, find_objects
+from scipy.ndimage import gaussian_filter, distance_transform_edt, label, maximum_filter, minimum_filter, find_objects, map_coordinates
 from glb import Glb
 from drawings import NAMES, figures
 
@@ -68,6 +69,12 @@ def compare(D, sheet, head, tall):
             ok &= np.arange(len(o))[:, None] > at[1] - (tall * 0.845) * s # the head has a sheet of its own
             ok &= np.abs(q - at[0]) < 0.37 * tall * s # hands are ready-made ones, not drawn
         pink = (drawn[..., 0] > 180) & (drawn[..., 1] < 90) & (drawn[..., 2] > 150); ok &= ~maximum_filter(pink | eye, int(2 * 0.8 * u) + 1)
+        if head:
+            # two drawings of one face differ by more than a centimeter here and there, and the model can follow only one. So the drawing may bend, smoothly.
+            # A second brow, a hole or a missing sleeve can't be bent away
+            from match import bend
+            d = bend(c.mean(-1).astype('f4'), drawn.mean(-1).astype('f4'), ok, u, 1.6, 1); yy, xx = np.mgrid[:o.shape[0], :o.shape[1]]; at_ = (yy + d[0], xx + d[1]); ok &= map_coordinates((solid & ~maximum_filter(pink, 5)).astype('f4'), at_, order=1) > 0.95; drawn_, drawn = drawn, np.stack([map_coordinates(drawn[..., i], at_, order=1, mode='nearest') for i in range(3)], -1)
+        else: drawn_ = drawn
         # brightness is a matter of light: both as bright as each other in a wide surrounding
         soft = lambda a, q: np.stack([gaussian_filter(np.where(ok, a[..., i], 0), q) for i in range(3)], -1) / (gaussian_filter(ok.astype('f4'), q)[..., None] + 1e-3)
         A, B = soft(drawn, 0.25 * u), soft(c, 0.25 * u); B = B * (soft(A, 4 * u).mean(-1, keepdims=True) + 8) / (soft(B, 4 * u).mean(-1, keepdims=True) + 8)
@@ -89,7 +96,7 @@ def compare(D, sheet, head, tall):
             size = (part[box] == k + 1).sum() / u / u
             if size < (1.2 if head else 20): continue
             mark[box] |= part[box] == k + 1; my, mx = (box[0].start + box[0].stop) / 2, (box[1].start + box[1].stop) / 2; spots.append((size, (at[1] - my) / s * 100, (mx - at[0]) / s * 100, side))
-        mark |= flat; out = np.where(o[..., None], c, 120); seen = out.copy(); edge = mark & ~minimum_filter(mark, 3); seen[mark] = seen[mark] * 0.6 + np.array([255, 0, 0]) * 0.4; seen[edge] = (255, 0, 0); pad = int(1.5 * u); cut = (slice(max(0, y0 - pad), y1 + pad), slice(max(0, x0 - pad), x1 + pad)); rows.append([x[cut] for x in (drawn, out, seen)])
+        mark |= flat; out = np.where(o[..., None], c, 120); seen = out.copy(); edge = mark & ~minimum_filter(mark, 3); seen[mark] = seen[mark] * 0.6 + np.array([255, 0, 0]) * 0.4; seen[edge] = (255, 0, 0); pad = int(1.5 * u); cut = (slice(max(0, y0 - pad), y1 + pad), slice(max(0, x0 - pad), x1 + pad)); rows.append([x[cut] for x in (drawn_, out, seen)])
     wrong += together(spots, head) + together(bare, head, 'without the detail of the drawing'); print(f"{'head' if head else 'body'}: covers its drawing by {min(v for v, _ in fits):.0%} to {max(v for v, _ in fits):.0%}"); return rows, wrong, min(v for v, _ in fits)
 
 def together(spots, head, what='unlike the drawing'):

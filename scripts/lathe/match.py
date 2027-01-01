@@ -15,11 +15,11 @@ from glb import Glb
 from drawings import figures
 from check import dots, place
 
-def bend(A, B, ok, u, far=1.6, fine=True):
+def bend(A, B, ok, u, far=1.6, steps=3):
     """How far each dot of drawing B has to look beside itself to show what A shows there. From coarse to fine, and smooth everywhere.
     The coarse steps work on pictures of a third and half the size: they are blurred anyway."""
     D = None
-    for z, blur, window, turns in ((3, 0.35, 1.8, 12), (2, 0.18, 1.1, 10), (1, 0.08, 0.7, 6))[:3 if fine else 2]:
+    for z, blur, window, turns in ((3, 0.35, 1.8, 12), (2, 0.18, 1.1, 10), (1, 0.08, 0.7, 6))[:steps]:
         v = u / z; small = lambda a: gaussian_filter(a, z / 2.5)[::z, ::z] if z > 1 else a; on = ok[::z, ::z]; w_ = on.astype('f4'); h, w = on.shape
         def still(a): k = gaussian_filter(w_, 2.5 * v, truncate=2) + 1e-3; m = gaussian_filter(np.where(on, a, 0), 2.5 * v, truncate=2) / k; return np.where(on, a - m, 0).astype('f4')
         a, b = (gaussian_filter(still(small(x)), blur * v) for x in (A, B)); gy, gx = np.gradient(b); yy, xx = np.mgrid[:h, :w].astype('f4'); D = np.zeros((2, h, w), 'f4') if D is None else np.stack([zoom(x, (h / x.shape[0], w / x.shape[1]), order=1) for x in D]) * was / z; was = z
@@ -54,7 +54,7 @@ def paint(m, sheet):
     for side, v in enumerate(views):
         core = np.flatnonzero(v['seen'] & (v['f'] > (0.88 if side == 0 else 0.94))); A, ok = shown(v, core, old[core]); ok &= v['good']
         if ok.sum() < 500: continue
-        E = bend(A.mean(-1).astype('f4'), tinted(A, v['img'], ok).mean(-1).astype('f4'), ok, u, 3, False); yy, xx = np.nonzero(ok); G = np.stack([yy - h / 2, xx - w / 2, np.ones(len(yy))], 1) / [h, w, 1]; q = np.stack([v['Y'] - h / 2, v['X'] - w / 2, np.ones(len(p))], 1) / [h, w, 1]; keep = np.ones(len(yy), bool)
+        E = bend(A.mean(-1).astype('f4'), tinted(A, v['img'], ok).mean(-1).astype('f4'), ok, u, 3, 2); yy, xx = np.nonzero(ok); G = np.stack([yy - h / 2, xx - w / 2, np.ones(len(yy))], 1) / [h, w, 1]; q = np.stack([v['Y'] - h / 2, v['X'] - w / 2, np.ones(len(p))], 1) / [h, w, 1]; keep = np.ones(len(yy), bool)
         for _ in range(4): L = np.linalg.lstsq(G[keep], E[:, ok].T[keep], rcond=None)[0]; miss = np.abs(G @ L - E[:, ok].T).max(1); keep = miss <= np.percentile(miss, 75)
         d = q @ L; set_.append(np.abs(d[core]).max() / u * 10); v['Y'], v['X'] = v['Y'] + d[:, 0], v['X'] + d[:, 1]
         if side == 0: v['to'] = core
@@ -76,11 +76,11 @@ def paint(m, sheet):
     col = rims(col, minimum_filter(on, 3)); print(f'{(k > 0.5).mean():.0%} of the head painted again')
     # the relief came from the old paint, and has its ghosts. Skin needs little of it, hair keeps its own
     if 'normalTexture' in m.g['materials'][mat]:
-        tn = m.g['textures'][m.g['materials'][mat]['normalTexture']['index']]; rs = tn.get('source', tn.get('extensions', {}).get('EXT_texture_webp', {}).get('source')); r = m.picture(rs); z = col.shape[0] // r.shape[0]; cheek = np.median(new[(owner == 0) & (views[0]['f'] > 0.8)], 0); body = on.ravel()
+        tn = m.g['textures'][m.g['materials'][mat]['normalTexture']['index']]; rs = tn.get('source', tn.get('extensions', {}).get('EXT_texture_webp', {}).get('source')); r = m.picture(rs); z = np.ix_(*[((np.arange(n) + 0.5) * m_ / n).astype(int) for n, m_ in zip(r.shape[:2], col.shape[:2])]); cheek = np.median(new[(owner == 0) & (views[0]['f'] > 0.8)], 0); body = on.ravel()
         # skin has the tint of the cheek, darker or lighter. Hair, beard and brows have another, or are much darker
-        c = np.stack([gaussian_filter(col[..., i], 2) for i in range(3)], -1).reshape(-1, 3); hue = lambda a: a / (a.sum(-1, keepdims=True) + 20); like = np.clip((0.055 - np.abs(hue(c) - hue(cheek)).sum(-1)) / 0.02, 0, 1) * np.clip((c.mean(-1) / cheek.mean() - 0.38) / 0.12, 0, 1); where = np.zeros(body.size, 'f4'); where[idx] = 1; like = gaussian_filter((like * where).reshape(on.shape), 2)[::z, ::z][..., None]; flat = np.array([127.5, 127.5, 255])
+        c = np.stack([gaussian_filter(col[..., i], 2) for i in range(3)], -1).reshape(-1, 3); hue = lambda a: a / (a.sum(-1, keepdims=True) + 20); like = np.clip((0.055 - np.abs(hue(c) - hue(cheek)).sum(-1)) / 0.02, 0, 1) * np.clip((c.mean(-1) / cheek.mean() - 0.38) / 0.12, 0, 1); where = np.zeros(body.size, 'f4'); where[idx] = 1; like = gaussian_filter((like * where).reshape(on.shape), 2)[z][..., None]; flat = np.array([127.5, 127.5, 255])
         # wrinkles are broad and stay, dents are small and go
-        broad = np.stack([gaussian_filter(r[..., i], 2.2 * r.shape[0] / 1024) for i in range(3)], -1); calm = flat + (broad - flat) * 0.6; return src, col, rs, rims(r + (calm - r) * like, minimum_filter(on[::z, ::z], 3))
+        broad = np.stack([gaussian_filter(r[..., i], 2.2 * r.shape[0] / 1024) for i in range(3)], -1); calm = flat + (broad - flat) * 0.6; return src, col, rs, rims(r + (calm - r) * like, minimum_filter(on[z], 3))
     return src, col, None, None
 
 def main(path, sheet, out):

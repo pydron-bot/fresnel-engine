@@ -60,8 +60,9 @@ def lay(glb, top, size=4096):
     if turned < 0.9 * right: sys.exit('top.png lies the wrong way round: its front has to point down')
     # then each part of the body is settled for itself: no drawing holds head and arms exactly where the sides have them
     d, trust = settle(p, n, c, free, limbs(glb, p), look, hi[1] - lo[1]); new, seen = look(p[:, 0] + d[:, 0], p[:, 2] + d[:, 1]); hit = seen & free
-    # what the front drawing sees well stays as it is: brow, nose, toes
-    W = np.clip((n[:, 1] - 0.45) / 0.25, 0, 1) * np.clip((0.6 - n[:, 2]) / 0.2, 0, 1) * hit * trust
+    # what the front drawing and the two slanted ones beside it see well stays as it is: brow, nose, toes, and the forehead up to its corners
+    ahead = np.maximum(n[:, 2], (n[:, 2] + np.abs(n[:, 0])) * 0.7071 * (n[:, 2] > 0.2))
+    W = np.clip((n[:, 1] - 0.45) / 0.25, 0, 1) * np.clip((0.6 - ahead) / 0.2, 0, 1) * hit * trust
     # right beside something that hangs over it (the head over the collar) the drawing shows that thing's edge and its shade: there the paint stays
     from scipy.ndimage import maximum_filter
     tall = hi[1] - lo[1]; beside = np.mean([maximum_filter(H, 2 * round(f * tall * k) + 1)[gz, gx] > p[:, 1] + 0.05 * tall for f in (0.012, 0.018, 0.024, 0.03, 0.036, 0.042)], 0); W *= 1 - beside

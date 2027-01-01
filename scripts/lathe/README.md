@@ -2,6 +2,8 @@
 
 What we add to [Bloodlathe](https://github.com/Sstobo/bloodlathe) (MIT, commit `d4133ac`). Python 3 with `numpy`, `Pillow` and `scipy`. In this order:
 
+**A person, in one line:** `python3 make.py FOLDER OUT.glb repo=BLOODLATHE`, or with `model=BUILT.glb` from a model already built. It runs every step below in the right order, stops at the first mistake, says how to go on (`from=STEP`), and lists each step it did not do with the reason. Each step's file and words stay in `FOLDER/steps`. About four minutes after the build. The steps one by one, for animals and things, or to mend one:
+
 1. **Before the build:** `python3 drawings.py studio/creatures/NAME` measures whether the eight sides agree, and whether `brief.json` fits them. It takes a second or two. What it calls WRONG spoils the model: have that sheet drawn again. One sheet alone: `python3 drawings.py hat.png worn`.
 2. **Build** with Bloodlathe as usual.
    Then, for people, `python3 match.py NAME.glb head.png MATCHED.glb` paints the face again from its drawings so that they agree: no second end of a brow, no ghost of a hairline, no dents in the skin. Half a minute. From the ears back the old paint stays.
