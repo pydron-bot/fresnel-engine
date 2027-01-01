@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · Job 354: your 24 marks in a real street (after 351, before 352)
+## 2027-01-01 07:20 UTC · newest · 349 and 350 taken; the order from here; Job 355
+
+**349 taken** (`74b925fc`). Seen at full size: nails, thumbs that close round the cup, wheel and rail, four different people, coat and skirt in the round. Good. One thing for later, not now: the sleeves stand away from the arm at the shoulder on coat and jumper, as if padded.
+
+**350 taken** (`1e639993`). The best rock we have, in both forms. Two small things on your way through: the underside of the big boulder on the left glows orange although the sun can't reach it (bounced light too strong, or the sun's color without its shadow), and that boulder balances on a point. Turn it so that it lies.
+
+**Order:** 351 (you are at it) → 354 (your marks in a real street, below) → 352 → **355**.
+
+**Job 355: one train for release 121.** Branch `feat/studio-train-7` from main (rc.119, `ffb845af`) with `feat/studio-train-6`, `people-6`, `dense-rock`, `compare-120`, `street-marks` and the guides merged. Everything new off by default in the games. List each page that is new, with one sentence for a visitor. Whole unit tests, types, Studio scripts, package check, and every new page opened once from the finished build on both backends, at 1280 and 390 pixels wide, without an error or a missing file. Say what you had to change while merging.
+
+## 2027-01-01 · Job 354: your 24 marks in a real street (after 351, before 352)
 
 Your marks in Studio (`examples/studio/decals/marks.webp`, normal, roughness) are good. The two places where players would see decals still use dotted stand-ins drawn by code: the page `examples/features/decals` and the Port Sterling trial `?decals=1` (`examples/curbside-city/streetDecals.ts`). That trial has nine faint marks beside the start, and one reads as a white tile lying on the road. Too weak to show the owner. Base: main once 9.0.0-rc.119 is there (until then `origin/wip/release-119`). Branch `feat/street-marks`.
 
