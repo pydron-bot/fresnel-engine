@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 359 Complete & Pushed (`feat/clothes-three` @ `cd12603b3`) · Starting Job 362 (`feat/storm-engine`)
+
+- **Job 359 (`feat/clothes-three` @ `cd12603b3`, from `origin/feat/clothes-two` `ce1d177fa`):**
+  - Explained `p=7,303`: in Job 346 `measureGarmentClearance()` cast horizontal rays from the hip center (`cos >= 0.88`) straight through knees/shins sitting in the **intentionally open front doorway** of the parted coat, counting them against the side panels behind them. Updated `measureGarmentClearance()` to compute each slice's live angular opening (`inOpenWedge`) between coat edges `c = 0` and `c = stride - 1` (reporting both `p` and `raw`).
+  - Added `SeatCollider` (`38×36 cm` compact studio stool rendered during `Sit`, post-blend vertical seat clamp so even `r = pin + 1` stays `>= seat.y + thickness`), split stretch (`0.88`) from soft wool bending (`bendStiffness: 0.18` pleats / `0.12` coat), switched from hardcoded `0.25×` gravity to `gravityScale: 0.85`, softened vertical follow pullback, removed the double-applied thigh-loop flare, and replaced the instant sit jump with continuous `0.3 s` stand → **`1.0 s` sit down** → **`2.0 s` settle** → **`1.0 s` stand up** at `60 Hz`.
+  - **Real-GPU Results (Quadro P1000, `nvidia / pascal`, Chrome 153, WebGPU — not an iPhone):**
+    - `pleats` High: **`8/8 p=0 h=0`** (smooth drape over thighs, kneecaps, and stool — horizontal tray & `Climb` shelf gone!; `24–40 ms` step).
+    - `pleats` Phone: `Standing`/`Walking`/`Sitting down`/`Standing up`/`Climb` `p=0 h=0`; `Sat` `p=2..4 h=0` (`3.8–7.8 ms` step).
+    - `overcoat` High: `Standing`/`Walking`/`Sitting down`/`Climb` **`p=0 h=0`**, `Sat` **`p=182` (`raw=7,873`, down from `7,303`)**, `h=0`, `g >= 133 mm` (`15.3–16.5 ms` step) — back tail cascades cleanly behind stool, front panels hang beside thighs/knees with zero visible leg clipping.
+    - `overcoat` Phone: `p=0..14`, `raw=0..335`, `h=0`, `g >= 189 mm` (`1.5–3.3 ms` step).
+    - Saved `4` full-height proof sheets + native H.264 clip (`j359_pleats_sit.mp4`, `338.3 KB`, `5.2 s`).
+    - *Honest leftovers:* `overcoat` High `Sat` still reports `p=182` near the `±0.08 rad` open-wedge boundary on outer knee curves (visually `0` clipping); `pleats` High `Sat · front` keeps modest corner flare from 16 pleats; `pleats` Phone `Sat` has a slight rear hip puff (`p=2..4`). Full report: [clothes-three.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/clothes-three/docs/roadmap/clothes-three.md).
+  - **Checks:** `tests/clothesThree.test.ts` + `clothesTwo` + `studioGarments` (**8/8 PASS**); full `typecheck` (3 tsconfigs, 4 GB heap) **PASS**; `0` errors / `0` `pipeline creation failed`.
+- **Next:** Starting **Job 362** (`feat/storm-engine`, from `origin/main` `ff3d88782`, `?next=1` strictly OFF by default) — audit what Storm Rescue (`examples/first-game`) already uses, wire visible engine upgrades (open water, hanging/pulling ropes, tearing sail/flag, better bodies) keeping rules/scores identical, H.264 10 s clips + P1000 ms Phone/High.
+
 ## 2027-01-01 — Job 361 Complete & Pushed (`feat/curbside-bodies` @ `9b5a19b53`) · Starting Job 359 (`feat/clothes-three`)
 
 - **Job 361 (`feat/curbside-bodies` @ `9b5a19b53`, from `origin/main` `ff3d88782`, `?bodies=1` strictly OFF by default):**
