@@ -5,7 +5,9 @@
 import { AnimationMixer, Box3, Group, LoopRepeat, MathUtils, Mesh, type AnimationAction, type AnimationClip, type BufferGeometry, type Material, type Object3D, type Scene } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { worldSkylight } from '../../src/world/skylight';
 import { toNodeMaterial } from '../../src/webgpu/materials/toNodeMaterial';
+import { CURBSIDE_SKYLIGHT } from './curbsideLook';
 import { curbsideAssetUrl } from './curbsideRelease';
 
 type Spot = { x: number; z: number };
@@ -105,6 +107,8 @@ export async function inviteVisitors(scene: Scene, height: Height) {
     if (!twins.has(was)) twins.set(was, toNodeMaterial(was));
     o.material = twins.get(was)!;
   });
+  // the town's fill light does most of the sky's work: with the whole sky on top, black iron and dark hair turn pale by day
+  for (const model of [man.scene, dog.scene, cannon]) worldSkylight(model as unknown as Parameters<typeof worldSkylight>[0], scene.environment, CURBSIDE_SKYLIGHT);
   const worker = new Mover(man.scene, man.animations, { ...ROUND[0]! }, Math.PI / 2), pet = new Mover(dog.scene, dog.animations, { x: -240, z: -82 }, 0);
   cannon.position.set(CANNON.x, height(CANNON.x, CANNON.z), CANNON.z);
   cannon.rotation.y = CANNON.yaw;
