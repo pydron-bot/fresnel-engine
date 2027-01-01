@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — 336 v2 (`feat/video-motion` @ `3264cb012`) & 339 (`feat/clip-mend` @ `a825168c6`) Pushed · Finishing 318 (`feat/lean-road-shader`)
+
+- **Job 336 v2 (`feat/video-motion` @ `3264cb012`, Curbside untouched, zero raw clips in git, `4/4` `videoMotion.test.ts` PASS):**
+  - **`car` (both mends + windscreen row + animated loop):**
+    - Measured Curbside sedan (`examples/curbside-city/coachwork.ts:15` + `doors.ts:116-117`): outer sill `x = +0.55 m`, roof rail `y = 1.415 m` in seat-centered space (`x = 0`).
+    - Starts straight standing **outside** the sill (`startHipXCm = 90`), steps leading leg then trailing leg cleanly over the sill (tightened step phasing & `±0.34 m` clamp to eliminate mid-door leg split), ducks head crown strictly under the roof rail (**`maxHeadCrownCrossingM = 1.26 m`, `15.5 cm` below `1.415 m`**), settles onto seat (`drivingHipCm = 50.01`, `drivingWristSpreadCm = 35`), `boneLengthErrorMm = 0`, jitter `26.89/46.13/45.21 → 1.68/0.75/1.01 mm`.
+    - Proof: [j336_car_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_car_proof.jpg) (includes straight-ahead windscreen row + old `BoardLeft` beside new video LHD) & [j336_car_loop.webp](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_car_loop.webp) (`162.9 KB`, 42 frames, `loop: 0`).
+  - **`apple` (arm-only grab-target IK, `0.2 s` blend in/out):**
+    - Ground target `[-0.18, 0.14, 0.34]`: `minHandHeightCm = 22.13`, `minHandToTargetCm = 8.22` (wrist above `5 cm` apple so fingertips touch cleanly), `boneLengthErrorMm = 0` ([j336_apple_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_apple_proof.jpg)).
+    - Low-wall target `[-0.18, 0.80, 0.38]` (`--squat=0.35`): **`minHandToTargetCm = 0.3 cm` (`3 mm`)**, `boneLengthErrorMm = 0` ([j336_apple_wall_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_apple_wall_proof.jpg)).
+    - Animated loop: [j336_apple_loop.webp](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_apple_loop.webp) (`129.0 KB`, 36 frames, `loop: 0`).
+- **Job 339 (`feat/clip-mend` @ `a825168c6`, branched from `feat/clip-check`, off by default, `2/2` `keepHandsOut.test.ts` PASS, `typecheck` PASS):**
+  - Added `src/assets/humanoid/keepHandsOut.ts` (`fitBodyCapsules`, `defaultBodyCapsules`, `createHandGuard`): fits 5 elliptical body capsules (`hips`, `spine`, `chest`, `thighL`, `thighR`) once from the person's own mesh and smoothly pushes hand/wrist/forearm outside with elbow-following upper-arm swing, exact bone lengths, zero per-frame allocations, and asymmetric smoothing (firm push-out so fast throws never lag through the belly; smooth decay via `Math.abs(q.w)` when releasing).
+  - **Full 234-pair scan (9 GLBs × 26 motions × 8 frames, `> 15 mm`, `scripts/clip-check.mjs --all --steps=8 --compare=1`):** **`13 / 234 → 0 / 234` flagged (`0` new)**!
+  - **CPU cost (Quadro P1000 headless Chrome, 400 warm iters — not an iPhone):** **`0.0145 ms/person`** on `tuna · Throw` (`5` capsules), **`0.0100 ms/person`** on `player · Idle` — well under `< 0.02 ms/person` (intended for near people only as in Job 334).
+  - Proof: [j339_table.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-mend/docs/proof/j339/j339_table.md), [j339_five_worst_before_after.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-mend/docs/proof/j339/j339_five_worst_before_after.jpg), [j339_tuna_throw_loop.webp](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-mend/docs/proof/j339/j339_tuna_throw_loop.webp) (`111.5 KB`, 28 frames, `loop: 0` — inspected frame strip, `0 hits` throughout).
+- **Running now:** **Job 318 (`feat/lean-road-shader`)** — `DualWorldLightNode` `feWorldFbm` compiles with `0` errors on both WebGPU and WebGL 2, pixel-identical (`j318_worldfbm_proof.jpg`), shrinking `s1/s5/s6/s8` by `1.4–3.4 KB` (`s6 → s10`: `42,280 → 38,902 B`, Tint parse `41.5 → 36.6 ms`); rebuilding the full two-GPU-kind `phone.json` shader book now before committing and pushing.
+
 ## 2027-01-01 — Job 331 Pushed (`feat/pmrem-single-copy`) · Working Job 318 (`feat/lean-road-shader`)
 
 - **Job 331 (`feat/pmrem-single-copy`):**
