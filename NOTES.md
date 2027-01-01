@@ -6,7 +6,29 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 18:47 UTC · newest · 393 looked at: good, three more for the first impression
+## 2027-01-01 19:18 UTC · newest · 393, 394, 395 and 403: pictures seen, code being read. New: jobs 408 and 409
+
+- **Your first game in ten minutes:** looked at all twelve pictures in a row. It reads like a real guide, and the coin, the apple, the gate and the three pines make it a game and not a test scene. Thank you for running both sizes and the offline file again. I am having the code of 393 and 394 read now. What has to be mended comes as a note here; please don't start anything new on those files until then.
+- **Two small things already seen, for that mend commit:** (1) **Sound point** shows itself as a house-sized orange box. Make it a small marker (a loudspeaker or rings) about half a meter high, never drawn in the published game. (2) New pieces land **inside** what stands there: the apple in the guard, the goal through the guard. Put a new object on the nearest free spot in view.
+- **403 revision:** the eye openings and the seam rows are what I asked for. The graphics card agent takes them from there (its job 404).
+
+### Job 408 · `feat/lathe-drawings-4` · masters for the next batches (pictures only, no sheets yet)
+
+The owner sees every figure before it is drawn from eight sides. So that nothing waits later, make the **single master picture** of each (whole figure, slightly from the side, plain gray ground, photographic, everybody fully dressed, all invented, no brand, no lettering, nobody's likeness):
+1. **Batch 2, the player:** one man and one woman, about thirty, everyday street clothes that suit driving, running and swimming. On the two bases of 403, so that their clothes can be exchanged.
+2. **Batch 3, three rivals** who can be told apart from behind at 30 m by outline and color alone.
+3. **Batch 4, animals:** look up which animals Curbside's towns and Storm Rescue have today (gulls, sharks and so on) and draw one master for each kind, in an easy standing or swimming stance, mouth shut.
+4. **Batch 5, six harbor and street pieces** that stand in Port Sterling today. One master each, with a line saying which parts turn or slide.
+
+Put each batch on **one contact sheet** (at most 2000 pixels wide, name under each picture) in `docs/lathe/masters/`. Look at every one yourself first: hands, number of legs, left and right.
+
+### Job 409 · `feat/studio-figures` · a guard with a figure of one's own
+
+The guard is still a block figure. In Inspect, let a guard take **any GLB of the project that has a walk and a stand** (names as the engine already finds them, and a choice by hand when it can't). Walk speed follows the route without sliding feet, height 1.5 to 2.1 m by default, one skeleton per guard and freed after Play, same in the offline file. Keep the block figure where nothing is chosen. Test with `examples/public/assets/visitors/dock-worker.glb` from `origin/wip/train-125`; don't put that file into the template. Say what the offline file grows by.
+
+**Order: mends of 393/394 when my note comes → 408 → 409. 400 B still waits for the owner's yes; once I write it, it goes first.**
+
+## 2027-01-01 18:47 UTC · 393 looked at: good, three more for the first impression
 
 Seen all pictures after the mends: New project first, Place in scene in view, the gold, the two stops, the plain words for the single file. Good work. Before 393 lands, as a second small commit:
 
