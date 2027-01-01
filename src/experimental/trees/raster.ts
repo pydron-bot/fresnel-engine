@@ -15,71 +15,133 @@ export function raster(
 ) {
   const { position, uv, aFoliage: leaf, color } = g.attributes,
     index = g.index!.array;
+  const posArr = position.array,
+    uvArr = uv.array,
+    leafArr = leaf.array,
+    colArr = color.array,
+    nrmArr = g.attributes.normal.array;
+  const posStep = position.itemSize,
+    uvStep = uv.itemSize,
+    leafStep = leaf.itemSize,
+    nrmStep = g.attributes.normal.itemSize;
+  const leavesImg = maps.leaves.image,
+    woodImg = maps.wood.image;
   const size = position.count,
     x = new Float32Array(size),
     y = new Float32Array(size),
     z = new Float32Array(size);
   const depth = new Float32Array(n * n).fill(-Infinity),
     rgb = new Uint8ClampedArray(n * n * 3);
-  const surface = new Uint8ClampedArray(n * n * 4),
-    normal = g.attributes.normal;
+  const surface = new Uint8ClampedArray(n * n * 4);
   const cp = Math.cos(pitch),
     sp = Math.sin(pitch),
     c = Math.cos(angle),
     s = Math.sin(angle);
+  const invH = n / horizontal,
+    invE = n / extent,
+    halfN = n * 0.5;
   for (let i = 0; i < size; i++) {
-    x[i] = n * (0.5 + (position.getX(i) * c - position.getZ(i) * s) / horizontal);
-    const height = position.getY(i) - mid,
-      forward = position.getX(i) * s + position.getZ(i) * c;
-    y[i] = n * (0.5 + (cp * height - sp * forward) / extent);
+    const o = i * posStep;
+    const px = posArr[o],
+      py = posArr[o + 1],
+      pz = posArr[o + 2];
+    x[i] = halfN + (px * c - pz * s) * invH;
+    const height = py - mid,
+      forward = px * s + pz * c;
+    y[i] = halfN + (cp * height - sp * forward) * invE;
     z[i] = sp * height + cp * forward;
   }
   for (let j = 0; j < index.length; j += 3) {
     const a = index[j],
       b = index[j + 1],
       d = index[j + 2];
-    const bx = x[b] - x[a],
-      by = y[b] - y[a],
-      dx = x[d] - x[a],
-      dy = y[d] - y[a],
+    const ax = x[a],
+      ay = y[a],
+      az = z[a];
+    const bx = x[b] - ax,
+      by = y[b] - ay,
+      dx = x[d] - ax,
+      dy = y[d] - ay,
       det = bx * dy - by * dx;
     if (Math.abs(det) < 1e-6) continue;
-    const tex = (leaf.getX(a) ? maps.leaves : maps.wood).image;
-    const hiX = Math.min(n - 1, Math.floor(Math.max(x[a], x[b], x[d]))),
-      hiY = Math.min(n - 1, Math.floor(Math.max(y[a], y[b], y[d])));
-    const loX = Math.max(0, Math.floor(Math.min(x[a], x[b], x[d]))),
-      loY = Math.max(0, Math.floor(Math.min(y[a], y[b], y[d])));
-    for (let py = loY; py <= hiY; py++)
-      for (let px = loX; px <= hiX; px++) {
-        const u = px + 0.5 - x[a],
-          v = py + 0.5 - y[a];
-        const B = (u * dy - v * dx) / det,
-          D = (v * bx - u * by) / det,
-          A = 1 - B - D;
-        if (A < 0 || B < 0 || D < 0) continue;
-        const p = py * n + px,
-          h = A * z[a] + B * z[b] + D * z[d];
+    const invDet = 1 / det;
+    const dBpx = dy * invDet,
+      dDpx = -by * invDet;
+    const hiX = Math.min(n - 1, Math.floor(Math.max(ax, x[b], x[d]))),
+      hiY = Math.min(n - 1, Math.floor(Math.max(ay, y[b], y[d])));
+    const loX = Math.max(0, Math.floor(Math.min(ax, x[b], x[d]))),
+      loY = Math.max(0, Math.floor(Math.min(ay, y[b], y[d])));
+    if (loX > hiX || loY > hiY) continue;
+    const isLeaf = leafArr[a * leafStep];
+    const tex = isLeaf ? leavesImg : woodImg;
+    const texData = tex.data!,
+      tw = tex.width,
+      th = tex.height;
+    const u0 = uvArr[a * uvStep],
+      v0 = uvArr[a * uvStep + 1];
+    const duB = uvArr[b * uvStep] - u0,
+      dvB = uvArr[b * uvStep + 1] - v0;
+    const duD = uvArr[d * uvStep] - u0,
+      dvD = uvArr[d * uvStep + 1] - v0;
+    const dzB = z[b] - az,
+      dzD = z[d] - az;
+    const side = det > 0 ? 127 : -127;
+    const leafByte = isLeaf * 255;
+    const na = a * nrmStep,
+      nb = b * nrmStep,
+      nd = d * nrmStep;
+    const nax = nrmArr[na],
+      nay = nrmArr[na + 1],
+      naz = nrmArr[na + 2];
+    const dnxB = nrmArr[nb] - nax,
+      dnyB = nrmArr[nb + 1] - nay,
+      dnzB = nrmArr[nb + 2] - naz;
+    const dnxD = nrmArr[nd] - nax,
+      dnyD = nrmArr[nd + 1] - nay,
+      dnzD = nrmArr[nd + 2] - naz;
+    const ca = 3 * a,
+      cb = 3 * b,
+      cd = 3 * d;
+    const cr0 = colArr[ca],
+      cg0 = colArr[ca + 1],
+      cb0 = colArr[ca + 2];
+    const dcrB = colArr[cb] - cr0,
+      dcgB = colArr[cb + 1] - cg0,
+      dcbB = colArr[cb + 2] - cb0;
+    const dcrD = colArr[cd] - cr0,
+      dcgD = colArr[cd + 1] - cg0,
+      dcbD = colArr[cd + 2] - cb0;
+    const uStart = loX + 0.5 - ax;
+    for (let py = loY; py <= hiY; py++) {
+      const v = py + 0.5 - ay;
+      let B = (uStart * dy - v * dx) * invDet;
+      let D = (v * bx - uStart * by) * invDet;
+      const row = py * n;
+      for (let px = loX; px <= hiX; px++, B += dBpx, D += dDpx) {
+        if (B < 0 || D < 0 || B + D > 1) continue;
+        const p = row + px,
+          h = az + B * dzB + D * dzD;
         if (depth[p] >= h) continue;
-        const tx = Math.floor(tex.width * (A * uv.getX(a) + B * uv.getX(b) + D * uv.getX(d))) % tex.width;
-        const ty = Math.floor(tex.height * (A * uv.getY(a) + B * uv.getY(b) + D * uv.getY(d))) % tex.height;
-        const offset = 4 * (ty * tex.width + tx);
-        if (tex.data![offset + 3] < cut) continue;
+        const tx = Math.floor(tw * (u0 + B * duB + D * duD)) % tw;
+        const ty = Math.floor(th * (v0 + B * dvB + D * dvD)) % th;
+        const offset = 4 * (ty * tw + tx);
+        if (texData[offset + 3] < cut) continue;
         depth[p] = h;
-        // A face seen from behind turns its normal round, as it does when the mesh is drawn.
-        const side = det > 0 ? 127 : -127;
-        const nx = A * normal.getX(a) + B * normal.getX(b) + D * normal.getX(d);
-        const ny = A * normal.getY(a) + B * normal.getY(b) + D * normal.getY(d);
-        const nz = A * normal.getZ(a) + B * normal.getZ(b) + D * normal.getZ(d);
+        const nx = nax + B * dnxB + D * dnxD;
+        const ny = nay + B * dnyB + D * dnyD;
+        const nz = naz + B * dnzB + D * dnzD;
         const forward = nx * s + nz * c;
-        surface[p * 4] = 128 + side * (nx * c - nz * s);
-        surface[p * 4 + 1] = 128 + side * (cp * ny - sp * forward);
-        surface[p * 4 + 2] = 128 + side * (sp * ny + cp * forward);
-        surface[p * 4 + 3] = leaf.getX(a) * 255;
-        for (let k = 0; k < 3; k++)
-          rgb[p * 3 + k] =
-            tex.data![offset + k] *
-            Math.sqrt(A * color.array[3 * a + k] + B * color.array[3 * b + k] + D * color.array[3 * d + k]);
+        const p4 = p * 4,
+          p3 = p * 3;
+        surface[p4] = 128 + side * (nx * c - nz * s);
+        surface[p4 + 1] = 128 + side * (cp * ny - sp * forward);
+        surface[p4 + 2] = 128 + side * (sp * ny + cp * forward);
+        surface[p4 + 3] = leafByte;
+        rgb[p3] = texData[offset] * Math.sqrt(cr0 + B * dcrB + D * dcrD);
+        rgb[p3 + 1] = texData[offset + 1] * Math.sqrt(cg0 + B * dcgB + D * dcgD);
+        rgb[p3 + 2] = texData[offset + 2] * Math.sqrt(cb0 + B * dcbB + D * dcbD);
       }
+    }
   }
   return { depth, rgb, surface };
 }

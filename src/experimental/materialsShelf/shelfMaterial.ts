@@ -15,10 +15,12 @@
 import { copyRecipe, paint, physicalFinish, turn, type PictureSurface } from './pictureNodes';
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length,
+  abs, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, If, length,
   max, min, mix, mx_noise_float, normalWorldGeometry, normalize, positionWorld, pow, select, sign,
-  sin, smoothstep, transformNormalToView, uniform, vec2, vec3,
+  sin, smoothstep, struct, transformNormalToView, uniform, vec2, vec3,
 } from 'three/tsl';
+
+const ShelfPack = struct({ col: 'vec3', rough: 'float', metal: 'float', height: 'float' }, 'ShelfPack');
 import { specularAaRoughness } from '../../webgpu/materials/surfaceFx';
 import {
   DEFAULT_LAYER_SETTINGS,
@@ -87,8 +89,8 @@ const nyquistFade = (uvP: N, cyclesPerTile: number): N => {
 
 // The fraction of a pixel inside a repeating joint, integrated along its own axis.
 // Rows and columns cover very different numbers of pixels on a receding floor.
-const joint = (coord: N, width: number, axis: N = coord, filter = false): N => {
-  const pixel = max(fwidth(axis), 0.0001);
+const joint = (coord: N, width: number, axis: N = coord, filter = false, pixelOverride?: N): N => {
+  const pixel = pixelOverride ?? max(fwidth(axis), 0.0001);
   const span = filter ? pixel.mul(smoothstep(width * 0.65, width * 1.4, pixel).add(1)) : pixel;
   const coverage = (x: N) => floor(x).mul(width).add(min(fract(x), float(width)));
   const start = coord.add(width * 0.5).sub(span.mul(0.5));
@@ -219,108 +221,153 @@ export function createShelfMaterial(
     // A plain set supplies its own relief instead of the family's pattern.
     height = float(0);
   } else if (family === 'metal') {
-    const brush = fbm2(vec2(p.x.mul(1.5), p.y.mul(34.0)));
-    const streakFine = sin(p.y.mul(72.0).add(brush.mul(5.0))).mul(0.5).add(0.5);
-    const oxide = smoothstep(0.36, 0.66, fbm2(p.mul(2.1)));
-    const chipOuter = smoothstep(0.49, 0.55, fbm2(p.mul(3.1)));
-    const chipRust = smoothstep(0.62, 0.72, fbm2(p.mul(3.1).add(vec2(4.2, 2.7))));
-    const pit = fbm2(p.mul(6.2));
-    const is1 = vSel(1);
-    const is3 = vSel(3);
-    const is4 = vSel(4);
-    const is5 = vSel(5);
+    const packed = (Fn(() => {
+      const c = vec3(uBase.r, uBase.g, uBase.b).toVar();
+      const r = float(uRough).toVar();
+      const m = float(uMetal).toVar();
+      const h = float(0.5).toVar();
+      const brush = fbm2(vec2(p.x.mul(1.5), p.y.mul(34.0)));
+      const streakFine = sin(p.y.mul(72.0).add(brush.mul(5.0))).mul(0.5).add(0.5);
+      const is1 = vSel(1);
+      const is3 = vSel(3);
+      const is4 = vSel(4);
+      const is5 = vSel(5);
 
-    const brushedPat = mix(float(0.5), mix(brush, streakFine, 0.25), fineFade);
-    col = mix(col, mix(uBase, uAlt, brushedPat.mul(0.55)), float(0.28).add(is1.mul(0.45)));
-    rough = mix(rough, clamp(uRough.add(brushedPat.sub(0.5).mul(0.10)), 0.08, 0.52), is1);
-    height = mix(height, brushedPat, float(0.12).add(is1.mul(0.35)));
+      const brushedPat = mix(float(0.5), mix(brush, streakFine, 0.25), fineFade);
+      c.assign(mix(c, mix(uBase, uAlt, brushedPat.mul(0.55)), float(0.28).add(is1.mul(0.45))));
+      r.assign(mix(r, clamp(uRough.add(brushedPat.sub(0.5).mul(0.10)), 0.08, 0.52), is1));
+      h.assign(mix(h, brushedPat, float(0.12).add(is1.mul(0.35))));
 
-    // Patina copper: warm metallic copper peeking through matte verdigris carbonate crust.
-    col = mix(col, mix(uAlt, uAccent, fineN.mul(0.5)), oxide.mul(is3));
-    rough = mix(rough, float(0.88), oxide.mul(is3));
-    metal = mix(metal, float(0.06), oxide.mul(is3));
-    height = mix(height, oxide.mul(0.7).add(fineN.mul(0.3)), is3);
+      // Patina copper: warm metallic copper peeking through matte verdigris carbonate crust.
+      If(is3.greaterThan(0.001), () => {
+        const oxide = smoothstep(0.36, 0.66, fbm2(p.mul(2.1)));
+        c.assign(mix(c, mix(uAlt, uAccent, fineN.mul(0.5)), oxide.mul(is3)));
+        r.assign(mix(r, float(0.88), oxide.mul(is3)));
+        m.assign(mix(m, float(0.06), oxide.mul(is3)));
+        h.assign(mix(h, oxide.mul(0.7).add(fineN.mul(0.3)), is3));
+      });
 
-    // Chipped enamel revealing recessed bare steel + flash rust pockets.
-    col = mix(col, mix(uAlt, uAccent, chipRust), chipOuter.mul(is4));
-    metal = mix(metal, mix(float(0.95), float(0.12), chipRust), chipOuter.mul(is4));
-    rough = mix(rough, mix(float(0.22), float(0.88), chipRust), chipOuter.mul(is4));
-    height = mix(height, float(0.85).sub(chipOuter.mul(0.65)).add(chipRust.mul(0.15)), is4);
+      // Chipped enamel revealing recessed bare steel + flash rust pockets.
+      If(is4.greaterThan(0.001), () => {
+        const chipOuter = smoothstep(0.49, 0.55, fbm2(p.mul(3.1)));
+        const chipRust = smoothstep(0.62, 0.72, fbm2(p.mul(3.1).add(vec2(4.2, 2.7))));
+        c.assign(mix(c, mix(uAlt, uAccent, chipRust), chipOuter.mul(is4)));
+        m.assign(mix(m, mix(float(0.95), float(0.12), chipRust), chipOuter.mul(is4)));
+        r.assign(mix(r, mix(float(0.22), float(0.88), chipRust), chipOuter.mul(is4)));
+        h.assign(mix(h, float(0.85).sub(chipOuter.mul(0.65)).add(chipRust.mul(0.15)), is4));
+      });
 
-    // Pitted ferric oxide iron rust.
-    const rustCol = mix(uAccent, mix(uBase, uAlt, smoothstep(0.32, 0.78, pit)), smoothstep(0.14, 0.62, pit));
-    col = mix(col, rustCol, is5);
-    rough = mix(rough, mix(float(0.95), float(0.76), pit), is5);
-    height = mix(height, pit, is5);
+      // Pitted ferric oxide iron rust.
+      If(is5.greaterThan(0.001), () => {
+        const pit = fbm2(p.mul(6.2));
+        const rustCol = mix(uAccent, mix(uBase, uAlt, smoothstep(0.32, 0.78, pit)), smoothstep(0.14, 0.62, pit));
+        c.assign(mix(c, rustCol, is5));
+        r.assign(mix(r, mix(float(0.95), float(0.76), pit), is5));
+        h.assign(mix(h, pit, is5));
+      });
+      return ShelfPack(c, r, m, h);
+    })() as N).toVar();
+    col = packed.get('col');
+    rough = packed.get('rough');
+    metal = packed.get('metal');
+    height = packed.get('height');
   } else if (family === 'stone') {
-    const mottle = fbm2(p.mul(2.1));
-    const spec = h21(floor(p.mul(24.0)));
-    const spec2 = h21(floor(p.mul(14.0).add(vec2(5.1, 9.3))));
-    // Slowly folded bedding, with fine veins that follow it only in places.
-    const drift = vnoise(vec2(p.x.mul(0.37).add(p.y.mul(0.21)), p.y.mul(0.37).sub(p.x.mul(0.21))));
-    const bed = p.x.mul(1.6).add(p.y.mul(1.1)).add(drift.mul(7.2));
-    const vein = pow(abs(sin(bed.add(mottle.mul(2.4)))), 8.0);
-    const veinSub = pow(abs(sin(bed.mul(1.7).sub(fineN.mul(3.8)))), 12.0);
-    // True 215x65 mm clay bricks in running bond inside tileMeters=0.9 (~4x12 courses).
-    const bxScale = p.x.mul(3.8);
-    const byScale = p.y.mul(11.6);
-    const bRow = floor(byScale);
-    const course = bxScale.add(fract(bRow.mul(0.5)));
-    const brickVar = h21(vec2(floor(course), bRow));
-    // A box filter conserves mortar coverage but still aliases its narrow peaks.
-    // Approach the area mean as the head joint drops below one pixel. Use the
-    // continuous coordinate for derivatives, never the half-brick row offset.
-    const courseFade = smoothstep(0.106, 0.42, fwidth(byScale)).oneMinus();
-    const headFade = smoothstep(0.046, 0.142, fwidth(bxScale)).oneMinus().mul(courseFade);
-    const head = mix(float(0.076), joint(course, 0.076, bxScale, true), headFade);
-    const bedJoint = mix(float(0.15), joint(byScale, 0.15, byScale, true), courseFade);
-    const brickEdge = head.oneMinus().mul(bedJoint.oneMinus());
-    const mortar = brickEdge.oneMinus();
-    const tile = p.mul(3.0);
-    const groutLine = (axis: N) => mix(float(0.067), joint(axis, 0.067, axis, true), smoothstep(0.043, 0.166, fwidth(axis)).oneMinus());
-    const tileEdge = groutLine(tile.x).oneMinus().mul(groutLine(tile.y).oneMinus());
-    const grout = tileEdge.oneMinus();
-    const stain = drift.sub(0.5).mul(0.34);
-    const is1 = vSel(1);
-    const is2 = vSel(2);
-    const is3 = vSel(3);
-    const is4 = vSel(4);
-    const is5 = vSel(5);
+    const packed = (Fn(() => {
+      const c = vec3(uBase.r, uBase.g, uBase.b).toVar();
+      const r = float(uRough).toVar();
+      const m = float(uMetal).toVar();
+      const h = float(0.5).toVar();
+      const mottle = fbm2(p.mul(2.1));
+      // Keep all screen-space derivatives in uniform control flow for WGSL validity.
+      const bxScale = p.x.mul(3.8);
+      const byScale = p.y.mul(11.6);
+      const fwBx = fwidth(bxScale);
+      const fwBy = fwidth(byScale);
+      const courseFade = smoothstep(0.106, 0.42, fwBy).oneMinus();
+      const headFade = smoothstep(0.046, 0.142, fwBx).oneMinus().mul(courseFade);
+      const tile = p.mul(3.0);
+      const fwTx = fwidth(tile.x);
+      const fwTy = fwidth(tile.y);
+      const fadeTx = smoothstep(0.043, 0.166, fwTx).oneMinus();
+      const fadeTy = smoothstep(0.043, 0.166, fwTy).oneMinus();
+      const is1 = vSel(1);
+      const is2 = vSel(2);
+      const is3 = vSel(3);
+      const is4 = vSel(4);
+      const is5 = vSel(5);
 
-    col = mix(uBase, uAlt, mottle.mul(0.55).mul(macroFade));
-    height = mottle.mul(0.65).add(fineN.mul(0.35).mul(midFade));
+      c.assign(mix(uBase, uAlt, mottle.mul(0.55).mul(macroFade)));
+      h.assign(mottle.mul(0.65).add(fineN.mul(0.35).mul(midFade)));
 
-    // Granite quartz/mica crystal speckles.
-    const granCol = mix(uBase, select(spec.greaterThan(0.64), uAccent, select(spec2.lessThan(0.34), uAlt, uBase)), fineFade.mul(0.88));
-    col = mix(col, granCol, is1);
-    rough = mix(rough, mix(float(0.34), float(0.64), select(spec2.lessThan(0.34), float(1.0), float(0.0))), is1);
-    height = mix(height, spec.mul(0.45).add(mottle.mul(0.55)), is1);
+      // Granite quartz/mica crystal speckles.
+      If(is1.greaterThan(0.001), () => {
+        const spec = h21(floor(p.mul(24.0)));
+        const spec2 = h21(floor(p.mul(14.0).add(vec2(5.1, 9.3))));
+        const granCol = mix(uBase, select(spec.greaterThan(0.64), uAccent, select(spec2.lessThan(0.34), uAlt, uBase)), fineFade.mul(0.88));
+        c.assign(mix(c, granCol, is1));
+        r.assign(mix(r, mix(float(0.34), float(0.64), select(spec2.lessThan(0.34), float(1.0), float(0.0))), is1));
+        h.assign(mix(h, spec.mul(0.45).add(mottle.mul(0.55)), is1));
+      });
 
-    // Carrara marble veins.
-    const marbleVein = clamp(vein.mul(drift.add(0.24)).add(veinSub.mul(0.26)), 0.0, 1.0);
-    col = mix(col, mix(uAccent, uAlt, marbleVein.mul(0.75)), is2);
-    height = mix(height, float(0.5).sub(marbleVein.mul(0.18)), is2);
+      // Carrara marble veins.
+      If(is2.greaterThan(0.001), () => {
+        const drift = vnoise(vec2(p.x.mul(0.37).add(p.y.mul(0.21)), p.y.mul(0.37).sub(p.x.mul(0.21))));
+        const bed = p.x.mul(1.6).add(p.y.mul(1.1)).add(drift.mul(7.2));
+        const vein = pow(abs(sin(bed.add(mottle.mul(2.4)))), 8.0);
+        const veinSub = pow(abs(sin(bed.mul(1.7).sub(fineN.mul(3.8)))), 12.0);
+        const marbleVein = clamp(vein.mul(drift.add(0.24)).add(veinSub.mul(0.26)), 0.0, 1.0);
+        c.assign(mix(c, mix(uAccent, uAlt, marbleVein.mul(0.75)), is2));
+        h.assign(mix(h, float(0.5).sub(marbleVein.mul(0.18)), is2));
+      });
 
-    // Brick running bond with per-brick shade variation & recessed mortar.
-    const brickAvg = mix(uBase, uAccent, 0.35).mul(0.95);
-    const brickFace = mix(mix(uBase, uAccent, brickVar.mul(0.65)).mul(float(0.84).add(fineN.mul(0.28))), brickAvg, float(1.0).sub(midFade));
-    const clay = brickFace.mul(stain.add(1));
-    col = mix(col, mix(clay, mix(clay, uAlt, 0.58), mortar), is3);
-    rough = mix(rough, float(0.95), mortar.mul(is3).mul(midFade));
-    height = mix(height, brickEdge.mul(0.82).add(fineN.mul(0.18)).mul(courseFade), is3);
+      // Brick running bond with per-brick shade variation & recessed mortar.
+      If(is3.greaterThan(0.001), () => {
+        const drift = vnoise(vec2(p.x.mul(0.37).add(p.y.mul(0.21)), p.y.mul(0.37).sub(p.x.mul(0.21))));
+        const bRow = floor(byScale);
+        const course = bxScale.add(fract(bRow.mul(0.5)));
+        const brickVar = h21(vec2(floor(course), bRow));
+        const head = mix(float(0.076), joint(course, 0.076, bxScale, true, max(fwBx, 0.0001)), headFade);
+        const bedJoint = mix(float(0.15), joint(byScale, 0.15, byScale, true, max(fwBy, 0.0001)), courseFade);
+        const brickEdge = head.oneMinus().mul(bedJoint.oneMinus());
+        const mortar = brickEdge.oneMinus();
+        const stain = drift.sub(0.5).mul(0.34);
+        const brickAvg = mix(uBase, uAccent, 0.35).mul(0.95);
+        const brickFace = mix(mix(uBase, uAccent, brickVar.mul(0.65)).mul(float(0.84).add(fineN.mul(0.28))), brickAvg, float(1.0).sub(midFade));
+        const clay = brickFace.mul(stain.add(1));
+        c.assign(mix(c, mix(clay, mix(clay, uAlt, 0.58), mortar), is3));
+        r.assign(mix(r, float(0.95), mortar.mul(is3).mul(midFade)));
+        h.assign(mix(h, brickEdge.mul(0.82).add(fineN.mul(0.18)).mul(courseFade), is3));
+      });
 
-    // Weathered aggregate asphalt.
-    const agg = mix(uBase, select(spec.greaterThan(0.58), uAlt, uAccent), fineFade.mul(0.78));
-    col = mix(col, agg, is4);
-    rough = mix(rough, mix(float(0.76), float(0.94), mottle), is4);
-    height = mix(height, spec.mul(0.6).add(mottle.mul(0.4)), is4);
+      // Weathered aggregate asphalt.
+      If(is4.greaterThan(0.001), () => {
+        const spec = h21(floor(p.mul(24.0)));
+        const agg = mix(uBase, select(spec.greaterThan(0.58), uAlt, uAccent), fineFade.mul(0.78));
+        c.assign(mix(c, agg, is4));
+        r.assign(mix(r, mix(float(0.76), float(0.94), mottle), is4));
+        h.assign(mix(h, spec.mul(0.6).add(mottle.mul(0.4)), is4));
+      });
 
-    // Glazed 200 mm ceramic tiles with recessed matte grout.
-    const glaze = h21(floor(tile)).sub(0.5).mul(0.09).mul(macroFade);
-    const tileFace = mix(uBase, uAccent, mottle.mul(0.22)).mul(stain.mul(0.25).add(glaze).add(1));
-    col = mix(col, mix(tileFace, uAlt, grout), is5);
-    rough = mix(rough, float(0.94), grout.mul(is5).mul(midFade));
-    height = mix(height, tileEdge.mul(0.90).mul(midFade), is5);
+      // Glazed 200 mm ceramic tiles with recessed matte grout.
+      If(is5.greaterThan(0.001), () => {
+        const drift = vnoise(vec2(p.x.mul(0.37).add(p.y.mul(0.21)), p.y.mul(0.37).sub(p.x.mul(0.21))));
+        const stain = drift.sub(0.5).mul(0.34);
+        const gx = mix(float(0.067), joint(tile.x, 0.067, tile.x, true, max(fwTx, 0.0001)), fadeTx);
+        const gy = mix(float(0.067), joint(tile.y, 0.067, tile.y, true, max(fwTy, 0.0001)), fadeTy);
+        const tileEdge = gx.oneMinus().mul(gy.oneMinus());
+        const grout = tileEdge.oneMinus();
+        const glaze = h21(floor(tile)).sub(0.5).mul(0.09).mul(macroFade);
+        const tileFace = mix(uBase, uAccent, mottle.mul(0.22)).mul(stain.mul(0.25).add(glaze).add(1));
+        c.assign(mix(c, mix(tileFace, uAlt, grout), is5));
+        r.assign(mix(r, float(0.94), grout.mul(is5).mul(midFade)));
+        h.assign(mix(h, tileEdge.mul(0.90).mul(midFade), is5));
+      });
+      return ShelfPack(c, r, m, h);
+    })() as N).toVar();
+    col = packed.get('col');
+    rough = packed.get('rough');
+    metal = packed.get('metal');
+    height = packed.get('height');
   } else if (family === 'wood') {
     // Follow the grain through a slow bend and offset the ends on adjacent boards.
     const bend = vnoise(vec2(p.x.mul(0.81).add(p.y.mul(0.08)), p.y.mul(0.26).sub(p.x.mul(0.12))));

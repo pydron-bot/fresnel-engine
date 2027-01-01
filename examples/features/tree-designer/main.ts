@@ -84,7 +84,8 @@ async function grow(years: number) {
   const groups: Stand = [];
   let slice = performance.now();
   const rest = () => {
-    if (performance.now() - slice > 8)
+    const budget = document.getElementById('lab-loader') ? 24 : 16;
+    if (performance.now() - slice > budget)
       return new Promise<void>((resolve) =>
         requestAnimationFrame(() => {
           slice = performance.now();
