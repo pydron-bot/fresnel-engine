@@ -37,6 +37,7 @@ import { ShutterField, riftLanes } from './shutters.ts';
 import { RelayBeacon } from './relayBeacon.ts';
 import { FloodlightShafts } from './floodlights.ts';
 import { createSlagMaterial, createTerrainMaterial, getArmorPbrMaps } from './materials.ts';
+import { isTetherNextEnabled, TetherArenaMaterials, TetherEndFilmCamera, TetherNextEffects } from './nextEngine.ts';
 
 export interface ViewSpec {
   /** 'first': through a frame's eyes. 'chase': behind a frame. 'orbit': slow fly-around (menus). 'free': dev free camera at `pos`. */
@@ -311,6 +312,11 @@ export class Renderer {
   private blur = 0;
   private bayWeather: BayWeatherState | null = null;
   private stormRain: WeatherSystem | null = null;
+  readonly nextEnabled: boolean;
+  private nextMaterials: TetherArenaMaterials | null = null;
+  private nextEffects: TetherNextEffects | null = null;
+  private nextFilmCam: TetherEndFilmCamera | null = null;
+  private nextBaseExposure = 1.0;
   private currentQuality: Quality = 'high';
   private disposed = false;
   private decals: DecalSystem;
@@ -405,6 +411,7 @@ export class Renderer {
       renderer.normalParticles,
       renderer.addParticles,
       renderer.prewarmFX,
+      ...(renderer.nextEffects ? renderer.nextEffects.prewarmObjects : []),
       ...renderer.viewWeapons.map((v) => v.group),
     ];
     for (const team of [0, 1]) {
@@ -439,7 +446,13 @@ export class Renderer {
     this.world = world;
     this.gradeUniforms = gradeUniforms;
     this.mood = mood;
+    this.nextEnabled = isTetherNextEnabled();
     this.currentQuality = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 'low' : pipeline.tier === 'medium' ? 'medium' : 'high';
+    if (this.nextEnabled) {
+      this.nextMaterials = new TetherArenaMaterials(mood, !!world.map.look?.night);
+      this.nextEffects = new TetherNextEffects(scene, pipeline.info.isWebGPU, pipeline.tier);
+      this.nextFilmCam = new TetherEndFilmCamera();
+    }
     this.clustered = new ClusteredLightManager({ zNear: 0.1, zFar: 220, tier: pipeline.tier });
     this.pipeline.attachClusteredLights(this.clustered);
     this.slagMat = createSlagMaterial(this.uTime);
@@ -1396,6 +1409,7 @@ export class Renderer {
     this.decals.clear();
     this.roleFx.clear();
     this.vehicleFx.clear();
+    this.nextEffects?.clear();
     this.clearVehicleLights();
     this.ragdolls.clear();
     const mapChanged = world.map.id !== this.world.map.id || world.map.boxes.length !== this.world.map.boxes.length;
@@ -1429,6 +1443,29 @@ export class Renderer {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
     return /swiftshader|llvmpipe|software/i.test(name);
+  }
+
+  /** Read-only summary of Job 363 `?next=1` systems for diagnostics & proofs. */
+  get nextStatus() {
+    if (!this.nextEnabled) return null;
+    return {
+      enabled: true,
+      materials: this.nextMaterials ? { cached: this.nextMaterials.cachedCount, mood: this.nextMaterials.activeMood } : null,
+      effects: this.nextEffects
+        ? {
+            mode: this.nextEffects.mode,
+            hitTriggers: this.nextEffects.hitTriggers,
+            shieldTriggers: this.nextEffects.shieldTriggers,
+          }
+        : null,
+      filmCam: this.nextFilmCam
+        ? {
+            active: this.nextFilmCam.isActive,
+            rig: this.nextFilmCam.lastRig,
+            exposureGain: this.nextFilmCam.lastExposureGain,
+          }
+        : null,
+    };
   }
 
   /** Graphics quality routed through Fresnel's `GamePipeline` (`low` → `phone`, `medium`, `high`). */
@@ -1507,6 +1544,12 @@ export class Renderer {
     this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
+    this.nextEffects?.dispose();
+    this.nextEffects = null;
+    this.nextMaterials?.dispose();
+    this.nextMaterials = null;
+    this.nextFilmCam?.dispose();
+    this.nextFilmCam = null;
     this.decals.dispose();
     this.floodlights.dispose();
     this.debrisMesh.geometry.dispose();
@@ -1532,6 +1575,12 @@ export class Renderer {
     this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
+    this.nextEffects?.dispose();
+    this.nextEffects = null;
+    this.nextMaterials?.dispose();
+    this.nextMaterials = null;
+    this.nextFilmCam?.dispose();
+    this.nextFilmCam = null;
     this.letGoOfTextures();
     this.decals.dispose();
     this.floodlights.dispose();
@@ -1583,6 +1632,8 @@ export class Renderer {
     this.sky.sun.shadow.normalBias = this.world.map.terrain ? 0.095 : 0.045;
     this.sky.sun.shadow.bias = this.world.map.terrain ? -0.00065 : -0.00045;
     this.gradeUniforms.apply(night ? (this.mood === 'storm' ? NIGHT_STORM_GRADE : NIGHT_GRADE) : MOOD_GRADE[this.mood]);
+    this.nextBaseExposure = this.gradeUniforms.u0.value.x;
+    this.nextMaterials?.setEnvironment(this.mood, night);
     if (this.skyline) {
       this.skyline.group.removeFromParent();
       this.skyline.dispose();
@@ -1672,6 +1723,9 @@ export class Renderer {
         clustered: this.clustered,
         skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b),
         teamOf: (t) => this.endTeam(t),
+        overrideMaterial: this.nextMaterials
+          ? (k, surf) => this.nextMaterials!.overrideForKit(k, surf, this.clustered, this.pipeline.tier === 'phone')
+          : undefined,
       });
       dressed.traverse((c) => {
         // Trim geometry and every kit texture are shared: don't let buildLevel dispose them.
@@ -1686,22 +1740,24 @@ export class Renderer {
         return m;
       };
       const concTex = concrete();
-      const conc = stdNode({ map: concTex, roughness: 0.92, metalness: 0.05 });
-      const wallMat = stdNode({ map: steelPanels('#4a4e54', 3), roughness: 0.7, metalness: 0.55 });
-      const towerMat = stdNode({ map: steelPanels('#5a5650', 4), roughness: 0.7, metalness: 0.5 });
+      const phone = this.pipeline.tier === 'phone';
+      const nm = this.nextMaterials;
+      const conc = nm ? nm.fallbackMaterial('conc', 'concrete', null, this.clustered, phone) : stdNode({ map: concTex, roughness: 0.92, metalness: 0.05 });
+      const wallMat = nm ? nm.fallbackMaterial('wall', 'brushed_aluminum', 0x4a4e54, this.clustered, phone) : stdNode({ map: steelPanels('#4a4e54', 3), roughness: 0.7, metalness: 0.55 });
+      const towerMat = nm ? nm.fallbackMaterial('tower', 'painted_chipped', 0x5a5650, this.clustered, phone) : stdNode({ map: steelPanels('#5a5650', 4), roughness: 0.7, metalness: 0.5 });
       const teamSteel = [
-        stdNode({ map: steelPanels('#2c4670', 5), roughness: 0.65, metalness: 0.5 }),
-        stdNode({ map: steelPanels('#9c9a94', 6), roughness: 0.65, metalness: 0.45 }),
+        nm ? nm.fallbackMaterial('team0', 'painted_chipped', 0x2c4670, this.clustered, phone) : stdNode({ map: steelPanels('#2c4670', 5), roughness: 0.65, metalness: 0.5 }),
+        nm ? nm.fallbackMaterial('team1', 'painted_chipped', 0x9c9a94, this.clustered, phone) : stdNode({ map: steelPanels('#9c9a94', 6), roughness: 0.65, metalness: 0.45 }),
       ];
       const haz = stdNode({ map: hazard(), roughness: 0.7, metalness: 0.2 });
-      const grate = stdNode({ map: grating(), roughness: 0.6, metalness: 0.7 });
+      const grate = nm ? nm.fallbackMaterial('grate', 'rust', 0x62666b, this.clustered, phone) : stdNode({ map: grating(), roughness: 0.6, metalness: 0.7 });
       const crates = ['#9c4a24', '#2f6b6b', '#a8861e', '#5b6b2a'].map(
-        (c, i) => stdNode({ map: container(c, 9 + i), roughness: 0.75, metalness: 0.35 }),
+        (c, i) => nm ? nm.fallbackMaterial(`crate${i}`, 'painted_chipped', parseInt(c.slice(1), 16), this.clustered, phone) : stdNode({ map: container(c, 9 + i), roughness: 0.75, metalness: 0.35 }),
       );
-      const pillarMat = stdNode({ map: steelPanels('#3a3d42', 8), roughness: 0.6, metalness: 0.7 });
-      const haulerMat = stdNode({ map: steelPanels('#7a4e26', 12), roughness: 0.8, metalness: 0.4 });
+      const pillarMat = nm ? nm.fallbackMaterial('pillar', 'brushed_aluminum', 0x3a3d42, this.clustered, phone) : stdNode({ map: steelPanels('#3a3d42', 8), roughness: 0.6, metalness: 0.7 });
+      const haulerMat = nm ? nm.fallbackMaterial('hauler', 'rust', 0x7a4e26, this.clustered, phone) : stdNode({ map: steelPanels('#7a4e26', 12), roughness: 0.8, metalness: 0.4 });
       const oreMat = stdNode({ map: concTex, color: 0x5a4c40, roughness: 1, metalness: 0 });
-      const tankMat = stdNode({ map: steelPanels('#6c7074', 13), roughness: 0.55, metalness: 0.65 });
+      const tankMat = nm ? nm.fallbackMaterial('tank', 'brushed_aluminum', 0x6c7074, this.clustered, phone) : stdNode({ map: steelPanels('#6c7074', 13), roughness: 0.55, metalness: 0.65 });
       const rockMat = stdNode({ map: concTex, color: 0x7a6656, roughness: 1, metalness: 0 });
       let crateI = 0;
       // Static boxes are merged into one mesh per material (a few draw calls instead of hundreds).
@@ -2621,9 +2677,11 @@ export class Renderer {
             const c = w.center(v);
             const hitPos = new THREE.Vector3(c.x, c.y + (e.head ? 0.7 : 0), c.z);
             this.burst(hitPos, e.head ? 8 : 3, e.head ? 0xffffff : 0xffb050, 4, 0.25, 0.1, 10);
+            this.nextEffects?.triggerHit(hitPos, e.head ? 0.56 : 0.44);
             if (e.broke) {
               // Armor-break / shield-pop shard burst.
               this.burst(hitPos, e.broke === 'shield' ? 16 : 12, e.broke === 'shield' ? 0x66e8ff : 0xffb648, 8.5, 0.38, 0.12, 9);
+              if (e.broke === 'shield') this.nextEffects?.triggerShield(hitPos, 0.50);
             }
           } else {
             const source = w.players[e.attacker];
@@ -2787,6 +2845,7 @@ export class Renderer {
       f.blade.visible = p.weapon === W.Blade;
       f.shield.visible = p.shield > 0;
       const prevSh = this.prevShield[p.id] ?? p.shield;
+      const shHitBefore = f.shieldU ? f.shieldU.hit.value : 0;
       if (f.shieldU) {
         f.shieldU.time.value = this.time;
         f.shieldU.charge.value = Math.max(0.05, Math.min(1, p.shield / 100));
@@ -2794,6 +2853,9 @@ export class Renderer {
         else f.shieldU.hit.value = Math.max(0, f.shieldU.hit.value - dt * 3.0);
       } else if (f.shield.visible) {
         (f.shield.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(this.time * 6) + p.shield / 900;
+      }
+      if (this.nextEffects && p.shield < prevSh - 0.5 && shHitBefore < 0.1) {
+        this.nextEffects.triggerShield(tmpP1.set(f.root.position.x, f.root.position.y + 1.0, f.root.position.z), 0.36);
       }
       this.prevShield[p.id] = p.shield;
       f.flash = Math.max(0, f.flash - dt * 6);
@@ -2934,8 +2996,15 @@ export class Renderer {
 
     // Camera.
     const cam = this.camera;
-    const myRide = me && me.alive && me.vehicle >= 0 ? w.vehicleById(me.vehicle) : null;
-    if (me && myRide) {
+    const filmShot = this.nextFilmCam
+      ? this.nextFilmCam.apply(cam, w, dt, this.nextBaseExposure, (v) => {
+          this.gradeUniforms.setExposure(v);
+        })
+      : null;
+    const myRide = !filmShot && me && me.alive && me.vehicle >= 0 ? w.vehicleById(me.vehicle) : null;
+    if (filmShot) {
+      // Match-end film camera takes over smoothly when `?next=1` and `world.over`.
+    } else if (me && myRide) {
       // Riding: a chase camera behind and above, aimed where you look (that's where it steers).
       // On a Bastion's gun: just over the turret, looking down the gun line (the crosshair is the aim).
       const q = this.vehicleFx.pose(myRide, alpha);
@@ -3062,8 +3131,8 @@ export class Renderer {
     // centre magnifies by exactly `zoom`), and slow the look speed to match.
     const zoom = me && me.alive ? adsZoom(me) : 1;
     this.aimScale = 1 / zoom;
-    const baseFov = this.fov * (1 - 0.4 * this.killZoom * this.killZoom) + punchFov;
-    const fov = zoom === 1 ? baseFov : (2 * Math.atan(Math.tan((baseFov * Math.PI) / 360) / zoom) * 180) / Math.PI;
+    const baseFov = filmShot ? filmShot.fovDeg : this.fov * (1 - 0.4 * this.killZoom * this.killZoom) + punchFov;
+    const fov = filmShot || zoom === 1 ? baseFov : (2 * Math.atan(Math.tan((baseFov * Math.PI) / 360) / zoom) * 180) / Math.PI;
     if (cam.fov !== fov) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -3491,6 +3560,7 @@ export class Renderer {
     this.decals.update(dt);
     this.sparks.update(dt);
     this.waves.update(dt);
+    this.nextEffects?.update(this.pipeline.renderer, dt);
     // Rising molten ember sparks over slag pits (Smelter Nine).
     if (this.slagPits.length > 0 && this.pipeline.tier !== 'phone') {
       const spawnChance = Math.min(0.95, dt * 18);
