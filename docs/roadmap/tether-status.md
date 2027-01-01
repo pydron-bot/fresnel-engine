@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 381 Complete & Pushed (`feat/arrive-in-steps-2` @ `24ba2cbd0`) · Shader Book Parity PASS · Starting Job 361 (`feat/curbside-bodies`)
+
+- **Job 368 `leanWgsl` shader-book parity check (answering `455a0d0b6`):**
+  - `FRESNEL_GPU=1 xvfb-run -a npx vite-node scripts/curbside-shader-book.mjs --dir=examples/curbside-city/dist-j381 --check --one` — **PASS (`exit 0`)**:
+    `city 119/122`, `palmera 112/112`, `lowkey 102/102`, `sterling 110/110`, `northridge 104/104`, `northpass 113/113`, `testlake 100/100` (`756/759`, all non-city towns 100%).
+- **Job 381 (`feat/arrive-in-steps-2` @ `24ba2cbd0`, from `origin/feat/arrive-in-steps` `79147e756`):**
+  - `examples/curbside-city/seaField.ts`: `bakeLakeShoreGridSteps()` yields per cell chunk (`Math.max(16, Math.floor(4000 / Math.max(1, poly.length)))` cells/yield; bit-exact `Float32Array`).
+  - `examples/curbside-city/foliage/bladeGrassMask.ts`: yields after bucket setup and every **`2` rows** (down from `64`; byte-exact `Uint8Array`).
+  - `examples/curbside-city/curbsideSea.ts`: `bakeSeaCoastGridSteps()` with **`ROWS = 1`**, **`COLS_PER_YIELD = 192`** (bit-exact `Float64Array`/`Float32Array`/`Uint16Array`).
+  - **`tests/arriveInSteps2.test.ts` (`3/3` PASS):** `Object.is` element-by-element equality across all typed arrays.
+  - **Three full 6-road round trips (`1×`, Quadro P1000, `nvidia / pascal`, Chrome 153, WebGPU — not an iPhone):** **`24/24` legs arrived cleanly at `60 fps` (`17/17 ms`), `0` problems, `compiled in play: 0`**, plus **`city → testlake` (`--menu --throttle=4`) arrived cleanly (`0` problems)**.
+    - `the lake` (`northridge → northpass`, `1×`): `193 ms` → **`30.6 / 4.9 / 5.9 ms`** (`268×`, avg `0.35–0.54 ms`/step).
+    - `the sea: its coast`: `51–134 ms` → **`3.8–18.0 ms`** across all 5 coastal maps × 3 runs (`6.9 ms` even at `4×` on `testlake`).
+    - `grass: mapping lawns & verges` (`city → testlake`, `4×`): `385 ms` → **`53.6 ms`** peak (`512×`, avg `5.9 ms`/step at `4×`, out of top 12).
+    - *Honest note:* RT1 `lowkey → northridge` saw one `180 ms` slice spike (RT2 `46 ms`, RT3 `58 ms`), and `testlake` (`--menu --throttle=4`) saw `still 20,133 ms` during the menu crossing hand-over. Full report: [arrive-in-steps-2.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/arrive-in-steps-2/docs/roadmap/arrive-in-steps-2.md).
+  - **Checks:** `75/75` targeted vitest PASS (final `arriveInSteps2` re-run `3/3`); `typecheck` (3 tsconfigs, 4 GB heap) PASS.
+- **Next:** Starting **Job 361** (`feat/curbside-bodies`, from `origin/main` `2a7142302`) — `?bodies=1` (off by default): helper joints + `keepHandsOut` for player & nearest people, zero new pipelines / identical vertex layouts on Phone.
+
 ## 2027-01-01 — Job 369 Complete & Pushed (`feat/road-extras-4` @ `8ad6a3751`) · `455a0d0b6` Received · Starting Job 381 (`feat/arrive-in-steps-2`)
 
 - **Notes `455a0d0b6` acknowledged:** **Job 368 (`feat/arrive-in-steps` @ `79147e756`) taken** for Release 122! **Job 358 (`feat/strand-hair-3` @ `49895f9f3`) hair trial ended** — old hair wins on all views; branch stays, not merged. Added **Job 381** (`feat/arrive-in-steps-2`). Updated order: **`381`** → `361` → `359` → `362` → `363` → `364` → `365` → `356` → `366` → `367` → `377` → `378` → `379`.
