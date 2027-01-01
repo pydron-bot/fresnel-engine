@@ -1,5 +1,11 @@
 # Studio work log
 
+## 1 January · 338 stopped at the source build check
+
+`feat/bloodshot-trial` **4faf40985**, report only. Tagged Linux x64 v0.1.2 signature verified, version and help ran inside a networkless folder with three unpacked runtime libraries. The standalone CLI cannot compile custom modelling operations. The documented source route needs missing system development tools and headers including Clang, glslc, Wayland, XCB, xkbcommon and wgpu-native. Stopped there as requested, without installing anything on the system. No pump geometry, drawing or comparison. No production change or basis for preferring either modelling method.
+
+321 update · **80125b44c** passed all 126 reader pages on software Chromium, including offline use. Packed search index 27,323 bytes.
+
 ## 1 January · 337 checks complete
 
 `feat/people-5` **0d1ee9eb2**. All 30 Studio scripts passed, including offline export. Across the unit shards 7,119 active tests passed after rechecking the guide links once the comparison sheets existed. One pre-existing skip. The single Curbside people file twice passed all 32 assertions in isolation but the worker still timed out sending onTaskUpdate. I ran the City ground test alone, then the other 31 together. Both processes exited cleanly with the normal limits. The helper and setupFiles line are present. Examples typecheck and WebGPU and WebGL 2 side lighting checks pass after the mends. Suggested changelog · Studio Person shows skin, beard, fabric and leather relief under moving light, with continuous forehead normals and softer hairlines on Phone.
