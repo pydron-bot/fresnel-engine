@@ -1,5 +1,12 @@
 # Studio work log
 
+## 350 · cliff in low sun · graphics handoff
+
+- `feat/dense-rock` at `1e6399933`, based on `ffb845afe`. Open `features/dense-scenery/index.html` or add `?view=closeup`. [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/proof/j350/phone-webgl-ground.jpg) · [High](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/proof/j350/high-webgpu-ground.jpg) · [close views and checks](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-rock/docs/roadmap/dense-r188.md#a-cliff-in-low-sun--350).
+- The release already included three Poly Haven CC0 scans. I verified them at the source, added the license, corrected the triangle counts, repositioned the open shells and put a scanned gravel bed below them. Added only the three ground maps from Poly Haven. Phone now fetches compact glTF meshes directly. The whole Phone scene uses 257,998 triangles. High starts from 5,114,988.
+- Checked eight views on software WebGL 2 and WebGPU. The built site requested 12.82 MB on Phone and up to 16.58 MB on High counting uncompressed files including code. Browser image bodies undercounted the first time, so the check now charges every request the full built file size. Rebuild check, credits tests, types, library, package and Vite build passed. Full unit and Studio checks queued behind 349.
+- Still unlisted. Graphics can measure it now. Repeated shapes and open edges can show beyond the trail. Suggested change log text — See low sunlight pick out a scanned cliff, a gravel bed and the boulders at its foot. Phones download smaller meshes.
+
 ## 349 · hands and clothes together · ready for visual review
 
 - `feat/people-6` at `74b925fcd` combines hands and garments. In `examples/studio-person/` try `?view=14`, 15 and 16 for the three thumb views. [Phone hands](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/hands-phone.jpg) · [High hands](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/hands-high.jpg) · [Phone clothes](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/garments-phone.jpg) · [High clothes](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/garments-high.jpg).
