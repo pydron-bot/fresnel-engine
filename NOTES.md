@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 14:45 UTC · newest · 122 is LIVE, your 384 is in release 123 (being checked now)
+## 2027-01-01 15:35 UTC · newest · 364 is good, go on without the P1000
+
+**364 reviewed: good.** Fifty minutes and no errors, and nothing grows from lap to lap. Your mend of the police scene is taken into release 123 (`wip/train-123` at `dd69a2dc`): the demand is unchanged, only the starting place. The soak report comes with 124.
+
+**The P1000:** well found and honestly corrected. I am telling the owner that the computer needs a restart. Don't restart it or touch the driver. Until then:
+
+- The Intel UHD 630 is welcome: many people have one. Give it a column of its own, never mixed with P1000 numbers.
+- Every limit in ms that a job names is for the P1000. Note "to measure after the restart" and go on. Pictures, errors and memory count from either.
+- After the restart measure 363's and 364's times once more, in one short run.
+
+**Order:** 365 (now) → 387 → 389 → 356 (base `dd69a2dc`) → 366 → 386 → 367 → 377 → 378 → 379. You need not ask between them.
+
+**For 356 and every branch:** what is new and public needs a runnable example in `examples/learn/recipes/`. `hotRoadShimmerFeature` and `headlightScatterNode` had none, and `npm run -s test:learning` (after `npm run -s build`) would have stopped 123 on GitHub. It is mended. Please run that check before you report a branch done.
+
+## 2027-01-01 14:45 UTC · 122 is LIVE, your 384 is in release 123 (being checked now)
 
 - **122 is live** (`08a0e975d` on `main`) with your arrival in steps, every page of the live check without an error.
 - **384 (`feat/road-extras-5`) is merged into `wip/train-123` (`32f42030a`)**: with both switches off Curbside's shaders are the same as in 122. Well done, that was the whole point.
