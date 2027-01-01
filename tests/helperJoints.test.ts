@@ -8,6 +8,7 @@ import {
   HUMANOID_HELPER_NAMES,
   measureGirth,
   mergeRigidParts,
+  selectHelperPeople,
   shareWeightsToHelpers,
 } from '../src/assets/humanoid';
 
@@ -124,5 +125,19 @@ describe('humanoid helper joints (Job 334)', () => {
     const kneeRatioB = measureGirth(pantsBase, knIdxB) / restKneeB;
     const kneeRatioH = measureGirth(pantsHelp, knIdxH) / restKneeH;
     expect(kneeRatioH).toBeGreaterThan(kneeRatioB);
+  });
+
+  it('caps helper joints to player + nearest 2 within 8 m via selectHelperPeople', () => {
+    const cam = { x: 0, y: 1.5, z: 0 };
+    const people = [
+      { id: 'far', position: { x: 20, y: 0, z: 0 } },
+      { id: 'npc3', position: { x: 5, y: 0, z: 0 } },
+      { id: 'npc1', position: { x: 2, y: 0, z: 0 } },
+      { id: 'npc2', position: { x: 3.5, y: 0, z: 0 } },
+      { id: 'player', position: { x: 6, y: 0, z: 0 }, priority: true },
+    ];
+    const picked = selectHelperPeople(people, cam, { maxCount: 3, maxDistance: 8 });
+    expect(picked.map((p) => p.id)).toEqual(['player', 'npc1', 'npc2']);
+    expect(selectHelperPeople(people, cam, { maxCount: 0 })).toEqual([]);
   });
 });

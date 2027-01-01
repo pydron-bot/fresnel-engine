@@ -155,13 +155,18 @@ export function attachHumanoidHelpers(
     const girth = 1 + (isArm ? 0.16 : 0.18) * k;
     bulge.scale.set(girth, 1, girth);
 
-    // 4. Shoulder / hip halfway follow (preserves deltoid & glute/hip volume on high raises & seated pose).
+    // 4. Hip halfway follow (keeps seated hip smooth). Shoulder helper stays identity so raised-arm seam never pinches.
     const joint = bones[`${isArm ? 'shoulderHelper' : 'hipHelper'}${side}` as HumanoidHelperName];
-    qTmp.copy(ID).slerp(upper.quaternion, isArm ? 0.52 : 0.45);
-    joint.quaternion.copy(qTmp);
-    const jBend = clamp01(bendAngle(upper.quaternion) / ((140 * Math.PI) / 180));
-    const jScale = 1 + (isArm ? 0.24 : 0.14) * jBend;
-    joint.scale.set(jScale, 1, jScale);
+    if (isArm) {
+      joint.quaternion.copy(ID);
+      joint.scale.set(1, 1, 1);
+    } else {
+      qTmp.copy(ID).slerp(upper.quaternion, 0.45);
+      joint.quaternion.copy(qTmp);
+      const jBend = clamp01(bendAngle(upper.quaternion) / ((140 * Math.PI) / 180));
+      const jScale = 1 + 0.14 * jBend;
+      joint.scale.set(jScale, 1, jScale);
+    }
   };
 
   const update = (): void => {
@@ -359,8 +364,9 @@ export function shareWeightsToHelpers(
         continue;
       }
 
-      // Upper arm / thigh: shoulder/hip halfway follow at t near 0, twist progression across bone, bulge near joint t -> 1.
-      const pb = limb.isUpper ? (1 - smoothstep(0.0, 0.42, t)) * 0.50 : 0;
+      // Upper arm leaves shoulder vertices on the main bone (avoiding armpit seam pinch when raised 172°).
+      // Thigh blends smoothly onto hipHelper near t=0 and kneeBulge near t=1.
+      const pb = limb.boneName.startsWith('thigh') ? (1 - smoothstep(0.0, 0.42, t)) * 0.50 : 0;
       const db = smoothstep(limb.distStart, 1.0, t) * 0.52;
       const rem = w * Math.max(0, 1 - pb - db);
       addW(limb.proxHelper, w * pb);
@@ -420,4 +426,42 @@ export function measureGirth(mesh: THREE.SkinnedMesh, vertexIndices: readonly nu
   let sumR = 0;
   for (const p of pts) sumR += Math.hypot(p.x - cx.x, p.y - cx.y, p.z - cx.z);
   return sumR / n;
+}
+
+export interface HelperDistanceCandidate {
+  readonly id: string | number;
+  readonly position: THREE.Vector3Like;
+  /** True for the player character (always prioritized when within budget). */
+  readonly priority?: boolean;
+}
+
+export interface HelperBudgetOptions {
+  /** Maximum characters receiving helper joints simultaneously (default: 3 — player + nearest 2). */
+  maxCount?: number;
+  /** Maximum camera distance in metres beyond which characters use the plain rig (default: 8 m). */
+  maxDistance?: number;
+}
+
+/**
+ * Pick at most `maxCount` (default 3) characters within `maxDistance` (default 8 m) of the camera for helper joints,
+ * so crowds stay on the plain rig.
+ */
+export function selectHelperPeople<T extends HelperDistanceCandidate>(
+  people: readonly T[],
+  cameraPos: THREE.Vector3Like,
+  options: HelperBudgetOptions = {},
+): T[] {
+  const maxCount = Math.max(0, options.maxCount ?? 3);
+  const maxDistSq = (options.maxDistance ?? 8) ** 2;
+  if (maxCount === 0) return [];
+  const near: { item: T; dSq: number; pri: number }[] = [];
+  for (const p of people) {
+    const dx = p.position.x - cameraPos.x;
+    const dy = p.position.y - cameraPos.y;
+    const dz = p.position.z - cameraPos.z;
+    const dSq = dx * dx + dy * dy + dz * dz;
+    if (dSq <= maxDistSq) near.push({ item: p, dSq, pri: p.priority ? 0 : 1 });
+  }
+  near.sort((a, b) => a.pri - b.pri || a.dSq - b.dSq);
+  return near.slice(0, maxCount).map((x) => x.item);
 }
