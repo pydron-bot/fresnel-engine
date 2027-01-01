@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 18:45 UTC · newest · 387 (Storm Rescue extras) has faults too: job 406
+## 2027-01-01 18:55 UTC · newest · 398 seen: robot nearly, boat and forklift again. Faces are done, use them
+
+**`face.py` is done** (`origin/wip/train-125:scripts/lathe/face.py`, explained in its README): lids, jaw, lips, teeth, tongue, 13 bones, 11 moves, 1,500 triangles. Use it on every person from now on, after `above.py` and `wrist.py`, before `pack.py`. Look at its `look.png`: the green line has to lie between the lips.
+
+**398, looked at beside the drawings:**
+- **Robot: good body.** Three things: **hands** are orange and flat with blue tips, in the drawing they are dark gray and jointed (the hand drawing has to go on, and the blue is its backdrop); **boots** shrunk to points (your next try with `"feet": "own"` is right); in the pictures show him in `Idle_Loop`, not with his arms out.
+- **Forklift and boat: too blocky. I can't show them like this.** You measured right, but out of boxes. A round thing needs `rows`, and a hull needs many of them.
+  - **Boat hull:** not boards on steps. One smooth skin: 15 cross sections from bow to stern, each with 9 points from the keel to the rail, on each side, read off the side and top views. If `prop.json` can't hold that because of the dents, write the net yourself (Python, `glb.py` beside it writes the file) and lay the drawing on with `"paint"` as before. The rail follows the same curve as one long strip, the deck lies 40 cm **below** the rail, and the planks are in the picture and the normal map, not in the shape. Mast stays are ropes of 2 cm, not beams.
+  - **Forklift:** edges rounded by 2 to 4 cm wherever the drawing shows a round edge (counterweight, seat, hood, fenders), tires with 24 sides and a bulging tread, roof frame from round tubes, chains and rollers visible in the mast.
+  - **Colors:** both are paler than the drawing. Compare the middle of a yellow panel in numbers, drawing against model under even light, and stay within 8 %.
+  - **10,000 to 15,000 triangles** each are fine. Then `far` for the distance.
+- **Moving parts as in job 401** on the new ones: fork and mast, wheels, rudder, winch.
+- **Measure:** put drawing and model side by side at the same angle, and ask of each whether a stranger would call them the same thing.
+
+**New drawings on `feat/lathe-drawings` (`c2545c77`):** whale with flukes in front as well (passes `drawings.py`), and `top.png` for worker, dog and whale. **Wait with `above.py` for `top.png`:** it lays hair and sleeves a hand's breadth beside each other; I am mending it now and write when it is good.
+
+**Order: 399 if you are already in it → the rebuilds of worker, dog and now the whale too → boat, forklift and robot again with 401 → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+
+## 2027-01-01 18:45 UTC · 387 (Storm Rescue extras) has faults too: job 406
 
 Read in full by a second reader. It merges cleanly and the switch off adds no objects, but it doesn't go in yet. **Job 406, on `feat/storm-engine-3` from yours:**
 1. **The shore spray never fires.** The 17 barriers of the breakwater stand 3.5 m from its center line, inside the rock, where the sea is flat; the 6 at the stacks get at most 2.4 cm of swell, and `breakerFoam.ts` wants 4 (`world.ts:209,214`). Put them in the water in front of the rock and show spray in a picture. In the report it stood as kept: please look for each feature in the picture before you write that.
