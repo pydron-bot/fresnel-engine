@@ -1,5 +1,13 @@
 # Studio work log
 
+## 396 · whale revision and three overhead views · feat/lathe-drawings · c2545c776
+
+[Current whale and twin](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings/docs/lathe/humpback/README.md). Front and rear flukes now extend to both sides at matching height. Cleared the stray magenta marks on the rear. The train 125 drawings.py folder check went from three errors to zero. Inspected seven cautions about body height and shallow oblique views. Fine fluke tips still warrant a check on the carved mesh. The folder check excludes normals by design. Checked the pair visually. 63460c425 adds top.png with the front facing down for all three, including the worker without a hat.
+
+## 393 · [ten picture pairs](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-hour/docs/roadmap/studio-proof/first-ten/README.md) · edc99214c
+
+Phone and desktop repeated the whole visit, picked up gold after a reload and picked it up again in offline HTML (5,059,464 and 5,059,468 bytes). The normal tests are still running. The first portability run was terminated and passed on repeat. A separate site build was terminated during Vite transform, after typecheck and package checks passed. Will repeat without the other heavy checks.
+
 ## 393 · first fixes pushed · feat/studio-first-hour · e071d5f59
 
 [Ten first-visit problems with pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-hour/docs/roadmap/studio-proof/first-ten/README.md). New projects, open ground, placement, guard patrols and publishing have clearer actions. A saved scene can now mark an object as gold and derive its pickup from that choice. Listen previews a sound point. The 390 × 844 repeat placed the cottage and three pines, drew a patrol, previewed a chime, reloaded, collected gold in Play and downloaded HTML. Moved the pickup readout lower after inspecting that run. Typecheck, 68 focused tests, build, package and Studio build passed. Offline playback, desktop repeat, picture pairs, full suite and browser regression checks in progress.
