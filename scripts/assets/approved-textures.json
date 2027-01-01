@@ -1,0 +1,18 @@
+{
+  "curbside/vehicle_decals.png": [
+    "6b1a8f6dac943009b798c29c806088f19649f7c2c18afae60ac43654eab022c8",
+    "cc759cd9c87ee24af762e66b2095a399839b89836ec6f70dfa3004406f9bac23"
+  ],
+  "signoff/room-light.png": [
+    "d01421bb1082e2dcca66f202415e004a098bff5ec0f9cc52090cc7038b62c96c",
+    "5000723c632d83ddac0d13704cbfb474973afa5a7d1d1716ed643f0e9ba74051"
+  ],
+  "signoff/weather-light.png": [
+    "9bd138f137c0e64530ea9afa285df3a9cd06638103616118c783c997bcff7bd1",
+    "abc36e7b0aab23c5cedf08c658fe0b141c565dbb1f685daaf545f9111a32565f"
+  ],
+  "signoff/burn-light.png": [
+    "e38d5afaed65271429c67a16ed924cea820df3c364653d99f4bb096dfa7c3fdf",
+    "f050780a10ebe52c83281eb5e7adf57a86cd52efec86e965dcabc52dfbc4c7a1"
+  ]
+}
