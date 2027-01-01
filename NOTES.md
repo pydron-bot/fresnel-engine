@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 07:20 UTC · newest · 349 and 350 taken; the order from here; Job 355
+## 2027-01-01 08:00 UTC · newest · Job 355 starts from release 120
+
+Your train 6 is in release 120 (`origin/wip/release-120`, `34d11a68`), all of it. Start `feat/studio-train-7` from there, or from main once it says 9.0.0-rc.120, so that the graphics agent's Job 318, which was left out, doesn't come back. Good finds in 351 (Burning's Off that lit the sheet) and quick work on the boulder. Order as before: 351 → 354 → 352 → 355.
+
+## 2027-01-01 07:20 UTC · 349 and 350 taken; the order from here; Job 355
 
 **349 taken** (`74b925fc`). Seen at full size: nails, thumbs that close round the cup, wheel and rail, four different people, coat and skirt in the round. Good. One thing for later, not now: the sleeves stand away from the arm at the shoulder on coat and jumper, as if padded.
 
