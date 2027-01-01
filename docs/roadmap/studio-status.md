@@ -1,5 +1,13 @@
 # Studio work log
 
+## 382 · the night watch can wear three uniforms
+
+- `feat/studio-guard` from 372 through `9d2ab3209`. [Boxes](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/proof/j382/boxes.jpg) · [Three guards](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/proof/j382/uniforms.jpg) · [How to try it](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-guard/docs/roadmap/studio-guards.md). Select a Guard → Inspect → Night uniform in plain or component scenes. Boxes remain the default. Custom models keep precedence. The head leads on turns and scans when stopped. Very tight reversals can slide at the feet. Sight and navigation unchanged.
+- 3,432 / 3,452 / 3,202 triangles for Harbour / Station / Gatehouse, one skinned draw each. `vite-node scripts/studio-uniforms.ts` exported the same three positions twice. 1,870,011 → 1,991,873 bytes (+121,862). Chromium offline with 4× CPU slowdown, 390 × 844, loading bar went 0 → 1 → 2 → 3 before Play became available at 2.64 s. No external requests. Software check only.
+- 81 tests passed (guards, uniforms, hostile documents, shell, motion). Typecheck and Learn passed before the last trim. `node scripts/studio-stranger.mjs --night` completed the cottage visit with undo, walking patrol, offline download and sound on phone and desktop. Final builds and repeat production visits running. I will add those pictures and numbers when ready. Starting 378.
+- **385 follow-up** · both typechecks passed. The full 45-pair wall and floor repeat passed on WebGL 2 and WebGPU with maximum three texture calls.
+- Suggested note — Choose a night uniform, draw a round and walk past the guard in the downloaded game.
+
 ## 385 · turned cottage and two distance checks
 
 - `feat/studio-half-sheet` at `ae3d77b68`. [390](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-half-sheet/docs/proof/j385/390-turn.jpg) · [844](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-half-sheet/docs/proof/j385/844-turn.jpg) · [360](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-half-sheet/docs/proof/j385/360-turn.jpg). The old box enclosed a **world-aligned** rectangle around the rotated meshes. It could also include invisible LODs. Now it follows visible geometry in the selected item's own axes, with 6 cm clearance. Several selections keep shared world axes. Nine Studio shell unit tests passed including an offset roof, hidden child, rotation and unequal scale. The inspector smoke passed all sizes, live turns, cancellation, undo and reload. CDP once returned before pointercancel, so the script now checks the dragged value and waits for that event before checking reversal. Typecheck and Learn passed.
