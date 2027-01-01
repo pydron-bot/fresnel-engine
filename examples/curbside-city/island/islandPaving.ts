@@ -29,6 +29,7 @@ import {
   puddleOverlayNode,
   type PuddleUniforms,
 } from '../../../src/index';
+import { hotRoadShimmerNode } from '../../../src/webgpu/materials/roadExtras';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import { applyReactGroundToRoadSnow } from './reactGroundHook';
 import {
@@ -1318,6 +1319,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     return c;
   };
 
+  const shimmerOn = wantRoads && islandEnv.roadShimmerOn.value > 0.5;
   const paving = Fn(() => {
     if (wantCityStreet) pSheen.assign(0);
     if (opts.city || wantRoads) pGlow.assign(vec3(0));
@@ -1786,6 +1788,29 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
       });
       // pFog: the valley's dawn fog.
       out.assign(mix(out, ubMistColour(), ubMist(w, float(0), 0.9).mul(0.55)));
+    }
+    if (shimmerOn) {
+      const cloudShade = ubCloudShade(w).toVar();
+      const isAsphalt = opts.country
+        ? kind.lessThan(1.5).and(step(floor(floor(aRoad.w.add(0.5)).div(ROAD_STYLE)), float(1.5)).greaterThan(0.5))
+        : kind.lessThan(1.5);
+      const shimmer = hotRoadShimmerNode(
+        positionWorld,
+        cameraPosition,
+        {
+          uHeat: islandEnv.roadHeat.mul(snowFree),
+          uTime: worldLight.time,
+          uSkyHorizon: worldLight.skyTint,
+          uReflPos: islandEnv.miragePos,
+          uReflCol: islandEnv.mirageCol,
+        },
+        { normalY: normalWorld.y, strength: 0.96 },
+      );
+      If(isAsphalt.and(shimmer.amount.greaterThan(0.001)), () => {
+        out.assign(mix(out, shimmer.color, shimmer.amount.mul(0.94)));
+        pGlow.addAssign(shimmer.color.mul(shimmer.amount.mul(0.18)));
+      });
+      return vec4(out.mul(cloudShade), 1);
     }
     return vec4(out.mul(ubCloudShade(w)), 1);
   });

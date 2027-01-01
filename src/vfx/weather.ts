@@ -11,6 +11,12 @@ import { abs, attribute, cameraPosition, clamp, cross, exp, float, Fn, length, m
 import { SeededRandom } from '../core/random';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
+import {
+  createHeadlightScatterUniforms,
+  headlightScatterNode,
+  type HeadlightScatterCone,
+  type HeadlightScatterUniforms,
+} from '../webgpu/materials/roadExtras';
 
 export type WeatherMode = 'clear' | 'rain' | 'storm' | 'snow';
 
@@ -42,6 +48,14 @@ export interface WeatherViewOptions {
 export interface WeatherOptions {
   /** 'classic' (default) or 'fine': many shorter, thinner streaks of varied brightness, for rain seen from eye height. */
   rainStyle?: 'classic' | 'fine';
+  /**
+   * Optional number of car headlight cones (`1..4`, typically `2`) that illuminate rain streaks directly in the rain
+   * shader (same wind slant, length, speed, and material — zero new draws). Omit or `0` (default) to keep the shader
+   * and pipeline layout unchanged.
+   */
+  headlightCones?: number;
+  /** Extra rain drops wrapped inside each active car's headlight box when `headlightCones > 0` (default `110`). */
+  beamDropsPerCone?: number;
 }
 
 /** Brightness (0.16 to 1.1, mostly faint) and length (0.45 to 0.9) for each fine drop. Not from `Math.random`, which a seeded game counts on. */
@@ -83,6 +97,11 @@ export class WeatherSystem {
   private readonly uRainOpacity = uniform(0);
   /** Streak vector head → tail: (−slantX, −length, −slantZ). */
   private readonly uRainStreak = uniform(new THREE.Vector3(0, -1, 0));
+  private readonly scatter: HeadlightScatterUniforms | null;
+  private readonly beamConeCount: number;
+  private readonly beamDropsPerCone: number;
+  private readonly beamSeeds: Float32Array | null;
+  private readonly activeCones: Array<{ x: number; y: number; z: number; dx: number; dy: number; dz: number; strength: number; range: number }> = [];
   /** Instanced camera-facing rain streak quads. */
   readonly rainMesh: THREE.InstancedMesh;
 
@@ -108,11 +127,17 @@ export class WeatherSystem {
 
   constructor(scene: THREE.Scene, rainDrops = 480, snowFlakes = 360, opts: WeatherOptions = {}) {
     const fine = (this.fine = opts.rainStyle === 'fine');
+    const coneCount = opts.headlightCones ? Math.max(0, Math.min(4, opts.headlightCones | 0)) : 0;
+    this.scatter = coneCount > 0 ? createHeadlightScatterUniforms(coneCount) : null;
+    this.beamConeCount = coneCount;
+    this.beamDropsPerCone = coneCount > 0 ? Math.max(0, opts.beamDropsPerCone ?? 110) : 0;
+    const beamExtra = this.beamConeCount * this.beamDropsPerCone;
+    const totalRainCap = rainDrops + beamExtra;
     // Drops and flakes start in the same places each time: a picture of the rain can be taken again.
     const random = new SeededRandom();
     this.rainCount = rainDrops;
     this.rainSeeds = new Float32Array(rainDrops * 3);
-    this.rainPositions = new Float32Array(rainDrops * 4);
+    this.rainPositions = new Float32Array(totalRainCap * 4);
     this.rainPhase = new Float32Array(rainDrops);
     for (let i = 0; i < rainDrops; i++) {
       this.rainSeeds[i * 3] = (random.next() - 0.5) * this.rainBox;
@@ -120,10 +145,25 @@ export class WeatherSystem {
       this.rainSeeds[i * 3 + 2] = (random.next() - 0.5) * this.rainBox;
       this.rainPhase[i] = random.next();
     }
+    if (beamExtra > 0) {
+      this.beamSeeds = new Float32Array(beamExtra * 3);
+      for (let i = 0; i < beamExtra; i++) {
+        this.beamSeeds[i * 3] = (random.next() - 0.5) * 1.0;
+        this.beamSeeds[i * 3 + 1] = (random.next() - 0.5) * 1.0;
+        this.beamSeeds[i * 3 + 2] = (random.next() - 0.5) * 1.0;
+      }
+    } else {
+      this.beamSeeds = null;
+    }
     this.rainGeo = new THREE.PlaneGeometry(1, 1);
     this.rainAttr = new THREE.InstancedBufferAttribute(this.rainPositions, 4).setUsage(THREE.DynamicDrawUsage);
     this.rainGeo.setAttribute('aRainHead', this.rainAttr);
-    if (fine) this.rainGeo.setAttribute('aRainVar', new THREE.InstancedBufferAttribute(rainVariation(rainDrops), 2));
+    if (fine) {
+      const vars = new Float32Array(totalRainCap * 2);
+      vars.set(rainVariation(rainDrops), 0);
+      if (beamExtra > 0) vars.set(rainVariation(beamExtra), rainDrops * 2);
+      this.rainGeo.setAttribute('aRainVar', new THREE.InstancedBufferAttribute(vars, 2));
+    }
     this.rainMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     this.rainMat.name = 'rain streaks';
     // Camera-facing streaks & ground splash rings need only one transparent pass instead of splitting BackSide/FrontSide.
@@ -167,9 +207,24 @@ export class WeatherSystem {
       const k = r.sub(0.75).mul(9);
       const fade = float(1).sub(ringR.sub(0.06).div(0.21)).clamp(0, 1);
       const ringA = exp(k.mul(k).negate()).mul(fade).mul(0.33).mul(opacity.mul(2.2));
-      return vec4(this.uRainColor, select(ringR.greaterThan(0), ringA, streakA));
+      if (!this.scatter) {
+        return vec4(this.uRainColor, select(ringR.greaterThan(0), ringA, streakA));
+      }
+      // Brighten existing wind-slanted rain streaks inside up to `headlightCones` twin-headlamp cones.
+      const lit = headlightScatterNode(positionWorld, this.scatter, { twinHalfWidth: 0.72 });
+      const shape = rainVar
+        ? smoothstep(0, 0.65, float(1).sub(across)).mul(smoothstep(0, 0.28, t)).mul(mix(float(0.35), float(1.0), t))
+        : float(1).sub(across).mul(mix(float(0.25), float(1.0), t));
+      const beamColor = mix(this.uRainColor, vec3(1.0, 0.94, 0.80), lit.boost).add(lit.rgb.mul(1.05));
+      const beamBoostA = shape.mul(lit.boost).mul(clear).mul(0.62).mul(smoothstep(0.0, 0.2, opacity));
+      const litStreakA = clamp(streakA.add(beamBoostA), 0, 0.88);
+      // Beam-volume drops (`head.w < 0`) vanish cleanly outside headlamp cones so zero box edges or double-rain appear.
+      const beamOnlyA = clamp(beamBoostA.mul(0.95), 0, 0.85);
+      const streakFinalA = select(ringR.lessThan(0), beamOnlyA, litStreakA);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return select(ringR.greaterThan(0), vec4(this.uRainColor, ringA), (vec4 as any)(beamColor, streakFinalA));
     })();
-    this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, rainDrops);
+    this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, totalRainCap);
     this.rainMesh.name = 'rain';
     this.rainMesh.frustumCulled = false;
     this.rainMesh.visible = false;
@@ -190,6 +245,29 @@ export class WeatherSystem {
     this.rainActive = rainDrops;
     this.snowActive = snowFlakes;
     scene.add(this.rainMesh, this.snowMesh);
+  }
+
+  /**
+   * Brighten existing rain streaks inside the nearest cars' headlight cones (no-op unless `headlightCones` was
+   * enabled in the constructor, keeping default and Phone pipeline layouts unchanged).
+   */
+  setHeadlightCones(cones: readonly HeadlightScatterCone[], options?: { gain?: number; fog?: number }): void {
+    if (!this.scatter) return;
+    this.scatter.setCones(cones, options);
+    this.activeCones.length = 0;
+    const gain = options?.gain ?? 1;
+    if (gain <= 0.002) return;
+    const lim = Math.min(this.beamConeCount, cones.length);
+    for (let i = 0; i < lim; i++) {
+      const c = cones[i];
+      if (!c || c.strength <= 0.001 || c.range <= 0.01) continue;
+      this.activeCones.push({ x: c.x, y: c.y, z: c.z, dx: c.dx, dy: c.dy, dz: c.dz, strength: c.strength, range: c.range });
+    }
+  }
+
+  /** Whether the rain shader was built with headlight-cone illumination enabled. */
+  get hasHeadlightCones(): boolean {
+    return this.scatter !== null;
   }
 
   /** v6.6.2: draw this share (0..1) of the pool's rain drops and snow flakes (a quality tier's weather). */
@@ -388,6 +466,46 @@ export class WeatherSystem {
         this.rainPositions[b + 1] = y;
         this.rainPositions[b + 2] = z;
         this.rainPositions[b + 3] = 0;
+      }
+      let beamUsed = 0;
+      if (this.beamSeeds && this.activeCones.length > 0 && this.beamDropsPerCone > 0) {
+        // Wrap compact pools straight inside each active car's twin-headlamp corridor using the rain's exact
+        // `driftX`, `driftZ`, `rainFall`, and `uRainStreak` wind slant (1 draw call, zero slant mismatch).
+        const driftMul = fine ? 1.15 : 1.4;
+        const fallMul = fine ? 0.85 : 1;
+        const spanW = 8.5;
+        const spanH = 4.6;
+        const spanL = 18.0;
+        const offFwd = 10.0;
+        for (let cIdx = 0; cIdx < this.activeCones.length; cIdx++) {
+          const c = this.activeCones[cIdx];
+          const dl = Math.hypot(c.dx, c.dz) || 1;
+          const fx = c.dx / dl;
+          const fz = c.dz / dl;
+          const cx = c.x + fx * offFwd;
+          const cy = c.y + 1.0;
+          const cz = c.z + fz * offFwd;
+          const baseIdx = this.rainCount + cIdx * this.beamDropsPerCone;
+          for (let j = 0; j < this.beamDropsPerCone; j++) {
+            const sOff = (cIdx * this.beamDropsPerCone + j) * 3;
+            const wx = wrap(this.beamSeeds[sOff] * spanW + this.driftX * driftMul, cx, spanW);
+            const wy = wrap(this.beamSeeds[sOff + 1] * spanH - this.rainFall * fallMul, cy, spanH);
+            const wz = wrap(this.beamSeeds[sOff + 2] * spanL + this.driftZ * driftMul, cz, spanL);
+            const b = (baseIdx + j) * 4;
+            this.rainPositions[b] = wx;
+            this.rainPositions[b + 1] = wy;
+            this.rainPositions[b + 2] = wz;
+            this.rainPositions[b + 3] = -1;
+          }
+          beamUsed += this.beamDropsPerCone;
+        }
+      }
+      this.rainMesh.count = this.rainActive + beamUsed;
+      // Copy compacted slice if `rainActive < rainCount` so active sky + beam drops stay contiguous.
+      if (beamUsed > 0 && this.rainActive < this.rainCount) {
+        const dstStart = this.rainActive * 4;
+        const srcStart = this.rainCount * 4;
+        this.rainPositions.copyWithin(dstStart, srcStart, srcStart + beamUsed * 4);
       }
       this.uRainStreak.value.set(-slantX, -len, -slantZ);
       this.rainAttr.needsUpdate = true;

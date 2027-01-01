@@ -1,0 +1,32 @@
+[
+  {
+    "name": "dust_high",
+    "offMs": {
+      "medianMs": 24.8,
+      "p95Ms": 42,
+      "gpuMs": 0
+    },
+    "onMs": {
+      "medianMs": 22.7,
+      "p95Ms": 23.7,
+      "gpuMs": 0
+    },
+    "errs": 0,
+    "sampleErrs": []
+  },
+  {
+    "name": "dust_phone",
+    "offMs": {
+      "medianMs": 22,
+      "p95Ms": 24.3,
+      "gpuMs": 0
+    },
+    "onMs": {
+      "medianMs": 21.2,
+      "p95Ms": 24.6,
+      "gpuMs": 0
+    },
+    "errs": 0,
+    "sampleErrs": []
+  }
+]

@@ -194,6 +194,7 @@ import { groundMud } from './vehicleWeathering';
 import { phoneKiosk } from './payphone';
 import { StreetClouds } from './coastalSky';
 import { islandEnv } from './island/ubTsl';
+import { computeRoadHeat, type HeadlightScatterCone } from '../../src/webgpu/materials/roadExtras';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { KeptPress } from '../../src/experimental/gameFeel';
 import { boulevardPlants, upgradeCanopy } from './canopy';
@@ -735,6 +736,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // The replacement bodies are shared by the player, traffic and the civic fleet.
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
+  // Job 360: opt-in road extras strictly OFF by default (?shimmer=1 and ?beamRain=1).
+  const roadShimmerSwitch = urlParams.get('shimmer') === '1';
+  const beamRainSwitch = urlParams.get('beamRain') === '1';
+  let beamRainLiveOn = beamRainSwitch;
+  islandEnv.roadShimmerOn.value = roadShimmerSwitch ? 1 : 0;
   // Streets dry in patches, tire tracks first and puddles last (`?patchyDry=0`: all at once, as before).
   const patchyDrySwitch = urlParams.get('patchyDry') !== '0';
   islandEnv.patchyDryOn.value = patchyDrySwitch ? 1 : 0;
@@ -2886,7 +2892,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // More near-field flakes and streaks on the storm route. Both remain instanced
   // and follow the same per-tier particle fraction as the normal launch.
   await rest('street damage, car effects');
-  const weather = new WeatherSystem(scene, stormMode ? 1680 : 560, stormMode ? 1320 : 280);
+  // Job 369: brighten Curbside's own wind-slanted rain streaks inside the nearest 2 cars' headlight cones.
+  // Strictly off by default, and omitted on Phone so Phone's shader & pipeline layout stay 100% unchanged.
+  // Dust is left out on purpose (no dust puffs sit inside the quiet rainy-night headlight beams).
+  const beamRainActive = beamRainSwitch && !isPhoneTier;
+  const weather = new WeatherSystem(
+    scene,
+    stormMode ? 1680 : 560,
+    stormMode ? 1320 : 280,
+    beamRainActive ? { headlightCones: 2 } : undefined,
+  );
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
   const defaultWeather: CurbsideWeatherMode = 'auto';
@@ -4535,6 +4550,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     flyovers.update(dt, sky.hour, focus.x, focus.z);
     phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, spray: sprayLight(sky.skyState.skyColor, sky.skyState.hemiIntensity, sky.skyState.lightColor, sky.skyState.lightIntensity, sprayRgb, sky.night), windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5, bindWake: !pipeline.isWaiting });
   }
+  const scatterPool: HeadlightScatterCone[] = [
+    { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, range: 34, cosOuter: Math.cos(0.46), r: 1, g: 0.92, b: 0.76, strength: 0 },
+    { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, range: 34, cosOuter: Math.cos(0.46), r: 1, g: 0.92, b: 0.76, strength: 0 },
+  ];
+  const scatterOut: HeadlightScatterCone[] = [];
+  const EMPTY_SCATTER_CONES: readonly HeadlightScatterCone[] = [];
+  const mirageCamFwd = new THREE.Vector3();
   const shining: HeadlightCar = { key: playerPhys, x: 0, y: 0, z: 0, front: 0, mask: 3, high: false, cool: 0, strength: 1 };
   /** What the cars' headlights light this frame (`carHeadlights.ts`): the player's and the nearest others'. */
   function stepHeadlights(dt: number): void {
@@ -4586,6 +4608,54 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     headlights.sees(sky.hemi, sky.sun);
     headlights.end(dt, { rain: weather.rainIntensity, fog: eventFog, dust: Math.min(1, Math.abs(car.speed) / 36) * 0.25 });
+    if (beamRainActive) {
+      scatterOut.length = 0;
+      if (beamRainLiveOn && sky.night > 0.02 && weather.rainIntensity > 0.02) {
+        const cap = headlights.slots.slots.length;
+        let playerIdx = -1;
+        let nearestIdx = -1;
+        let nearestD2 = Infinity;
+        for (let i = 0; i < cap; i++) {
+          const st = headlights.slots.slots[i];
+          if (!st.key || st.strength * st.weight <= 0.02 || st.mask <= 0) continue;
+          if (st.key === playerPhys) {
+            playerIdx = i;
+          } else {
+            const dx = st.x - car.position.x;
+            const dz = st.z - car.position.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < nearestD2) {
+              nearestD2 = d2;
+              nearestIdx = i;
+            }
+          }
+        }
+        const ordered = [playerIdx, nearestIdx].filter((k) => k >= 0);
+        for (const k of ordered) {
+          const st = headlights.slots.slots[k];
+          const eff = st.strength * st.weight;
+          const high = st.mode > 0.5;
+          const cOut = scatterPool[scatterOut.length];
+          cOut.x = st.x; cOut.y = st.y; cOut.z = st.z;
+          cOut.dx = st.fx; cOut.dy = st.fy + (high ? 0.03 : -0.02); cOut.dz = st.fz;
+          cOut.range = high ? 50 : 34;
+          cOut.cosOuter = Math.cos(high ? 0.36 : 0.46);
+          cOut.r = 1.0 - 0.14 * st.colorMix;
+          cOut.g = 0.91 + 0.02 * st.colorMix;
+          cOut.b = 0.74 + 0.26 * st.colorMix;
+          cOut.strength = eff * (high ? 1.5 : 1.25);
+          scatterOut.push(cOut);
+        }
+      }
+      if (scatterOut.length > 0) {
+        weather.setHeadlightCones(scatterOut, {
+          gain: sky.night * Math.min(1, weather.rainIntensity * 1.35) * 1.85,
+          fog: eventFog,
+        });
+      } else {
+        weather.setHeadlightCones(EMPTY_SCATTER_CONES, { gain: 0 });
+      }
+    }
   }
   const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
   const trafficLamps = { brake: 0, head: 0 };
@@ -10669,6 +10739,58 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       else weather.update(dropDt, camera.position, windX, windZ, { night: sky.night });
       // A polished street surface in After Hours. Never affect tyre grip or weather simulation.
       const streetSheen = nightRun ? Math.max(weather.wetness, sky.night * 0.82) : weather.wetness;
+      if (roadShimmerSwitch) {
+        const heatNow = computeRoadHeat({
+          sunY: sky.sunDir.y,
+          rain: weather.rainIntensity,
+          snow: weather.snowCover,
+          wetness: streetSheen,
+          enabled: islandEnv.roadShimmerOn.value > 0.5,
+        });
+        islandEnv.roadHeat.value = heatNow;
+        if (heatNow > 0.01 && !isOverheadNow) {
+          camera.getWorldDirection(mirageCamFwd);
+          let found = 0;
+          let bestD0 = 1e9, bestD1 = 1e9;
+          let a0: (typeof traffic.agents)[number] | null = null;
+          let a1: (typeof traffic.agents)[number] | null = null;
+          for (const a of traffic.agents) {
+            if (a.away || a.parked) continue;
+            const dx = a.x - camera.position.x, dz = a.z - camera.position.z;
+            const fwd = dx * mirageCamFwd.x + dz * mirageCamFwd.z;
+            if (fwd < 28 || fwd > 155) continue;
+            const lat = Math.abs(dx * -mirageCamFwd.z + dz * mirageCamFwd.x);
+            if (lat > 14) continue;
+            if (fwd < bestD0) { bestD1 = bestD0; a1 = a0; bestD0 = fwd; a0 = a; }
+            else if (fwd < bestD1) { bestD1 = fwd; a1 = a; }
+          }
+          const picks = [a0, a1];
+          for (let i = 0; i < 2; i++) {
+            const ag = picks[i];
+            if (ag) {
+              islandEnv.miragePos[i].value.set(ag.x, ag.z, 2.2, 1);
+              const hex = ag.paintHex || 0xc83a32;
+              islandEnv.mirageCol[i].value.set(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 0.92);
+              found++;
+            } else {
+              islandEnv.miragePos[i].value.set(0, 0, 1, 0);
+              islandEnv.mirageCol[i].value.set(0, 0, 0, 0);
+            }
+          }
+          if (found === 0 && !onFoot) {
+            const px = car.renderPosition.x, pz = car.renderPosition.z;
+            if (Math.hypot(px - camera.position.x, pz - camera.position.z) > 22) {
+              islandEnv.miragePos[0].value.set(px, pz, 2.1, 1);
+              islandEnv.mirageCol[0].value.set(0.88, 0.24, 0.20, 0.85);
+            }
+          }
+        } else {
+          islandEnv.miragePos[0].value.set(0, 0, 1, 0);
+          islandEnv.mirageCol[0].value.set(0, 0, 0, 0);
+          islandEnv.miragePos[1].value.set(0, 0, 1, 0);
+          islandEnv.mirageCol[1].value.set(0, 0, 0, 0);
+        }
+      }
       city.update(simTime, streetSheen, sky.night);
       // v6.6.0: the flying furniture, the toppled poles (in the props' own batches, after their culling), the rubble.
       streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);
@@ -11437,6 +11559,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       decals: () => sterlingDecals?.stats() ?? null,
       lift, waterQuery,
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
+      setRoadShimmer: (on: boolean) => { islandEnv.roadShimmerOn.value = on ? 1 : 0; },
+      setBeamRain: (on: boolean) => { beamRainLiveOn = on; },
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,

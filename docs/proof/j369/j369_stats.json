@@ -1,0 +1,159 @@
+{
+  "high": {
+    "off": {
+      "diag": {
+        "hasHeadlightCones": false,
+        "rainIntensity": 1,
+        "rainVisible": true,
+        "rainCount": 560,
+        "night": 1,
+        "car": {
+          "x": -4,
+          "z": -14,
+          "yaw": 0
+        },
+        "draws": 346,
+        "tris": 1169421,
+        "pipes": null,
+        "backend": "webgpu"
+      },
+      "medMs": 40,
+      "p95Ms": 51.9
+    },
+    "on": {
+      "diag": {
+        "hasHeadlightCones": true,
+        "rainIntensity": 1,
+        "rainVisible": true,
+        "rainCount": 780,
+        "night": 1,
+        "car": {
+          "x": -4,
+          "z": -14,
+          "yaw": 0
+        },
+        "draws": 346,
+        "tris": 1169861,
+        "pipes": null,
+        "backend": "webgpu"
+      },
+      "medMs": 43.4,
+      "p95Ms": 60.6
+    },
+    "diff": {
+      "meanDiff": 1.258,
+      "maxDiff": 243,
+      "pxChanged12": 35397,
+      "pxWarmBrighter18": 17741
+    },
+    "adapter": {
+      "vendor": "nvidia",
+      "arch": "pascal"
+    }
+  },
+  "high_chase": {
+    "off": {
+      "diag": {
+        "hasHeadlightCones": false,
+        "rainIntensity": 1,
+        "rainVisible": true,
+        "rainCount": 560,
+        "night": 1,
+        "car": {
+          "x": -4,
+          "z": -14,
+          "yaw": 3.142
+        },
+        "draws": 352,
+        "tris": 1203612,
+        "pipes": null,
+        "backend": "webgpu"
+      },
+      "medMs": 35.5,
+      "p95Ms": 61.6
+    },
+    "on": {
+      "diag": {
+        "hasHeadlightCones": true,
+        "rainIntensity": 1,
+        "rainVisible": true,
+        "rainCount": 780,
+        "night": 1,
+        "car": {
+          "x": -4,
+          "z": -14,
+          "yaw": 3.142
+        },
+        "draws": 352,
+        "tris": 1204052,
+        "pipes": null,
+        "backend": "webgpu"
+      },
+      "medMs": 38,
+      "p95Ms": 128.7
+    },
+    "diff": {
+      "meanDiff": 1.103,
+      "maxDiff": 234,
+      "pxChanged12": 31195,
+      "pxWarmBrighter18": 15374
+    },
+    "adapter": {
+      "vendor": "nvidia",
+      "arch": "pascal"
+    }
+  },
+  "phone": {
+    "off": {
+      "diag": {
+        "hasHeadlightCones": false,
+        "rainIntensity": 1,
+        "rainVisible": true,
+        "rainCount": 179,
+        "night": 1,
+        "car": {
+          "x": -4,
+          "z": -14,
+          "yaw": 0
+        },
+        "draws": 101,
+        "tris": 176586,
+        "pipes": null,
+        "backend": "webgpu"
+      },
+      "medMs": 26.3,
+      "p95Ms": 41.5
+    },
+    "on": {
+      "diag": {
+        "hasHeadlightCones": false,
+        "rainIntensity": 1,
+        "rainVisible": true,
+        "rainCount": 179,
+        "night": 1,
+        "car": {
+          "x": -4,
+          "z": -14,
+          "yaw": 0
+        },
+        "draws": 101,
+        "tris": 176586,
+        "pipes": null,
+        "backend": "webgpu"
+      },
+      "medMs": 24.8,
+      "p95Ms": 35.4
+    },
+    "diff": {
+      "meanDiff": 0,
+      "maxDiff": 0,
+      "pxChanged12": 0,
+      "pxWarmBrighter18": 0
+    },
+    "adapter": {
+      "vendor": "nvidia",
+      "arch": "pascal"
+    }
+  },
+  "errors": []
+}
