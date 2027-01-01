@@ -38,6 +38,8 @@ export interface ClothViewOptions {
   near?: number;
   /** One picture for all of them, for flags that carry one. */
   picture?: THREE.Texture;
+  /** Enable storm tearing/fraying (`alphaTest` cutout + frayed downwind edge). Default false: zero shader change for other callers. */
+  tear?: boolean;
 }
 
 const LOOKS: Readonly<Record<ClothKind, { colours: readonly number[]; pattern: ClothPattern; count: number; thin: number }>> = {
@@ -135,26 +137,29 @@ export class ClothView {
     cloth.positionNode = spot.at.xyz.add(out.mul(ripple));
     cloth.posedNormal = normalize(out.add(normalize(acrossWay.xyz.add(vec3(1e-6, 0, 0))).mul(cos(beat).mul(wave.x).mul(-0.3))));
 
-    const at: N = varying(vec2(u, v)), c0: N = varying(texel(0)), c1: N = varying(texel(1)), c2: N = varying(texel(2)), cut: N = varying(texel(3)), size: N = varying(wave.zw), tearInfo: N = varying(texel(5)), picture: N = options.picture ? texture(options.picture, cut.xy.add(cut.zw.mul(at))) : null;
+    const tearEnabled = options.tear === true;
+    const at: N = varying(vec2(u, v)), c0: N = varying(texel(0)), c1: N = varying(texel(1)), c2: N = varying(texel(2)), cut: N = varying(texel(3)), size: N = varying(wave.zw), tearInfo: N = tearEnabled ? varying(texel(5)) : null, picture: N = options.picture ? texture(options.picture, cut.xy.add(cut.zw.mul(at))) : null;
     cloth.thin = c2.w;
-    cloth.alphaTest = 0.45;
-    cloth.opacityNode = Fn(() => {
-      const tearAmt: N = clamp(tearInfo.x, 0, 1);
-      const keep = float(1.0).toVar();
-      If(tearAmt.greaterThan(0.001), () => {
-        // Ragged downwind strips + V-notches torn inward from the loose fly edge (`u = 1`),
-        // staying intact right at the mast (`u = 0`).
-        const n1 = mx_noise_float(vec3(at.y.mul(9.5), tearInfo.y, 1.3));
-        const n2 = mx_noise_float(vec3(at.x.mul(14.0), at.y.mul(22.0), tearInfo.y.add(4.1)));
-        const flyLen = float(1.0).sub(tearAmt.mul(0.58)).add(n1.mul(0.24).mul(tearAmt));
-        const slitBand = abs(sin(at.y.mul(13.5).add(tearInfo.y.mul(2.1)).add(n2.mul(0.45))));
-        const slitStart = float(1.0).sub(tearAmt.mul(0.76));
-        const inSlit = at.x.sub(slitStart).div(max(float(0.01), float(1.0).sub(slitStart))).mul(float(1.0).sub(slitBand));
-        const shredded = max(at.x.sub(flyLen).mul(6.0), inSlit.sub(0.32).mul(5.0));
-        keep.assign(float(1.0).sub(smoothstep(0.0, 0.28, shredded)));
-      });
-      return keep;
-    })();
+    if (tearEnabled) {
+      cloth.alphaTest = 0.45;
+      cloth.opacityNode = Fn(() => {
+        const tearAmt: N = clamp(tearInfo.x, 0, 1);
+        const keep = float(1.0).toVar();
+        If(tearAmt.greaterThan(0.001), () => {
+          // Ragged downwind strips + V-notches torn inward from the loose fly edge (`u = 1`),
+          // staying intact right at the mast (`u = 0`).
+          const n1 = mx_noise_float(vec3(at.y.mul(9.5), tearInfo.y, 1.3));
+          const n2 = mx_noise_float(vec3(at.x.mul(14.0), at.y.mul(22.0), tearInfo.y.add(4.1)));
+          const flyLen = float(1.0).sub(tearAmt.mul(0.58)).add(n1.mul(0.24).mul(tearAmt));
+          const slitBand = abs(sin(at.y.mul(13.5).add(tearInfo.y.mul(2.1)).add(n2.mul(0.45))));
+          const slitStart = float(1.0).sub(tearAmt.mul(0.76));
+          const inSlit = at.x.sub(slitStart).div(max(float(0.01), float(1.0).sub(slitStart))).mul(float(1.0).sub(slitBand));
+          const shredded = max(at.x.sub(flyLen).mul(6.0), inSlit.sub(0.32).mul(5.0));
+          keep.assign(float(1.0).sub(smoothstep(0.0, 0.28, shredded)));
+        });
+        return keep;
+      })();
+    }
     cloth.colorNode = Fn(() => {
       const m: N = at.mul(size), kind = c0.w, count = max(c1.w, 1), soft = (x: N): N => x.fwidth().max(1e-4), c: N = c0.xyz.toVar();
       /** Which of the colours the `n`-th stripe has, with a soft edge. */
@@ -177,8 +182,10 @@ export class ClothView {
       // Hem and thread, as long as they are wider than a pixel.
       const edge = min(min(m.x, size.x.sub(m.x)), min(m.y, size.y.sub(m.y))), w = soft(edge), near = float(1).sub(smoothstep(0.004, 0.02, w));
       const seam = smoothstep(0.003, w.add(0.005), abs(edge.sub(0.03))).oneMinus().mul(near), weave = mx_noise_float(vec3(m.mul(vec2(260, 34)), 1)).add(mx_noise_float(vec3(m.mul(vec2(34, 260)), 7))).mul(0.045).mul(near), worn = mx_noise_float(vec3(m.mul(2.3), cut.w)).mul(0.05);
+      if (!tearEnabled) return c.mul(float(1).add(weave).add(worn)).mul(float(1).sub(seam.mul(0.3)));
+      // Keep both smoothstep edges strictly distinct even when tearAmt === 0 (avoids undefined smoothstep(1,1,x) in GLSL).
       const tearAmt: N = clamp(tearInfo.x, 0, 1);
-      const fray = smoothstep(float(1.0).sub(tearAmt.mul(0.72)), 1.0, at.x).mul(tearAmt).mul(0.32);
+      const fray = smoothstep(float(1.0).sub(max(tearAmt.mul(0.72), 0.01)), 1.0, at.x).mul(tearAmt).mul(0.32);
       return c.mul(float(1).add(weave).add(worn).sub(fray)).mul(float(1).sub(seam.mul(0.3)));
     })();
     this.mesh = new THREE.InstancedMesh(sheet, cloth, sim.capacity);

@@ -17,6 +17,11 @@ const BOLLARD_STERN = { x: L.JETTY.x - L.JETTY_HALF - 0.1, y: L.JETTY.deck + 0.3
 const DAVIT_STBD: readonly [number, number, number] = [1.45, 1.48, -0.35];
 const DAVIT_PORT: readonly [number, number, number] = [-1.45, 1.48, -0.35];
 
+export function shouldAttachRescueLine(p: { boarded: boolean; doing: string; float: unknown; y: number }): boolean {
+  if (p.boarded) return false;
+  return p.doing === 'swim' || p.doing === 'hang' || (p.doing === 'move' && p.float !== null && p.y < L.JETTY.deck - 0.5);
+}
+
 export class StormRigging {
   readonly ropeSim: RopeSim;
   readonly ropeView: RopeView;
@@ -24,7 +29,7 @@ export class StormRigging {
   readonly clothView: ClothView;
   private readonly mastFlagId: number;
   private readonly jettyFlagId: number;
-  private readonly wreckSailId: number;
+  private wreckSailId: number | null = null;
   private readonly poleMesh: THREE.Mesh;
   private bowLineId: number | null = null;
   private sternLineId: number | null = null;
@@ -82,7 +87,7 @@ export class StormRigging {
       full: phone ? 1 : 3,
       ground: L.footing,
     });
-    this.clothView = new ClothView(this.clothSim, { pieces: phone ? 1 : 2, distance: 160, near: 42 });
+    this.clothView = new ClothView(this.clothSim, { pieces: phone ? 1 : 2, distance: 160, near: 42, tear: true });
     scene.add(this.clothView.mesh);
 
     // Slim jetty flag pole right behind Rescue Seven's start berth.
@@ -124,21 +129,30 @@ export class StormRigging {
       tear: 0.12,
     });
 
-    this.wreckSailId = this.clothSim.add({
-      kind: 'sail',
-      size: [4.2, 3.1],
-      pins: 'top',
-      on: this.wreckFrame,
-      place: (u, v) => [(u - 0.5) * 4.2, 8.2 - v * 3.1, 1.8 - v * 0.5],
-    });
-    this.clothView.dress(this.wreckSailId, {
-      colours: [0xc9b48d, 0x7b5d3f],
-      pattern: 'plain',
-      thin: 0.42,
-      tear: 0.72,
-    });
-
+    this.syncWreckSail();
     this.syncMooring(true);
+  }
+
+  private syncWreckSail(): void {
+    const show = this.world.wreck.visible && this.world.wreckGone < 1;
+    if (show && this.wreckSailId === null) {
+      this.wreckSailId = this.clothSim.add({
+        kind: 'sail',
+        size: [4.2, 3.1],
+        pins: 'top',
+        on: this.wreckFrame,
+        place: (u, v) => [(u - 0.5) * 4.2, 8.2 - v * 3.1, 1.8 - v * 0.5],
+      });
+      this.clothView.dress(this.wreckSailId, {
+        colours: [0xc9b48d, 0x7b5d3f],
+        pattern: 'plain',
+        thin: 0.42,
+        tear: 0.72,
+      });
+    } else if (!show && this.wreckSailId !== null) {
+      this.clothSim.remove(this.wreckSailId);
+      this.wreckSailId = null;
+    }
   }
 
   private syncFrames(): void {
@@ -189,7 +203,8 @@ export class StormRigging {
     const bp = this.boat.root.position;
     let best: { x: number; y: number; z: number; d: number; side: number; taut: boolean } | null = null;
     for (const p of this.actors.boarding.people.values()) {
-      if (p.doing !== 'swim' && p.doing !== 'hang' && p.doing !== 'move') continue;
+      // Only attach the rescue line to people actually in/over the water coming aboard — never people stepping ashore!
+      if (!shouldAttachRescueLine(p)) continue;
       const d = Math.hypot(p.x - bp.x, p.z - bp.z);
       if (d > 20) continue;
       if (!best || d < best.d) {
@@ -230,7 +245,7 @@ export class StormRigging {
     const sea = this.world.now.sea;
     return {
       ropes: (this.bowLineId !== null ? 2 : 0) + (this.towLineId !== null ? 1 : 0) + 2,
-      cloths: 3,
+      cloths: this.wreckSailId !== null ? 3 : 2,
       towActive: this.towLineId !== null,
       moored: this.bowLineId !== null,
       tearBoat: Math.max(0, Math.min(0.82, (sea - 0.25) / 0.55)),
@@ -241,6 +256,7 @@ export class StormRigging {
 
   update(dt: number, camera: THREE.PerspectiveCamera, height: number): void {
     this.syncFrames();
+    this.syncWreckSail();
     this.syncMooring();
     this.syncRescueLine();
 
@@ -257,7 +273,7 @@ export class StormRigging {
     const st = this.state;
     this.clothView.setTear(this.mastFlagId, st.tearBoat);
     this.clothView.setTear(this.jettyFlagId, st.tearJetty);
-    this.clothView.setTear(this.wreckSailId, st.tearWreck);
+    if (this.wreckSailId !== null) this.clothView.setTear(this.wreckSailId, st.tearWreck);
     this.clothSim.setWind(this.windVec.x, this.windVec.z, 0);
     this.clothSim.update(dt);
     this.clothView.update(dt, camera);

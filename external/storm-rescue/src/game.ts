@@ -15,7 +15,7 @@ import { Life } from './life';
 import type { Cue } from './music';
 import { person } from './people';
 import { Pilot } from './pilot';
-import { StormRigging } from './rigging';
+import type { StormRigging } from './rigging';
 import type { Saves, Settings } from './save';
 import type { Ending } from './script';
 import type { GameSound, SoundFrame } from './sound';
@@ -50,7 +50,7 @@ export class Game {
   /** Optional URL `?hdr=` override (`off` | `soft` | `full` | `1` | `force`). */
   hdrOverride: string | null = null;
   private readonly actors: Actors;
-  readonly rigging: StormRigging | null;
+  rigging: StormRigging | null = null;
   private readonly life: Life;
   private readonly effects: Effects;
   readonly glare: Glare;
@@ -83,7 +83,6 @@ export class Game {
   ) {
     this.boat = new Boat(scene, pipeline, kit, this.world);
     this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
-    this.rigging = world.nextEnabled ? new StormRigging(scene, this.boat, this.world, this.actors, tier.name === 'phone') : null;
     this.effects = new Effects(scene, pipeline, tier);
     this.glare = new Glare(pipeline, this.world, tier);
     this.life = new Life(scene, kit, this.world, (x, y, z) => {
@@ -102,6 +101,13 @@ export class Game {
     this.actors.arrange(this.story);
     this.rig.set('title');
     this.settings(saves.settings);
+  }
+
+  /** Lazily load and attach `?next=1` ropes & cloth AFTER the boat has been placed at `L.START`. */
+  async attachRigging(scene: THREE.Scene): Promise<void> {
+    if (!this.world.nextEnabled || this.rigging) return;
+    const { StormRigging } = await import('./rigging');
+    this.rigging = new StormRigging(scene, this.boat, this.world, this.actors, this.tier.name === 'phone');
   }
 
   /** The bodies' files, so the first frame has people in it. */
