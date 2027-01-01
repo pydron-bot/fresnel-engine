@@ -75,4 +75,6 @@ Use a single continuous shot. The reader accepts up to 16 MiB, 3,600 frames per 
 
 To repeat the import, edit, hand scan and save checks on a computer and a touch viewport, run `node scripts/studio-takes-smoke.mjs`. Additional local vehicle JSON files can be given as arguments.
 
+![Red marker through the trousers at frame 38. The timeline marks the other frames to inspect.](../proof/j370/computer-red.jpg)
+
 [Right wrist pin on a phone](../proof/j370/phone-pin.jpg) · [Overlap on a phone](../proof/j370/phone-red.jpg) · [Overlap on a computer](../proof/j370/computer-red.jpg). The sedan example puts the left hand into the trousers at frame 38. The red mark identifies it through the leg. Twelve of the 53 frames in this cut have a hand overlap. These are software-rendered Chromium views.
