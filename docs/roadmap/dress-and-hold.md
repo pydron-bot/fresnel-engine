@@ -30,13 +30,13 @@ The places are measured once on the skin of each person: width and height of the
 ## Mannequins and clothes
 
 - **Who:** the players and the people in the street, who should look different from one another or change clothes. Characters with one look, like the old fisherman, stay carved in their clothes: folds drawn on the very person look best, and cost one draw.
-- **The mannequin has skin all the way:** arms, shoulders, neck, legs and bare feet with toes, so that shorts, a T-shirt, a skirt or sandals simply work. Underneath, every mannequin wears plain fitted trunks to the upper thigh and a plain sleeveless top, part of the body and never taken off. Adults only: children are always modeled in their clothes.
+- **The mannequin is skin everywhere:** face, neck, shoulders, arms, back, belly, thighs, legs and bare feet with toes, so that shorts, a crop top, an open back, swimwear or sandals simply work. Only a small plain cover stays, smooth and without detail below: briefs, and for women a strapless band. It is part of the body, never taken off, smaller than any garment, and can take the color of what is worn over it, so that nobody sees it at a low waist or a wide neck. Adults only: children are always modeled in their clothes.
 - A few builds are enough: two women and two men, slim and broad, each with heads to choose from. The skin is marked in a mask of its own, so that one body can have many skin tones, the same on the face and the legs.
 - **The body file stays whole.** Each garment brings a list of the parts of the body it hides. Long trousers hide the legs, shorts only the upper part, and taking them off shows everything again.
 - **The garment is carved too.** The same person is drawn twice, in the same pose and at the same size: as a mannequin and dressed. Where the dressed shape lies outside the plain one, there is the garment. It becomes a shell of its own, with its own picture, and takes its weights from the body below it.
 - **On another build** each point of the garment keeps its distance to the skin below it, so a shirt cut for one person fits the next.
 - **Loose parts** such as an open coat or a skirt hang on the engine's cloth later.
-- **First trial:** the crane operator and her overalls. She exists dressed, and is drawn once more as a mannequin with bare arms, legs and feet. Then a pair of shorts and a T-shirt on the same body. Beside each other: carved whole, and mannequin with overalls. If the second looks as good in the walk, the run and while sitting, the players are made this way.
+- **First trial:** the crane operator and her overalls. She exists dressed, and is drawn once more as a mannequin. Then a pair of shorts and a T-shirt on the same body. Beside each other: carved whole, and mannequin with overalls. If the second looks as good in the walk, the run and while sitting, the players are made this way.
 
 ## In Studio
 
