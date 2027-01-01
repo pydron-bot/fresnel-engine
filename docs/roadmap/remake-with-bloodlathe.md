@@ -40,6 +40,18 @@ The owner's word of January 1, 2027: fix its weak spots. Its license allows it. 
 | Faces don't move | Bones for jaw, lids, brows and the corners of the mouth, and the inside of a mouth. Bones and not blend shapes, so that the model keeps the same vertex data and a phone needs no new shaders | **Done: `face.py`** |
 | Clothes are part of the skin | One body, cut at neck, wrists, belt and ankles into head, hands, top, trousers and shoes, which fit together from figure to figure | Drawings: Studio agent, job 403. Cutting: graphics card agent, job 404 |
 
+### Seven more, asked for on January 1, 2027
+
+| | What | How | Done when | Who |
+| --- | --- | --- | --- | --- |
+| 1 | **Self-check** | `check.py` photographs the finished model from the eight sides of the drawings, lays both over each other and marks what differs: paint, outline, rough skin. Ends with 1 if something is wrong | It finds, unasked, the doubled brows of the crane operator, the fisherman's crown and his short sleeves, and stays quiet at the dock worker's good places | Engine |
+| 2 | **Views that agree** | `match.py` paints the model again from its drawings. Where two drawings overlap, both are bent toward each other until brows, hairline and ears lie on one another, and each spot then belongs to one | No doubled brow and no ghost of a hairline on all six people | Engine |
+| 3 | **Real hair** | `hair.py` grows narrow strips on the carved shell, along the direction the drawing shows, in the drawing's colors: soft edge at the forehead and neck, loose ends, beards. Strips hang on one to three small bones, so that long hair swings | Crane operator, fisherman and courier beside their drawing, at most 6,000 triangles more near by, none far away | Graphics card agent, job 417 |
+| 4 | **More bodies from one** | `bodies.py` makes one person taller, heavier, slimmer, broader or older, bones and moves along with it, as files of their own | Six clearly different people from one carving, soles on the ground and no stretched faces | Graphics card agent, job 418 |
+| 5 | **Thin, hollow, see-through** | `parts.py`: tubes, bands, turned shapes, hollow insides and glass from a few lines in `prop.json`, painted from the drawing | Glasses, mug, lantern and a bottle without handwork | Graphics card agent, job 419, out of 414 |
+| 6 | **Faces for animals** | `animal-face.py`: lids, ears, jaw and nose get small bones, with the moves blink, listen, pant, yawn, sniff and growl | Dog and cat, both from the same script | Studio agent, job 420 |
+| 7 | **One command** | `make.py NAME` runs every step in the right order, stops at the first mistake, skips no step silently, and ends with the self-check and a proof sheet | A person from drawings to a file for the game in one line | Engine |
+
 ## Batches
 
 | | What | Where |
