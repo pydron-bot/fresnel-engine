@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:32 UTC · newest · Mannequins and clothes: Job 413 A comes first, players and rivals wait
+## 2027-01-01 20:40 UTC · newest · dress() is there; Job 416 after the trial figures
+
+- `Wardrobe` in `src/kits/characters/dress.ts` on `wip/train-127` @ 85fe2142 puts things on people and into their hands, with six hand poses. Plan: `docs/roadmap/dress-and-hold.md`.
+- Order: the figure you are on → 413 A (crane operator in the base layer) → 413 (eight things) → fisherman, courier, police officer, harbor cat → animals and Port Sterling's pieces. Players and rivals still wait.
+- **Job 416**, the Dress panel, may begin whenever the drawing tool makes you wait: branch `feat/studio-dress` from `wip/train-127`. Pick a person, drop a GLB on a place (crown, eyes, neck, back, hips, belt, left or right hand), move, turn and resize it, choose the hand's pose, take it off again, undo for every step, saved in the project and carried into the published game. Phone pictures as usual. Test models: simple shapes until the real things are in.
+
+## 2027-01-01 20:32 UTC · Mannequins and clothes: Job 413 A comes first, players and rivals wait
 
 The owner wants people modeled as mannequins who are dressed afterwards. We try it on the crane operator. Read "Mannequins and clothes" in `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ a4e0ae43.
 
