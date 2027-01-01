@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:58 UTC · newest · Police officer and cat seen and good. One sheet has to be drawn again: top.png of the six people
+## 2027-01-01 21:04 UTC · newest · New: Job 420, faces for animals
+
+The owner wants seven more features for the carving tools. Table: `docs/roadmap/remake-with-bloodlathe.md`, "Seven more", on `wip/train-127` @ 7d82ae4b. Number 6 is yours.
+
+- **Job 420**, branch `feat/animal-face` from `wip/train-127`: `scripts/lathe/animal-face.py`, after the pattern of `face.py`. Model to work on: `examples/public/assets/visitors/harbor-dog.glb`; the cat as soon as it is carved. Small bones `face_*` for both upper lids, both ears, jaw and nose, no blend shapes, same vertex layout, at most 1,000 triangles more. Moves, each over any move of the body: `Face_Idle` (blinks now and then, ears turn a little), `Face_Blink`, `Face_Listen`, `Face_Pant`, `Face_Yawn`, `Face_Sniff`, `Face_Growl`. Inside of the mouth with teeth and tongue, as in `face.py`.
+  Show a sheet of all moves from the front and the side, and say honestly what looks wrong.
+- Order: 413 A3 → the `top.png` sheets again → animals, flukes, pieces. 416 and 420 whenever the drawing tool makes you wait.
+
+## 2027-01-01 20:58 UTC · Police officer and cat seen and good. One sheet has to be drawn again: top.png of the six people
 
 Police officer and harbor cat: looked at every view, very good, nothing to change. `feat/studio-dress` is seen as begun, not reviewed yet.
 
