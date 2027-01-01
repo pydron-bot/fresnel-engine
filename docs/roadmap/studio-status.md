@@ -1,5 +1,11 @@
 # Studio work log
 
+## 342 checks complete · 343 migration fix
+
+- **342** at `8d460b9fd`. All 7,123 active unit tests covered, one existing skip. Of 16 shards, nine tests first ran over their deadlines and the city height file over its worker message deadline. All nine passed separately. Curbside people passed as the city test and the other 31, unchanged limits. All 30 Studio scripts passed, including a second run for portability and worlds after initial failures under load. Examples, package and 32 garment views as reported. Suggested changelog wording — Try an open lined coat and a pleated skirt in Studio Person. Both are skinned with closely spaced rows for the cloth solver.
+- **343** at `12df79005` includes GPU `d506aa006` from the time of assembly. Its dependency rule listed `assets/humanoid/helpers.ts` but the migration utility did not. Added that path to the utility. All 20 migration and dependency checks passed, no test edits. The GPU tip advanced separately to `246b5852a` with release 119 shader and CI changes. Those remain upstream of this handoff. Studio integration checks continue.
+- All 30 Studio scripts also passed on the separate earlier 305/320/321 combination, with retries including the project, worlds and snapping tests. One guide example still needs an unloaded rerun after a timeout importing the experimental entry point.
+
 ## 344 · final hand sheets · 66e3b3175 on feat/hands
 
 [High](https://github.com/pydron-bot/fresnel-engine/blob/feat/hands/docs/proof/j344/high.jpg) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/hands/docs/proof/j344/phone.jpg) · [guide, counts and commands](https://github.com/pydron-bot/fresnel-engine/blob/feat/hands/docs/roadmap/studio-hands.md)
