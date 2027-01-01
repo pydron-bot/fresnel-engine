@@ -15,6 +15,13 @@ import { keepSceneVelocity } from '../webgpu/post/velocity';
 import { registerPrewarmTextures } from '../webgpu/core/prewarmTextures';
 import { declareTwinShape } from '../webgpu/core/twinShape';
 import { attribute, cameraWorldMatrix, cos, Discard, float, Fn, length, positionGeometry, sin, smoothstep, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
+import {
+  createHeadlightScatterUniforms,
+  HEADLIGHT_SCATTER_MAX_ALPHA,
+  headlightScatterNode,
+  type HeadlightScatterCone,
+  type HeadlightScatterUniforms,
+} from '../webgpu/materials/roadExtras';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -157,11 +164,13 @@ class ParticleBatch {
   private readonly posSizeAttr: THREE.InstancedBufferAttribute;
   private readonly colAlphaAttr: THREE.InstancedBufferAttribute;
   private readonly spinAttr: THREE.InstancedBufferAttribute;
+  readonly scatter: HeadlightScatterUniforms | null;
   private cursor = 0;
   private active = 0;
   private readonly col = new THREE.Color();
 
-  constructor(maxCount: number, additive: boolean) {
+  constructor(maxCount: number, additive: boolean, headlightCones = 0) {
+    this.scatter = !additive && headlightCones > 0 ? createHeadlightScatterUniforms(headlightCones) : null;
     const geo = new THREE.PlaneGeometry(1, 1);
     this.posSizeArr = new Float32Array(maxCount * 4);
     this.colAlphaArr = new Float32Array(maxCount * 4);
@@ -200,10 +209,15 @@ class ParticleBatch {
       const shape = texNode ? texNode.sample(uv()).a : smoothstep(0.15, 1.0, float(1).sub(length(uv().sub(0.5)).mul(2.0)));
       const a = shape.mul(aColAlpha.w).mul(uOpacity);
       Discard(a.lessThan(0.004));
-      return vec4(aColAlpha.xyz, a);
+      if (!this.scatter) return vec4(aColAlpha.xyz, a);
+      const lit = headlightScatterNode(aPosSize.xyz, this.scatter);
+      const rgb = aColAlpha.xyz.add(lit.rgb.mul(0.85));
+      const outA = a.mul(float(1).add(lit.boost.mul(0.65))).min(HEADLIGHT_SCATTER_MAX_ALPHA);
+      return vec4(rgb, outA);
     })();
-    if (texNode) declareTwinShape(mat, 'particle-billboard-tex', { nodes: [texNode, uOpacity] });
-    else declareTwinShape(mat, 'particle-billboard-proc', { nodes: [uOpacity] });
+    const shapeSuffix = this.scatter ? `-hl${this.scatter.maxCones}` : '';
+    if (texNode) declareTwinShape(mat, `particle-billboard-tex${shapeSuffix}`, { nodes: [texNode, uOpacity] });
+    else declareTwinShape(mat, `particle-billboard-proc${shapeSuffix}`, { nodes: [uOpacity] });
 
     this.mesh = new THREE.InstancedMesh(geo, mat, maxCount);
     this.mesh.frustumCulled = false;
@@ -315,12 +329,17 @@ export class ParticleSystem {
   private readonly soft: ParticleBatch;
   private readonly glow: ParticleBatch;
 
-  constructor(scene: THREE.Scene, maxSoft = 512, maxGlow = 512) {
-    this.soft = new ParticleBatch(maxSoft, false);
-    this.glow = new ParticleBatch(maxGlow, true);
+  constructor(scene: THREE.Scene, maxSoft = 512, maxGlow = 512, options?: { headlightCones?: number }) {
+    this.soft = new ParticleBatch(maxSoft, false, options?.headlightCones ?? 0);
+    this.glow = new ParticleBatch(maxGlow, true, 0);
     this.soft.mesh.renderOrder = 3;
     this.glow.mesh.renderOrder = 4;
     scene.add(this.soft.mesh, this.glow.mesh);
+  }
+
+  /** Brighten soft dust/smoke puffs inside up to `headlightCones` cones (no-op unless enabled in constructor). */
+  setHeadlightCones(cones: readonly HeadlightScatterCone[], options?: { gain?: number; fog?: number }): void {
+    this.soft.scatter?.setCones(cones, options);
   }
 
   get activeCount(): number {
