@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { flags, shots, type Reading } from './data';
+import type { Reading } from './data';
 import { GpuTimer } from '../../../src/webgpu/core/timing';
 
 const mode = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('qualityRun');
@@ -9,6 +9,8 @@ if (measuring) {
   Math.random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   document.documentElement.classList.add('measuring');
 }
+// A regular visit needs neither capture timings nor the comparison report helpers.
+const readings = measuring ? await import('./data') : undefined;
 type Source = {
   renderer?: WebGPURenderer;
   canvas?: HTMLCanvasElement;
@@ -18,7 +20,8 @@ type Source = {
 };
 type ResultWindow = Window & { __qualityResult?: Reading };
 export function meter(source: Source) {
-  if (!measuring) return;
+  if (!readings) return;
+  const { flags, shots } = readings;
   const renderer = source.renderer;
   const frames = shots[location.pathname.split('/').at(-2)!]?.[1] ?? 6;
   const own = source.gpuTimer || !renderer ? undefined : new GpuTimer(renderer);

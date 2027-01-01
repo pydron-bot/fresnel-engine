@@ -1,7 +1,8 @@
 // Capture the unmodified visitor URL at ten seconds. Keep a separate settled frame for slow starts.
 import { preview } from 'vite';
 import { existsSync, readdirSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
@@ -14,6 +15,45 @@ const paths = { home: 'index.html', catalog: 'features/index.html' };
 for (const slug of readdirSync(join(build, 'features')).sort()) {
   const path = 'features/' + slug + '/index.html';
   if (existsSync(join(build, path))) paths[slug] = path;
+}
+// Compare only the document and direct startup dependencies. An in-game
+// download or graphics driver delay belongs in the browser results instead.
+if (option('baseline')) {
+  const sizes = new Map();
+  function startup(file) {
+    const files = new Set([file]);
+    for (const [tag] of readFileSync(file, 'utf8').matchAll(/<(?:link|script)\b[^>]*>/g)) {
+      const url = tag.match(/\b(?:src|href)="([^"]+)"/)?.[1];
+      if (url?.startsWith('.') && /\.(?:js|css)$/.test(url)) files.add(resolve(dirname(file), url));
+    }
+    let bytes = 0;
+    for (const f of files) {
+      if (!sizes.has(f)) sizes.set(f, gzipSync(readFileSync(f)).length);
+      bytes += sizes.get(f);
+    }
+    return { files: files.size, bytes };
+  }
+  const delta = Object.entries(paths).map(([name, path]) => {
+    const before = startup(join(option('baseline'), path)),
+      after = startup(join(build, path));
+    return { name, before, after, requests: after.files - before.files, bytes: after.bytes - before.bytes };
+  });
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'startup.json'), JSON.stringify(delta, null, 2) + '\n');
+  console.log(
+    delta.length,
+    'pages, request delta',
+    Math.min(...delta.map((d) => d.requests)),
+    Math.max(...delta.map((d) => d.requests)),
+  );
+  console.log(
+    'Largest byte deltas',
+    delta
+      .sort((a, b) => b.bytes - a.bytes)
+      .slice(0, 5)
+      .map((d) => [d.name, d.bytes]),
+  );
+  process.exit(0);
 }
 const sizes = { phone: [390, 844], desktop: [1280, 800] };
 const wanted = option('page') ? option('page').split(',') : Object.keys(paths);
@@ -44,11 +84,15 @@ async function visit(browser, base, name, device) {
     await page.goto(base + paths[name], { waitUntil: 'commit' });
     await page.waitForTimeout(Math.max(0, 10000 - (Date.now() - start)));
     const shot = async (suffix) => page.screenshot({ path: prefix + suffix + '.jpg', quality: 85, timeout: 60000 });
+    // The loader can finish while the compositor waits for GPU work.
+    const atDeadline = page
+      .evaluate(() => document.querySelector('#lab-loader, #loading:not(.hidden)')?.textContent?.trim().slice(-120))
+      .catch(() => undefined);
     await shot('');
     const captureMs = Date.now() - start;
     const screen = () =>
       page.evaluate(() => {
-        const loading = document.querySelector('#lab-loader:not(.ll-hide)');
+        const loading = document.querySelector('#lab-loader:not(.ll-hide), #loading:not(.hidden)');
         const clipped = [];
         for (const el of document.querySelectorAll('button,select,label,h1,h2,p,a,.pill,output')) {
           const box = el.getBoundingClientRect();
@@ -78,12 +122,15 @@ async function visit(browser, base, name, device) {
         };
       });
     const initial = await screen();
-    if (initial.loading !== undefined) {
-      await page.waitForSelector('#lab-loader:not(.ll-hide)', { state: 'detached', timeout: 90000 }).catch(() => {});
+    initial.loading ??= await atDeadline;
+    if (initial.loading !== undefined || process.argv.includes('--ready')) {
+      await page
+        .waitForSelector('#lab-loader, #loading:not(.hidden)', { state: 'detached', timeout: 90000 })
+        .catch(() => {});
       await page.waitForTimeout(400);
       await shot('-ready');
     }
-    const final = initial.loading === undefined ? initial : await screen();
+    const final = existsSync(prefix + '-ready.jpg') ? await screen() : initial;
     const result = {
       name,
       device,
@@ -108,7 +155,7 @@ async function visit(browser, base, name, device) {
 }
 async function sheet(device) {
   const dir = join(folder, device);
-  const entries = Object.keys(paths).filter((n) => existsSync(join(dir, n + '.json')));
+  const entries = wanted.filter((n) => existsSync(join(dir, n + '.json')));
   const phone = device === 'phone',
     w = phone ? 151 : 290,
     h = phone ? 327 : 181,
