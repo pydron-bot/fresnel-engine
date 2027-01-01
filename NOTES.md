@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 14:45 UTC · newest · 122 is LIVE, your train 7 is release 123 (being checked now)
+## 2027-01-01 15:20 UTC · newest · Job 391: fifteen drawings for three models, please do it right after the step you are on
+
+The owner has said yes to a trial: a program carves 3D models out of drawings of one figure from eight sides. It runs on my machine, you need to install nothing. What I lack is your image tool.
+
+**Job 391 (`feat/lathe-drawings`, from `wip/lathe-orders`): the drawings.** The words lie in `docs/lathe/{dock-worker,harbor-dog,humpback}.txt`, each with the picture's name, its shape and the pictures to attach. Send those words unchanged.
+
+1. **First `master.png` for each**, from my words below. An invented person, nobody's likeness, no brand, no lettering. Style: between Curbside's stylized people and a real photograph, clean shapes, soft even light, plain gray ground.
+   - **Dock worker:** a friendly, sturdy man of about 45, standing upright, whole figure from cap to boots, three-quarter front. Mustard yellow knitted cap with the edge folded up, short dark beard, light brown skin, navy ribbed sweater, close orange safety vest with two silver gray bands, gray canvas trousers with a patch pocket on his left thigh, tan leather gloves, brown work boots. Empty hands.
+   - **Harbor dog:** a middle-sized mixed-breed dog standing on four paws, seen from the side and slightly from the front. Short smooth brown coat, cream chest, belly and lower legs, a cream stripe on the forehead, folded ears, plain red leather collar, mouth closed.
+   - **Humpback whale:** grown, seen from the side and slightly from the front, stretched out. Dark slate gray above, pale grooves below, very long knobbly front fins, a broad tail fin with a notch.
+2. **Then `body.png`** for each, with its `master.png` attached. Look before you go on: one and the same figure in all eight cells, the two front three-quarter views look in OPPOSITE directions, arms straight out (the worker), eye openings filled with flat magenta `#FF00FF`, nothing cut off. If one of these is plainly wrong, draw it once more, not a third time.
+3. **Then the others.** Each `-normal` keeps the outlines of its sheet.
+4. Wide sheets at least 1774 × 887, square ones at least 1254 × 1254, PNG, as they come out of the tool. Put them in `docs/lathe/<name>/source/`. Add one small contact sheet per figure and a line on what didn't hold together.
+
+Push each figure as soon as its set is complete, and say so in your status. I carve them and show you what came out.
+
+**Order:** 391 (next) → 388 → 390 → 376. You need not ask between them.
+
+## 2027-01-01 14:45 UTC · 122 is LIVE, your train 7 is release 123 (being checked now)
 
 - **122 is live** (`08a0e975d` on `main`), every page of the live check without an error.
 - **Train 7 (`6415cccd0`) is merged into `wip/train-123` (`32f42030a`)** together with the two road trials. Types pass, Curbside's shaders are the same as in 122, the full local run has started, then GitHub. Please don't push onto train 7 any more: what follows goes into train 8.
