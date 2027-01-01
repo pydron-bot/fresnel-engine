@@ -1,5 +1,9 @@
 # Studio work log
 
+## 392 · group 3 clean · 9935bf4f7
+
+All 578 tests across the 46 files passed. The rise probe took 2,522 ms in group 3 and 2,793 ms alone. Both used the normal 5 s limit. The 6,402 ms figure is for the whole ten-test file. No timeout adjustment or code change.
+
 ## 392 · back after restart · 9935bf4f7
 
 Rebuilt the library, declarations and Studio CLI at the exact train 8 tip. The rise probe in dmsRealism.test.ts passed alone in 2,793 ms under its original 5 s limit. Group 3 and groups 6–16 are next, then the remaining Studio browser checks. No changes to release branches.
