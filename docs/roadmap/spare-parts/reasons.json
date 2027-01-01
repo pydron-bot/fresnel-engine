@@ -1,0 +1,162 @@
+{
+  "examples/features/scans/garden.spz": [
+    "Compressed Gaussian splat scene with per-point attributes",
+    "Garden scan viewers"
+  ],
+  "docs/proof/j371/study.png": [
+    "Full-resolution garment study painting",
+    "Character art reviewers"
+  ],
+  "examples/public/assets/signoff/dale.glb": [
+    "Dale character geometry and rig data",
+    "Sign Off players"
+  ],
+  "docs/roadmap/studio-proof/trees-close.jpg": [
+    "Close view of leaves and branches in a JPEG",
+    "Tree editor reviewers"
+  ],
+  "examples/public/assets/curbside/shaders/phone.json": [
+    "Serialized shader lines and program records for the phone path",
+    "Curbside mobile players"
+  ],
+  "docs/proof/j304/woman-60.png": [
+    "Full-resolution older woman study",
+    "Character art reviewers"
+  ],
+  "docs/proof/j304/man-40.png": [
+    "Full-resolution adult character study",
+    "Character art reviewers"
+  ],
+  "examples/public/assets/signoff/rox.glb": [
+    "Rox character geometry and rig data",
+    "Sign Off players"
+  ],
+  "scripts/blender/source/grass.png": [
+    "Source grass raster used by curbside_materials.py",
+    "Curbside texture rebuilds"
+  ],
+  "docs/proof/j304/man-23.png": [
+    "Full-resolution young adult study",
+    "Character art reviewers"
+  ],
+  "scripts/blender/source/soil.png": [
+    "Source soil raster used by curbside_materials.py",
+    "Curbside texture rebuilds"
+  ],
+  "examples/public/assets/dense-scenery/namaqualand_cliff_01/namaqualand_cliff_01.bin": [
+    "Binary geometry buffers for a dense cliff scan",
+    "Dense scenery demos"
+  ],
+  "docs/roadmap/studio-proof/trees-field.jpg": [
+    "Wide tree field screenshot",
+    "Tree editor reviewers"
+  ],
+  "docs/roadmap/studio-proof/trees-controls.jpg": [
+    "Tree controls screenshot",
+    "Tree editor reviewers"
+  ],
+  "docs/roadmap/studio-proof/trees-leaves.jpg": [
+    "Leaf variation screenshot",
+    "Tree editor reviewers"
+  ],
+  "docs/roadmap/studio-proof/trees-growth.jpg": [
+    "Growth stage screenshot",
+    "Tree editor reviewers"
+  ],
+  "docs/roadmap/studio-proof/trees-detail.jpg": [
+    "Detail settings screenshot",
+    "Tree editor reviewers"
+  ],
+  "docs/roadmap/studio-proof/trees-kinds.jpg": [
+    "Tree species screenshot",
+    "Tree editor reviewers"
+  ],
+  "examples/public/assets/curbside/coachwork.glb": [
+    "Packed vehicle meshes in one library",
+    "Curbside drivers"
+  ],
+  "docs/parity-small/title-phone-port.png": [
+    "Phone title screen PNG for port comparison",
+    "Parity reviewers"
+  ],
+  "examples/curbside-city/game.ts": [
+    "Session setup, world simulation, controls and presentation integrated in one game loop",
+    "Curbside"
+  ],
+  "src/ai/traffic.ts": [
+    "Route planning, intersection logic, vehicle following and avoidance",
+    "Traffic simulation clients"
+  ],
+  "examples/tethered/src/client/render.ts": [
+    "Arena presentation, effects, player models and cameras",
+    "TETHER players and spectators"
+  ],
+  "examples/tethered/src/sim/world.ts": [
+    "Match state, combat, movement and objective simulation",
+    "TETHER client and server"
+  ],
+  "src/webgpu/sky/clouds.ts": [
+    "Volume density, ray marching, light sampling and sky integration",
+    "Cloud Lab and weather clients"
+  ],
+  "examples/features/catalog.ts": [
+    "Feature descriptions, example options and destinations in one catalog",
+    "Feature gallery visitors"
+  ],
+  "src/physics/dmsSupervisor.ts": [
+    "Body balance supervision and reflex behaviors",
+    "Active character physics"
+  ],
+  "src/webgpu/post/post.ts": [
+    "Full-screen effects, processing stages and their shader code",
+    "Post-processing clients"
+  ],
+  "src/webgpu/game/gamePipeline.ts": [
+    "Renderer setup, frame scheduling and optional graphics passes",
+    "GamePipeline clients"
+  ],
+  "examples/tethered/src/sim/bot.ts": [
+    "Combat decisions, traversal and objective tactics",
+    "TETHER bots"
+  ],
+  "src/physics/articulatedBody.ts": [
+    "Joint, constraint and rigid part handling for articulated bodies",
+    "Character physics"
+  ],
+  "examples/curbside-city/island/islandPaving.ts": [
+    "Road strips, markings, pedestrian crossings and intersections",
+    "Curbside maps"
+  ],
+  "src/assets/characterBatch.ts": [
+    "Clip baking, pose sampling and instanced skinning",
+    "Crowd rendering"
+  ],
+  "src/audio/musicEngine.ts": [
+    "Song sequencing, instrument scheduling and synthesis",
+    "Music players"
+  ],
+  "src/webgpu/foliage/hyperTrees.ts": [
+    "Botanical geometry, materials and detail levels",
+    "Vegetation clients"
+  ],
+  "examples/cloud-lab/main.ts": [
+    "Scene setup, preset controls and interactive sky rendering",
+    "Cloud Lab"
+  ],
+  "src/experimental/vehicles/bodySurface.ts": [
+    "Spline geometry, body types, arches, trim and glazing",
+    "Procedural vehicle tools"
+  ],
+  "examples/tether-arena/main.ts": [
+    "Arena setup, teams, game loop and HUD",
+    "Tailings Basin"
+  ],
+  "examples/curbside-city/police.ts": [
+    "Wanted level, patrols and pursuit behavior",
+    "Curbside law enforcement"
+  ],
+  "src/webgpu/sky/starCatalog.ts": [
+    "Generated compressed catalog of 9,096 stars",
+    "Night sky renderer"
+  ]
+}
