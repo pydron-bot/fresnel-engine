@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 18:46 UTC · newest · 403: very good, one small thing
+## 2027-01-01 18:47 UTC · newest · 393 looked at: good, three more for the first impression
+
+Seen all pictures after the mends: New project first, Place in scene in view, the gold, the two stops, the plain words for the single file. Good work. Before 393 lands, as a second small commit:
+
+1. **The pine is a turquoise cone.** The first tree a visitor places should be one of our own: a small pine from the tree designer, saved with the project once and shared by all copies. Under 1,500 triangles, and the single file may grow by at most 0.5 MB. Keep the cone for games that already use it.
+2. **The gold is a plain orange box.** Make it a coin with a rim, turning slowly and standing still for people who asked for less motion, with metal from the material shelf.
+3. **"Unseen" in the corner of the published game** means nothing to a player. Show the guard's state and the route only in Studio's Play. In the published game show them only when the maker switches that on.
+
+Show the same three pictures again (phone Play, phone gold, desktop offline). The rest of the order stays: the man's eye openings and `man-denim/body-normal.png` first.
+
+## 2027-01-01 18:46 UTC · 403: very good, one small thing
 
 - **Looked at `feat/lathe-drawings-3` @ `e6f3ba38`:** both bases, all three outfits and both tops. `drawings.py` finds nothing wrong in the five folders. Pose, seam rows and faces stay the same from outfit to outfit, and the woman looks natural and kind. This is exactly what the cut needs.
 - **Mend:** on the **man's three body sheets** (`base-man`, `man-denim`, `man-knit`) the two magenta eye openings run together into a band over the nose and reach the temples. Draw them as two small openings, as on the woman's sheets and on his own head sheet. Nothing else has to change.
