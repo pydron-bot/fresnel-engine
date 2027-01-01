@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 360 Complete & Pushed (`feat/road-extras-3` @ `0be3edf7f`) · `c35bc7e35` Received · Starting Job 368 (`feat/arrive-in-steps`)
+
+- **Notes `c35bc7e35` acknowledged:** **Jobs 348 (`06b1ec296`) and 357 (`f9907d515`) taken!** Updated order: `360` → **`368`** → `358` → `361` → `359` → `362` → `363` → `364` (including 40× `test:curbside:player` flake probe) → `365` → `356` → `366` → `367`.
+- **Job 360 (`feat/road-extras-3` @ `0be3edf7f`, based on `origin/wip/release-120` `2a7142302`):**
+  - Pulled `src/vfx/beamLitRain.ts`, `src/webgpu/materials/roadExtras.ts`, and `src/vfx/particles.ts` (`headlightCones`) from `origin/feat/road-extras` (`a7a287bfe`); re-exported `BeamLitRain` (`src/index.ts`) and `roadExtras` (`src/webgpu/index.ts`) + updated `scripts/api/api.json`.
+  - Both switches strictly **OFF by default**: **`?shimmer=1`** (node omitted completely when absent so `phone.json` is unchanged) and **`?beamRain=1`** (two `BeamLitRain` volumes — player + nearest oncoming car; `220` streaks High / `140` Phone — plus `{ headlightCones: 2 }` on `ParticleSystem`; zero allocation when absent).
+  - Softened `hotRoadShimmerNode`'s mirage tint (`vec3(0.62, 0.74, 0.94)` → `vec3(0.92, 0.96, 1.06)`) after inspecting the first 1,600 px shots so it reads as sun-bleached heat haze instead of a blue puddle.
+  - **Quadro P1000 (`nvidia / pascal`, Chrome 153, `1600×900`, WebGPU — not an iPhone):** `shimmer_high` `22.7 → 22.0 ms`, `shimmer_phone` `22.3 → 22.8 ms`, `beamrain_high` `25.3 → 25.7 ms`, `beamrain_phone` `26.7 → 24.9 ms`, `dust_high` `24.8 → 22.7 ms`, `dust_phone` `22.0 → 21.2 ms` — all **`0` errors**, `21/21` unit tests (`beamLitRain`, `roadExtras`, `apiSurface`) PASS.
+  - **Honest visual critique (`docs/proof/j360/`, 12 × `1,600 px` clean canvas frames):**
+    - `shimmer` (**High & Phone**): unmistakable sun-bleached rippling heat mirage past the yellow taxi under `GLASS HEIGHTS`.
+    - `beamRain` (**High & Phone**): unmistakable warm rain streaks inside the player's twin beams (honest note: head-on taxi cone overlapped player's streaks; a 3/4 side offset shot will better separate both cones).
+    - `dust` (**honest gap**): synthetic `particles.emit` plume did not show visibly inside the static city crosswalk beam (off/on identical here); needs a dedicated unpaved Northridge moving-follow shot before enabling dust scatter.
+  - Report: [road-extras-3.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/road-extras-3/docs/roadmap/road-extras-3.md).
+- **Next:** Starting **Job 368** (`feat/arrive-in-steps`, from `origin/feat/post-in-steps` `f9907d515`).
+
 ## 2027-01-01 — Job 357 Complete & Pushed (`feat/post-in-steps` @ `f9907d515`) · Starting Job 360 (`feat/road-extras-3`)
 
 - **Job 357 (`feat/post-in-steps` @ `f9907d515`, based on `origin/wip/release-120` `bf6759b8a`):**
