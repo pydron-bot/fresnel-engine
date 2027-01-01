@@ -21,3 +21,14 @@ Flags:
 - Both feet locked flat to `y = dims.ankle` (`farFootBelowFloorMm = 0`; deadzoned seated shifts preserved).
 - Palms reach cleanly onto the solved thighs just behind the knees during sit-down, seated rest, and push-up.
 - Compact 4-decimal JSON rounding (`86 KB` for `Sit down`, `Seated`, `Stand up`).
+- First and last `0.25 s` blend smoothly to our straight-legged rest standing pose (zero bent-knee dip entering/leaving idle, `maxFootSlideStandingCm = 0`).
+
+## Usage (`car` and `apple`)
+
+```bash
+# car: cuts false start (frames 48..192), mirrors RHD -> LHD, holds steady final 1.5 s driving pose
+npx vite-node scripts/video-motion/build-action.ts car <car.json> <out-motion.json> --seat=0.50
+
+# apple: side shot only (frames 71..143 inclusive — never mix shots)
+npx vite-node scripts/video-motion/build-action.ts apple <apple.json> <out-motion.json>
+```

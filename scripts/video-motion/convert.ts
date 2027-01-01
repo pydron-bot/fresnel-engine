@@ -73,7 +73,7 @@ export interface ConvertSitResult {
 const S = ANIM_STRIDE;
 
 // MediaPipe 33-point indices
-const MP = {
+export const MP = {
   NOSE: 0,
   L_EAR: 7, R_EAR: 8,
   L_SH: 11, R_SH: 12,
@@ -86,25 +86,25 @@ const MP = {
   L_TO: 31, R_TO: 32,
 } as const;
 
-const SWAP_PAIRS: readonly (readonly [number, number])[] = [
+export const SWAP_PAIRS: readonly (readonly [number, number])[] = [
   [1, 4], [2, 5], [3, 6], [7, 8], [9, 10],
   [11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22],
   [23, 24], [25, 26], [27, 28], [29, 30], [31, 32],
 ];
 
-const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-const smoothstep = (e0: number, e1: number, x: number): number => {
+export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+export const smoothstep = (e0: number, e1: number, x: number): number => {
   const t = clamp((x - e0) / (e1 - e0 || 1e-6), 0, 1);
   return t * t * (3 - 2 * t);
 };
-const median = (xs: readonly number[]): number => {
+export const median = (xs: readonly number[]): number => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]);
 };
 
-function oneEuro1D(vals: Float64Array, fps: number, minCutoff = 1.6, beta = 0.04, dCutoff = 1.0): Float64Array {
+export function oneEuro1D(vals: Float64Array, fps: number, minCutoff = 1.6, beta = 0.04, dCutoff = 1.0): Float64Array {
   const dt = 1 / fps;
   const alpha = (cutoff: number) => {
     const r = 2 * Math.PI * cutoff * dt;
@@ -129,7 +129,7 @@ function oneEuro1D(vals: Float64Array, fps: number, minCutoff = 1.6, beta = 0.04
 }
 
 /** Bridge low-visibility dropouts softly via linear interpolation between confident neighbours. */
-function bridgeLowVis(vals: Float64Array, vis: Float64Array, minVis = 0.35): Float64Array {
+export function bridgeLowVis(vals: Float64Array, vis: Float64Array, minVis = 0.35): Float64Array {
   const n = vals.length;
   const out = new Float64Array(vals);
   let lastGood = -1;
@@ -149,19 +149,19 @@ function bridgeLowVis(vals: Float64Array, vis: Float64Array, minVis = 0.35): Flo
   return out;
 }
 
-type Vec3 = [number, number, number];
-const vadd = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const vsub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const vscale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
-const vmid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
-const vlen = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
-const vdist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const vnorm = (a: Vec3): Vec3 => {
+export type Vec3 = [number, number, number];
+export const vadd = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const vsub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const vscale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
+export const vmid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
+export const vlen = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
+export const vdist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const vnorm = (a: Vec3): Vec3 => {
   const l = vlen(a);
   return l > 1e-8 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0];
 };
 
-function jitterMm(pts: readonly Vec3[][], indices: readonly number[]): number {
+export function jitterMm(pts: readonly Vec3[][], indices: readonly number[]): number {
   const d: number[] = [];
   for (let f = 1; f < pts.length - 1; f++) {
     for (const k of indices) {
@@ -179,13 +179,14 @@ function jitterMm(pts: readonly Vec3[][], indices: readonly number[]): number {
  * (`+Y` up, `+Z` forward facing, `+X` person's left). Automatically determines which way the
  * person faces in the side view (left vs right) so `+Z` is always forward.
  */
-function toModelFrames(frames: readonly MediaPipePointFrame[], mirror: boolean): { pts: Vec3[][]; vis: number[][] } {
+export function toModelFrames(frames: readonly MediaPipePointFrame[], mirror: boolean, faceRefSlice?: readonly [number, number]): { pts: Vec3[][]; vis: number[][] } {
   // Flip Y/Z first (matches clean.py: +Y up, camera viewer at +Z).
   const raw: Vec3[][] = frames.map((fr) => fr.meters.map((p) => [p[0], -p[1], -p[2]]));
   const vis: number[][] = frames.map((fr) => fr.meters.map((p) => p[3] ?? 1));
 
-  // Determine facing direction in camera X from toes minus heels (median across clip).
-  const toeDx = median(raw.map((r) => 0.5 * ((r[MP.L_TO][0] - r[MP.L_HL][0]) + (r[MP.R_TO][0] - r[MP.R_HL][0]))));
+  // Determine facing direction in camera X from toes minus heels over the reference window (or whole clip).
+  const ref = faceRefSlice ? raw.slice(faceRefSlice[0], faceRefSlice[1]) : raw;
+  const toeDx = median(ref.map((r) => 0.5 * ((r[MP.L_TO][0] - r[MP.L_HL][0]) + (r[MP.R_TO][0] - r[MP.R_HL][0]))));
   const faceSign = toeDx >= 0 ? 1 : -1;
 
   // Map old (+faceSign * X -> +Z forward), (+Y -> +Y up), right-handed (+X left = old -faceSign * Z).
@@ -343,10 +344,11 @@ export function convertSitMotion(clip: MediaPipeClipJSON, options: ConvertSitOpt
     return f.map((p) => [p[0], p[1] - frameFloor, p[2] + hipOffZ] as Vec3);
   });
 
-  // Foot-Z locking: relative to standing ankle Z, ignore jitter < 2.2 cm while keeping real seated shifts.
+  // Anchor standing foot Z directly under the rest hip/leg axis so standing knees stay dead straight and foot slide is 0.00 cm.
   const lStandZ = median(refStand.map((i) => filt[i][MP.L_AK][2] - standAnkleZ));
   const rStandZ = median(refStand.map((i) => filt[i][MP.R_AK][2] - standAnkleZ));
   const footStanceX = 0.115 * dims.h;
+  const restFootZ = dims.offsets.thighL.z + dims.offsets.shinL.z + dims.offsets.footL.z;
   const footTargetZ = (side: 'L' | 'R'): number[] => {
     const refZ = side === 'L' ? lStandZ : rStandZ;
     const ak = side === 'L' ? MP.L_AK : MP.R_AK;
@@ -358,9 +360,10 @@ export function convertSitMotion(clip: MediaPipeClipJSON, options: ConvertSitOpt
       // Deadzone keeps standing feet locked with 0 drift; seated foot scoot eases softly.
       const dz = 0.022 * dims.h;
       const shift = Math.abs(rawShift) <= dz ? 0 : Math.sign(rawShift) * (Math.abs(rawShift) - dz);
-      // Only allow seated foot drift (when seated > 0.65); while standing or pushing off keep planted!
+      // Only allow seated foot stagger/drift once seated; standing stays side-by-side under hips (zero knee bend!).
       const allow = smoothstep(0.7, 0.95, dropCurve[i]);
-      out.push(refZ * legScale + clamp(shift * allow, -0.05 * dims.h, 0.10 * dims.h));
+      const baseZ = restFootZ + (refZ * legScale - restFootZ) * smoothstep(0.18, 0.72, dropCurve[i]);
+      out.push(baseZ + clamp(shift * allow, -0.05 * dims.h, 0.10 * dims.h));
     }
     return out;
   };
@@ -439,9 +442,9 @@ export function convertSitMotion(clip: MediaPipeClipJSON, options: ConvertSitOpt
     times.push(i / fps);
     pose.set(skeleton.rest);
 
-    // Hips world position: exact seat-height adaptation, true backward Z shift from ankle displacement.
+    // Hips world position: exact seat-height adaptation, true backward Z shift from ankle displacement (locked at 0 while standing).
     const rawHipZ = -(0.5 * (f[MP.L_AK][2] + f[MP.R_AK][2]) - standAnkleZ) * legScale;
-    const hipZ = rawHipZ - hipBaseZ;
+    const hipZ = (rawHipZ - hipBaseZ) * smoothstep(0.06, 0.30, drop);
     const hipY = dims.hipY - (dims.hipY - targetSitHipY) * drop;
     pose[hipIndex * S + 0] = 0;
     pose[hipIndex * S + 1] = hipY;
@@ -467,11 +470,13 @@ export function convertSitMotion(clip: MediaPipeClipJSON, options: ConvertSitOpt
     model.update(pose);
 
     // Feet: floor-locked flat (y >= dims.ankle ALWAYS!), subtle natural toe-out yaw (±4°).
+    // Turn IK softness near zero while standing so legs stand straight with zero knee bend!
+    legL.soft = legR.soft = 0.001 + 0.024 * smoothstep(0.06, 0.35, drop);
     for (const side of ['L', 'R'] as const) {
       const s = side === 'L' ? 1 : -1;
       const limb = side === 'L' ? legL : legR;
       const fz = side === 'L' ? footZL[i] : footZR[i];
-      const fy = ankleStandY + footLift(side, i);
+      const fy = ankleStandY + footLift(side, i) + (drop < 0.08 ? 0.0002 : 0);
       const kneeIdx = side === 'L' ? MP.L_KN : MP.R_KN;
       const hipIdx = side === 'L' ? MP.L_HI : MP.R_HI;
       const knOff = vsub(f[kneeIdx], f[hipIdx]);
@@ -480,7 +485,9 @@ export function convertSitMotion(clip: MediaPipeClipJSON, options: ConvertSitOpt
       tmpPole[1] = 0.05;
       tmpPole[2] = 1.0;
 
-      tmpGoal[0] = s * footStanceX;
+      // Match rest hip lateral offset while standing so legs stay perfectly straight vertically under the hips.
+      const restHipX = Math.abs(dims.offsets.thighL.x);
+      tmpGoal[0] = s * (restHipX + (footStanceX - restHipX) * smoothstep(0.15, 0.65, drop));
       tmpGoal[1] = fy;
       tmpGoal[2] = fz;
       tmpQWorld.setFromEuler(tmpEuler.set(0, s * 0.07, 0));
@@ -569,7 +576,22 @@ export function convertSitMotion(clip: MediaPipeClipJSON, options: ConvertSitOpt
       void hiIdx;
     }
 
-    // Record pose + diagnostics (refresh full hierarchy so bone positions match final local transforms).
+      // Blend the first and last 0.25 s cleanly into our straight-legged rest standing pose (zero bent-knee dip).
+    const edgeFrames = Math.max(2, Math.round(fps * 0.25));
+    const edgeW = i < edgeFrames ? smoothstep(0, edgeFrames, i) : i >= n - edgeFrames ? smoothstep(0, edgeFrames, n - 1 - i) : 1;
+    if (edgeW < 1) {
+      pose[hipIndex * S + 0] = pose[hipIndex * S + 0] * edgeW;
+      pose[hipIndex * S + 1] = dims.hipY + (pose[hipIndex * S + 1] - dims.hipY) * edgeW;
+      pose[hipIndex * S + 2] = pose[hipIndex * S + 2] * edgeW;
+      for (const b of HUMANOID_BONES) {
+        if (b === 'root') continue;
+        const o = boneIndices[b] * S + 3;
+        tmpQLocal.set(0, 0, 0, 1);
+        tmpQWorld.set(pose[o], pose[o + 1], pose[o + 2], pose[o + 3]);
+        tmpQLocal.slerp(tmpQWorld, edgeW).normalize();
+        pose[o] = tmpQLocal.x; pose[o + 1] = tmpQLocal.y; pose[o + 2] = tmpQLocal.z; pose[o + 3] = tmpQLocal.w;
+      }
+    }
     model.update(pose);
     hipsPos.push(pose[hipIndex * S], pose[hipIndex * S + 1], pose[hipIndex * S + 2]);
     const snap = {} as Record<HumanoidBone, Vec3>;
