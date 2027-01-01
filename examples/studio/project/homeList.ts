@@ -41,7 +41,7 @@ export function projectsHome(status: (text: string) => void) {
       starter.htmlFor = select.id = 'project-template';
       const hint = make('p', '', 'templateHint');
       const descriptions: Record<Template | '', string> = {
-        '': 'No files yet. Choose Stories for Beacon Pass, or open Studio to build a scene.',
+        '': 'Start editing opens Studio, where you can build on open ground. Create takes you to project files.',
         drive: 'Drive a rally car on a test track with a dashboard and music.',
         walk: 'Follow the lanterns on foot. The door opens as you approach.',
         empty: 'A playable field with a finish gate. Bring your own models.',

@@ -6,6 +6,7 @@ import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
 import { watch } from '../guards/play';
 import { weather } from './weather';
+import { dressKit } from './treasure';
 import {playBehaviors} from "../behavior/runtime";
 import type {Program} from "../behavior/document";
 import * as T from 'three/webgpu';
@@ -19,7 +20,7 @@ import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
-import { selectionBounds, boundsOf, initialModelPosition, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
+import { selectionBounds, boundsOf, initialModelPosition, DriveTest, movedPositions, kitItem, nodes, subtree, label, type Layout, type Item } from './document';
 import { propParts } from '../../../tools/editor/parts';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
@@ -42,7 +43,7 @@ export interface Direction {
 }
 
 /** Whole numbers for a display, and the exact place and time beside them. */
-export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number; respawned?: boolean }) => void;
+export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number; respawned?: boolean; collected?: number }) => void;
 /** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
 export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info', source?: 'behavior') => void;
@@ -246,7 +247,13 @@ export async function viewport(
     const direction = camera.position.clone().sub(controls.target).normalize();
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, aspect));
-    const radius = worldBox.getSize(new T.Vector3()).length() * 0.5;
+    // Look down over the posts when the finish is on the far side of a gate.
+    if (nodes(doc).some(n => selected.has(n.id) && n.winText)) {
+      direction.y = Math.max(direction.y, 1.5);
+      direction.normalize();
+    }
+    const marker = nodes(doc).some(n => selected.has(n.id) && (n.soundPoint || n.prize));
+    const radius = Math.max(marker ? 1.25 : 0, worldBox.getSize(new T.Vector3()).length() * 0.5);
     worldBox.getCenter(controls.target);
     camera.position.copy(controls.target).addScaledVector(direction, 1.08 * radius / Math.sin(half));
     controls.update();
@@ -269,6 +276,7 @@ export async function viewport(
   let trip:ReturnType<typeof journey>|undefined;
   let switching=false;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
+  let undress: (() => void) | undefined;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
@@ -276,7 +284,7 @@ export async function viewport(
     // Ordinary layout changes in a flat scene need no GPU resource churn.
     // The specialized views below own their own terrain, lighting, poses and decals.
     const flat = (d: Layout) => !('tiles' in d) && !d.terrain && !d.marks && !d.sea && !d.storm && !d.evening &&
-      !nodes(d).some(n => n.guard || n.person || n.instance || n.visualOf);
+      !nodes(d).some(n => kitItem(n) || n.soundPoint || n.guard || n.person || n.instance || n.visualOf);
     if (!reset && doc && doc !== data && !('tiles' in data) && flat(doc) && flat(data) && view.moveBoxes(data.nodes)) {
       doc = data;
       selected = ids;
@@ -303,6 +311,7 @@ export async function viewport(
       if (o.userData.node) objects.set(o.userData.node, o);
     });
     const items = nodes(doc);
+    posed.push(dressKit(items, id => objects.get(id)));
     if(cast)for(const n of items){
       if (n.guard) {
         const actor = cast.dress(n, items, id => objects.get(id));
@@ -456,12 +465,12 @@ export async function viewport(
     acc = 0;
     last = performance.now();
     const copy = structuredClone(nextStage??doc);
-    if(runBehaviors&&!nextStage && nodes(copy).some(n=>n.behavior?.program.graph))
+    if (!nextStage && nodes(copy).some(n => kitItem(n) || (runBehaviors && n.behavior?.program.graph)))
       trip=journey(route,copy);
     if (!('tiles' in copy)) {
       sounds = listen(nodes(copy), message => log(message, undefined, 'warning'));
       // Sound markers belong in the editor only.
-      if (sounds) copy.nodes = copy.nodes.filter(n => !(n as Item).soundPoint);
+      copy.nodes = copy.nodes.filter(n => !(n as Item).soundPoint);
     }
     const effects = nodes(copy).filter(n => n.effect);
     const loadFire = effects.length ? (await import('../effects/fire')).playEffects : undefined;
@@ -510,16 +519,16 @@ export async function viewport(
         if (n.model && !models.has(n.model)) throw Error('Repair the missing models before playing.');
       copy.music = score;
       play = new PlaySession(copy, models, canvas);
+      undress = dressKit(nodes(copy), id => play!.object(id));
       begin = { ...play.sim.player };
       activeScene = play.scene;
       playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
-      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress);
       if(stand)for(const id of stand.ids){
         const object=play.object(id);
         if(object)object.visible=false;
       }
-      if (runBehaviors)
+      if (runBehaviors || nodes(copy).some(kitItem))
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'),trip && {
             ...trip,travel(change){
@@ -537,6 +546,7 @@ export async function viewport(
               });
             }
           });
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress, copy.showWatch === true);
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
     }
     if (loadFire) {
@@ -635,6 +645,7 @@ export async function viewport(
     guards = undefined;
     behaviors?.dispose(); behaviors=undefined;
     actors?.dispose(); actors=undefined;
+    undress?.(); undress = undefined;
     play?.dispose();
     walk?.dispose();
     playWeather?.dispose();
@@ -756,7 +767,7 @@ export async function viewport(
           z: Math.round(position.z),
           seconds: Math.floor(seconds),
         };
-        report(readings, { x: position.x, z: position.z, seconds, respawned });
+        report(readings, { x: position.x, z: position.z, seconds, respawned, collected: behaviors?.collected });
       }
       if (drive && body && driver) {
         const s = drive.state,
@@ -806,17 +817,18 @@ export async function viewport(
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
-  function placement(bounds: T.Box3) {
+  function placement(bounds: T.Box3, near?: [number, number]) {
     if ('tiles' in doc || bounds.isEmpty()) return;
     view.root.updateMatrixWorld();
     const occupied = doc.nodes.flatMap(n => {
       const o = objects.get(n.id);
       return !n.parent && o ? [new T.Box3().setFromObject(o)] : [];
     });
-    return initialModelPosition(doc, bounds, occupied);
+    return initialModelPosition(doc, bounds, occupied, near);
   }
   return {
     drawPatrol, endPatrol, invalidate,
+    winSound: () => trip?.win(),
     surface: {
       renderer,
       canvas,
@@ -882,10 +894,13 @@ export async function viewport(
     },
     mark,
     models,
-    modelPosition(ref: string) {
+    modelPosition(ref: string, near?: [number, number]) {
       const box = models.metadata(ref)?.bounds;
       if (!box || box.empty || 'tiles' in doc) return;
-      return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)));
+      return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)), near);
+    },
+    boxPosition(item: Item, near?: [number, number]) {
+      return placement(new T.Box3().setFromCenterAndSize(new T.Vector3(), new T.Vector3(...item.scale)), near);
     },
     propPosition(item: Item) {
       const bounds = new T.Box3();

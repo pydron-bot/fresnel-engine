@@ -1,9 +1,61 @@
+import { phrase, type Spot } from './placeSound';
 import * as T from 'three/webgpu';
 import { HANDLING_GRIP_RANGE } from '../../../src/physics/handlingTuning';
 import { VEHICLE_ARCHETYPE_SPECS } from '../../curbside-city/vehicles';
 import { projectRef, type GameProject } from 'fresnel-engine/experimental';
 import { button, make } from '../project/sheet';
 import { label, nodes, spec, subtree, type Drive, type Item, type Layout } from './document';
+
+let stopPreview: (() => void) | undefined;
+let preview: { id: string; button: HTMLButtonElement; spot: Spot; gain?: GainNode } | undefined;
+export function stopSoundPreview(keep?: string) {
+  if (keep && keep === preview?.id) return;
+  stopPreview?.();
+  preview = undefined;
+}
+function audition(id: string, spot: Spot) {
+  if (preview?.id === id) {
+    if (preview.spot.voice !== spot.voice) stopPreview?.();
+    if (preview.gain) preview.gain.gain.value = spot.volume;
+    preview.spot = spot;
+    return preview.button;
+  }
+  stopSoundPreview();
+  const listen = button('Listen', toggle);
+  preview = { id, spot, button: listen };
+  async function toggle() {
+    if (!preview || preview.id !== id) return;
+    const spot = preview.spot;
+    if (stopPreview) { stopPreview(); return; }
+    let audio: AudioContext | undefined;
+    const close = () => {
+      if (stopPreview !== close) return;
+      stopPreview = undefined;
+      if (preview?.id === id) preview.gain = undefined;
+      listen.textContent = 'Listen';
+      void audio?.close().catch(() => {});
+    };
+    stopPreview = close;
+    try {
+      audio = new AudioContext();
+      const samples = phrase(spot.voice, audio.sampleRate);
+      const source = audio.createBufferSource(), gain = audio.createGain();
+      source.buffer = audio.createBuffer(1, samples.length, audio.sampleRate);
+      source.buffer.getChannelData(0).set(samples);
+      preview.gain = gain;
+      gain.gain.value = spot.volume;
+      source.connect(gain).connect(audio.destination);
+      source.onended = close;
+      source.start();
+      listen.textContent = 'Stop preview';
+      await audio.resume();
+    } catch {
+      close();
+      listen.textContent = 'Sound unavailable · Retry';
+    }
+  }
+  return listen;
+}
 
 export function line(...items: HTMLElement[]) {
   const row = make('div', '', 'line');
@@ -15,11 +67,16 @@ export function field(title: string, input: HTMLElement) {
   l.append(input);
   return l;
 }
-export function textField(title: string, value: string, write: (v: string) => void) {
+export function textField(title: string, value: string, write: (v: string) => void, limit?: number) {
   const input = make('input');
   input.setAttribute('aria-label', title);
   input.value = value;
-  input.onchange = () => write(input.value.trim());
+  if (limit) input.maxLength = limit;
+  input.onchange = () => {
+    const next = input.value.trim();
+    if (limit && !next) input.value = value;
+    else write(next);
+  };
   input.onkeydown = (e) => {
     if (e.key === 'Enter') input.blur();
   };
@@ -103,7 +160,7 @@ export function numberField(
   wrap.append(handle, input);
   return wrap;
 }
-export type Edit = (title: string, change: (d: Layout) => void) => void;
+export type Edit = (title: string, change: (d: Layout) => void, committed?: () => void) => void;
 export function properties(panel: HTMLElement, project: GameProject, doc: Layout, n: Item, edit: Edit, preview: (node: Item) => void) {
   function change(title: string, update: (target: Item, d: Layout) => void) {
     edit(title, (d) =>
@@ -113,8 +170,33 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
+  if (n.prize && n.prize !== 'model') {
+    const options: [string, string][] = [['gold', 'Gold coin'], ['apple', 'Apple'], ['key', 'Key']];
+    panel.append(choice('Collectible', options, n.prize, v => change('Change collectible', m => {
+      if (['Gold', 'Apple', 'Key'].includes(m.name ?? '')) m.name = v === 'gold' ? 'Gold' : v === 'apple' ? 'Apple' : 'Key';
+      m.prize = v as Item['prize'];
+    })), make('small', 'Walk close to pick it up. Each one counts once.'));
+  }
+  if (n.model && !('tiles' in doc) && !n.parent && !n.drive && !n.rule && !n.effect && !n.falling &&
+      !nodes(doc).some(child => child.parent === n.id)) {
+    panel.append(choice('Collectible', [['', 'Scenery'], ['model', 'Pick up in Play']], n.prize ?? '',
+      v => change('Change model pickup', m => {
+        if (v) m.prize = 'model';
+        else delete m.prize;
+      })));
+    if (n.collider) panel.append(make('small', 'Remove the collider before making this a pickup.'));
+  }
+  if (n.opensAt) {
+    const count = nodes(doc).filter(m => m.prize).length;
+    panel.append(numberField('Open after', n.opensAt, v => change('Set gate count', m => m.opensAt = v), 1, 1, 999),
+      make('small', count < n.opensAt ? !count ? 'Nothing to find. The gate starts open.' :
+        count === 1 ? 'There is only 1 to find.' : 'There are only ' + count + ' to find.' :
+        'There are ' + count + ' to find. The goal waits for this gate too.'));
+  }
+  if (n.winText) panel.append(textField('Finish message', n.winText, v => change('Set finish message', m => m.winText = v), 64),
+    make('small', 'Up to 64 characters. Reach the gold marker to finish.'));
   if (n.soundPoint) {
-    type Spot = NonNullable<Item['soundPoint']>;
+    panel.append(audition(n.id, n.soundPoint));
     const set = (changeTo: Partial<Spot>) =>
       change('Edit sound point', m => Object.assign(m.soundPoint!, changeTo));
     panel.append(
@@ -199,7 +281,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
-  if (n.soundPoint || n.patrolPath) return;
+  if (n.soundPoint || n.patrolPath || n.prize || n.opensAt || n.winText) return;
   if (n.parent === null && !n.light) {
     panel.append(
       make('h3', 'Handling'),

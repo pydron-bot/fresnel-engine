@@ -118,6 +118,15 @@ it('places an imported model with an offset origin beside the gate and ignores t
   expect(placed.getCenter(new Vector3()).z).toBe(0);
 });
 
+it('reserves the player start and the footprint of a floating marker', () => {
+  const bounds = new Box3(new Vector3(-.4, -.5, -.4), new Vector3(.4, .5, .4));
+  const doc = { version: 1 as const, nodes: [], spawn: [0, 0] as [number, number] };
+  const high = bounds.clone().translate(new Vector3(1.3, 4, 0));
+  const [x, , z] = initialModelPosition(doc, bounds, [high], [0, 0]);
+  expect(Math.hypot(x, z)).toBeCloseTo(1.3);
+  expect(x).not.toBeCloseTo(1.3);
+});
+
 it('turns the outline with the cottage, including the roof but excluding hidden detail', () => {
   const root = new Group(), house = new Group();
   root.add(house);
@@ -160,4 +169,21 @@ it('preserves six centimetres of clearance under non-uniform scale and groups se
   expect(group.box.min.x).toBeCloseTo(-0.56);
   expect(group.box.max.x).toBeCloseTo(10.31);
   expect(selectionBounds(root, []).box.isEmpty()).toBe(true);
+});
+
+it('keeps the third pine out of a cottage and finds another row when the street is full', () => {
+  const pine = new Box3(new Vector3(-.5, 0, -.5), new Vector3(.5, 2, .5));
+  const taken = [new Box3(new Vector3(-5, -.5, -4), new Vector3(5, 4, 4))];
+  const plant = () => {
+    const pos = initialModelPosition({ version: 1, nodes: [] }, pine, taken);
+    const next = pine.clone().translate(new Vector3(...pos));
+    expect(taken.some(b => b.intersectsBox(next))).toBe(false);
+    taken.push(next);
+    return pos;
+  };
+  plant();
+  plant();
+  expect(plant()[2]).toBe(0);
+  taken.push(new Box3(new Vector3(-20, -.5, -1), new Vector3(20, 5, 1)));
+  expect(Math.abs(plant()[2])).toBeGreaterThan(1);
 });

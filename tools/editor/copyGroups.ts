@@ -35,6 +35,8 @@ export class CopyGroups {
       n.parent === null &&
       !this.parents.has(n.id) &&
       !n.falling &&
+      // A pickup must disappear independently even when several use one model.
+      !('pickup' in n) &&
       !this.editing.has(n.id) &&
       !n.surface.coats?.length &&
       !n.surface.shader

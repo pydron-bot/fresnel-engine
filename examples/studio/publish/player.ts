@@ -5,7 +5,7 @@ import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
 import { hold } from '../touch/hold';
 import { mountHud } from '../../../src/ui/hudRuntime';
 import { SceneMusic } from '../../../tools/editor/music/playback';
-import { nodes } from '../shell/document';
+import { goalOf, nodes } from '../shell/document';
 import { GRAPHICS_LOST, viewport, type Report } from '../shell/viewport';
 import { createMission, checkpoint } from '../mission/runtime';
 import { cast } from '../motion/runtime';
@@ -88,11 +88,11 @@ async function boot() {
   }
   let director: ReturnType<typeof createMission> | undefined;
   let blocked = false;
-  let finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
+  let finish = !mission && goalOf(items);
   const car = items.some((n) => n.parent === null && n.drive);
   tag.textContent = mission?.mission.title ?? (car ? 'TIME TRIAL' : 'ON FOOT');
   hint.textContent =
-    (finish ? 'Reach the gold gate. ' : '') +
+    (finish && finish.required ? 'Find ' + finish.required + ' to open the gate. ' : finish ? 'Reach the gold gate. ' : '') +
     (limit && Number.isFinite(limit) ? 'Time limit · ' + limit + ' s. ' : '') +
     (car ? 'Hold ↑ to drive. Steer with ◀ and ▶.' : 'Hold ↑ to walk. Turn with ◀ and ▶.') +
     (matchMedia('(any-pointer: fine)').matches
@@ -178,14 +178,18 @@ async function boot() {
     failed(e);
   };
   let from: Spot | undefined;
-  const update: Report = (values, { x, z, seconds, respawned }) => {
+  const update: Report = (values, { x, z, seconds, respawned, collected = 0 }) => {
     if (director && blocked) return;
     overlay?.update(values);
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
     if (respawned) from = undefined;
-    const there = finish && reached(finish, (from ??= { x, z }), { x, z });
+    const there = finish && collected >= finish.required && reached(finish, (from ??= { x, z }), { x, z });
     from = { x, z };
-    if (there) queueMicrotask(() => end('FINISH · ' + seconds.toFixed(1) + ' S'));
+    if (there) {
+      const message = finish && finish.winText;
+      if (message) view.winSound();
+      queueMicrotask(() => end(message || 'FINISH · ' + seconds.toFixed(1) + ' S'));
+    }
     else if (!director && limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
   };
   const resume = document.createElement('button');
@@ -216,7 +220,7 @@ async function boot() {
       playing = true;
       menu = false;
       from = undefined;
-      finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
+      finish = !mission && goalOf(items);
       cover.hidden = true;
       const score = 'tiles' in game.layout ? scores.get(tileKey(...tileAt(...game.layout.spawn))) : game.music;
       if (__STUDIO_MISSION__ && mission) {
@@ -237,7 +241,7 @@ async function boot() {
         stages:game.stages,first:game.first,
         entered(_name,scene){
           from=undefined;
-          finish=nodes(scene).find(n=>n.parent===null && n.name==='Finish');
+          finish=goalOf(nodes(scene));
         },
       })) === undefined) return;
       director?.music(music);

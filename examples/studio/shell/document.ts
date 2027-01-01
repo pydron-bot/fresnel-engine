@@ -10,9 +10,9 @@ import { HANDLING_GRIP_RANGE, tuneSpec } from '../../../src/physics/handlingTuni
 import { createVehicleState, stepVehicle, type VehicleControls } from '../../../src/physics/arcadeVehicle';
 import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
-export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string; marks?: import('../decals/document').Marks; sea?: boolean; storm?: boolean; evening?: boolean };
+export type Layout = (SceneDocument | WorldProjectDocument) & { showWatch?: boolean; hud?: string; marks?: import('../decals/document').Marks; sea?: boolean; storm?: boolean; evening?: boolean };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
+export type Item = SceneNode & { prize?: 'gold' | 'apple' | 'key' | 'model'; opensAt?: number; winText?: string; soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 /** What a component scene hands to Play. A saved scene or world has none of it, whatever its file says. */
 const LIVE = ['guard', 'barrier', 'behavior', 'pickup', 'person', 'seat', 'visualOf', 'instance'] as const;
@@ -20,6 +20,29 @@ export function saved<T extends Layout>(doc: T): T {
   const all = nodes(doc);
   checkSpots(all, 'tiles' in doc);
   for (const n of all) for (const key of LIVE) delete n[key];
+  // A saved pickup carries a choice of object, never an executable component.
+  const parents = new Set(all.map(n => n.parent));
+  for (const n of all) {
+    const roles = [n.prize, n.opensAt, n.winText].filter(v => v !== undefined).length;
+    if (!roles) continue;
+    if ('tiles' in doc || roles !== 1 || n.parent !== null || parents.has(n.id) || n.prop || n.falling ||
+        n.group || n.light || n.collider || n.soundPoint || n.drive || n.patrolPath || n.rule || n.effect)
+      throw Error('Use a separate scene object without a collider for each collectible, gate or goal.');
+    if (n.prize !== undefined) {
+      if (!['gold', 'apple', 'key', 'model'].includes(n.prize) || !!n.model !== (n.prize === 'model'))
+        throw Error('Choose a collectible or an imported model.');
+      n.pickup = { key: n.id, radius: 1.25 };
+    } else if (n.model) throw Error('Use Add object to place a gate or goal.');
+    else if (n.opensAt !== undefined) {
+      if (!Number.isInteger(n.opensAt) || n.opensAt < 1 || n.opensAt > 999)
+        throw Error('Choose a whole number from 1 to 999 for the gate.');
+      if (n.scale.some(v => v <= 0 || v > 20) || Math.abs(n.rotation[0]) + Math.abs(n.rotation[2]) > 1e-5)
+        throw Error('Keep the gate upright and at most 20 metres across.');
+      n.barrier = [...n.scale];
+    } else if (typeof n.winText !== 'string' || !n.winText.trim() || n.winText.length > 64)
+      throw Error('Write a finish message of 1 to 64 characters.');
+  }
+  if (all.filter(n => n.winText).length > 1) throw Error('Move the existing goal instead.');
   // Plain scenes store only the relative stops and a uniform key. Never trust runtime
   // components in a file. Rebuild the watch from bounded coordinates.
   const guards = new Set<string>();
@@ -41,6 +64,16 @@ export function saved<T extends Layout>(doc: T): T {
     for (const n of all) if (n.parent && guards.has(n.parent)) n.visualOf = n.parent;
   }
   return doc;
+}
+export const kitItem = (n: Item) => n.prize !== undefined || n.opensAt !== undefined || n.winText !== undefined;
+
+/** The explicit goal takes priority over the older course marker. The highest threshold
+ * also applies when somebody walks around a gate instead of through it. */
+export function goalOf(all: Item[]) {
+  const end = all.find(n => n.winText) ?? all.find(n => n.parent === null && n.name === 'Finish' && !kitItem(n));
+  if (!end) return;
+  const required = all.reduce((max, n) => Math.max(max, n.opensAt ?? 0), 0);
+  return { ...end, required: Math.min(required, all.filter(n => n.prize).length) };
 }
 export const uid = () => crypto.randomUUID();
 export const label = (n: SceneNode) => n.name ?? n.id;
@@ -118,17 +151,37 @@ export function movedPositions(doc: Layout, ids: Set<string>, x: number, z: numb
 
 /** The old origin can sit inside another object, including the starter finish gate.
  * Keep the origin when free. Check nearby ground before falling back to manual adjustment. */
-export function initialModelPosition(doc: SceneDocument, bounds: Box3, occupied: Box3[]): Triple {
+export function initialModelPosition(
+  doc: SceneDocument, bounds: Box3, occupied: Box3[], near?: [number, number],
+): Triple {
   const size = bounds.getSize(new Vector3());
   const center = bounds.getCenter(new Vector3());
   const delta = new Vector3();
-  for (let i = 0; i <= 8; i++) {
-    const offset = (i % 2 ? 1 : -1) * Math.ceil(i / 2);
-    const x = offset * Math.max(1, size.x + .5);
-    delta.set(x - center.x, groundAt(doc.terrain, x, 0) - bounds.min.y, -center.z);
-    const test = bounds.clone().translate(delta).expandByScalar(.1);
-    if (Math.abs(x) + size.x / 2 > 20 && i) break;
-    if (!occupied.some(b => b.max.y > test.min.y + .2 && b.intersectsBox(test))) return delta.toArray();
+  const test = new Box3();
+  const stride = (width: number) => Math.max(1, width + .5);
+  const offset = (i: number) => (i % 2 ? 1 : -1) * Math.ceil(i / 2);
+  const [sx, sz] = doc.spawn ?? [0, 5];
+  // Keep the familiar row when adding library models at the origin. For a
+  // requested spot try the closest free footprint in any direction.
+  const [cx, cz] = near ?? [0, 0];
+  const candidates: [number, number][] = [];
+  for (let row = 0; row <= 80; row++) {
+    const z = cz + offset(row) * stride(size.z);
+    if (Math.abs(z) + size.z / 2 > 20 && size.z <= 40) continue;
+    for (let col = 0; col <= 80; col++) {
+      const x = cx + offset(col) * stride(size.x);
+      if (Math.abs(x) + size.x / 2 > 20 && size.x <= 40) continue;
+      candidates.push([x, z]);
+    }
+  }
+  const distance = ([x, z]: [number, number]) => (x - cx) ** 2 + (z - cz) ** 2;
+  if (near) candidates.sort((a, b) => distance(a) - distance(b));
+  for (const [x, z] of candidates) {
+    delta.set(x - center.x, groundAt(doc.terrain, x, z) - bounds.min.y, z - center.z);
+    test.copy(bounds).translate(delta).expandByScalar(.1);
+    if (test.min.x <= sx + .5 && test.max.x >= sx - .5 && test.min.z <= sz + .5 && test.max.z >= sz - .5) continue;
+    if (!occupied.some(b => b.max.y > test.min.y + .2 && b.min.x <= test.max.x && b.max.x >= test.min.x &&
+        b.min.z <= test.max.z && b.max.z >= test.min.z)) return delta.toArray();
   }
   return [-center.x, groundAt(doc.terrain, 0, 0) - bounds.min.y, -center.z];
 }
@@ -181,6 +234,8 @@ export function duplicate(doc: Layout, ids: Set<string>, offset = 0.6) {
   return paste(doc, subtree(doc, ids), offset);
 }
 export function paste(doc: Layout, group: Item[], offset = 0.6) {
+  group = group.filter(n => !n.winText);
+  if (!group.length) return [];
   const existing = new Set(nodes(doc).map(n => n.id));
   const chosen: string[] = [];
   const keys = new Map(group.map((n) => [n.id, uid()]));

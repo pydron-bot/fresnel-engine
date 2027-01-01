@@ -5,7 +5,21 @@ import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/g
 import { treeMaps } from '../../../src/experimental/trees/grove';
 import { trunkCollider } from './trunks';
 
+/** A single editable, phone-detail specimen for the Add menu. */
+export async function starterPine() {
+  const tree = DesignedTree.build({ preset: 'pine_small', height: 3.6, seed: 174, phoneNear: 1400 }, 'phone');
+  const maps = treeMaps();
+  try {
+    return await treeGlb(tree, maps, true);
+  } finally {
+    maps.dispose();
+    tree.dispose();
+  }
+}
+
 interface Saved {
+  /** Use the embedded phone mesh on every tier until edited in Tree Designer. */
+  fixedDetail?: true;
   version: number;
   /** The generator that grew the mesh in this file. */
   generation: number;
@@ -29,6 +43,7 @@ export function savedTree(bytes: ArrayBuffer): (Omit<Saved, 'version'> & { curre
   const recipe = DesignedTree.recipe(data.recipe);
   return {
     recipe,
+    fixedDetail: data.fixedDetail,
     generation,
     trunk: trunk && { size: [...trunk.size], offset: [...trunk.offset] },
     current: DesignedTree.compatible(generation, recipe),
@@ -52,7 +67,7 @@ export async function growAgain(bytes: ArrayBuffer) {
   }
 }
 
-export async function treeGlb(tree: DesignedTree, maps: ReturnType<typeof treeMaps>) {
+export async function treeGlb(tree: DesignedTree, maps: ReturnType<typeof treeMaps>, fixedDetail = false) {
   const { shape } = tree,
     g = tree.lod[0],
     {
@@ -93,6 +108,7 @@ export async function treeGlb(tree: DesignedTree, maps: ReturnType<typeof treeMa
     {
       fresnelTree: {
         version: 1,
+        ...(fixedDetail ? { fixedDetail: true as const } : {}),
         generation: DesignedTree.generation,
         recipe: shape.recipe,
         trunk: trunkCollider(shape),

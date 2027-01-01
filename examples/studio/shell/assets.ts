@@ -176,6 +176,10 @@ export class Shelf {
       if (asset?.generator === 'Fresnel Animals') f.append(button('Edit animal', () => this.design(id, 'animal')));
       if(asset?.generator==='Fresnel Vehicles') f.append(button('Edit vehicle',()=>this.design(id,'vehicle')));
       const building = asset?.generator === 'Fresnel Buildings';
+      preview.after(
+        make('small', 'Saved in Assets · ' + name),
+        button('Place in scene', () => building ? this.building(id, false) : this.place(ref, asset?.generator === 'Fresnel Trees'), '', 'primary'),
+      );
       if (building) f.append(
         button('Edit building', () => this.design(id, true)),
         button('Place with seed', () => this.building(id, true)),
@@ -200,7 +204,6 @@ export class Shelf {
         );
       }
       f.append(
-        button('Place in scene', () => building ? this.building(id, false) : this.place(ref, asset?.generator === 'Fresnel Trees'), '', 'primary'),
         button('Parts and points', () =>
           this.act(async () => {
             await (await import('../motion/setup')).editSetup(this.p, id);

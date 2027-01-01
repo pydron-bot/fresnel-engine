@@ -11,6 +11,25 @@ import { checkSpots, mix, phrase, type Spot } from '../examples/studio/shell/pla
 
 const bell: Spot = { voice: 'bell', radius: 10, volume: 0.7 };
 describe('Open ground', () => {
+  it('derives pickups from saved collectibles and rejects ambiguous or malformed choices', async () => {
+    const gold: Item = { ...box('gold1'), prize: 'gold', pickup: { key: 'override', radius: Infinity } };
+    const stray: Item = { ...box('plain'), pickup: { key: 'override', radius: Infinity } };
+    const scene = (nodes: Item[]) => ({ version: 1 as const, nodes });
+    saved(scene([gold, stray]));
+    expect(gold.pickup).toEqual({ key: 'gold1', radius: 1.25 });
+    expect(stray.pickup).toBeUndefined();
+    expect(() => saved(scene([{ ...gold, prize: 'unknown' as 'gold' }]))).toThrow(/collectible/);
+    expect(() => saved(scene([{ ...gold, soundPoint: bell }]))).toThrow();
+    expect(() => saved(scene([gold, { ...box('child'), parent: gold.id }]))).toThrow(/collectible/);
+    const p = await workspaceStore(new MemoryProjectBackend()).create('Prize');
+    await p.commit('Start', async d => {
+      delete gold.pickup;
+      const id = await d.add('scene', 'Ground', scene([gold]));
+      d.set({ entry: projectRef('scene', id) });
+    });
+    const game = JSON.parse((await prepareGame(p.contents())).json);
+    expect(game.layout.nodes[0].pickup).toEqual({ key: 'gold1', radius: 1.25 });
+  });
   it('keeps markers separate from models and hierarchies', () => {
     const n = { ...box('spot'), soundPoint: bell };
     expect(() => checkSpots([n], true)).toThrow();

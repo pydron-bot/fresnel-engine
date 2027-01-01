@@ -58,9 +58,13 @@ export function simulation(items: Item[], collision: CollisionWorld) {
   const rules = { cell: 0.32, cells: 50 };
   const floor = navHeightfield(2, 2, [-0.5, -0.5, -0.5, -0.5], [40, 40]);
   const mesh = new NavMesh(rules);
-  const obstacles = navColliders(collision.queryRadius(0, 0, 40));
+  // Gates lift during play. Keep them out of the permanent floor bake.
+  const gates = new Set(items.filter(n => n.opensAt && collision.get(n.id)).map(n => n.id));
+  const obstacles = navColliders(collision.queryRadius(0, 0, 40).filter(c => !gates.has(c.id)));
   for (let x = -2; x < 2; x++)
     for (let z = -2; z < 2; z++) mesh.mount(buildNavTile(rules, x, z, [floor, obstacles]));
+  for (const id of gates) mesh.block(collision.get(id)!);
+  if (gates.size) mesh.refresh();
   const agents = new NavAgents(mesh),
     clear = senseClearLine(collision);
   const senses = new Senses(clear, { rays: 256 });
@@ -196,6 +200,10 @@ export function simulation(items: Item[], collision: CollisionWorld) {
     guards,
     sees: (id: string) => byId.get(id)?.seen ?? false,
     step(player: NavPoint) {
+      for (const id of gates) if (!collision.get(id)) {
+        mesh.unblock(id);
+        gates.delete(id);
+      }
       const travelled = previous ? distance(previous, player) : 0;
       previous = { x: player.x, y: player.y, z: player.z };
       Object.assign(target, previous);

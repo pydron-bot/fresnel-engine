@@ -216,9 +216,8 @@ h2 button {
   text-transform: none;
   color: var(--accent);
 }
-#add {
-  font-size: 20px;
-}
+#add { font-size: 14px; white-space: nowrap; }
+#add:enabled { background: var(--accent); color: #102833; font-weight: 700; }
 #stage {
   position: relative;
   background: #101820;
