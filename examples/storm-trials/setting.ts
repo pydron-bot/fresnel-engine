@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WIND, gust, survivor } from './squall';
@@ -50,16 +51,20 @@ export async function station(scene: T.Scene) {
   const boat = place('fishing_boat', -5, 0.2, 289);
   boat.rotation.y = 1.3;
   const buoy = place('buoy_port', -23, 0, 274);
-  const trees = Array.from({ length: 6 }, (_, i) => {
-    const tree = new T.Group();
-    tree.position.set(-32 - i * 4.1, 1.3, 261 - 1.3 * i);
-    tree.scale.setScalar(0.64 + 0.21 * Math.cos(i * 9));
-    scene.add(tree);
-    solid(new T.CylinderGeometry(0.1, 0.25, 6, 6), 0x473328, 0, 3, 0, true, tree);
-    for (let j = 0; j < 3; j++)
-      solid(new T.ConeGeometry(1.55 - 0.31 * j, 3.5, 8), j % 2 ? 0x2a514e : 0x33534e, 0, 3.3 + 1.51 * j, 0, true, tree);
-    return tree;
-  });
+  // Cull the grove together. A bending crown must never lose just its tip.
+  const parts = [new T.CylinderGeometry(0.1, 0.25, 6, 6).translate(0, 3, 0)];
+  for (let j = 0; j < 3; j++) parts.push(new T.ConeGeometry(1.55 - 0.31 * j, 3.5, 8).translate(0, 3.3 + 1.51 * j, 0));
+  for (const [i, g] of parts.entries()) {
+    const c = new T.Color(!i ? 0x473328 : i % 2 ? 0x33534e : 0x2a514e);
+    const a = new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
+    for (let j = 0; j < a.count; j++) a.setXYZ(j, c.r, c.g, c.b);
+    g.setAttribute('color', a);
+  }
+  const grove = new T.InstancedMesh(mergeGeometries(parts), paint, 6);
+  for (const g of parts) g.dispose();
+  grove.boundingSphere = new T.Sphere(new T.Vector3(-42, 4, 258), 17);
+  scene.add(grove);
+  const tree = new T.Object3D();
   solid(new T.CylinderGeometry(0.055, 0.085, 7, 8), 0xb0b6b6, -29, 5, 262);
   const flag = solid(new T.PlaneGeometry(1, 1, 16, 1), 0xff5827, -29, 8.45, 262, false);
   flag.material.side = T.DoubleSide;
@@ -100,10 +105,15 @@ export async function station(scene: T.Scene) {
       );
     }
     f.needsUpdate = true;
-    for (const tree of trees) {
+    for (let i = 0; i < grove.count; i++) {
+      tree.position.set(-32 - i * 4.1, 1.3, 261 - 1.3 * i);
+      tree.scale.setScalar(0.64 + 0.21 * Math.cos(i * 9));
       const bend = 0.04 + 0.22 * strength(tree.position.x, tree.position.z);
       tree.rotation.set(WIND.z * bend, 0, -WIND.x * bend);
+      tree.updateMatrix();
+      grove.setMatrixAt(i, tree.matrix);
     }
+    grove.instanceMatrix.needsUpdate = true;
     gulls.forEach(({ body, wings }, i) => {
       const x = -29 + 2.5 * t + 1.45 * i,
         z = 271 + (2.5 * t * WIND.z) / WIND.x + Math.sin(i * 6.8) * 3;
