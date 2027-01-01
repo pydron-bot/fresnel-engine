@@ -1,5 +1,13 @@
 # Studio work log
 
+## 420 · feat/animal-face @ 08d0c5843
+
+[Dog from front and side on Idle and Gallop](https://github.com/pydron-bot/fresnel-engine/tree/feat/animal-face/docs/proof/animal-face). Rendered all seven expressions over Idle, Idle_2, Walk and Gallop. The GLB check passes including original clip samples, joint binds, weights, times, textures and vertex layout. Nine new joints, 712 extra triangles, +69,280 bytes on the packed dog. The existing tongue follows the jaw and can move further on its own. Lids look smooth up close, a dark corner shows in profile and the tongue still shows at idle. Growl reads through the ears. The script currently needs a jaw. Harbor cat has a closed mouth on the drawing and is not on feat/lathe-people-1 @ 41f4e2e8a yet. Working on closed jaws.
+
+## 416 and 408
+
+Dress site build passed with chunk warnings. The animal and Port Sterling sheets are all pushed through ab604ffde. Players, rivals and birds remain on hold.
+
 ## 408 · Port Sterling · feat/lathe-drawings-5 @ ab604ffde
 
 [barrier](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/barrier/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. The board is on the front of the two uprights. The lower left elevation faces right.
