@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — `f1af17afc` Received · 336 Apple Loop (`f8618c631`) Pushed · Running 340, 319 Redo, 341
+
+- **Job 336 apple follow-up (`feat/video-motion` @ `f8618c631`):** rebuilt `docs/proof/j336/j336_apple_loop.webp` (`94.8 KB`, 36 frames, `loop: 0`) with `mergeRigidParts`, full standing headroom, and the red apple carried by `handR` from contact (`u >= 0.50`) preserving exact contact offset. Verified visually on contact strip for both ground and low wall.
+- **Job 340 (`feat/engine-train-gpu-6`, from `origin/wip/release-119-merge` @ `6e96e1f10`):** merged `314`, `318` (with 12-level `phone.json`), `330`, `331`, `334`, `335`, `336` (tool + clips only, zero Curbside edits), `339`; `322` already in `6e96e1f10`. Added `tests/train120OffByDefault.test.ts`. Full `vitest` suite running; will merge `95f85aa94` (4-line burning recovery + compare entry), typecheck, test both backends, and publish `docs/roadmap/train-120.md`.
+- **Next:** Job 319 redo on `feat/clothes-one` (based on `origin/feat/people-5`, removing the 3 made-up outfits, wrapping finished jackets `sienna`/`petrol`/`cornflower`, clearance measured against actual worn garment mesh, phone `<= 12,000` tris), then Job 341 (`feat/one-shader-set`).
+- *(Host note: Node v20.20.2 in this environment lacks native `.ts` execution, so `landing.test.ts > starts with plain node` fails locally while passing on CI Node 22+.)*
+
 ## 2027-01-01 — Full `9ccb17c57` Queue Complete: 318 (`feat/lean-road-shader`), 319 (`feat/clothes-one`), 314 Second Look (`feat/game-feel-page`), 322 (`feat/burning`)
 
 All 7 prioritized items from `9ccb17c57:NOTES.md` are now complete and pushed (all measurements on Quadro P1000, Chrome 153 — not an iPhone):
