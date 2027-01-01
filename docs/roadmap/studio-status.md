@@ -1,5 +1,13 @@
 # Studio work log
 
+## 355 · RC122 follow-up · requested learning and docs run passed
+
+`feat/studio-train-7` at `ef40b4551` contains `08a0e9757` (the fetched release tip). On that tree `npm run build && npm run test:learning && npm run test:docs` finished successfully. 1,694 typed examples executed, 2,957 supported entries checked and 128 documentation pages. The three TypeScript projects, Studio and site builds passed as well. The 13 changed feature pages opened in both sizes under both backend requests, 52 visits, no recorded errors. The custom pages do not all identify the active renderer.
+
+Guard Idle now brings the hands 4.37–4.76 cm closer across all three uniforms, with the elbow change baked into the clip. Visible Studio labels include Tire, Color, Gray and meter. Stored IDs and file names stay compatible. 77 focused tests passed. Full unit and Studio sweeps are still running. The interrupted-save test is being checked again under load.
+
+380 is under way on top of 379. The first real close during a save recovered the rename with 5,000 nodes, 201 documents and 42 undo entries. Undo returned the old name.
+
 ## 379 · Keyboard route 846255238 · 355 follow-up ef40b4551
 
 - [Keys and controls](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-keys/docs/roadmap/studio-keyboard.md) · [Zoomed menu](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-keys/docs/proof/j379/zoom.jpg) · [Vehicle](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-keys/docs/proof/j379/Vehicle.jpg) · [Animal with reduced motion](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-keys/docs/proof/j379/Animal.jpg).
