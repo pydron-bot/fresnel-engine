@@ -54,3 +54,17 @@ node docs/roadmap/spare-parts/pages.mjs
 ```
 
 The last build checks the downloadable starter with zip and unzip. Its contents stay inside the archive, outside the [link scan](spare-parts/pages.mjs).
+
+## [Which loaded JavaScript did each game execute?](spare-parts/games.md)
+
+The four games on the front page, Night Round, four more playable examples and the two standalone bundles have separate sessions. For each launch the table lists the chunks, their sizes and the largest contiguous range without observed execution. The launch query and game name identify the audience.
+
+Every local script with a page coverage record ran at least in part. Five responses had no page record across the eleven sessions. Both Curbside builds fetched the Basis transcoder, and Night Drive loaded three worker scripts. Their execution is unknown here. They are left out of the gap counts.
+
+For Curbside in Glass Heights, V8 recorded 6,165,857 source bytes with 3,234,755 outside executed ranges. In the main Curbside chunk, the largest such range occupied 21,566 bytes at UTF-16 offset 726,921. For TETHER in spectator mode the session total was 3,594,999 bytes with 1,967,050 outside executed ranges. Changing levels or joining a match could exercise different code. No amount in these tables represents a proven saving.
+
+Run the [coverage collector](spare-parts/games.mjs) on the same build. Use an empty scratch folder for every fresh measurement. A stopped run can resume in the same folder with the same bundles. The screenshots are for checking that each game opened. Timings and coverage vary with shader compilation, simulation state and the machine.
+
+```sh
+node docs/roadmap/spare-parts/games.mjs "$(mktemp -d)"
+```
