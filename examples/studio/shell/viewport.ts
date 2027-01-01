@@ -1,3 +1,4 @@
+import { listen } from './placeSound';
 import { WorldMarks } from '../decals/display';
 import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
@@ -220,6 +221,7 @@ export async function viewport(
     invalidate();
   }
   let guards: ReturnType<typeof watch>;
+  let sounds: ReturnType<typeof listen>;
   let behaviors: ReturnType<typeof playBehaviors>;
   let trip:ReturnType<typeof journey>|undefined;
   let switching=false;
@@ -354,6 +356,7 @@ export async function viewport(
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
+    sounds?.pause(value);
     if (value) guards?.refresh();
     actors?.pause(value);
     direction?.pause(value);
@@ -397,6 +400,11 @@ export async function viewport(
     const copy = structuredClone(nextStage??doc);
     if(runBehaviors&&!nextStage && nodes(copy).some(n=>n.behavior?.program.graph))
       trip=journey(route,copy);
+    if (!('tiles' in copy)) {
+      sounds = listen(nodes(copy), message => log(message, undefined, 'warning'));
+      // Sound markers belong in the editor only.
+      if (sounds) copy.nodes = copy.nodes.filter(n => !(n as Item).soundPoint);
+    }
     const effects = nodes(copy).filter(n => n.effect);
     const loadFire = effects.length ? (await import('../effects/fire')).playEffects : undefined;
     const stand=trees=plant?.(nodes(copy),models,'tiles' in copy&&copy.storm===true,(text)=>log(text,undefined,'warning'));
@@ -563,6 +571,8 @@ export async function viewport(
     mounted?.dispose();
     mounted = undefined;
     body = undefined;
+    sounds?.dispose();
+    sounds = undefined;
     guards?.dispose();
     guards = undefined;
     behaviors?.dispose(); behaviors=undefined;
@@ -734,6 +744,7 @@ export async function viewport(
     const count = activeScene === scene ? editMarks.visibleCount : playMarks.visibleCount;
     if (count && canvas.dataset.decals !== String(count)) canvas.dataset.decals = String(count);
     if (!count && canvas.dataset.decals) delete canvas.dataset.decals;
+    if (!paused) sounds?.update(activeCamera);
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);

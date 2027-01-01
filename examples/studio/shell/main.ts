@@ -592,6 +592,7 @@ async function boot() {
       ),
     );
     if (ids.size === 1) {
+      if (n.soundPoint) return properties(fields, p, layout, n, edit);
       if (n.model) {
         fields.append(button('Turn 90°', () => {
           edit('Turn model', (d) => {
@@ -1253,9 +1254,19 @@ async function boot() {
     const kind = await choose(
       'Add object',
       '',
-      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock', ...(layout && !('tiles' in layout) ? ['Guard'] : [])].map((label) => ({ label, value: label })),
+      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock', ...(layout && !('tiles' in layout) ? ['Guard', 'Sound point'] : [])].map((label) => ({ label, value: label })),
     );
     if (!kind) return;
+    if (kind === 'Sound point' && layout && !('tiles' in layout)) {
+      if (nodes(layout).filter(n => n.soundPoint).length >= 16) return warn('This scene already has 16 sound points.');
+      const [x, z] = layout.spawn ?? [0, 5];
+      add([{
+        ...box(uid()), name: 'Sound point', position: [x + (x > 17 ? -2 : 2), 1, z > -15 ? z - 4 : z + 4],
+        scale: [.45, .45, .45], surface: {color: '#ffb648', roughness: .4, metalness: .2},
+        soundPoint: {voice: 'chime', volume: .65, radius: 18},
+      }]);
+      return;
+    }
     if (kind === 'Guard' && layout && !('tiles' in layout)) {
       const [x,z] = layout.spawn ?? [0,5];
       add(guardAt([x > -16 ? x - 2.5 : x + 2.5, -0.5, z > -13 ? z - 5 : z + 5]));
