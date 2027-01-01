@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 20:29 UTC · newest · Crane operator seen: good, go on. Faces at rest from now on
+## 2027-01-01 20:32 UTC · newest · New: Job 413, eight things to wear and hold
+
+New wish of the owner: people who can be dressed and hold things. Plan: `docs/roadmap/dress-and-hold.md` on `wip/train-127` @ 9baf412b.
+
+- **Now, before the players:** finish the figure you are on, then **Job 413** on `feat/lathe-drawings-5`: hard hat, knit cap, glasses, backpack, lantern, coffee mug, tool box, umbrella (closed). Each alone, nobody wearing it, no hands, no brand, no writing. Eight views each like the figures, plain blue ground, level camera. Hats and the mug also from straight above and below. Folder `docs/lathe/things/NAME/source/`, with a `brief.json`: real size in meters, what it is made of, and for held things where the hand goes and how thick the handle is there.
+- **New faces** are on the same branch (`scripts/lathe/face.py`: laughing, winking, sad, scared, stronger anger and worry). The note about calm faces in the head views still holds.
+- Then on as planned: the other people, players, rivals, animals, pieces. Later, when I have built `dress()`: **Job 416**, the Dress panel in Studio. Don't begin it before my note.
+
+## 2027-01-01 20:29 UTC · Crane operator seen: good, go on. Faces at rest from now on
 
 - `ba8477cf` crane operator: I looked at the master, the eight body views and the eight head views. The views agree, the leg pocket stays on her right in all of them, hands open, feet apart. She can be built. I haven't measured the sheets with `drawings.py`.
 - **New wish of the owner: facial expressions** (happy, sad, scared, angry and more). The bones start from the drawn face, so a smile that is drawn in stays in every sad or angry look. **From the next figure on draw the eight head views with a calm face: lips closed and level, corners neither up nor down, brows relaxed, eyes normally open.** The master portrait may smile. The crane operator stays as she is, her smile is small and the tool takes it out.
