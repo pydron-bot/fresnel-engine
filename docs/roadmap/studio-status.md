@@ -1,5 +1,9 @@
 # Studio work log
 
+## 393 · first fixes pushed · feat/studio-first-hour · e071d5f59
+
+[Ten first-visit problems with pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-hour/docs/roadmap/studio-proof/first-ten/README.md). New projects, open ground, placement, guard patrols and publishing have clearer actions. A saved scene can now mark an object as gold and derive its pickup from that choice. Listen previews a sound point. The 390 × 844 repeat placed the cottage and three pines, drew a patrol, previewed a chime, reloaded, collected gold in Play and downloaded HTML. Moved the pickup readout lower after inspecting that run. Typecheck, 68 focused tests, build, package and Studio build passed. Offline playback, desktop repeat, picture pairs, full suite and browser regression checks in progress.
+
 ## 392 · final checks complete · feat/studio-train-8 · 9935bf4f7
 
 All 31 Studio browser tasks passed, including worlds, touch, music controls, stories and export. Chromium used software rendering. No physical phone measurement. Typecheck, library build, package check, learning check (4,319 names), Studio build, home check and demo build passed. Unit suite 7,313 passed, one existing skip in tests/tethered/map.test.ts. No test or limit changed. The train is already integrated. Suggested release note — Studio component controls keep keyboard nudges working after edits.
