@@ -331,4 +331,5 @@ Object.assign(window, {
     windSlider.value = String(Math.round(w * 100));
     return render({}, t);
   },
+  measureCloth: () => visible?.measureCloth?.() ?? null,
 });

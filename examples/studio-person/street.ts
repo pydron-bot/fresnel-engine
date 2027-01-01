@@ -3,6 +3,8 @@ import { trouserFabric, wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
 import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
+import { dressPerson, type DressedGarmentHandle } from '../../src/experimental/cloth/dress';
+import { createHumanoidClothColliders } from '../../src/experimental/cloth/worn';
 import type { OutfitPreset } from './body';
 import * as T from 'three/webgpu';
 import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/assets/humanoid/rig';
@@ -583,6 +585,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     part.name = mesh.name;
     part.bind(skeleton, new T.Matrix4());
     group.add(part);
+    return part;
   }
   const { geometry, weights } = clothing(level, id, outfit);
   if (id) {
@@ -611,7 +614,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     }
     g.computeVertexNormals();
   }
-  bind(geometry, weights);
+  const trousersMesh = bind(geometry, weights);
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
   const head = new T.Group();
@@ -626,6 +629,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   }
   rig.bones.head.add(head);
   const moving: Piece[] = [];
+  let jerseyMesh: T.SkinnedMesh | undefined;
   for (const piece of portrait) {
     const { mesh } = piece;
     if (mesh.name === 'Pine jersey' || mesh.name === 'Neck') {
@@ -650,12 +654,26 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
                 : ['hips', 'chest', smooth(y, 1, 1.24)],
         );
       }
-      bind(mesh, ties);
+      const bound = bind(mesh, ties);
+      if (mesh.name === 'Pine jersey') jerseyMesh = bound;
     } else {
       head.add(mesh);
       moving.push(piece);
     }
   }
+  // Wrap the finished garment (`Pine jersey` — jacket/cardigan/pullover on `people-5`)
+  // with `dressPerson`: zero tailoring, +0 triangles, moves only what hangs below the waist line.
+  const dressed: DressedGarmentHandle | undefined = jerseyMesh
+    ? dressPerson(jerseyMesh, {
+        hangLineY: 1.09,
+        blendHeight: 0.08,
+        underMeshes: [trousersMesh],
+        colliders: createHumanoidClothColliders(rig.bones, 1.0),
+        clearance: 0.01,
+        bandHalfHeight: 0.055,
+        coneCos: 0.88,
+      })
+    : undefined;
   const hair = moving.find((p) => p.mesh.name === 'Chestnut waves')?.mesh.geometry.attributes.position;
   const rest = hair?.array.slice() ?? null;
   const mixer = new T.AnimationMixer(rig.root);
@@ -663,7 +681,9 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     elapsed = 0;
   let path: ReturnType<typeof createRouteLocomotion> | undefined;
   function play(key: string, seconds: number, pose: Pose, wind = 0) {
+    let switched = false;
     if (key !== mode || (key === 'Turn' && (seconds < elapsed || path?.report().done))) {
+      switched = true;
       path?.dispose();
       path = undefined;
       mixer.stopAllAction();
@@ -701,15 +721,44 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
         }
         rig.bones.thighL.rotation.z = 0.016;
         rig.bones.thighR.rotation.z = -0.016;
+      } else if (mode === 'Sit') {
+        // Pose driven explicitly in the frame update below (no bundled Sit clip on people-5).
       } else mixer.clipAction(motion.find((c) => c.name === mode)!).play();
     }
+    const prevElapsed = elapsed;
     if (path) {
       const dt = seconds - elapsed;
       path.update(dt > path.report().duration ? dt % path.report().duration : dt);
       actor.position.set(0, 0, 0);
+    } else if (mode === 'Sit') {
+      // Progressive sit cycle (0 -> standing, 0.5 -> 90° seated, 0.875 -> deep seated rest).
+      const u = Math.max(0, Math.min(1, seconds < 1e-4 ? 0 : Math.min(1, seconds * 1.45)));
+      const s = u * u * (3 - 2 * u);
+      const restY = dims.offsets.hips.y;
+      rig.bones.hips.position.set(0, lerp(restY, restY - 0.36, s), lerp(0, -0.04, s));
+      rig.bones.hips.rotation.set(0, 0, 0);
+      rig.bones.spine.rotation.set(lerp(0, 0.09, s), 0, 0);
+      rig.bones.chest.rotation.set(lerp(0, -0.04, s), 0, 0);
+      rig.bones.thighL.rotation.set(lerp(0, -1.46, s), 0, lerp(0.016, 0.06, s));
+      rig.bones.thighR.rotation.set(lerp(0, -1.46, s), 0, lerp(-0.016, -0.06, s));
+      rig.bones.shinL.rotation.set(lerp(0, 1.48, s), 0, 0);
+      rig.bones.shinR.rotation.set(lerp(0, 1.48, s), 0, 0);
+      rig.bones.footL.rotation.set(lerp(0, -0.05, s), 0, 0);
+      rig.bones.footR.rotation.set(lerp(0, -0.05, s), 0, 0);
+      rig.bones.upperArmL.rotation.set(lerp(0, -0.35, s), 0, 0.14);
+      rig.bones.upperArmR.rotation.set(lerp(0, -0.35, s), 0, -0.14);
+      rig.bones.lowerArmL.rotation.set(lerp(0, -0.78, s), 0, 0);
+      rig.bones.lowerArmR.rotation.set(lerp(0, -0.78, s), 0, 0);
     } else mixer.setTime(seconds);
     elapsed = seconds;
     group.updateMatrixWorld(true);
+    skeleton.update();
+    if (skeleton.boneTexture) skeleton.boneTexture.needsUpdate = true;
+    if (dressed) {
+      const stepDt = switched || seconds < prevElapsed ? 0 : Math.min(0.05, Math.max(0, seconds - prevElapsed));
+      if (switched || seconds < prevElapsed) dressed.reset();
+      dressed.step(stepDt, { x: wind * 3.2, y: 0, z: -wind * 1.1 });
+    }
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
       const gaitSwing =
@@ -734,5 +783,9 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     const bone = shoe ? rig.bones.footL : rig.bones.handL;
     return bone.getWorldPosition(new T.Vector3());
   }
-  return { group, play, focus };
+  function measureCloth() {
+    if (!dressed) return null;
+    return { ...dressed.measureClearance(), ...dressed.stats };
+  }
+  return { group, play, focus, measureCloth };
 }
