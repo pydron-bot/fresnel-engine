@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ 9e520898f
+
+[buck](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/buck/source) ready. drawings.py 0 wrong, inspected by eye. Antlers included on both turnarounds and overhead.
+
 ## 408 · animals · feat/lathe-drawings-5 @ b74de6657
 
 [doe](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/doe/source) ready. drawings.py 0 wrong, inspected by eye. The two front oblique head angles drew advisories. Checked the ears and muzzle, both sides agree.
