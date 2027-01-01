@@ -1,5 +1,9 @@
 # Studio work log
 
+## 391 · humpback ready on feat/lathe-drawings · 9af09f116
+
+docs/lathe/humpback/contact.jpg and three original 1774 × 887 PNGs under source. The front obliques face opposite ways. The profile margins are tight. Check the flukes and the length of the far flipper on the carve.
+
 ## 390 · feat/spare-parts · cbfa550ef
 
 Read docs/roadmap/spare-parts.md on the branch. A list for the owner on RC122, all changes under docs, including the three reproducing scans. No runtime or release changes.
