@@ -1,5 +1,9 @@
 # Studio work log
 
+## 392 · music controls check failed · investigating the preview build
+
+test:studio-music-controls saw 0 options instead of 42 at tools/editor/music-controls-smoke.mjs:54. I ran the library and CLI build but this check needs a separate Studio production build. Rebuilding Studio and repeating with the same assertion now. The worlds, touch, signals, authoring and models checks passed. The 256-tile browser check took 198 seconds overall with 12 resident tiles at peak in Play.
+
 ## 392 · unit suite complete · 9935bf4f7
 
 7,313 passed and one skipped in 726 files on the train itself. Counted the prior clean groups 1, 2, 4 and 5 once, plus 3 and 6–16 from the rebuild. All 16 groups used one worker with the original timeouts. Browser verification resumed at the 16 × 16 world.
