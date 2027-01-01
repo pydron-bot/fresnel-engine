@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 364 Complete & Pushed (`feat/soak` @ `e51e07a3e`) · Starting Job 365 (`feat/pages-pass`)
+
+- **Job 364 (`feat/soak` @ `e51e07a3e`, from `origin/main` `ff3d88782`):**
+  - **Flaky police test (`scripts/curbside-player.mjs` `"officers climb out of their cars"`, commit `24b6adfd2`):**
+    - Reproduced **25/25 times (`0/25` pass)**. The preceding `near` scene left the player beside `ped[0]` (`(10.8, 22.5)`); `15/71` (`21%`) walking peds sit inside tight corridors. Both cruisers stopped at `(10.31, 31.82)` (`spd: 0`, 4 doors ready, `opened: 0`, `nearTraffic: []`) with walls blocking both doors (`dx: -1.8 → push: 0.375`, `dx: +1.3 → push: 0.55`). `hasRoom()` (`people/doors.ts:234`) correctly refused to clip doors into walls; both officers stepped out cleanly (`colPush: 0`) and arrested the player at tick `270` (`4.5 s`).
+    - Fixed the scene (without loosening `assert.ok(police.seated >= 1 && police.out >= 1)`) by returning the player to `d.spawn` (`(9.5, 9.5)`, `clear3m: true`) before `simulateCrossingWanted(2)`. Verified **`12/12` PASS** (`seated=2 out=2 open=1 arrested=false`, `seed=17..160`).
+  - **50-minute real-GPU soak (Quadro P1000, `nvidia / pascal`, Chrome 153 — not an iPhone): `0` errors across every single minute!**
+    - **Curbside (30 min, 3 configs × 10 min, 2 laps of all 7 towns each):** `listeners=1` every minute, exact lap-1 → lap-2 GPU parity:
+      - High WebGPU: `sterling 618/121 → 619/121`, `northridge 1445/182 → 1445/182`, `northpass 742/118 → 742/118`, `testlake 531/112 → 531/112`, heap `178.9 MB`, `pipes 481 → 503` (`+22`), `1` SW-block warning.
+      - High WebGL 2 (9 min rows): `sterling 617/107 → 617/107`, `northridge 1439/168 → 1439/168`, `northpass 741/104 → 741/104`, heap `205.3 MB`, `pipes 480 → 492` (`+12`), `1` SW-block warning.
+      - Phone WebGPU: `lowkey 505/77 → 505/77`, `northpass 611/78 → 611/78`, `testlake 420/73 → 420/73`, heap `211.8 MB`, `pipes 213 → 225` (`+12`), `1` SW-block + `15` benign `<link rel="preload">` unused notices.
+    - **TETHER (10 min, High WebGPU):** flat **`geoms=225, tex=114, pipes=122`** min 1 → min 10, heap `32.7–58.2 MB` (end `42.8 MB`), `0` errors.
+    - **Storm Rescue (10 min, High WebGPU, `governor=0`, pilot):** heap `27.5–48.5 MB` (end `41.0 MB`), `0` errors *(note: `window.stormRescue.pipeline` isn't exposed under that key so GPU counters read `0`)*. Full tables: [soak.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/soak/docs/roadmap/soak.md).
+- **Next:** Starting **Job 365** (`feat/pages-pass`, from `origin/main` `ff3d88782`) — open every feature page once on P1000 (Phone & High, WebGPU & WebGL 2), record `ms` / longest frame / errors in one table, fix the 3 worst without changing the picture.
+
 ## 2027-01-01 — Notes `548228175` Received (Jobs 387 & 389 Queued After 365) · Continuing Job 364
 
 - **Notes `548228175` acknowledged:**
