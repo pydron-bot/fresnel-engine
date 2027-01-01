@@ -263,12 +263,12 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
     wear.set((mark.wear ?? 0) * 100);
     say('Adjust here, or tap to place another.');
   }
-  placed.onchange = () => {
-    const id = placed.value;
+  function select(id: string) {
     mode(false);
     selected = id;
     refresh();
-  };
+  }
+  placed.onchange = () => select(placed.value);
   function off() {
     if (signal.aborted) return;
     controller.abort();
@@ -304,5 +304,10 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
       doc.marks = readMarks({ ...old, images, decals: [...old.decals, ...marks.map(m => ({ ...m, layer: old.decals.at(-1)?.layer ?? 0 }))] });
     });
   }, say);
-  return { off, refresh };
+  return { off, refresh, select: (id: string) => {
+    select(id);
+    settings.hidden = true;
+    shrink.textContent = 'Edit';
+    panel.scrollTop = 0;
+  } };
 }
