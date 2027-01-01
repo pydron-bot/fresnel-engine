@@ -1,0 +1,24 @@
+{
+  "name": "coffee-mug",
+  "place": "handR",
+  "units": "m",
+  "size": {
+    "width": 0.132,
+    "height": 0.098,
+    "depth": 0.098
+  },
+  "material": "Ivory enamelled steel with dark green lip",
+  "grip": {
+    "where": "Outer vertical section of the loop on the right of the front view",
+    "frame": "Origin at bottom centre of overall bounds. X right in front view, Y up, Z toward viewer.",
+    "center": [
+      0.062,
+      0.051,
+      0
+    ],
+    "axis": "y",
+    "diameter": 0.009,
+    "length": 0.051,
+    "pose": "hold"
+  }
+}
