@@ -124,8 +124,12 @@ def main(src, dst, look=None):
     if seams(meshes.values()) > open_: sys.exit('the cut left cracks')
     cut = np.concatenate(cutline); cut = cut[np.argsort(cut[:, 0])]
     # an empty corner of the picture for lids, teeth, tongue and the dark inside
-    U = 96 * S // 2048; free = ~on; I_ = np.pad(free.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0))); w_, h_ = 4 * U, U; full = I_[h_:, w_:] - I_[:-h_, w_:] - I_[h_:, :-w_] + I_[:-h_, :-w_] == w_ * h_
-    if not full.any(): sys.exit('no free place left in the picture')
+    free = ~on; I_ = np.pad(free.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0))); full = None
+    for base_u in (96, 64, 48, 32):
+        U = max(16, base_u * S // 2048); w_, h_ = 4 * U, U
+        cand = I_[h_:, w_:] - I_[:-h_, w_:] - I_[h_:, :-w_] + I_[:-h_, :-w_] == w_ * h_
+        if cand.any(): full = cand; break
+    if full is None: sys.exit('no free place left in the picture')
     oy, ox = np.argwhere(full)[0]; tile = lambda i, u, v: np.stack([(ox + (i + .06 + .88 * np.asarray(u)) * U) / S, (oy + (.06 + .88 * np.asarray(v)) * U) / S], -1); rng = np.random.default_rng(3); vv, uu = np.mgrid[0:U, 0:U] / (U - 1)
     def skin_at(x, y): i, j = at(x, y); return np.median(C[max(0, i - 3):i + 4, max(0, j - 3):j + 4].reshape(-1, 3), 0)
     t = np.array([146, 46, 46.]) * (1 - .72 * smooth(.04, .42, vv))[..., None]; col[oy:oy + U, ox + U:ox + 2 * U] = t # the inside, darker the deeper
