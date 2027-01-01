@@ -41,6 +41,15 @@ try {
           ['idle', 0, 'Idle', 0.42, 0.18],
           ['walk', 0, 'Walk', 0.22, 0.56],
           ['run', 0, 'Run', 0.12, 1.17],
+          ...['Walk', 'Run'].flatMap((key) =>
+            Array.from({ length: 4 }, (_, i) => [
+              key.toLowerCase() + (i + 1),
+              0,
+              key,
+              ((i + 0.2) * (key === 'Walk' ? 1 : 0.625)) / 4,
+              1.15,
+            ]),
+          ),
           ['turn', 0, 'Turn', 2.37, 0],
           ['5m', 1, 'Walk', 0.44, 0],
           ['15m', 2, 'Run', 0.42, 0],

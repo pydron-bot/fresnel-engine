@@ -1,5 +1,11 @@
 # A moving portrait
 
+[Compare four adults on the same rig](cast/README.md) · [Reproduce the fitting](../../roadmap/studio-people.md)
+
+[Refined portrait](refinement/README.md) · [Full body in motion](body/fit/README.md) · [Plan for more people](../../roadmap/studio-people.md)
+
+The original portrait trial follows.
+
 Run `npm run dev` and open `studio-person/index.html` under the Vite base. Add `?webgl` for WebGL 2. Switch **High** to **Phone**, choose a view, try **Smile**, then **Animate**. The portraits use an 85 mm lens on a square 24 mm gate at 1.3 m against #f2eae0. For the waist view the same lens steps back to 2.38 m.
 
 I started with [two views of one fictional 31-year-old](study.jpg), generated from text for this study. I traced the silhouette, depths and face landmarks into cross sections. The surface samples both views, blending around the temples. Lids close over curved eye patches. Separate lip edges reveal recessed teeth as the cheeks lift. I swept unequal elliptical locks along hand-placed curves from an offset part, tucked one side back and drew the finer strands separately. The collar hides the transition from moving neck to stationary shoulders. Phone uses the same curves with fewer samples.

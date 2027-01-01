@@ -61,6 +61,8 @@ export interface FabricMaterialOptions {
   inkBorder?: number;
   /** Suppress vertical seam ink border on closed 360° wrapped skirts (`'drawn'` mode). */
   closedWrap?: boolean;
+  /** Draw UV-border seam groove and stitch dashes (`'realistic'` mode). Set `false` for continuous/tiled garments. */
+  seams?: boolean;
 }
 
 let cachedNoiseTex: T.DataTexture | null = null;
@@ -164,11 +166,13 @@ export function createFabricMaterial(opts: FabricMaterialOptions): T.MeshPhysica
     baseRough = 0.91;
   }
 
-  // Seam & hem darkening + stitched border lines + grazing sheen
-  const edgeD: N = minEdge(uvNode.x).min(minEdge(uvNode.y));
-  const seamGroove: N = exp(edgeD.mul(-28.0)).mul(0.28);
+  // Seam & hem darkening + stitched border lines + grazing sheen.
+  // Clamp edgeD >= 0 so tiled UVs outside [0, 1] never blow up exp(-28 * edgeD) to black.
+  const edgeD: N = max(minEdge(uvNode.x).min(minEdge(uvNode.y)), float(0));
+  const useSeams = opts.seams !== false;
+  const seamGroove: N = useSeams ? exp(edgeD.mul(-28.0)).mul(0.28) : float(0);
   const stitchDash: N = smoothstep(0.65, 0.4, abs(fract(uvNode.x.add(uvNode.y).mul(32.0)).sub(0.5)).mul(2.0));
-  const stitchLine: N = exp(abs(edgeD.sub(0.032)).mul(-110.0)).mul(stitchDash).mul(0.42);
+  const stitchLine: N = useSeams ? exp(abs(edgeD.sub(0.032)).mul(-110.0)).mul(stitchDash).mul(0.42) : float(0);
   const pxScale: N = length(vec2(uvNode.x.dFdx(), uvNode.y.dFdy())).max(0.001);
   const seeWeave: N = clamp(float(1).sub(smoothstep(0.008, 0.04, pxScale)), 0, 1);
 
