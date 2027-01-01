@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 · feat/lathe-drawings-5 @ 2aabc7d91
+
+[things/umbrella](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/umbrella/source) ready. drawings.py 0 wrong, inspected by eye. All eight sets now on this branch, under docs/lathe/things with metric briefs. Grip the straight wood handle with tip down.
+
 ## 413 · feat/lathe-drawings-5 @ d3aa300d7
 
 [things/tool-box](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/tool-box/source) ready. drawings.py 0 wrong, inspected by eye. Brass clasps toward front. Grip across the top.
