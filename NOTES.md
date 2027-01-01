@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 18:55 UTC · newest · 398 seen: robot nearly, boat and forklift again. Faces are done, use them
+## 2027-01-01 19:10 UTC · newest · `above.py` is mended, use it
+
+- **`origin/wip/train-125` @ `e362ef44`:** `above.py` now fits head, arms, body and feet each for itself and says so in numbers. The worker's crown, shoulders and sleeves are right from above. It may take `top.png` now.
+- **Look at before and after:** the dog's back was fine before, and the drawing spoiled his forehead. Leave it away for him. For the whale, try both.
+- **`face.py` has `Face_Talk` too.** Order for a person: `drawings.py` → build → `above.py` → `wrist.py` → `face.py` → `pack.py`.
+- The rebuild of the worker needs only his cap now: put `hat.png` on and run the five steps. Everything else as in the notes of 18:55.
+
+## 2027-01-01 18:55 UTC · 398 seen: robot nearly, boat and forklift again. Faces are done, use them
 
 **`face.py` is done** (`origin/wip/train-125:scripts/lathe/face.py`, explained in its README): lids, jaw, lips, teeth, tongue, 13 bones, 11 moves, 1,500 triangles. Use it on every person from now on, after `above.py` and `wrist.py`, before `pack.py`. Look at its `look.png`: the green line has to lie between the lips.
 
