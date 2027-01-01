@@ -2,7 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 424 Complete (7/7 Animals Pushed, `feat/lathe-animals-1`) · `harbor-cat` Recarving (`spin=""`) · Starting Job 415 Second Pass
+## 2027-01-01 — Job 415 v2 Pushed (`feat/lathe-garment-1` @ `28e065d55`) · `harbor-cat` Paw Fixed (`spin=""`) · `courier` Recarving (`#003c08`)
+
+- **Job 415 second pass pushed (`feat/lathe-garment-1` @ `28e065d55`, docs updated):**
+  - Added `scripts/lathe/garment_v2.py`: cuts `shirt.glb` (`999.1 KB`, `17,638t`), `overalls.glb` (`939.7 KB`, `14,708t`), and `boots.glb` (`486.9 KB`, `4,093t`) straight from the **clothed** `crane-operator.glb`, syncs skinning weights to nearest mannequin vertices via `cKDTree` (**zero thigh/knee/hip/butt poke-through across `Idle`/`Walk`/`Run`/`Ride`/`Cheer`!**), splits triangles along smoothed `0.5` iso-contours, folds all open edges inward `8.5–9 mm`, builds two separate rounded indigo **X-straps** + brass buckles/buttons, fills under-bib shirt with calm uniform gray cotton (zero weave stripes, zero bandeau peek on `Shirt alone`), and uses the real sculpted solid-sole work boots (`+12 mm` toe-box clearance, stray denim scrubbed).
+  - **Quadro P1000 proofs (`docs/proof/j415/`, `errs: []`):** updated `whole_vs_dressed.png`, `garments_and_hems.png`, plus new **`closeups_06m.png`** (`Straps Front`, `Straps Back X`, `Sleeve Edge`, `Ankle Cuff`, `Boot Front-3/4`, `Boot Sole Side` from `0.6 m`).
+  - **Honest remaining `0.6 m` nits:** tiny pinky-toe sliver at front-outer sole rim (push was `+Z` only, `render_j415.mjs` didn't apply `hides: ['footL','footR']`); small crease at front bib top center between buckles; faint hairline beside back X-straps; bandeau rim peeks above `Overalls alone` bib.
+- **`harbor-cat` right front paw FIXED (`"spin": ""`):** switched from `"--straight --unturned"` → `""` (`89.22%` match, **4 identical round solid paws**, `457.7 fps`, Walk `[-2.1..-0.6 mm]`, Gallop `[-5.7..11.4 mm]`, `above.py` `3%` unfilled — 3-for-3 win alongside `doe` and `raccoon`!). Need to run `animal-face.py` & save proofs cleanly on a dedicated commit.
+- **`courier` recarving now (`wip/train-128` `backdrop.py`):** picked `#003c08` dark green (`0` matching figure dots vs `37,924` on `#b01010`), `drawings.py`: `0 wrong, 1 to look at` (head/body scale agrees). Checking `body-beside.png` before running face!
+- **Next:** **Job 417 (`hair.py` polish)** on `feat/lathe-hair-1` → **Job 418 (`bodies.py`)** → **Job 414 redo** (`hard-hat`/`backpack`) → finish `courier` & `harbor-cat` proofs → `406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
+---
+
+## (Previous) 2027-01-01 — Job 424 Complete (7/7 Animals Pushed, `feat/lathe-animals-1`) · `harbor-cat` Recarving (`spin=""`) · Starting Job 415 Second Pass
 
 - **Job 424 complete (7/7 pushed on `feat/lathe-animals-1`):**
   - **`black-bear` (`wolf`, `63f5af679`):** `29,672 → 6,116 → 2` tris, `2.59 MB`, `19` anims (`above.py` `0%` unfilled, `animal-face.py` succeeded +872t/9 joints!), `p50 2.0 ms / p95 3.6 ms / 449.1 fps`, `92.65%` match, Walk `[-3.3..3.8 mm]`. (`wolf` rig lacks an upright rearing clip for `bear_up`; tiny upper-back spine bump.)
