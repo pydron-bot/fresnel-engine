@@ -160,7 +160,7 @@ import { HUMANOID_GRIP_R } from '../../src/assets/humanoid/rig';
 import { holdInCustody } from './people/custody';
 import { CarDoor, doorOf } from './people/carDoor';
 import { Crew, type Held } from './people/crew';
-import { AT_REST, boardClips, type Car as DoorCar } from './people/doors';
+import { AT_REST, boardClips, likeFilm, type Car as DoorCar } from './people/doors';
 import { NearPeople } from './people/near';
 import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
 import { bodySkeleton } from './people/skeleton';
@@ -3652,7 +3652,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return true;
   }
   /** The door of a car they get in or out by: one for all of them. */
-  const playerDoor = new CarDoor(new THREE.MeshBasicNodeMaterial(), null, Number(urlParams.get('board')) > 0);
+  const playerDoor = new CarDoor(new THREE.MeshBasicNodeMaterial(), null, likeFilm);
   let playerPedals = false;
 
   // ---- The people as they are drawn
@@ -3893,6 +3893,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (isPhoneTier) traffic.setCastShadows(false);
       // Each model's lamps and size, for its headlight cones, tail lights and underglow.
       yield 'models: cars in traffic';
+      let cabins = 0;
       for (const one of lib.instancedGeometries) {
         carFx.setModels(new Map([one]));
         yield 'models: lamps on the cars';
@@ -3900,6 +3901,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const theirs = doorOf(g, 1);
         doorOf(g, -1);
         if (theirs) playerDoor.ready(g, theirs);
+        // The browser knows how after a few; each is made when its door opens.
+        if (cabins < 3 && theirs && likeFilm(theirs)) { cabins++; playerDoor.cabinReady(); }
         yield 'models: doors of the cars';
       }
       // Resolve the requested vehicle through the normal garage path.
@@ -10222,7 +10225,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (player.ragdoll) boarding?.stop();
       const { renderPosition: feet } = player, climber = boarding?.update(paused || ended ? 0 : dt, onFoot && !boats?.aboard && !player.ragdoll && playerBones
         ? { x: feet.x, z: feet.z, yaw: player.renderYaw, speed: Math.abs(player.speed), swims: playerSwimming && playerHealth.alive, model: playerBones } : null);
-      weapons.stow(!!climber);
+      weapons.stow(!!climber || !!playerBody?.entering);
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, hearBoat);
       // (Under a bridge they are on the water, not on the deck over them.)

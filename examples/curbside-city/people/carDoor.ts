@@ -291,10 +291,16 @@ export class CarDoor {
   /** The model really open there, for a door that has a cabin; the mesh that wears it now, and the model it had. */
   private opened: THREE.BufferGeometry | null = null;
   private wears: THREE.Mesh | null = null;
+  /** What is to be cut out of the car for it, and by which door, until that is done. */
+  private hole: Piece[] | null = null;
+  private at: DoorPlace | null = null;
   private car: THREE.Mesh | null = null;
 
-  /** `cut`: a door that is cut out already, for the one place it has; without one it is cut again for every other car. */
-  constructor(private readonly none: THREE.Material, private readonly cut: THREE.BufferGeometry | null = null, private readonly cabin = false) {
+  /**
+   * `cut`: a door that is cut out already, for the one place it has; without one it is cut again for every other car.
+   * `cabin`: whether the car is really open there, with its cabin to be seen, while the door is.
+   */
+  constructor(private readonly none: THREE.Material, private readonly cut: THREE.BufferGeometry | null = null, private readonly cabin: (place: DoorPlace) => boolean = () => false) {
     this.mesh = new THREE.Mesh(cut ?? new THREE.BufferGeometry(), none);
     this.mesh.visible = false;
     this.mesh.name = 'car-door';
@@ -303,16 +309,23 @@ export class CarDoor {
   /** Cut a door out before somebody wants it. Do it while the game loads: the first ones take a browser far longer. */
   ready(car: THREE.BufferGeometry, place: DoorPlace): void {
     if (this.cut || (this.of === car && this.side === place.side)) return;
-    const hole: Piece[] | null = this.cabin ? [] : null;
+    const hole: Piece[] | null = this.cabin(place) ? [] : null;
     this.mesh.geometry = cutDoor(car, place, this.mesh.geometry.hasAttribute('position') ? this.mesh.geometry : null, hole);
-    if (hole) {
-      this.shell();
-      this.opened?.dispose();
-      this.opened = openCabin(car, place, hole);
-      known.set(this.opened, known.get(car)!);
-    }
+    this.shell();
+    this.opened?.dispose();
+    this.opened = null;
+    this.hole = hole;
+    this.at = place;
     this.of = car;
     this.side = place.side;
+  }
+
+  /** The cabin, once there is a way in: in another frame than the door, for neither is done in no time. */
+  cabinReady(): void {
+    if (!this.hole || !this.of) return;
+    this.opened = openCabin(this.of, this.at!, this.hole);
+    known.set(this.opened, known.get(this.of)!);
+    this.hole = null;
   }
 
   /** The car as it is modelled again, unless it has become another one meanwhile. */
@@ -347,6 +360,7 @@ export class CarDoor {
   open(turn: number): void {
     this.turned = Math.max(0, turn);
     this.mesh.visible = this.place !== null && turn > 0.004;
+    if (this.mesh.visible) this.cabinReady();
     if (!this.opened) return;
     if (!this.mesh.visible) this.shell();
     else if (this.car && this.car.geometry === this.of) (this.wears = this.car).geometry = this.opened;

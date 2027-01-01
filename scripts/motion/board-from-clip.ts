@@ -8,7 +8,8 @@ import { humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/asset
 // npx vite-node scripts/motion/board-from-clip.ts examples/curbside-city/people/boardFromVideo.json [joints.json]
 const [out, debug] = process.argv.slice(2);
 // The sedan it is set for: how far out its side is from the seat, how high the hips sit, where somebody stands at the door.
-const SIDE = 0.91 * 0.58, SEAT = 0.54, STAND = { x: 0.91 * 0.58 + 0.38, z: -0.34 };
+// A sports car's seat (LOW) is so much lower that legs and arms need angles of their own; what lies between is blended.
+const SIDE = 0.91 * 0.58, SEAT = 0.54, LOW = 0.36, STAND = { x: 0.91 * 0.58 + 0.38, z: -0.34 };
 const dims = humanoidDims(), poser = new HumanoidPoser(dims), A = dims.ankle;
 type Key = readonly [number, ...number[]];
 // Smooth between marks without going past them.
@@ -27,6 +28,9 @@ function track(keys: readonly Key[]): (t: number) => number[] {
   };
 }
 const F0 = 62, F1 = 131;
+/** How much lower everything in the car is by then, for a seat this high: from where the game lowers the body (`filmUp`). */
+const ease = (v: number): number => { const u = Math.max(0, Math.min(1, v)); return u * u * (3 - 2 * u); };
+const drop = (seat: number, f: number, from = F0 + 0.3 * (F1 - F0), to = F0 + 0.5 * (F1 - F0)): number => (seat - SEAT) * ease((f - from) / (to - from));
 const FOOT = SIDE + 0.16; // the foot that stays on the street
 // hips: x, y, z. From 77 on z and y are the clip's (its seat is 0.60 high, this one SEAT).
 const SINKS = SEAT - 0.045; // into the cushion, so the head stays under the roof
@@ -76,11 +80,14 @@ const turn = (yaw: number, ahead: number, outward: number): THREE.Quaternion => 
   return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw * D));
 };
 const eul = (x: number, y: number): THREE.Quaternion => new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D, y * D, 0, 'YXZ'));
-const frames: { root: number[]; hipsY: number; q: Record<string, number[]>; at: Record<string, number[]> }[] = [];
+interface Frame { root: number[]; q: Record<string, number[]>; at: Record<string, number[]> }
+const r = (v: number): number => Math.round(v * 1e4) / 1e4;
+const way = (seat: number): Frame[] => {
+const frames: Frame[] = [];
 let over = 0, slid = 0, missed = 0;
 const last = new Map<string, THREE.Vector3>();
 for (let f = F0; f <= F1; f++) {
-  const [hx, hy, hz] = hips(f), [ahead, outward, hipYaw, chestYaw] = trunk(f), [down, to] = face(f);
+  const [hx, y, hz] = hips(f), down0 = drop(seat, f), hy = y + down0, [ahead, outward, hipYaw, chestYaw] = trunk(f), [down, to] = face(f);
   poser.apply({});
   b('root').position.set(hx, 0, hz);
   b('hips').position.y = hy;
@@ -98,14 +105,15 @@ for (let f = F0; f <= F1; f++) {
     solveTwoBone(b(`thigh${side}`), b(`shin${side}`), b(`foot${side}`), goal, new THREE.Vector3(Math.sin(yaw * D), 0.35, Math.cos(yaw * D)));
     setWorldQuat(b(`foot${side}`), eul(k[3], k[4]));
   };
-  foot('L', near(f)); foot('R', far(f));
+  const to0 = (k: number[], by: number): number[] => k.map((v, i) => (i === 1 ? v + by : v));
+  foot('L', to0(near(f), drop(seat, f, 106, 115))); foot('R', to0(far(f), down0));
   const hand = (side: 'L' | 'R', k: number[]): void => {
     const s = side === 'L' ? 1 : -1, goal = new THREE.Vector3(k[0], k[1], k[2]);
     const sh = b(`upperArm${side}`).getWorldPosition(new THREE.Vector3()), long = goal.distanceTo(sh), most = (dims.upperArm + dims.lowerArm) * 0.995;
     if (long - most > 0.02) console.log('arm short', side, f, (long - most).toFixed(3));
     solveTwoBone(b(`upperArm${side}`), b(`lowerArm${side}`), b(`hand${side}`), goal, new THREE.Vector3(s * 0.35, -0.5, -0.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), chestYaw * 0.8 * D));
   };
-  hand('L', nearHand(f)); hand('R', farHand(f));
+  hand('L', to0(nearHand(f), down0)); hand('R', to0(farHand(f), down0));
   const at: Record<string, number[]> = {}, q: Record<string, number[]> = {};
   for (const n of HUMANOID_BONES) {
     const p = b(n).getWorldPosition(new THREE.Vector3());
@@ -119,13 +127,17 @@ for (let f = F0; f <= F1; f++) {
     last.set(n, p);
   }
   if (at.crown[0] > SIDE - 0.25 && at.crown[0] < SIDE + 0.1) over = Math.max(over, at.crown[1]);
-  frames.push({ root: [hx, hy, hz], hipsY: hy, q, at });
+  frames.push({ root: [hx, hy, hz], q, at });
 }
-const r = (v: number): number => Math.round(v * 1e4) / 1e4;
+console.log(`seat ${seat}: ${frames.length} poses; standing feet slid at most ${(slid * 1000).toFixed(1)} mm a frame; crown under the roof's edge at ${over.toFixed(2)} m; legs short by at most ${missed.toFixed(3)} m`);
+return frames;
+};
+const frames = way(SEAT), lower = way(LOW), turns = (of: Frame[], names: readonly HumanoidBone[]): Record<string, number[]> => Object.fromEntries(names.map((n) => [n, of.flatMap((f) => f.q[n].map(r))]));
 writeFileSync(out, JSON.stringify({
   stand: [r(STAND.x), r(STAND.z)], seat: SEAT,
   way: frames.map((f) => f.root.map(r)),
-  turns: Object.fromEntries(HUMANOID_BONES.filter((n) => n !== 'root').map((n) => [n, frames.flatMap((f) => f.q[n].map(r))])),
+  turns: turns(frames, HUMANOID_BONES.filter((n) => n !== 'root')),
+  // The trunk and the head go the same way.
+  low: { seat: LOW, hips: lower.map((f) => r(f.root[1])), turns: turns(lower, HUMANOID_BONES.filter((n) => /Arm|hand|thigh|shin|foot/.test(n))) },
 }));
 if (debug) writeFileSync(debug, JSON.stringify({ F0, side: SIDE, frames: frames.map((f) => f.at) }));
-console.log(`${frames.length} poses; standing feet slid at most ${(slid * 1000).toFixed(1)} mm a frame; crown under the roof's edge at ${over.toFixed(2)} m; legs short by at most ${missed.toFixed(3)} m`);

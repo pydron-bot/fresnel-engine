@@ -56,15 +56,17 @@ export interface Car {
 }
 
 /**
- * A trial, off in the game: into the seat as somebody does it in a clip (`?board=1.5`: in this many seconds). A step to
- * the seat, the inner leg in, down with the head out until it is under the roof, the outer leg in, the door, the wheel.
- * Set for a sedan by `scripts/motion/board-from-clip.ts`, from the seat's place: +x out, +z ahead.
+ * Into the seat as somebody does it in a clip, in this many seconds (`?board=2.9`: at the clip's own pace; `?board=0`:
+ * the old way). A step to the seat, the inner leg in, down with the head out until it is under the roof, the outer leg
+ * in, the door, the wheel. Set for a sedan by `scripts/motion/board-from-clip.ts`, from the seat's place: +x out, +z ahead.
  */
-const FILMED = typeof location === 'undefined' ? 0 : Math.max(0, Math.min(4, Number(new URLSearchParams(location.search).get('board')) || 0));
+const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('board');
+export const FILMED = asked === null || !Number.isFinite(Number(asked)) ? 1.5 : Math.max(0, Math.min(4, Number(asked)));
 /** Of the way: when the first step is done, when the weight is on the seat, and when the hand pulls the door. */
 const STEPPED = 0.12, SAT = 0.5, SHUTS = 0.77;
-/** Seats this much higher or lower than the sedan's are got into the other way, m. */
+/** Seats this much higher than the sedan's, or lower than a sports car's, are got into the other way, m; so is whatever has a roof this high. */
 const ALIKE = 0.2;
+const TALL = 1.7;
 const filmAt = (u: number, c: 0 | 1 | 2): number => {
   const at = Math.max(0, Math.min(1, u)) * (FILM.way.length - 1), i = Math.min(FILM.way.length - 2, Math.floor(at));
   return FILM.way[i][c] + (FILM.way[i + 1][c] - FILM.way[i][c]) * (at - i);
@@ -76,19 +78,26 @@ export function filmClips(skeleton: AnimSkeleton): THREE.AnimationClip[] {
   const poser = new HumanoidPoser(humanoidDims()), turns = FILM.turns as Record<string, number[]>, n = FILM.way.length;
   poser.apply({});
   const rest = skeleton.read(skeleton.names.map((b) => poser.bone(b as HumanoidBone)));
-  const keys = FILM.way.map((w, f) => {
+  const keys = (seat: number, hips: (f: number) => number, own: Record<string, number[]>) => FILM.way.map((_, f) => {
     const pose = rest.slice(), u = f / (n - 1);
     skeleton.names.forEach((b, i) => {
-      if (turns[b]) pose.set(turns[b].slice(f * 4, f * 4 + 4), i * 7 + 3);
-      if (b === 'hips') pose.set([0, w[1] - (FILM.seat - HIPS) * filmUp(u), 0], i * 7);
+      const q = own[b] ?? turns[b];
+      if (q) pose.set(q.slice(f * 4, f * 4 + 4), i * 7 + 3);
+      if (b === 'hips') pose.set([0, hips(f) - (seat - HIPS) * filmUp(u), 0], i * 7);
     });
     return { at: u * FILMED, pose, straight: true };
   });
-  return [clipOfPoses(skeleton, 'FilmLeft', keys, 60), clipOfPoses(skeleton, 'FilmRight', keys.map((k) => ({ ...k, pose: mirrored(skeleton, k.pose) })), 60)];
+  const both = (name: string, of: ReturnType<typeof keys>): THREE.AnimationClip[] => [clipOfPoses(skeleton, `${name}Left`, of, 60), clipOfPoses(skeleton, `${name}Right`, of.map((k) => ({ ...k, pose: mirrored(skeleton, k.pose) })), 60)];
+  return [...both('Film', keys(FILM.seat, (f) => FILM.way[f][1], {})), ...both('FilmLow', keys(FILM.low.seat, (f) => FILM.low.hips[f], FILM.low.turns))];
 }
 
 const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), WAS = new THREE.Vector3(), ONE = new THREE.Vector3();
 const ease = (t: number): number => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+/** Whether they get in by this door as in the clip: the seat is about as high as the sedan's. Such a car has a cabin to get into. */
+export const likeFilm = (p: DoorPlace): boolean => {
+  const high = seatOf(p, { x: 0, y: 0, z: 0, yaw: 0 }).y + HIPS;
+  return FILMED > 0 && p.roof < TALL && high < FILM.seat + ALIKE && high > FILM.low.seat - ALIKE / 2;
+};
 /** How far somebody at a door turns in a frame of what is left, rad. */
 const turned = (left: number, dt: number): number => Math.max(-TURN * dt, Math.min(TURN * dt, left * (1 - Math.exp(-dt * 16))));
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -206,8 +215,8 @@ export function groundIn(m: THREE.Matrix4, ground: number, x: number, z: number)
 /** What the body does while this moves it. */
 interface Body {
   readonly character: AnimCharacter;
-  /** Into the seat or up out of it through the left door or the right; or on its feet. */
-  board(side: Side, up: boolean, film?: boolean): void;
+  /** Into the seat or up out of it through the left door or the right, `film`: as in the clip, into a seat that is this low, 0 … 1; or on its feet. */
+  board(side: Side, up: boolean, film?: number): void;
   feet(speed: number): void;
   /** How high it stands at a place, smoothly, and how high that place is. */
   height(x: number, z: number, dt: number): number;
@@ -245,6 +254,7 @@ export class InAndOut {
   private wants = 0;
   private reaching: 'left' | 'right' | null = null;
   private boards = false;
+  private film = false;
   /** They got out by the door that still stands open, this long ago, s; below 0: nobody did. */
   private left = -1;
   private gone = false;
@@ -397,7 +407,7 @@ export class InAndOut {
       return true;
     }
     const t = this.time;
-    const film = FILMED > 0 && Math.abs(this.seat().y! + HIPS - FILM.seat) < ALIKE, sits = film ? STEP_IN + FILMED * SHUTS : SITS;
+    const { film } = this, sits = film ? STEP_IN + FILMED * SHUTS : SITS;
     if (t > PULL && this.hurry < 0) this.wants = t < sits ? OPEN : 0;
     if (t < STEP_IN && this.hurry < 0) {
       this.stand(p);
@@ -414,7 +424,7 @@ export class InAndOut {
       this.boards = true;
       c.feet = false;
       c.ride(this.frame, 0.12);
-      body.board(side, false, film);
+      body.board(side, false, film ? Math.max(0, Math.min(1, (FILM.seat - HIPS - this.seat().y!) / (FILM.seat - FILM.low.seat))) : undefined);
       // From here it is measured in the car: it may roll, lean or be hit.
       this.begins(c);
     }
@@ -495,6 +505,7 @@ export class InAndOut {
     this.time = 0;
     this.hurry = -1;
     this.boards = false;
+    this.film = likeFilm(place);
     this.left = -1;
     this.wants = 0;
     this.look();

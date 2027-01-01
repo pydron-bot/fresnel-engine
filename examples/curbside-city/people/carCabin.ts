@@ -1,7 +1,7 @@
 /**
  * A car with its front door's place really open (`openCabin`): a copy of its model with the door cut out of the closed
  * shell, and the lower half of the cabin behind it: floor, seats, the dashboard's foot and the wheel. Whoever gets in
- * is seen going down into the seat. Same attributes as the model's, so the car's own material draws it.
+ * is seen going down into the seat. Same buffers as the model's, so the car's own material draws it as it is.
  */
 import * as THREE from 'three/webgpu';
 import { CAR_PART_KIND } from '../../../src/assets/vehicleGlb';
@@ -38,28 +38,42 @@ function outside(poly: number[][], piece: Piece, turn: number, into: number[][][
 
 export function openCabin(from: THREE.BufferGeometry, d: DoorPlace, hole: readonly Piece[]): THREE.BufferGeometry {
   const names = Object.keys(from.attributes), read = names.map((k) => from.getAttribute(k)), sizes = read.map((a) => a.itemSize), wide = sizes.reduce((a, b) => a + b, 0);
-  const starts = sizes.map((_, i) => sizes.slice(0, i).reduce((a, b) => a + b, 0)), P = starts[names.indexOf('position')], count = from.getAttribute('position').count;
+  const starts = sizes.map((_, i) => sizes.slice(0, i).reduce((a, b) => a + b, 0)), count = from.getAttribute('position').count;
+  if (names[0] !== 'position') throw new Error('a car’s model begins with its positions');
+  const flat = read.map((a) => (a instanceof THREE.InterleavedBufferAttribute ? { of: a.data, array: a.data.array, step: a.data.stride, off: a.offset } : { of: a, array: a.array, step: a.itemSize, off: 0 }));
   const first = (v: number): number[] => {
     const o = new Array<number>(wide);
-    read.forEach((a, i) => { for (let c = 0; c < sizes[i]; c++) o[starts[i] + c] = a.getComponent(v, c); });
+    flat.forEach((f, i) => { for (let c = 0; c < sizes[i]; c++) o[starts[i] + c] = f.array[v * f.step + f.off + c]; });
     return o;
   };
-  const kinds = from.getAttribute('aPartKind');
-  if (P !== 0) throw new Error('a car’s model begins with its positions');
   const area = (q: Piece): number => { let s = 0; for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; s += q[e * 2 + 1] * q[f * 2] - q[f * 2 + 1] * q[e * 2]; } return s; };
   const turns = hole.map((q) => Math.sign(area(q)) || 1);
   const all: number[] = [], put = (v: readonly number[]): void => { for (const x of v) all.push(x); };
-  const hub = names.indexOf('aWheelPivot');
+  /** What stays as it is, from one corner to another: nearly all of the car. */
+  const stays: number[] = [];
+  const own = (k: string): { array: ArrayLike<number>; step: number; off: number } => flat[names.indexOf(k)], at0 = own('position'), kinds = own('aPartKind'), looks = own('aPartColor'), hub = own('aWheelPivot');
+  const whole = (t: number): boolean => {
+    let in0 = Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let v = t; v < t + 3; v++) {
+      const o = v * at0.step + at0.off, x = at0.array[o] * d.side, y = at0.array[o + 1], z = at0.array[o + 2];
+      if (x < in0) in0 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    if (y1 <= d.bottom || y0 >= d.top || z1 <= d.rear - 0.1 || z0 >= d.front + 0.1 || in0 < d.out * 0.25) return true;
+    // The side itself and the ledge within it; the seats, the roof, the wheels and the other side stay as they are.
+    const shell = kinds.array[t * kinds.step + kinds.off] !== CAR_PART_KIND.other || looks.array[t * looks.step + looks.off] < 0.005;
+    return hub.array[t * hub.step + hub.off + 2] !== 0 || (!shell && in0 < d.out * 0.6);
+  };
   for (let t = 0; t + 2 < count; t += 3) {
-    const tri = [first(t), first(t + 1), first(t + 2)], xs = tri.map((p) => p[0] * d.side);
-    const ys = tri.map((p) => p[1]), zs = tri.map((p) => p[2]), y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    const turning = hub >= 0 && tri[0][starts[hub] + 2] !== 0;
-    // The side itself and the ledge within it; the seats, the roof and the other side stay as they are.
-    const shell = kinds.getX(t) !== CAR_PART_KIND.other || read[names.indexOf('aPartColor')].getX(t) < 0.005;
-    if (turning || Math.min(...xs) < d.out * (shell ? 0.25 : 0.6) || y1 <= d.bottom || y0 >= d.top || z1 <= d.rear - 0.1 || z0 >= d.front + 0.1) {
-      tri.forEach(put);
+    if (whole(t)) {
+      if (stays[stays.length - 1] === t) stays[stays.length - 1] = t + 3;
+      else stays.push(t, t + 3);
       continue;
     }
+    const tri = [first(t), first(t + 1), first(t + 2)], ys = tri.map((p) => p[1]), zs = tri.map((p) => p[2]), y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = Math.min(...zs), z1 = Math.max(...zs);
     let polys: number[][][] = [tri];
     for (let h = 0; h < hole.length; h++) {
       const q = hole[h], low = Math.min(q[0], q[2], q[4], q[6]), high = Math.max(q[0], q[2], q[4], q[6]), back = Math.min(q[1], q[3], q[5], q[7]), ahead = Math.max(q[1], q[3], q[5], q[7]);
@@ -118,11 +132,24 @@ export function openCabin(from: THREE.BufferGeometry, d: DoorPlace, hole: readon
   }
   box(wheel * s, wy, wz + 0.01, 0.3, 0.03, 0.02, RIM); box(wheel * s, wy - 0.02, wz + 0.1, 0.05, 0.05, 0.2, RIM);
 
-  const g = new THREE.BufferGeometry(), total = all.length / wide;
-  names.forEach((name, i) => {
-    const a = new Float32Array(total * sizes[i]);
-    for (let v = 0; v < total; v++) for (let c = 0; c < sizes[i]; c++) a[v * sizes[i] + c] = all[v * wide + starts[i] + c];
-    g.setAttribute(name, new THREE.BufferAttribute(a, sizes[i]));
+  // In the same buffers as the model's: another layout would be another pipeline, compiled when the door opens.
+  let kept = 0;
+  for (let i = 0; i < stays.length; i += 2) kept += stays[i + 1] - stays[i];
+  const g = new THREE.BufferGeometry(), added = all.length / wide, buffers = new Map<unknown, THREE.InterleavedBuffer | THREE.BufferAttribute>();
+  flat.forEach((f, i) => {
+    let to = buffers.get(f.of);
+    if (!to) {
+      const array = new Float32Array((kept + added) * f.step);
+      let v = 0;
+      for (let k = 0; k < stays.length; k += 2) {
+        array.set((f.array as Float32Array).subarray(stays[k] * f.step, stays[k + 1] * f.step), v * f.step);
+        v += stays[k + 1] - stays[k];
+      }
+      to = f.of instanceof THREE.InterleavedBuffer ? new THREE.InterleavedBuffer(array, f.step) : new THREE.BufferAttribute(array, f.step);
+      buffers.set(f.of, to);
+    }
+    for (let v = 0; v < added; v++) for (let c = 0; c < sizes[i]; c++) to.array[(kept + v) * f.step + f.off + c] = all[v * wide + starts[i] + c];
+    g.setAttribute(names[i], to instanceof THREE.InterleavedBuffer ? new THREE.InterleavedBufferAttribute(to, sizes[i], f.off) : to);
   });
   g.userData = from.userData;
   g.boundingBox = (from.boundingBox ?? (from.computeBoundingBox(), from.boundingBox!)).clone();
