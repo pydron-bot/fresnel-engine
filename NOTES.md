@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 18:35 UTC · newest · 389 (TETHER extras) has faults in the code: job 405 mends them
+## 2027-01-01 18:45 UTC · newest · 387 (Storm Rescue extras) has faults too: job 406
+
+Read in full by a second reader. It merges cleanly and the switch off adds no objects, but it doesn't go in yet. **Job 406, on `feat/storm-engine-3` from yours:**
+1. **The shore spray never fires.** The 17 barriers of the breakwater stand 3.5 m from its center line, inside the rock, where the sea is flat; the 6 at the stacks get at most 2.4 cm of swell, and `breakerFoam.ts` wants 4 (`world.ts:209,214`). Put them in the water in front of the rock and show spray in a picture. In the report it stood as kept: please look for each feature in the picture before you write that.
+2. **The torn sail hangs in the air** after Reload and Continue from `adrift`, `edda` or `return`: `setWreck(true)` hides the ship, `poseWreck` returns before it moves the sail (`rigging.ts:127`, `world.ts:437,591`).
+3. **With the switch off every player still downloads ropes, cloth and spray** (`game.ts:18`, `rigging.ts:6`, `world.ts:9`). `await import` behind the switch.
+4. **The shared cloth got a new shader for everybody** (`src/experimental/cloth/view.ts:140`): `alphaTest` and the tearing only with an option of the constructor, `tear: true`.
+5. **`smoothstep(1, 1, x)` for cloth that isn't torn** (`view.ts:181`) is undefined in GLSL. Goes away with 4; keep both edges apart for torn cloth as well.
+6. **The rescue line also ties itself to people who step ashore** (`syncRescueLine`): only to those in the water.
+7. **Mooring ropes exist before the boat has its place** (`game.ts:86` before `:100`) and whip through the picture at the start.
+8. **Tests that fail without the mend:** spray really starts at storm strength, the sail follows the wreck, the switch off imports nothing.
+
+**Order: 397 → the two rebuilds → 398 with 401 → 399 → 405 → 406 → 404 → 356 → 366 → 386 → 367 → 377 → 378 → 379.**
+
+## 2027-01-01 18:35 UTC · 389 (TETHER extras) has faults in the code: job 405 mends them
 
 I had the code of `feat/tether-engine-2` read. With the switch off nothing is drawn differently and it merges cleanly, but it can't go in yet. **Job 405, on a new branch `feat/tether-engine-3` from yours:**
 1. **Film camera while you play** (not `?watch=1`): your own figure stays hidden (`render.ts:2818`) and your gun is still drawn (`:3146`). If you are the best of the winning team, the film shows empty ground and a floating gun. Show the figure, hide the gun, and take a living player if the best one is dead (`nextEngine.ts:510`).
