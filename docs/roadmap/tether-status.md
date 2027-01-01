@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 353 Complete & Pushed (`feat/strand-hair-2` @ `20cfee6c0`) · Starting Job 346 (`feat/clothes-two`)
+
+- **Job 353 (`feat/strand-hair-2` @ `20cfee6c0`):**
+  - Clean-room implementation on `origin/feat/strand-hair` (`56556b46d`) merged with `origin/main` (`ffb845afe`); `examples/studio-person/` restored from `origin/main` (keeps `studioCast` `20/20` green); `src/experimental/fur/light.ts` untouched; no external code consulted or copied.
+  - **Built:** 220×16 pure-TS elastic-rod guide simulator (fixed 120 Hz substeps, oil cohesion + slight charge repulsion, head-local ellipsoid/face keep-out rotation matching `mesh.ts` exact `HEAD_PIVOT = xyz(0, 590, 1170)`, per-guide ponytail tie rings, rest-sleep settling damper), GPU camera-facing ribbons (`9,980` High / `19,940` Ultra / `2,790` Phone / `64` far locks, 3-guide barycentric interpolation from `t = 0`, `56.3 KB` `RGBA32F` DataTexture, 2-tap Hermite interpolation, min 1 px AA floor, 300–400 flyaways in families of ~5, 4-tap screen-space soft depth walk on High/Ultra, zero extra passes/textures on Phone), dual-melanin Beer-Lambert pigment, `HairLightingModel extends FurLightingModel`, and 7 numeric presets (`loose`, `short`, `tied_high`, `tied_low`, `curly`, `coily`, `cropped`). Fitted directly to Chestnut's sculpted `scalp(s, y, back)` surface (fixing the earlier `1.75 cm` ellipsoid offset and `turn` bald-crown clip) + `features/strand-hair/` verified on WebGPU and WebGL 2.
+  - **Quadro P1000 (`nvidia / pascal`, batched 24 frames/fence — not an iPhone):** Phone `1 m` rest **`1.13 ms`** / wind **`1.03 ms`** (`0.00 ms` CPU asleep); High `3 m` rest **`1.07 ms`**; High `2 m` rest **`2.08 ms`**; High `1 m` macro 85 mm `1024²` rest **`4.21 ms`** / wind **`4.48 ms`** (CPU active wind cut `15.7 → 5.9 ms`, asleep **`0.00 ms`**); Ultra `1 m` rest **`5.97 ms`**. All 27 gallery shots (`WebGPU` + `WebGL 2` + `Phone` + `Ultra` + `4.5 m` / `6.0 m` handover) & both 6 s motion strips logged **`0` errors** (`feature_webgpu` logged 1 benign 404).
+  - **Honest critique & report:** [strand-hair-2.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/strand-hair-2/docs/roadmap/strand-hair-2.md) and proof sheets under `docs/proof/j353/` (`j353_compare_loose_curly.jpg`, `j353_compare_coily_tied.jpg`, `j353_more_presets.jpg`, `j353_clip_wind.jpg`, `j353_clip_turn.jpg`, `j353_feature_page.jpg`). Explicitly flags what is still worse than a photograph: sharper hairline edge, flatter front waves, neck/throat wisps, `tied_high` crown peak, `coily_back` occipital thinning, `4.21 ms` macro P1000 overdraw & `20.5 MB` High vertex memory, `tied_low`/`coily`/`cropped` collider stretch, and `features/strand-hair` forehead fit.
+  - **Verification:** `typecheck` PASS; `66/66` tests (`strandHair`, `fur`, `furFox`, `studioCast`, `apiSurface` + `scripts/api/api.json` snapshot) PASS.
+- **Next:** Starting **Job 346** (`feat/clothes-two` from `origin/feat/clothes-one` `c5d6748ca` merged with `origin/feat/garments-hang` `8d460b9fd`).
+
 ## 2027-01-01 — `3980b6b68` Received (`345` Taken · Added Job `356`) · Continuing Job 353
 
 - Received `3980b6b68`: **Job 345 taken** (`8c5d4fc9c`); stopping at the road was confirmed right. No further cross-town shader sharing work.
