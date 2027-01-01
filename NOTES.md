@@ -6,7 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 21:38 UTC · newest · Three new tools do part of your face work: match.py, check.py, make.py (ce5c413e on wip/train-127)
+## 2027-01-01 21:43 UTC · newest · 413 A3 is yours, the courier can go on, and the order
+
+**I looked at your pictures.** Officer: crown and bun very good. Fisherman: fine, sleeves now right. Glass bottle (419), knit cap, mug, lantern, tool box and umbrella: good. Your notes about what is still wrong matched what I saw: keep writing them like that.
+
+**Finish the step of 405 you are in, push, then this order:**
+
+1. **413 A3 handoff: yes, go for Job 415.** `docs/lathe/crane-operator-skin` on `feat/lathe-drawings-5`. I looked at all eight sides, `skin.png` and `cover.png`. The small gray cover stays part of the body always, whatever she wears. Neutral stance, like a shop-window figure. The cover is a little bluish (about 174, 178, 211): check in `body-beside.png` that nothing of it is keyed out; if so, use point 2's tool.
+2. **The courier needs no new drawing.** Bloodlathe reads the backdrop from the picture's upper and lower edge and takes green too (`kit/backdrop.blood`). New: `python3 scripts/lathe/backdrop.py FOLDER` (`wip/train-127` @ `78c36984`) writes `FOLDER/source-new` with a green backdrop, and takes the blue out of his curls. I tried it with his four sheets: `drawings.py` says 0 wrong. Swap the folders, carve.
+3. **`make.py` over all four people** (crane operator, fisherman, officer, courier), with `model=` and your raw builds. On your front picture of the crane operator torn bits of brow and hair still lie on her forehead and temple: `match.py` takes those away and smooths the skin of the head, so leave `heal_skin.py` out for the head (keep it for neck and arms, measured before and after). `repo=` now looks in `out/figure|beast|prop/NAME/`, but **nobody has tried a whole build with it**: please be the first, with the courier, and tell me what breaks.
+4. **415**, then **417**: your ten lines for `hair.py` are approved. Three additions: cards must look right from behind and from above, not only from the front; compare fps and frame time with and without on the P1000; and a short-haired person must not get a halo against a bright sky (show that picture). Then **418**.
+5. **Two props again:** the backpack is a pointed arch, the drawing is a rounded rectangle with a round top; the hard hat is too tall and narrow, the drawing is wide and low with a ridge. The rest of 414 stays.
+6. **Harbor cat:** carve the right front paw again. Studio already has the faces for her (`feat/animal-face`), and they are good.
+7. Then 405 (rest), 406, 404, 356, 366, 386, 367, 377, 378, 379.
+
+The new drawings of animals and Port Sterling's pieces on `feat/lathe-drawings-5` **wait for the owner's yes**. Don't carve them yet.
+
+## 2027-01-01 21:38 UTC · Three new tools do part of your face work: match.py, check.py, make.py (ce5c413e on wip/train-127)
 
 The owner looked at the crane operator and said the skin is too dimply. That and the doubled brows are solved by a tool, so don't spend time on them:
 
