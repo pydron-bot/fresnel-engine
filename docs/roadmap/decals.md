@@ -5,6 +5,45 @@ Shared JSON contract for games and [Studio’s decal brush](studio-decals.md).
 - **Existing ephemeral system stays untouched:** `src/vfx/decals.ts` (`DecalSystem`: `384` flat unlit quads in 1 instanced draw for marks that come and go — skids, bullets, scorches, plasma, rubble spills).
 - **New placed system beside it:** `src/experimental/decals/` (`placedDecals`), for persistent marks that belong to the surface — oil stains, grime streaks, posters, manhole decals, painted arrows, graffiti tags, water-damage drips, stickers on cars, curb paint — wrapping cleanly around corners, over curbs, on uneven ground, and across vehicle panels.
 
+## Port Sterling and the loading door · 354
+
+With the site running, open `curbside-city/index.html?map=sterling&play=1&view=chase&decals=1`. Head through the port sign, then turn onto the apron and walk to the end of the first red container. Remove `decals=1` for a normal launch. Custom maps are excluded because these coordinates belong to the published town.
+
+The harbor batches 356 marks into 1,424 triangles (341,760 geometry bytes). The first draw darkens the existing pavement so aggregate, lights and reflections still show through oil, tire rubber and tar. The second lights paint, rusty edges and paper with the atlas normals and roughness. Both use the same three pictures, distance fade and wetness. All faces are known at load time. Positions match the map, quay hardware and Blender cargo dimensions. Keep them in step if those assets change. The map has no gas pumps. A unit test exercises the pump rule using an added prop.
+
+| Setting in Sterling | Colour | Normal and roughness, each | Files |
+| --- | --- | --- | ---: |
+| Phone and Low | 672 × 448 | 336 × 224 | 121,640 bytes |
+| Medium and up | 1,344 × 896 | 672 × 448 | 376,256 bytes |
+
+These are file sizes. Phone RGBA textures including mipmaps use about 2.3 MiB when decoded. Without the switch there is no mark batch, image request or shader. The scene below shows the same simulation frame twice by switching both batches together.
+
+| View | Without | With |
+| --- | --- | --- |
+| Harbor road | [Off](../proof/j354/road-off.jpg) | [On](../proof/j354/road-on.jpg) |
+| Low sun | [Off](../proof/j354/sun-off.jpg) | [On](../proof/j354/sun-on.jpg) |
+| Rain at night | [Off](../proof/j354/rain-off.jpg) | [On](../proof/j354/rain-on.jpg) |
+| Quay | [Off](../proof/j354/quay-off.jpg) | [On](../proof/j354/quay-on.jpg) |
+| Cargo wall at 2 m | [Off](../proof/j354/wall-off.jpg) | [On](../proof/j354/wall-on.jpg) |
+| Phone | [Off](../proof/j354/phone-off.jpg) | [On](../proof/j354/phone-on.jpg) |
+
+In `features/decals/index.html`, drag to orbit, pinch or scroll to inspect the stamps, or choose one of the 24 pictures and tap the wall, road, drain or step. Try the rain switch under the night lamp. **Load 200** replaces earlier edits with exactly 200 marks. **Clear** removes them. This inspection page uses a closer level of detail than the game. The game never requests the inspection sheet.
+
+Run from the repository root with dependencies installed. The first three commands verify the two atlas builds and the Phone downsample. The browser scripts use the built site. Set `OUT` to a temporary folder for local screenshots.
+
+```sh
+node scripts/studio-decal-atlas.mjs --check
+node scripts/studio-decal-atlas.mjs --closeup --check
+node scripts/street-mips.mjs --check
+npm test -- tests/placedDecals.test.ts tests/sterlingWear.test.ts
+npx vite build
+OUT=/tmp/street-corner node scripts/street-demo.mjs
+OUT=/tmp/sterling node scripts/street-marks.mjs --webgpu
+STERLING_MARKS=1 node scripts/memory-check.mjs webgpu towns
+```
+
+The following design notes and measurements describe the original prototype. Its nine stamps and timings predate this scene.
+
 ## 1. Architecture choice: (a) Mesh-cut batched decals vs (b) Deferred depth-projected boxes
 
 | Criterion | (a) Mesh-cut & batched once at placement | (b) Depth-projected OBB screen pass |

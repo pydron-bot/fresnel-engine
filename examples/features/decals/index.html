@@ -21,21 +21,14 @@
         color: #f6f2e8; font: 600 12px system-ui, sans-serif; cursor: pointer;
       }
       #dc-hud button[aria-pressed='true'] { background: #f2be54; color: #1d160c; }
+      #dc-kind option { background: #17232a; color: #fff; }
+      @media (pointer:coarse) { #dc-hud :is(button,select) { min-height: 42px; } }
       #dc-stats { font-variant-numeric: tabular-nums; color: #c8d2d8; font-size: 12px; padding: 0 6px; white-space: nowrap; }
     </style>
   </head>
   <body>
     <div id="dc-hud">
-      <select id="dc-kind" title="Stamp kind">
-        <option value="oil_stain">Oil stain</option>
-        <option value="grime_drip">Grime drip</option>
-        <option value="curb_paint">Curb paint</option>
-        <option value="poster_a">Poster</option>
-        <option value="arrow_stencil">Arrow stencil</option>
-        <option value="damp_patch">Damp patch</option>
-        <option value="plaster_crack">Plaster crack</option>
-        <option value="chalk_tag">Chalk tag</option>
-      </select>
+      <select id="dc-kind" aria-label="Stamp kind"></select>
       <button id="dc-on" type="button" aria-pressed="true">Decals ON</button>
       <button id="dc-light" type="button" data-mode="day">Day</button>
       <button id="dc-wet" type="button" aria-pressed="false">Rain/Wet</button>
