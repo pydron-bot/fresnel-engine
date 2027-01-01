@@ -1,3 +1,4 @@
+import { loadArt } from '../tethered/src/client/assets';
 import { Renderer } from '../tethered/src/client/render';
 import { World } from '../tethered/src/sim/world';
 import { riftCrossing } from '../tethered/src/sim/rift';
@@ -27,14 +28,25 @@ async function boot() {
   renderer.setQuality(phone ? 'low' : 'high');
   const batch = new Fragments(phone);
   renderer.scene.add(batch.mesh);
-  const resize = () => renderer.resize(Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight));
+  // A held frame needs another draw only when its inputs or assets change.
+  let dirty = true;
+  void loadArt().then(() => {
+    dirty = true;
+  }, failed);
+  for (const key of ['camera', 'gray', 'cue'])
+    field(key).onchange = () => {
+      dirty = true;
+    };
+  const resize = () => {
+    dirty = true;
+    renderer.resize(Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight));
+  };
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
   resize();
   let ctx: AudioContext | undefined, sound: TrialSound | undefined;
   let time = at + 0.16,
     running = false,
-    frozen = true,
     fired = false,
     last = performance.now(),
     raf = 0,
@@ -79,7 +91,7 @@ async function boot() {
             ? 'Shield break'
             : 'Armour break'
         : '';
-    el('state').textContent = (running ? 'Playing' : frozen ? 'Inspect' : 'Ready') + ' · ' + time.toFixed(2) + ' s';
+    el('state').textContent = (running ? 'Playing' : 'Inspect') + ' · ' + time.toFixed(2) + ' s';
     el('measure').textContent =
       calls +
       ' calls · ' +
@@ -105,12 +117,14 @@ async function boot() {
       sound?.step(time, dt, field('mix').checked, field('mono').checked, field('ring').checked);
       audio = performance.now() - t;
     }
-    draw(running ? dt : 0);
+    if (dirty || running) {
+      draw(running ? dt : 0);
+      dirty = false;
+    }
     raf = requestAnimationFrame(frame);
   }
   function inspect() {
     running = false;
-    frozen = true;
     button('start').textContent = 'Play with sound';
     void ctx?.suspend();
     sound?.reset();
@@ -118,9 +132,10 @@ async function boot() {
     // Clear the preceding hit before holding a new one.
     time = 0;
     fired = false;
-    for (let i = 0; i < 5; i++) draw(0.2);
+    draw(0.85);
     time = at + 0.16;
     draw(0.16);
+    dirty = true;
   }
   async function play() {
     if (running) {
@@ -131,10 +146,10 @@ async function boot() {
     await ctx.resume();
     if (ended) return;
     sound ??= new TrialSound(ctx, phone);
+    sound.step(0, 0, field('mix').checked, field('mono').checked, field('ring').checked);
     time = 0;
     fired = false;
     running = true;
-    frozen = false;
     last = performance.now();
     button('start').textContent = 'Pause at hit';
   }
@@ -162,6 +177,13 @@ async function boot() {
   });
   if (import.meta.env.DEV)
     Object.assign(window, {
+      trialCost: (enabled: boolean) => {
+        const start = performance.now();
+        for (let i = 0; i < 5000; i++) batch.update((i % 60) / 100, kind(), enabled);
+        const us = (performance.now() - start) / 5;
+        batch.update(time - at, kind(), field('cue').checked);
+        return us;
+      },
       trialRead: () => ({
         time,
         calls,
@@ -171,7 +193,7 @@ async function boot() {
         enabled: batch.mesh.visible,
         levels: sound?.live.map((h) => h?.out),
         mono: sound?.downmix.channelCount,
-        playing: ctx?.state,
+        playing: sound && ctx?.state,
       }),
     });
   draw(0.16);
