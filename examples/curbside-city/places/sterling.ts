@@ -79,6 +79,7 @@ export const sterling: CurbsidePlace = {
     wild: false,
     waterside: ['angler'],
     docks: true,
+    visitors: true,
     barks: {
       smalltalk: [
         { text: 'Third shift is still unloading that ship.' },

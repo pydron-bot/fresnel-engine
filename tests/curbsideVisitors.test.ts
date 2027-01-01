@@ -9,6 +9,7 @@ describe('the visitors on trial in Port Sterling', () => {
 
   it('come only when asked for, and not in the installed game', () => {
     const line = game.split('\n').find((l) => l.includes("import('./visitors')"))!;
+    expect(line).toContain('place.life.visitors');
     expect(line).toContain('!CURBSIDE_STANDALONE');
     expect(line).toContain("urlParams.get('visit') === '1'");
     expect(game).not.toMatch(/^import .*visitors/m);

@@ -409,6 +409,10 @@ Prompt
 
 > Draw a landscape costume design turnaround study sheet on warm pale ivory paper, original naturalistic gouache and fine colored-pencil drawing, high detail tailored construction for a game. The attached painted study is the face reference. Show the same adult woman with the same short wavy chestnut bob, same build, full length head to toe, in SIX separate non-overlapping views side by side in a single row. Use the width of the canvas. Equal height, fronts face the viewer, profiles face right. Relaxed neutral standing posture arms held a little out to the sides to show seams. First 3 are the front, exact side and back of outfit ONE: dark rich petroleum teal open wool overcoat to the knee with folded notched lapels, stand collar, long tailored sleeves, two inset slant welt pockets, two small aged brass buttons, cinnamon rust silk lining visible along the open edges, a moss green crewneck pullover, slim dark denim jeans and chestnut flat walking shoes. Last 3 are the front, side and back of outfit TWO: no coat or jacket, same moss crewneck pullover tucked into a warm auburn brown pleated knee length A-line wool skirt with narrow plain waistband and crisp vertical pressed pleats, graphite tights and same shoes. Include a narrow unpainted gap between figures 3 and 4. Exactly six full figures including feet. No other objects, no lettering or numbering, no logos, no extra views or closeups.
 
+### Carved visitors
+
+- `visitors/*.glb`: a dock worker, his dog and a harbor cannon, made with Bloodlathe from our own drawings and measurements (terms below).
+
 ## Code attributions
 
 ### nk412/burn (algorithmic inspiration — `src/experimental/burning/`)

@@ -148,6 +148,8 @@ export interface PlaceLife {
   lightsOut?: boolean;
   /** Beach clothes. */
   beachwear?: boolean;
+  /** Carved models on trial here (`?visit=1`, web page only): a worker on his round, his dog and a cannon. */
+  visitors?: boolean;
   /** Scenes only this place has (`livingCity.ts`). */
   scenes?: readonly ('plough' | 'hunters')[];
   /** Who comes down to the water. */

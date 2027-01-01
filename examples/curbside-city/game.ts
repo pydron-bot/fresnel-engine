@@ -8057,7 +8057,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       })
     : undefined;
   // models on trial, only with the switch and never in the installed game (visitors.ts)
-  const visitors = mapParam0 === 'sterling' && !CURBSIDE_STANDALONE && urlParams.get('visit') === '1' ? (await import('./visitors')).inviteVisitors(scene, streetHeight) : undefined;
+  const visitors = place.life.visitors && !CURBSIDE_STANDALONE && urlParams.get('visit') === '1' ? (await import('./visitors')).inviteVisitors(scene, streetHeight) : undefined;
   let guests: Awaited<typeof visitors>;
   visitors?.then((v) => { guests = v; }, (error) => console.warn('The visitors stayed away', error));
   await rest('the aim');

@@ -26,6 +26,19 @@ The owner's wish of January 1, 2027, after seeing a dock worker, a dog and a can
 4. **The phone's shader book is made again,** once for all of it and not with every batch, because each change means one slow first start.
 5. Shoulders and crown are painted after the build (`scripts/lathe/top.py`), pictures packed (`scripts/lathe/pack.py`).
 
+## What we mend in Bloodlathe
+
+The owner's word of January 1, 2027: fix its weak spots. Its license allows it. We keep to one version (`d4133ac`), and what we add stands beside it in `scripts/lathe/`, so a newer version can be tried without losing anything.
+
+| Weak spot | Answer | State |
+|---|---|---|
+| A bad drawing is noticed only on the finished model | `drawings.py` measures the eight sides in a second: mirrored fronts and backs, level rims, missing parts, mouth and eyes | **Done.** Of the sheets of January 1 it passes the three that came out well and stops the tilted cap, the whale's tail and the wrong mouth |
+| No drawing shows the top | A ninth drawing from straight above, laid on by `above.py` | **Painter done,** tried with a marked picture. Drawings are ordered |
+| Large files | `pack.py`: 6.6 MB to about 2.4 MB | **Done** |
+| Things are one stiff piece | Hinges, wheels and sliders in `prop.json`, each part its own node, and short moves for them | Graphics card agent, job 401 |
+| Faces don't move | Bones for jaw, lids, brows and the corners of the mouth, and the inside of a mouth. Bones and not blend shapes, so that the model keeps the same vertex data and a phone needs no new shaders | Graphics card agent, job 402 |
+| Clothes are part of the skin | One body, cut at neck, wrists, belt and ankles into head, hands, top, trousers and shoes, which fit together from figure to figure | Drawings: Studio agent, job 403. Cutting: graphics card agent, job 404 |
+
 ## Batches
 
 | | What | Where |
