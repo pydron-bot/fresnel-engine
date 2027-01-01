@@ -111,7 +111,7 @@ export class BootTimer {
 }
 
 /** What the shader book did for this page (`roadShaders.ts`), as `window.curbsidePage` tells it. */
-interface BookTold { loading: number; idle: number; fits: number; near: number; left: number }
+interface BookTold { loading: number; idle: number; fits: number; near: number; left: number; beside?: { made: number; longestHereMs: number; off: string } | null }
 
 /**
  * One line for the session report: how long the first start took, on what, and whether the shader book was of use.
@@ -130,5 +130,6 @@ export function startReport(page: { curbsideBootTimings?: BootRecord[]; curbside
   } else out.push('not over');
   const book = page.curbsidePage?.roadShaders;
   if (book) out.push(`shader book: fits ${Math.round(book.fits * 100)} %, ${book.loading} while loading, ${book.idle} at rest, ${book.near} left for the towns next door, ${book.left} in all`);
+  if (book?.beside) out.push(`beside the page: ${book.beside.made} shaders, then at most ${book.beside.longestHereMs} ms on it${book.beside.off ? `, given up (${book.beside.off})` : ''}`);
   return out.join(' · ');
 }
