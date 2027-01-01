@@ -206,9 +206,13 @@ async function start() {
       stormInfo: (measure = false) => {
         let ms = cost;
         if (measure) {
-          const a = performance.now();
-          for (let i = 0; i < 100; i++) simulate();
-          ms = (performance.now() - a) / 100;
+          const batches: number[] = [];
+          for (let j = 0; j < 8; j++) {
+            const a = performance.now();
+            for (let i = 0; i < 24; i++) simulate();
+            if (j) batches.push((performance.now() - a) / 24);
+          }
+          ms = batches.sort((a, b) => a - b)[3];
         }
         point.copy(person.position);
         point.y += 0.5;

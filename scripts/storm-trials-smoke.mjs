@@ -86,6 +86,18 @@ try {
     assert.equal(plain.tris, gust.tris);
     assert.equal(plain.calls, gust.calls);
     await press('#front');
+    const wind = await inspect('wind');
+    assert.equal(wind.tris, plain.tris);
+    assert.equal(wind.calls, plain.calls);
+    await page.locator('#seek').evaluate((input) => {
+      input.value = '0';
+      input.dispatchEvent(new Event('input'));
+    });
+    const first = await inspect('entry');
+    await press('#scatter');
+    const bright = await inspect('entry-lit');
+    assert.ok(first.jacket > 0 && bright.jacket >= first.jacket * 0.95);
+    await press('#scatter');
     await press('[data-time="1"]');
     await inspect('shelter');
     await press('[data-time="8.4"]');
