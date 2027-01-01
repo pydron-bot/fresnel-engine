@@ -1,5 +1,5 @@
 /** The feature catalog page: filter chips and search over `FEATURES`, then the labs, Studio and the games. */
-import './shell.css';
+import './catalog.css';
 import { DEEP_DIVES, FEATURES, type FeatureArea, type FeatureInfo } from './catalog';
 
 const filtersEl = document.getElementById('filters')!;
@@ -58,11 +58,13 @@ function renderFilters(): void {
     const b = document.createElement('button');
     b.className = `pill${a === area ? ' on' : ''}`;
     b.textContent = a;
+    b.setAttribute('aria-pressed', String(a === area));
     b.onclick = () => { area = a; renderFilters(); render(); };
     filtersEl.append(b);
   }
   const input = document.createElement('input');
   input.type = 'search';
+  input.setAttribute('aria-label', 'Search features');
   input.placeholder = 'Search features…';
   input.value = query;
   input.oninput = () => { query = input.value.trim().toLowerCase(); render(); };

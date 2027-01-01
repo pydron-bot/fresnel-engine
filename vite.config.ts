@@ -21,6 +21,8 @@ export default defineConfig({
     transformIndexHtml: { order: 'pre', handler(html, ctx) {
       const lab = /\/features\/(?:([^/]+)\/)?index\.html$/.exec(ctx.filename);
       if (!lab) return html;
+      // Don't spend a request on /favicon.ico for labs without their own icon.
+      if (!/rel=["']icon["']/.test(html)) html = html.replace('<head>', '<head><link rel="icon" href="data:,">');
       // Inline availability alone. Opening a lab fetches no picture, report or index.
       const file = resolve(process.env.QUALITY_PREVIEW ?? 'examples/public/quality', 'index.json');
       const index: Index = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
