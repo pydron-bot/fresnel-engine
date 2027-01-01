@@ -87,8 +87,8 @@ catalog until the graphics review.
 
 | View | Cliff at sunset | Boulders |
 | --- | --- | --- |
-| Phone · WebGL 2 | [Cliff](../proof/j350/phone-webgl-ground.jpg) | [At the foot](../proof/j350/phone-webgl-closeup.jpg) |
-| High · WebGPU | [Cliff](../proof/j350/high-webgpu-ground.jpg) | [At the foot](../proof/j350/high-webgpu-closeup.jpg) |
+| Phone · WebGL 2 | [Cliff](../proof/j350/grounded/phone-webgl-ground.jpg) | [At the foot](../proof/j350/grounded/phone-webgl-closeup.jpg) |
+| High · WebGPU | [Cliff](../proof/j350/grounded/high-webgpu-ground.jpg) | [At the foot](../proof/j350/grounded/high-webgpu-closeup.jpg) |
 
 These are the three [Poly Haven scans](../../ASSETS_CREDITS.md#poly-haven--rock--cliff-scans-for-dense-scenery-cc0-10)
 already on the release branch. The slope now backs their open sides. The ledge
@@ -104,8 +104,8 @@ the cut edges and repeated shapes can still show.
 
 | Fresh visit | Phone | High |
 | --- | ---: | ---: |
-| WebGL 2 | 12,822,391 bytes | 16,416,371 bytes |
-| WebGPU | 12,822,391 bytes | 16,575,094 bytes |
+| WebGL 2 | 12,822,538 bytes | 16,416,518 bytes |
+| WebGPU | 12,822,538 bytes | 16,575,241 bytes |
 
 The check charges each page request its uncompressed file size in the build,
 including code, models and maps. These are software renders at 960 × 540.
