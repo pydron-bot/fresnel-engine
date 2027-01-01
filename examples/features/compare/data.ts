@@ -75,6 +75,7 @@ export function flags(samples: number[], hidden: boolean) {
 export const offSwitch: Record<string, string> = {
   'open-water': 'water=plain',
   grass: 'grass=0',
+  decals: 'on=0',
   fur: 'coatOn=0',
   'fire-volume': 'auto=none',
   'clustered-lighting': 'lightsOn=0',
@@ -129,6 +130,7 @@ export const shots: Record<string, [string, number, string]> = {
   furnishings: ['mode=rooms', 5, 'Compare the small fittings.'],
   glass: ['scene=bar', 6, 'Follow the bar lights through the bottles and prism. Try Off for flat glass.'],
   grass: ['', 6, 'Compare the near blades and the distant ground.'],
+  decals: ['', 6, 'Follow the paint across the curb and the stains around the wall corner.'],
   'ground-tracks': ['', 18, 'Follow the tracks behind the wheels.'],
   'hyper-foliage': ['scene=tropical&atmo=golden', 6, 'Compare the canopy and ground cover.'],
   'lens-light': ['moment=sunset', 8, 'Look around the sun at the edge of the frame.'],

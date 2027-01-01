@@ -20,7 +20,7 @@ function front(h: House) {
 }
 
 /** One draw for the waterfront, road paint, aprons and trees. */
-function ground(p: Plan, map: MapFile) {
+export function ground(p: Plan, map: MapFile) {
   const pos: number[] = [],
     rgb: number[] = [],
     color = new T.Color();

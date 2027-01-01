@@ -12235,7 +12235,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if ((o as THREE.InstancedMesh).isInstancedMesh && !o.name.startsWith('island-model-') && (o as THREE.InstancedMesh).count <= 2 && o.receiveShadow) o.receiveShadow = false;
           });
         }
-        if (urlParams.get('decals') === '1' && currentMapId === 'sterling' && !sterlingDecals) {
+        if (urlParams.get('decals') === '1' && place.ground.marks && !sterlingDecals) {
           const { installSterlingDecalTrial } = await import('./streetDecals');
           const decalRoots = [
             city.group,

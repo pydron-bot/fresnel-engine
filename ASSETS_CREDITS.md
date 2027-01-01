@@ -359,6 +359,16 @@ and height use PNG to avoid adding compression artifacts between data channels.
 
 `docs/benchmarks/studio-animals/turns.png` is an original reference plate generated with OpenAI image generation from a written description of a ginger cat, white-tailed deer, bay horse and Holstein cow. The shepherd uses the existing walking shepherd study. No part of this plate is applied to a mesh as a texture.
 
+### World editor decals
+
+The 24 original [source marks and prompts](docs/proof/j326/prompts.md)
+were made with built-in ImageGen from text only. Four replacements come from [the softer stains and asphalt sheet](docs/proof/j326/weathering.webp). [Moss and fine sidewalk specks](docs/proof/j326/fine.webp) replace two more. The original sheets are
+[wall deposits](docs/proof/j326/walls.webp), [pavement](docs/proof/j326/pavement.webp),
+[paint](docs/proof/j326/markings.webp) and [paper and chalk](docs/proof/j326/paper.webp).
+Run `node scripts/studio-decal-atlas.mjs` to pack the color, roughness and
+OpenGL normal textures in `examples/studio/decals/`. Use `--check` to compare
+all three outputs against the committed files.
+
 ### Studio walking study
 
 [Hair and shoulders](docs/proof/j303/study.jpg) · OpenAI ImageGen, 2026-12-31 UTC. Words only. Modeling reference, no texture samples.

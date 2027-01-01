@@ -766,6 +766,11 @@
       "pages": "paint-rust"
     },
     {
+      "ask": "decals stamp scatter poster wall wear own picture",
+      "names": "",
+      "pages": "place-decals"
+    },
+    {
       "ask": "building years history upkeep age weathering",
       "names": "",
       "pages": "age-a-house"
@@ -1736,6 +1741,17 @@
                 "studio"
               ],
               "exercise": "layers"
+            },
+            {
+              "file": "docs/studio/place-decals.md",
+              "name": "place-decals",
+              "title": "Stamp a poster or a trail of marks",
+              "text": "Place a decal, wear the print, scatter a trail and import your own picture.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ]
             },
             {
               "file": "docs/studio/age-a-house.md",

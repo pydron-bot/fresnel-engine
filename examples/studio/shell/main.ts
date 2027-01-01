@@ -213,6 +213,25 @@ async function boot() {
       }
     });
   }
+  let decalPanel: ReturnType<typeof import('../decals/tool').decalTool> | undefined;
+  async function toggleDecals() {
+    if (decalPanel) return decalPanel.off();
+    if (playing || !layout || !('tiles' in layout)) return;
+    const at = current;
+    const { decalTool, starter } = await import('../decals/tool');
+    const first = await starter();
+    if (current !== at || playing || !layout || decalPanel) return;
+    drawer();
+    surface.off();
+    view.endPatrol();
+    stopPainting?.();
+    decalPanel = decalTool(view.surface, first, () => layout?.marks, edit, () => {
+      stopPainting = undefined;
+      decalPanel = undefined;
+    });
+    stopPainting = decalPanel.off;
+  }
+  el('decals').onclick = () => void toggleDecals().catch(error);
   async function paint(ref: string) {
     if (playing) return;
     if (!layout || !('tiles' in layout)) {
@@ -807,6 +826,7 @@ async function boot() {
     multiple.hidden = !!hud || components.active;
     el('backend').hidden = !!hud;
     el('focus').hidden = !!hud;
+    el('decals').hidden = !layout || !('tiles' in layout) || !!hud;
     el('surface').hidden = !layout || !!hud;
     el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
     if (changed) search.value = '';
@@ -845,6 +865,7 @@ async function boot() {
       const present = new Set(all.map((n) => n.id));
       selected = new Set([...selected].filter((id) => present.has(id)));
       view.show(layout, selected, changed || !!jump, changed && !jump);
+      decalPanel?.refresh();
       jump = '';
       for (const n of all)
         if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
