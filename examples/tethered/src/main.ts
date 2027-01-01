@@ -176,6 +176,7 @@ let authEvents: Match['world']['events'] = [];
 function leaveRoom() {
   room?.close();
   room = undefined;
+  renderer?.clearFilmPresentation();
   document.body.classList.remove('paired');
   onlineStart = undefined;
   online.busy(false);
@@ -971,6 +972,7 @@ function leaveServer(): void {
   const was = auth;
   auth = undefined;
   was?.close();
+  renderer?.clearFilmPresentation();
   $('join-auth').textContent = 'Join shared server';
 }
 
@@ -1112,6 +1114,7 @@ function toMenu(): void {
   match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed: Math.floor(Math.random() * 1e9) });
   me = -1;
   renderer.setWorld(match.world);
+  renderer.clearFilmPresentation();
   hud.show(false);
   minimap.show(false);
   tactical.show(false);
