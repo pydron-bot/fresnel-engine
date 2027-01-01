@@ -1468,6 +1468,8 @@ async function boot() {
     }
     if (kind === 'Pine' || kind === 'Rock') n.prop = kind === 'Pine' ? 'pine' : 'rock';
     if (n.prop) n.position = view.propPosition(n) ?? n.position;
+    if (kind === 'Box' && layout && !('tiles' in layout) && layout.nodes.length)
+      n.position = view.boxPosition(n) ?? n.position;
     add([n]);
   };
   el('import').onclick = async () => {

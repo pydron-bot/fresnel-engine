@@ -806,14 +806,14 @@ export async function viewport(
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
-  function placement(bounds: T.Box3) {
+  function placement(bounds: T.Box3, near?: [number, number]) {
     if ('tiles' in doc || bounds.isEmpty()) return;
     view.root.updateMatrixWorld();
     const occupied = doc.nodes.flatMap(n => {
       const o = objects.get(n.id);
       return !n.parent && o ? [new T.Box3().setFromObject(o)] : [];
     });
-    return initialModelPosition(doc, bounds, occupied);
+    return initialModelPosition(doc, bounds, occupied, near);
   }
   return {
     drawPatrol, endPatrol, invalidate,
@@ -886,6 +886,9 @@ export async function viewport(
       const box = models.metadata(ref)?.bounds;
       if (!box || box.empty || 'tiles' in doc) return;
       return placement(new T.Box3(new T.Vector3(...box.min), new T.Vector3(...box.max)));
+    },
+    boxPosition(item: Item, near?: [number, number]) {
+      return placement(new T.Box3().setFromCenterAndSize(new T.Vector3(), new T.Vector3(...item.scale)), near);
     },
     propPosition(item: Item) {
       const bounds = new T.Box3();

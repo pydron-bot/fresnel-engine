@@ -118,17 +118,27 @@ export function movedPositions(doc: Layout, ids: Set<string>, x: number, z: numb
 
 /** The old origin can sit inside another object, including the starter finish gate.
  * Keep the origin when free. Check nearby ground before falling back to manual adjustment. */
-export function initialModelPosition(doc: SceneDocument, bounds: Box3, occupied: Box3[]): Triple {
+export function initialModelPosition(
+  doc: SceneDocument, bounds: Box3, occupied: Box3[], near: [number, number] = [0, 0],
+): Triple {
   const size = bounds.getSize(new Vector3());
   const center = bounds.getCenter(new Vector3());
   const delta = new Vector3();
-  for (let i = 0; i <= 8; i++) {
-    const offset = (i % 2 ? 1 : -1) * Math.ceil(i / 2);
-    const x = offset * Math.max(1, size.x + .5);
-    delta.set(x - center.x, groundAt(doc.terrain, x, 0) - bounds.min.y, -center.z);
-    const test = bounds.clone().translate(delta).expandByScalar(.1);
-    if (Math.abs(x) + size.x / 2 > 20 && i) break;
-    if (!occupied.some(b => b.max.y > test.min.y + .2 && b.intersectsBox(test))) return delta.toArray();
+  const test = new Box3();
+  const stride = (width: number) => Math.max(1, width + .5);
+  const offset = (i: number) => (i % 2 ? 1 : -1) * Math.ceil(i / 2);
+  // Exhaust a row on both sides before trying the next. A large building with
+  // two small trees beside it can already fill the first nine candidate spots.
+  for (let row = 0; row <= 80; row++) {
+    const z = near[1] + offset(row) * stride(size.z);
+    if (Math.abs(z) + size.z / 2 > 20 && row) continue;
+    for (let col = 0; col <= 80; col++) {
+      const x = near[0] + offset(col) * stride(size.x);
+      if (Math.abs(x) + size.x / 2 > 20 && col) continue;
+      delta.set(x - center.x, groundAt(doc.terrain, x, z) - bounds.min.y, z - center.z);
+      test.copy(bounds).translate(delta).expandByScalar(.1);
+      if (!occupied.some(b => b.max.y > test.min.y + .2 && b.intersectsBox(test))) return delta.toArray();
+    }
   }
   return [-center.x, groundAt(doc.terrain, 0, 0) - bounds.min.y, -center.z];
 }

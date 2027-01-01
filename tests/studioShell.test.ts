@@ -161,3 +161,20 @@ it('preserves six centimetres of clearance under non-uniform scale and groups se
   expect(group.box.max.x).toBeCloseTo(10.31);
   expect(selectionBounds(root, []).box.isEmpty()).toBe(true);
 });
+
+it('keeps the third pine out of a cottage and finds another row when the street is full', () => {
+  const pine = new Box3(new Vector3(-.5, 0, -.5), new Vector3(.5, 2, .5));
+  const taken = [new Box3(new Vector3(-5, -.5, -4), new Vector3(5, 4, 4))];
+  const plant = () => {
+    const pos = initialModelPosition({ version: 1, nodes: [] }, pine, taken);
+    const next = pine.clone().translate(new Vector3(...pos));
+    expect(taken.some(b => b.intersectsBox(next))).toBe(false);
+    taken.push(next);
+    return pos;
+  };
+  plant();
+  plant();
+  expect(plant()[2]).toBe(0);
+  taken.push(new Box3(new Vector3(-20, -.5, -1), new Vector3(20, 5, 1)));
+  expect(Math.abs(plant()[2])).toBeGreaterThan(1);
+});
