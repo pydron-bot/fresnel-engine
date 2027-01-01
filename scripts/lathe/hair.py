@@ -234,6 +234,7 @@ def main() -> int:
     mode = opts.get("mode", "auto")
     max_cards = min(int(opts.get("cards", "760")), 1000)  # 6 tris/card -> <= 6,000 tris!
     want_beard = "beard" in flags
+    outline_only = "outline-only" in flags
     n_swing = int(opts.get("swing", "0"))
 
     src = Glb(str(in_path))
@@ -273,15 +274,20 @@ def main() -> int:
     if len(hair_idxs) < 20:
         sys.exit("Too few hair vertices detected on body mesh!")
 
-    # Sample 8 tight cohesive tones around the character's true hair median (reject dark nape/brown shadows & chalky specular outliers!)
+    # Sample 8 tight cohesive tones around the character's true hair median
+    # For silver/white outline-only hair, use crown-only upper quantiles so white hair never picks dark gray!
     tone_pool = v_rgb[np.concatenate([hair_idxs, beard_idxs]) if len(beard_idxs) else hair_idxs]
     lums = tone_pool.mean(axis=1)
     med_lum = float(np.median(lums))
-    clean_mask = (lums >= med_lum * 0.74) & (lums <= med_lum * 1.24)
+    if med_lum > 120.0 and outline_only:
+        clean_mask = (lums >= med_lum * 0.88) & (lums <= med_lum * 1.18)
+        qs = np.linspace(40, 92, 8)
+    else:
+        clean_mask = (lums >= med_lum * 0.74) & (lums <= med_lum * 1.24)
+        qs = np.linspace(30, 82, 8)
     if clean_mask.sum() >= 16:
         tone_pool = tone_pool[clean_mask]
         lums = tone_pool.mean(axis=1)
-    qs = np.linspace(30, 82, 8)
     tones = np.asarray([tone_pool[np.argmin(np.abs(lums - np.percentile(lums, q)))] for q in qs], dtype=np.float32)
     atlas_rgba = _build_strand_atlas(tones, size=512, n_cols=8, seed=11)
 
@@ -376,6 +382,14 @@ def main() -> int:
     non_hair_pts = v[~hair_m & (v[:, 1] > y_top - 0.27)]
     nh_tree = cKDTree(non_hair_pts) if len(non_hair_pts) > 0 else None
 
+    if outline_only and nh_tree is not None:
+        # Keep ONLY hairline/silhouette outline hair roots (no interior carpet, no glued-on tips!)
+        dists_all, _ = nh_tree.query(v[hair_idxs], k=1)
+        outline_pool = hair_idxs[(dists_all < 0.022) & (v[hair_idxs, 2] < head_pos[2] + 0.055)]
+        if len(outline_pool) >= 24:
+            roots_h = sample_roots(outline_pool, min(n_hair_cards, len(outline_pool)))
+            print(f"Outline-only mode: {len(roots_h)} rim roots (from {len(outline_pool)} rim verts)")
+
     # Build 3-segment curved ribbon cards (4 rows x 2 cols = 8 verts, 6 tris per card!)
     pos_l, nrm_l, uv_l, jnt_l, wgt_l, idx_l = [], [], [], [], [], []
     v_off = 0
@@ -438,13 +452,19 @@ def main() -> int:
             half_w = float(rng.uniform(0.010, 0.0155)) * (0.76 + 0.24 * edge_f)
             loft = float(rng.uniform(0.0012, 0.0032)) * edge_f
         elif mode == "braid":
-            length = float(rng.uniform(0.022, 0.038)) * edge_f
-            half_w = float(rng.uniform(0.0085, 0.013)) * (0.74 + 0.26 * edge_f)
-            loft = float(rng.uniform(0.0010, 0.0028)) * edge_f
+            # Keep temples & overhead strictly flush and half-length (zero spiky tufts!)
+            is_temple_or_top = (abs(p0[0] - head_pos[0]) > 0.052) or (p0[1] > y_top - 0.082)
+            t_scale = 0.50 if is_temple_or_top else 0.85
+            length = float(rng.uniform(0.020, 0.032)) * edge_f * t_scale
+            half_w = float(rng.uniform(0.0080, 0.0120)) * (0.74 + 0.26 * edge_f)
+            loft = float(rng.uniform(0.0004, 0.0012 if is_temple_or_top else 0.0020)) * edge_f
         else:
             length = float(rng.uniform(0.015, 0.026)) * edge_f
             half_w = float(rng.uniform(0.0075, 0.0115)) * (0.74 + 0.26 * edge_f)
             loft = float(rng.uniform(0.0008, 0.0020)) * edge_f
+        if outline_only:
+            length *= 0.65
+            loft = float(rng.uniform(0.0003, 0.0010))
 
         # Exact closest RGB column match (NO random jitter into charcoal/white patches!)
         col_i = int(np.argmin(np.linalg.norm(tones - v_rgb[vi], axis=1)))

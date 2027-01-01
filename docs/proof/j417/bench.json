@@ -1,7 +1,44 @@
 {
-  "adapter": { "vendor": "nvidia", "arch": "pascal", "fallback": false },
-  "errs": [],
-  "fisherman": { "cards": 900, "tris": 5400, "without": { "p50": 2.1, "p95": 6.0, "mean": 2.68, "fps": 372.4 }, "with": { "p50": 4.5, "p95": 7.2, "mean": 4.54, "fps": 220.1 } },
-  "crane-operator": { "cards": 650, "tris": 3900, "swingBones": ["hair_back"], "without": { "p50": 1.9, "p95": 5.0, "mean": 2.28, "fps": 438.0 }, "with": { "p50": 4.1, "p95": 6.3, "mean": 3.60, "fps": 277.5 } },
-  "police-officer": { "cards": 520, "tris": 3120, "without": { "p50": 1.9, "p95": 4.9, "mean": 2.23, "fps": 448.3 }, "with": { "p50": 2.2, "p95": 6.2, "mean": 2.94, "fps": 340.0 } }
+  "fisherman": {
+    "without": {
+      "p50": 2.5,
+      "p95": 4.9,
+      "mean": 2.77,
+      "fps": 360.7
+    },
+    "with": {
+      "p50": 2.4,
+      "p95": 6,
+      "mean": 2.92,
+      "fps": 342.6
+    }
+  },
+  "crane-operator": {
+    "without": {
+      "p50": 2,
+      "p95": 5.1,
+      "mean": 2.37,
+      "fps": 422.5
+    },
+    "with": {
+      "p50": 2.2,
+      "p95": 5.7,
+      "mean": 2.91,
+      "fps": 344.1
+    }
+  },
+  "police-officer": {
+    "without": {
+      "p50": 2,
+      "p95": 4.8,
+      "mean": 2.31,
+      "fps": 432.4
+    },
+    "with": {
+      "p50": 2.2,
+      "p95": 5.1,
+      "mean": 2.55,
+      "fps": 391.5
+    }
+  }
 }
