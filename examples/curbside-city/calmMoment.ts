@@ -1,8 +1,8 @@
 /**
  * When the picture may stand still for a second. On an iPhone nothing is shown while a shader is compiled, so those of
- * the next towns wait for a moment in which nobody sees it (`roadShaders.ts`): a menu, or standing about for a while.
+ * the next towns wait for a moment in which nobody sees it (`roadShaders.ts`): a menu, or nobody near the screen.
  * Lying knocked down, WASTED and the level-up card are no such moments, although nobody moves or touches anything: an
- * iPhone stood still seven times there, for 1.1 to 1.8 s each.
+ * iPhone stood still seven times there, for 1.1 to 1.8 s each; and up to 3.5 s beside a street they had stopped in.
  */
 export interface Moment {
   readonly x: number;
@@ -14,8 +14,8 @@ export interface Moment {
   readonly chased: boolean;
 }
 
-/** Standing in the street for this long, ms: who stops at a light or looks round drives on before. */
-export const STANDS_MS = 6000;
+/** Standing in the street for this long, ms: who stops at a light, looks round or turns the phone is still there. */
+export const STANDS_MS = 20_000;
 const STIRS = 0.05;
 
 export class CalmMoment {

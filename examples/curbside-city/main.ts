@@ -36,7 +36,7 @@ import type { Gate } from './crossingRuntime';
 import type { ShaderBook } from '../../src/webgpu/core/shaderBook';
 import { HeldInput } from './travel/heldInput';
 import { NextPlace, type PageServices } from './travel/nextPlace';
-import { RoadShaders } from './roadShaders';
+import { QUIET_MS, QUIET_STREET_MS, QUIET_TITLE_MS, RoadShaders } from './roadShaders';
 import { PlaceAhead } from './travel/placeAhead';
 import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
@@ -101,7 +101,8 @@ const roadShaders = new URLSearchParams(location.search).get('shaderBook') === '
   now: () => performance.now(),
   later: (fn, ms) => void scope.outside(() => setTimeout(fn, ms)),
 });
-for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(type, () => roadShaders?.touch(), { capture: true, passive: true });
+// (Turning the phone counts: somebody has it in their hands.)
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'resize']) addEventListener(type, () => roadShaders?.touch(), { capture: true, passive: true });
 
 let audioContext: AudioContext | null = null;
 const services: PageServices = {
@@ -411,6 +412,8 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
     wait: (p) => Promise.resolve(p),
     holdShaders: () => (pacedShaders && roadShaders ? roadShaders.hold() : Promise.resolve()),
     releaseShaders: () => { if (pacedShaders) roadShaders?.release(); },
+    warmShaders: last ? undefined : (on) => roadShaders?.warm(on),
+    finishShaders: last ? undefined : () => roadShaders?.finish() ?? Promise.resolve(),
     whenLive: (fn) => fn(),
     async pipeline(scene, camera, opts) {
       const from = last?.pipeline;
@@ -426,9 +429,8 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
         const pipe = pipeline;
         pacedShaders = pipe.isWebGPU && (pipe.tier === 'phone' || holdParam > 0);
         void roadShaders?.begin(pipe.renderer, map, pacedShaders ? {
-          paced: true,
-          batchSize: 2,
-          // Keep the fast start, but pause when the GPU command line is already > 250 ms behind (iPhone 3 s watchdog).
+          together: 4,
+          // A page whose graphics are > 250 ms behind waits for them (Safari ends them at three seconds).
           waitGpu: async () => {
             if ((gpuLagOf(pipe.renderer)?.behind ?? 0) > 250) await pipe.graphicsCaughtUp();
           },
@@ -446,7 +448,7 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
 
 /** From now on, for as long as the page is open: so out here, or it held the first town's pipeline (see {@link create}). */
 function lookInTheBook(): void {
-  scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !ahead.place, () => !!now?.session.onTitle));
+  scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !ahead.place, () => (now?.session.onTitle ? QUIET_TITLE_MS : now?.session.inMenu ? QUIET_MS : QUIET_STREET_MS)));
 }
 
 /**

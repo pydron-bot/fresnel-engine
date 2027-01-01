@@ -582,6 +582,10 @@ export interface CurbsideHost {
   holdShaders?(): Promise<void>;
   /** Resume background shader-book compiles after a matching {@link holdShaders}. */
   releaseShaders?(): void;
+  /** The first warm-up begins or is over: meanwhile the shader book compiles what this town needs, and nothing else. */
+  warmShaders?(on: boolean): void;
+  /** Behind the loading screen, when all is ready: what the book should have compiled before anybody drives off. */
+  finishShaders?(): Promise<void>;
   /** Between the slices of a warm-up behind another session, told what the last one did: how long the next may take, ms. */
   readonly pace?: (done?: string) => Promise<number>;
   /** Now, or behind another session, when this one goes on screen. */
@@ -635,6 +639,8 @@ export interface CurbsideSession {
   readonly resting: boolean;
   /** True while the front-door title screen is displayed (neighbor-town shader compiles stay paused). */
   readonly onTitle: boolean;
+  /** A menu or the map covers the street. */
+  readonly inMenu: boolean;
   /** This place, its hour and its weather, for the next one to get ready for. */
   leaving(): Arrival;
   /** All that goes over to the next place with the player, (dx, dz) away. Saves the game. */
@@ -12274,7 +12280,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const rubbleShadows = rubble.shadows;
         rubble.shadows = true;
         let quarters = 0;
-        const r = await host.wait(withoutShaders(() => pipeline.prewarm({
+        host.warmShaders?.(true);
+        const r = await host.wait(pipeline.prewarm({
           pace: host.pace,
           // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
           frames: host.pace ? 0 : 1,
@@ -12294,7 +12301,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               dropUploaded();
             }
           },
-        })));
+        }));
+        host.warmShaders?.(false);
         rubble.shadows = rubbleShadows;
         console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
         if (firstPrewarm) {
@@ -12311,6 +12319,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           timer.note('backend', pipeline.isWebGPU ? 'webgpu' : 'webgl');
           timer.note('backendWhy', pipeline.info.backendWhy);
           timer.note('parallel compile', pipeline.parallelCompile ? 'yes' : 'no');
+          if (host.finishShaders) {
+            await host.wait(host.finishShaders());
+            timer.lap('shaders for the road');
+          }
         }
       } finally {
         const wasFirst = firstPrewarm;
@@ -12379,7 +12391,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, get resting() { return resting(); }, get onTitle() { return frontDoor.inTitle; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
+  return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, get resting() { return resting(); }, get onTitle() { return frontDoor.inTitle; }, get inMenu() { return frontDoor.inTitle || paused || worldMap.open; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
     () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); trackEmitter.reset(); reactGround.dispose(); },
     () => curbsideFx.dispose(), () => sky3d.dispose(sky), () => sky.dispose(), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),

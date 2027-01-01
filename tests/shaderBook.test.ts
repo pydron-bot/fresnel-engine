@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three/webgpu';
 import { bookOf, NO_FLOAT_FILTER, ShaderAhead, type NotedPipeline } from '../src/webgpu/core/shaderBook';
 import { sharedPipelinesOf, type PipelineDevice } from '../src/webgpu/core/sharedPipelines';
-import { nearestFirst, RoadShaders } from '../examples/curbside-city/roadShaders';
+import { nearestFirst, QUIET_TITLE_MS, RoadShaders } from '../examples/curbside-city/roadShaders';
 
 /** A GPU that notes what it compiles, and is done with it when told. */
 function gpu(refuse = '') {
@@ -21,7 +21,7 @@ function gpu(refuse = '') {
   } as unknown as PipelineDevice;
   const renderer = { backend: { device } } as unknown as THREE.WebGPURenderer;
   const finish = async () => { for (let n = 0; n < 20; n++) { waiting.splice(0).forEach((f) => f()); await new Promise((r) => setTimeout(r)); } };
-  return { device, renderer, compiled, finish };
+  return { device, renderer, compiled, finish, flush: () => waiting.splice(0).forEach((f) => f()) };
 }
 const entry = { binding: 0, visibility: 2, buffer: {} };
 const noted = (vertex: string, format = 'rgba16float'): NotedPipeline => ({ vertex, fragment: `lit\n${vertex}`, groups: [[entry]], state: { layout: 0, vertex: { module: 0, entryPoint: 'main' }, fragment: { module: 0, targets: [{ format }] } } });
@@ -126,8 +126,8 @@ describe('RoadShaders', () => {
     const { road, begun, compiled, finish, tick } = await started(true);
     await finish();
     await begun;
-    // What the first road adds comes before the town's own: they may drive off at once.
-    expect(compiled).toEqual(['s', 'c', 'l']);
+    // The town's own first: the loading screen waits for them.
+    expect(compiled).toEqual(['c', 's', 'l']);
     let still = false;
     road.idle(() => 'city', () => still);
     await tick(5000);
@@ -137,7 +137,7 @@ describe('RoadShaders', () => {
     await tick(1000);
     expect(compiled).toHaveLength(3);
     await tick(1000);
-    expect(compiled).toEqual(['s', 'c', 'l', 'p']);
+    expect(compiled).toEqual(['c', 's', 'l', 'p']);
     expect(road.told).toMatchObject({ loading: 3, idle: 1, fits: 1, near: 0, left: 0 });
   });
 
@@ -145,11 +145,11 @@ describe('RoadShaders', () => {
     const { road, begun, compiled, finish, tick } = await started(true);
     await finish();
     await begun;
-    road.idle(() => 'city', () => true, () => true);
+    road.idle(() => 'city', () => true, () => QUIET_TITLE_MS);
     await tick(3500);
     expect(compiled).toHaveLength(3);
     await tick(1500);
-    expect(compiled).toEqual(['s', 'c', 'l', 'p']);
+    expect(compiled).toEqual(['c', 's', 'l', 'p']);
   });
 
   it('puts a book away that this town had no use for', async () => {
@@ -160,5 +160,78 @@ describe('RoadShaders', () => {
     await tick(5000);
     expect(compiled).toHaveLength(3);
     expect(timers).toHaveLength(0);
+  });
+
+  /** As on a phone: four at once, each taking `each` ms of its clock. */
+  function phone(each: number) {
+    const g = gpu(), timers: { fn: () => void; at: number }[] = [];
+    let now = 0;
+    const book = bookOf({ city: ['c1', 'c2', 'c3', 'c4', 'c5'].map((c) => noted(c)), sterling: [noted('s1'), noted('s2')], lowkey: [noted('l1'), noted('l2')] });
+    const road = new RoadShaders({ fetch: async () => book, now: () => now, later: (fn, ms) => void timers.push({ fn, at: now + ms }) });
+    road.open('phone');
+    const begun = road.begin(g.renderer, 'city', { together: 4 });
+    /** `n` times `each` ms, at the end of which what was being compiled is done. */
+    const pass = async (n: number) => {
+      for (; n > 0; n--) {
+        for (const end = now + each; now < end; now += 50) {
+          for (const t of timers.splice(0)) if (t.at <= now) t.fn(); else timers.push(t);
+          await new Promise((r) => setTimeout(r));
+        }
+        g.flush();
+        await new Promise((r) => setTimeout(r));
+      }
+    };
+    return { ...g, road, begun, pass };
+  }
+
+  it('compiles only what the town itself needs beside its warm-up', async () => {
+    const { road, compiled, pass } = phone(1000);
+    road.warm(true);
+    await pass(3);
+    expect(compiled).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
+    road.warm(false);
+    await pass(1);
+    expect(compiled.slice(5)).toEqual(['s1', 's2', 'l1', 'l2']);
+  });
+
+  it('has the first road ready before the town is shown, and the other neighbours where they come fast', async () => {
+    for (const [each, ready] of [[1000, ['s1', 's2']], [100, ['s1', 's2', 'l1', 'l2']]] as const) {
+      const { road, compiled, pass } = phone(each);
+      road.warm(true);
+      await pass(3);
+      road.warm(false);
+      let shown = false;
+      void road.finish().then(() => (shown = true));
+      await pass(1);
+      if (each === 100) await pass(2);
+      else await pass(1);
+      expect(shown, `${each} ms each`).toBe(true);
+      expect(compiled.slice(5, 5 + ready.length)).toEqual(ready);
+    }
+  });
+
+  it('does not wait for the road longer than twelve seconds', async () => {
+    const { road, pass } = phone(20_000);
+    let shown = false;
+    void road.finish().then(() => (shown = true));
+    await pass(1);
+    expect(shown).toBe(true);
+  });
+
+  it('begins nothing while it is held, and goes on afterwards', async () => {
+    const { road, compiled, pass } = phone(100);
+    await pass(0);
+    await new Promise((r) => setTimeout(r));
+    const before = compiled.length;
+    let held = false;
+    void road.hold().then(() => (held = true));
+    await new Promise((r) => setTimeout(r));
+    expect(held).toBe(false);
+    await pass(3);
+    expect(held).toBe(true);
+    expect(compiled).toHaveLength(before);
+    road.release();
+    await pass(4);
+    expect(compiled).toHaveLength(9);
   });
 });

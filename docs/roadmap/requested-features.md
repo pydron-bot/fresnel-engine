@@ -36,6 +36,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 116 |
 | A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 118 |
 | Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 118 |
+| Real hair, second pass: springy guide hairs, ten thousand drawn, color from pigment, hair shading hair, loose single hairs (after a page the owner sent; its code is not used) | To do | On the chosen woman beside the old hair, then the strand hair page | Graphics (Job 353) | 121 |
 | Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 118 |
 | Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 118 |
 | Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 118 |

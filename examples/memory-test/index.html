@@ -31,6 +31,8 @@
       #held { font-size: clamp(52px, 17vw, 88px); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
       .track { height: 10px; border-radius: 9px; background: #1b2a3e; overflow: hidden; }
       #bar { height: 100%; width: 0; background: #79beff; }
+      #view { width: 100%; height: 24px; border-radius: 9px; }
+      #shaderLines { white-space: pre-line; font-size: 15px; }
       #list { list-style: none; padding: 0; display: grid; gap: 8px; margin: 10px 0 14px; }
       #list li { background: #131b27; border-radius: 10px; padding: 10px 14px; }
       #list b { display: block; color: #e8eef8; }
@@ -46,6 +48,7 @@
       <section id="run" aria-label="Test running">
         <h2 id="kind"></h2>
         <div id="held">0 MB</div>
+        <canvas id="view" width="320" height="24" aria-hidden="true" hidden></canvas>
         <div class="track"><div id="bar"></div></div>
         <p>Keep this page open and in view. If it disappears, open it again: it remembers how far it got.</p>
         <button id="stop" type="button">Stop</button>
@@ -55,6 +58,11 @@
         <p>The test gives the graphics longer and longer work, from 1 to 10 seconds, until the browser stops them. <b>The screen may stand still for a few seconds at a time.</b> That is the test, and it harms nothing.</p>
         <button class="first" data-kind="line" type="button">Many short jobs in line<small>As when a game loads a town. Start with this one.</small></button>
         <button data-kind="long" type="button">One long job<small>The same work in one piece</small></button>
+      </section>
+      <section class="rest pick">
+        <h2>Why is a first start slow?</h2>
+        <p>A browser makes a game's shaders ready the first time it meets them. This makes a dozen of Curbside's, one after another, four at once and beside the page, and measures how long they take and whether the page stands still. It takes up to a minute.</p>
+        <button class="first" id="shaders" type="button">Shaders<small>Please run this one on the phone and copy the results</small></button>
       </section>
       <section class="rest pick">
         <h2>How much memory?</h2>
@@ -67,6 +75,7 @@
       <section class="rest" id="results" hidden>
         <h2>Results on this device</h2>
         <ul id="list"></ul>
+        <p id="shaderLines" hidden></p>
         <div class="btns"><button id="copy" type="button">Copy the results</button><button id="clear" type="button">Clear</button></div>
         <textarea id="text" aria-label="The results, to copy" readonly hidden></textarea>
       </section>
