@@ -1,5 +1,9 @@
 # Studio work log
 
+## 392 · music controls passed after rebuilding Studio
+
+The prior tools/editor/dist/music.html was dated December 25. npm run build:studio regenerated the preview and the unchanged test found all 42 presets in five groups. Portrait, landscape and desktop passed including edits during playback, undo and export/import. Both music audio and the separate music smoke passed too. No source edit required.
+
 ## 392 · music controls check failed · investigating the preview build
 
 test:studio-music-controls saw 0 options instead of 42 at tools/editor/music-controls-smoke.mjs:54. I ran the library and CLI build but this check needs a separate Studio production build. Rebuilding Studio and repeating with the same assertion now. The worlds, touch, signals, authoring and models checks passed. The 256-tile browser check took 198 seconds overall with 12 resident tiles at peak in Play.
