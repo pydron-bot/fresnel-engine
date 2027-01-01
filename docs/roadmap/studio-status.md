@@ -1,5 +1,9 @@
 # Studio work log
 
+## 420 second pass · feat/animal-face @ f830362cb
+
+[Cat and dog sheets with enlarged blinks and side yawns](https://github.com/pydron-bot/fresnel-engine/tree/feat/animal-face/docs/proof/animal-face). Flatter fur-mapped lids, dark crease, curved mouth corners and a fuller cheek. Fixed visible texture blocks and a ridge poking through during proofing. Both check-animal-face runs pass (552 dog and 926 cat triangles added). Rendered the seven expressions over Idle only. Some stretched fur, a dark outer corner on the dog and a thin lining in the cat profile remain. 422 and 423 on hold.
+
 ## 420 complete · feat/animal-face @ cb0e84dd1
 
 [Cat and dog proofs, both angles and reproduction](https://github.com/pydron-bot/fresnel-engine/tree/feat/animal-face/docs/proof/animal-face). Found the cat on feat/lathe-people-1 @ d831fb4ac. Used the original first stage for testing. All 7 expressions rendered over all 12 cat and 4 dog clips, 112 combinations sampled. Bind, weights, texture, clip isolation and layout checks pass. Added 766 triangles for the cat, 712 for the dog. Both rebuild to 6,100 then 2 triangles with no new phone boundary edges. Lids look smoother than fur, the cat's tongue and lining are flat in profile, and Sniff is subtle. The existing paw issue is outside this change. No game assets replaced. Apply animal-face.py before stages.mjs to ship. No single-stage cat file needed from the graphics agent now.
