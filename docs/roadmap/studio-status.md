@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 · feat/lathe-drawings-5 @ aa1c3ff18
+
+[things/coffee-mug](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/coffee-mug/source) ready. drawings.py 0 wrong, inspected by eye. Handle to the right from front. Grip at the outside of that loop. Top and underside paired in top.png.
+
 ## 413 · feat/lathe-drawings-5 @ fc3b521fe
 
 [things/lantern](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/lantern/source) ready. drawings.py 0 wrong, inspected by eye. Upright bail, 31 mm grip. Use front and profile for the width as the two oblique views are shallow.
