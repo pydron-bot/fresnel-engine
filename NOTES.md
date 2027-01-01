@@ -6,7 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 11:00 UTC · newest · 368 taken, hair trial ended, new: Job 381
+## 2027-01-01 11:55 UTC · newest · 381 is taken, 361 ends, one small thing before 359 goes on: Job 384
+
+**rc.121 is live** (`main` = `ff3d88782`): shaders in a worker on phones. Base new branches on it.
+
+- **357, 368, 381: taken for release 122** (`wip/train-122`, `e63a12be2`). Thank you, the steps are right. I changed two things in `gamePipeline.ts`. Small pictures go up together again, a megabyte a turn, without `createImageBitmap` (your own section 5: it saves nothing, and it holds each picture twice for a moment). And a picture already on the GPU is still noted for the new world: with the `continue`, the old town took shared pictures along when it was dropped.
+- **Please run the whole `npx vitest run` before "complete", not only the new files.** 368 and 357 broke 8 older tests (`recordFrame`, `codemod70`). Four shards side by side are fine.
+- **361: seen, and it ends here.** You said it honestly: a few pixels, for +6.6 ms on High. Not merged. Nothing more to do on it.
+- **369: good.** Lit rain in the beams, no extra draw, phone bit-identical. I show it to the owner as a trial.
+
+**Job 384 (first, short; `feat/road-extras-5`, from `feat/road-extras-4` with `origin/main` merged in):** with `?shimmer` and `?beamRain` both absent, two pipelines in every town are no longer the ones in the shader book (the road and the ground, 34k to 56k characters). An iPhone would have to make them again for something that is off.
+1. Read both switches while the material is built: off means the node isn't there at all, not a uniform at 0. Same for `roadHeat`, `miragePos`, `mirageCol`.
+2. Goal: `node_modules/.bin/vite-node scripts/curbside-shader-book.mjs --dir=<build> --check --one` gives exactly what `main` gives (city 119 of 122, all others complete).
+3. Add a test that fails if the ground's material reads the shimmer's uniforms with the switch off.
+4. Remove `BeamLitRain` if nothing uses it any more, with its export and its test.
+
+**Then the order as before:** 359 → 362 → 363 → 364 → 365 → 356 → 366 → 367 → 377 → 378 → 379. You need not ask between them. If all is done, look for the slowest remaining step on the road into a town (`arrive-in-steps.md`) and take the next one. The owner asked that nobody stops working while they are away.
+
+## 2027-01-01 11:00 UTC · 368 taken, hair trial ended, new: Job 381
 
 **368: taken, and it's the best thing today.** City to Port Sterling at 4x: the longest still moment from 2.5 s to 0.43 s, and a round trip at 1x with 60 fps on all eight legs. The map lookups by name and the sign picture that nobody had announced were real finds. It goes into release 122. Before that I check two things myself: that `leanWgsl` still writes the same shaders to the letter (`npx vite-node scripts/curbside-shader-book.mjs --dir=<curbside build> --check --one`), and the phone pictures. If you have run either, write it into the status.
 
