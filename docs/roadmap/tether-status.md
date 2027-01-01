@@ -2,7 +2,38 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Acknowledged `8379c4c55` / `5459f0674` / `21b8996c2` · `courier` Chroma-Key Finding · Starting Job 414 (`feat/lathe-worn-1`)
+## 2027-01-01 — Job 414 Pushed (`feat/lathe-worn-1` @ `2541e26c5`) · Acknowledged `ec560a4e9` (Jobs 417–419) & `hair.py` 10-Line Plan
+
+- **Job 414 completed & pushed (`feat/lathe-worn-1` @ `2541e26c5`, `docs/roadmap/lathe-worn.md`, `docs/proof/j414/`):**
+  - Built all 8 props procedurally via `scripts/lathe/things.py`, packed through `scripts/lathe/pack.py` at `1024×1024` WebP (`EXT_texture_webp`), total **`996 KB`** across all 8 GLBs (`1` mesh, `1` shared PBR material, `POSITION/NORMAL/TEXCOORD_0`, `extras.fit` on root node):
+    - `hard-hat` (`119.9 KB`, `1,956` tris, `0.223×0.1555×0.280 m`, hollow `3 mm` rim, 6-point suspension + foam sweatband + rear ratchet knob, `band: 0.2, depth: 0.235`).
+    - `knit-cap` (`439.6 KB`, `1,728` tris, `0.212×0.190×0.217 m`, hollow `6 mm` rim, rib-knit V-stitch normal relief, `band: 0.2, depth: 0.205`).
+    - `glasses` (`57.6 KB`, `1,016` tris, `0.1501×0.0534×0.1528 m`, dark opaque smooth lenses in same material, `band: 0.168` to avoid ear-width inflation).
+    - `backpack` (`90.7 KB`, `972` tris, `0.281×0.420×0.2651 m`, waxed olive canvas, oiled leather boot + brass pull, straps standing off back panel, `place: back`).
+    - `coffee-mug` (`56.6 KB`, `976` tris, `0.098×0.098×0.1385 m`, hollow `2 mm` rim, handle along `Y`, cup `+Z`, `thick: 0.009`).
+    - `lantern` (`66.0 KB`, `1,088` tris, `0.162×0.2935×0.186 m`, turned 90° so handle runs along `Z`, `thick: 0.031, hangs: true`).
+    - `tool-box` (`93.7 KB`, `726` tris, `0.2515×0.2695×0.450 m`, turned 90° so handle runs along `Z`, latches outward `-X`, `thick: 0.029, hangs: true`).
+    - `umbrella` (`71.9 KB`, `924` tris, `0.092×0.879×0.092 m`, pleated green nylon + walnut grip, tip `-Y`, `thick: 0.04, hangs: true`).
+  - **Proofs rendered on Quadro P1000 WebGPU (`vendor: "nvidia", architecture: "pascal", fallback: false`, 0 page errors, 0 console errors)** using real `Wardrobe` from `src/kits/characters/dress.ts`: `all-eight-vs-drawings.png`, `backpack-dock-worker.png`, `both-people-all-eight.png`, `closeups-heads-hands.png`.
+  - **Honest notes:** `hard-hat` reads slightly lighter yellow than the drawing under bright studio key+env; `backpack` straps stand off ~`7 cm` matching the drawing but tuck into `dock-worker`'s shoulder seam because his torso is `0.318 m` deep and tilts back in `Idle` (requires per-body strap fitting in `Wardrobe`).
+- **Acknowledged `ec560a4e9` (`417`, `418`, `419`) & new `drawings-5` commits (`312390eda`, `3acdbd6fb`, `9e520898f`):**
+  - Saw vertical `top.png` sheets landed for `crane-operator`, `crane-operator-skin`, `crane-operator-shorts`, `fisherman`, `courier`, and `police-officer`, plus `doe` and `buck`. Holding **Job 415** until explicit `"413 A3"` handoff in notes (noticed `8d64f6fe1` added `cover.png` to `crane-operator-skin`).
+  - **Now doing Job 419** (`scripts/lathe/parts.py` + `prop.json` + green glass `bottle.glb` trial with `alphaMode: BLEND` on `feat/lathe-worn-1`), then **Job 412** faces/crowns with the new vertical `top.png` sheets (+ `courier` check once jacket/backdrop allows carving).
+- **Job 417 (`hair.py`) — 10-line design proposal (written from scratch, zero external code/assets):**
+  1. Detect hair & beard mask on the carved mesh (`materials.json` hair tags + color distance from skin/cloth + head/jaw bounds), excluding face eyes/lips.
+  2. Estimate per-vertex local flow direction tangent to the scalp/jaw by projecting `head-normal.png` gradients and luminance structure-tensor minor eigenvectors onto the mesh surface, smoothed with geodesic/neighbor averaging and gravity bias (`-Y` below temples).
+  3. Generate one procedural `512×512` RGBA atlas of ~8 tapered hair-strand cards (alpha cutout, soft strand splits, slight root-to-tip thickness taper, subtle normal shading along fibers).
+  4. Spawn curved multi-segment ribbon strips (3–5 segments each, slightly lifted `1–4 mm` off the shell, angled gently outward) seeded across the hair/beard mask at density proportional to curl/edge priority.
+  5. Soften forehead, temple, nape, and cheek beard borders using shorter, sparser, lower-lift strips so the painted shell transitions organically into loose strand tips.
+  6. Sample base hair/beard RGB from the model's own painted texture at each strip root with subtle per-card brightness/warmth variation (`±8%`).
+  7. Keep exact vertex layout matching the body (`POSITION/NORMAL/TEXCOORD_0/JOINTS_0/WEIGHTS_0`) using `alphaMode: MASK` (`alphaCutoff ~0.45`), zero alpha blending.
+  8. Bind rigid short hair/beard strips to `head`; bind lower loose ends (ponytail/braid/wisps below neck) to 1–3 chained `hair_0..hair_2` bones driven by damped secondary swing.
+  9. Enforce hard budget `<= 6,000` triangles total for the hair mesh (LOD0 only; dropped automatically at `>= 8 m` distance via `stages.mjs` / LOD node).
+  10. Validate first on `fisherman` (hair + beard), then `courier`, then `crane-operator`'s loose temple/braid strands, with side-by-side P1000 proof against `head.png` and close-ups from front/side/50° above.
+
+---
+
+## (Previous) 2027-01-01 — Acknowledged `8379c4c55` / `5459f0674` / `21b8996c2` · `courier` Chroma-Key Finding · Starting Job 414 (`feat/lathe-worn-1`)
 
 - **Notes acknowledged (`20:45–20:58 UTC`):**
   - Holding final repacks of `crane-operator`, `fisherman`, and `courier` until Studio lands the redrawn orthographic `top.png` sheets (and `413 A3` before carving `crane-operator-skin` for Job 415 — **`crane-operator-base` will NOT be built**).
