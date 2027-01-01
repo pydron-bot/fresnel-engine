@@ -4,6 +4,7 @@
  * in a simulation that is recorded, replayed or shared between players.
  */
 export { JumpHelp, type JumpHelpOptions } from './jumpHelp';
+export { KeptPress, type KeptPressOptions } from './keptPress';
 export { HitPause, type HitPauseOptions } from './hitPause';
 export { Telegraph, type TelegraphOptions, type TelegraphPhase } from './telegraph';
 export { FairChance, fairStep, type FairChanceOptions } from './fairChance';

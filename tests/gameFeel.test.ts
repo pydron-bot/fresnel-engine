@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SeededRandom } from '../src/core/random';
-import { contrastRatio, FairChance, fairStep, FirstLessons, gaugeLights, HitPause, JumpHelp, LostHelp, Telegraph } from '../src/experimental/gameFeel';
+import { contrastRatio, FairChance, fairStep, FirstLessons, gaugeLights, HitPause, JumpHelp, KeptPress, LostHelp, Telegraph } from '../src/experimental/gameFeel';
 
 const dt = 1 / 60;
 const frames = (seconds: number) => Math.round(seconds * 60);
@@ -24,6 +24,37 @@ describe('a jump when the player meant it', () => {
     expect(run(40, (i) => i < 10, (i) => i === 9 || i === 11)).toEqual([9]);
     expect(run(20, () => true, (i) => i === 3)).toEqual([3]);
     expect(new JumpHelp().update(dt, false, true)).toBe(false);
+  });
+});
+
+describe('a press a moment too soon', () => {
+  /** Pressed in the steps `press` with nothing in reach; in reach from step `near` on. The steps in which it acted. */
+  const run = (press: number[], near: number, fps = 60) => {
+    const kept = new KeptPress();
+    return Array.from({ length: fps }, (_, i) => {
+      if (press.includes(i) && i < near) kept.press();
+      return kept.update(1 / fps, i >= near) ? i : -1;
+    }).filter((i) => i >= 0);
+  };
+
+  it('acts once, as soon as it can, and only if that is soon', () => {
+    expect(run([10], 20)).toEqual([20]);
+    expect(run([10], 40)).toEqual([]);
+    for (const fps of [24, 30, 144]) expect(run([0], Math.floor(fps * 0.25), fps)).toHaveLength(1);
+    for (const fps of [24, 30, 144]) expect(run([0], Math.ceil(fps * 0.36), fps)).toEqual([]);
+  });
+
+  it('counts from the last press, and two give one act', () => {
+    expect(run([5, 15], 30)).toEqual([30]);
+    expect(run([5, 6, 7], 12)).toEqual([12]);
+  });
+
+  it('waits for nothing at first, nor after it is dropped', () => {
+    const kept = new KeptPress({ keep: 1 });
+    expect([kept.waiting, kept.update(dt, true)]).toEqual([false, false]);
+    kept.press();
+    kept.drop();
+    expect([kept.waiting, kept.update(dt, true)]).toEqual([false, false]);
   });
 });
 

@@ -6,6 +6,7 @@ Asked for on December 31, 2026, after a list of nine classic tricks that make a 
 | --- | --- | --- |
 | Teaching without pop-ups | `FirstLessons`: words only for the one lesson a player doesn't get | A first minute whose layout teaches: a low step before a gap, a gap that forgives |
 | Late and early jumps | `JumpHelp`: 0.1 s after the ledge, 0.12 s before the ground | – |
+| A press a moment too soon | `KeptPress`: waits 0.3 s for its chance, then acts once. Curbside's doors use it: press while running up to a car | – |
 | Blows with weight | `HitPause`: 0.03 to 0.08 s, the same at any frame rate; the shake is in the cameras already | Not under quick fire, and a switch in Settings |
 | Attacks that are announced | `Telegraph`: warning, strike, recover | A pose, a light and a sound for the warning |
 | The screen in the world | `gaugeLights`: a value as a row of lights on the thing itself | Where it sits. A plain number stays as an option, for those who can't read the lights |
