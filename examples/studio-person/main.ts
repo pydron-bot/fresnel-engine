@@ -155,6 +155,10 @@ const selectors = [tier, view, rig, motion, fitting, arm];
 for (const s of selectors) {
   const i = Number(url.searchParams.get(s.id));
   if (Number.isInteger(i) && i >= 0 && i < s.length) s.selectedIndex = i;
+  else {
+    const byVal = [...s.options].findIndex((o) => o.value.toLowerCase() === String(url.searchParams.get(s.id)).toLowerCase() || o.text.toLowerCase() === String(url.searchParams.get(s.id)).toLowerCase());
+    if (byVal >= 0) s.selectedIndex = byVal;
+  }
 }
 picker.onchange = () => {
   url.searchParams.set('person', picker.value);
@@ -169,7 +173,7 @@ function render(
   extra: Partial<Pose> = {},
   time = lastTime,
   angle = lastAngle,
-  inspection?: { distance: number; azimuth: number; bare: boolean },
+  inspection?: { distance: number; azimuth: number; bare: boolean; aimY?: number },
 ) {
   lastTime = time;
   lastAngle = angle;
@@ -184,12 +188,14 @@ function render(
   const phone = tier.value === 'Phone';
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
   const tailoring = outfit === 'overcoat' || outfit === 'pleats';
-  if (tailoring) {
+  const liveGarment = tailoring && (url.searchParams.has('motion') || playing || motion.value !== 'Idle');
+  if (tailoring && !liveGarment) {
     angle = Number(fitting.value);
     inspection = undefined;
   }
-  arm.hidden = fitting.hidden = !tailoring;
-  view.hidden = tailoring;
+  arm.hidden = !tailoring || liveGarment;
+  fitting.hidden = !tailoring || liveGarment;
+  view.hidden = tailoring && !liveGarment;
   const wind = Number(windSlider.value) / 100;
   const close = !tailoring && view.selectedIndex >= 9;
   const distance = tailoring || close ? 0 : view.selectedIndex - 5;
@@ -197,7 +203,7 @@ function render(
   const hold = !tailoring && view.selectedIndex >= 11
     ? (view.options[thumb ? view.selectedIndex - 3 : view.selectedIndex].value as Hold)
     : undefined;
-  motion.hidden = distance < 0 || tailoring || !!hold;
+  motion.hidden = distance < 0 || (tailoring && !liveGarment) || !!hold;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
   if (distance >= 0) {
@@ -209,11 +215,11 @@ function render(
       levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit, hold));
     visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(tailoring ? arm.value : hold ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
+    visible.play(tailoring && !liveGarment ? arm.value : hold ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const height = adult?.height ?? 1;
-    const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
+    const radius = inspection?.distance ?? (tailoring ? 2.45 : [2, 5, 15, 40][distance]);
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
-    const aim = (inspection ? 1.32 : 0.865) * height;
+    const aim = (inspection?.aimY ?? (inspection ? 1.32 : motion.value === 'Climb' && liveGarment ? visible.hipWorldY() - 0.05 : 0.865)) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
     if (hold) {
@@ -335,12 +341,14 @@ live.onclick = () => {
 };
 render();
 Object.assign(window, {
-  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number, measureAll = false) => {
+  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number, measureAllOrDist: boolean | number = false, aimY?: number) => {
     tier.selectedIndex = Number(phone);
     view.selectedIndex = 5 + lod;
     motion.value = key;
     rig.selectedIndex = 0;
-    const stats = render({}, seconds, angle);
+    const dist = typeof measureAllOrDist === 'number' ? measureAllOrDist : undefined;
+    const measureAll = measureAllOrDist === true;
+    const stats = render({}, seconds, angle, dist !== undefined ? { distance: dist, azimuth: angle, bare: false, aimY } : undefined);
     if (!measureAll || !visible) return stats;
     // Submit the entire figure and prop for the budget check. The renderer
     // also counts the final colour pass, which a sum of mesh indices misses.
@@ -386,4 +394,5 @@ Object.assign(window, {
     windSlider.value = String(Math.round(w * 100));
     return render({}, t);
   },
+  measureCloth: () => visible?.measureCloth?.() ?? null,
 });

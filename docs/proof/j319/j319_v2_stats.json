@@ -1,0 +1,1460 @@
+[
+  {
+    "id": "sienna",
+    "tier": "high",
+    "motion": "Walk",
+    "tris": 109749,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 1716,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 7.87,
+    "worstT": 0,
+    "maxStepMs": 186.6,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 33.04,
+        "worstY": 0.848,
+        "under": 960
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 13.67,
+        "worstY": 0.863,
+        "under": 1412
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 13.31,
+        "worstY": 0.91,
+        "under": 1500
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 29.39,
+        "worstY": 0.92,
+        "under": 669
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 42.68,
+        "worstY": 0.895,
+        "under": 200
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 15.54,
+        "worstY": 0.872,
+        "under": 1315
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 7.87,
+        "worstY": 0.894,
+        "under": 1716
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 27.47,
+        "worstY": 0.907,
+        "under": 1020
+      }
+    ]
+  },
+  {
+    "id": "sienna",
+    "tier": "high",
+    "motion": "Turn",
+    "tris": 109749,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 1721,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 8.39,
+    "worstT": 0,
+    "maxStepMs": 61.5,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 22.47,
+        "worstY": 0.931,
+        "under": 1050
+      },
+      {
+        "t": 0.3,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 22.03,
+        "worstY": 0.929,
+        "under": 1045
+      },
+      {
+        "t": 0.6,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 30.13,
+        "worstY": 0.911,
+        "under": 582
+      },
+      {
+        "t": 0.9,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 19.69,
+        "worstY": 0.898,
+        "under": 1144
+      },
+      {
+        "t": 1.2,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 25.66,
+        "worstY": 0.876,
+        "under": 945
+      },
+      {
+        "t": 1.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 37.55,
+        "worstY": 0.813,
+        "under": 184
+      },
+      {
+        "t": 1.8,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 36.44,
+        "worstY": 0.736,
+        "under": 319
+      },
+      {
+        "t": 2.1,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 8.39,
+        "worstY": 0.656,
+        "under": 1721
+      }
+    ]
+  },
+  {
+    "id": "sienna",
+    "tier": "high",
+    "motion": "Sit",
+    "tris": 109749,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 2094,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 0.25,
+    "worstT": 0,
+    "maxStepMs": 142.2,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 34.05,
+        "worstY": 0.954,
+        "under": 960
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 34.88,
+        "worstY": 0.932,
+        "under": 644
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 38.59,
+        "worstY": 0.881,
+        "under": 276
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 36.02,
+        "worstY": 0.785,
+        "under": 276
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 33.76,
+        "worstY": 0.673,
+        "under": 552
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.62,
+        "worstY": 0.586,
+        "under": 1216
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 0.25,
+        "worstY": 0.546,
+        "under": 2094
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 11.25,
+        "worstY": 0.558,
+        "under": 2006
+      }
+    ]
+  },
+  {
+    "id": "sienna",
+    "tier": "phone",
+    "motion": "Walk",
+    "tris": 11953,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 445,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 8,
+    "worstT": 0,
+    "maxStepMs": 33.6,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 26.14,
+        "worstY": 0.85,
+        "under": 206
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 19.99,
+        "worstY": 0.88,
+        "under": 315
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 17.42,
+        "worstY": 0.918,
+        "under": 355
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 33.22,
+        "worstY": 0.941,
+        "under": 92
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 32.88,
+        "worstY": 0.894,
+        "under": 48
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 12.6,
+        "worstY": 0.872,
+        "under": 350
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 8,
+        "worstY": 0.894,
+        "under": 445
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.01,
+        "worstY": 0.915,
+        "under": 231
+      }
+    ]
+  },
+  {
+    "id": "sienna",
+    "tier": "phone",
+    "motion": "Turn",
+    "tris": 11953,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 449,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 10.52,
+    "worstT": 0,
+    "maxStepMs": 3.7,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.84,
+        "worstY": 0.939,
+        "under": 242
+      },
+      {
+        "t": 0.3,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 21.82,
+        "worstY": 0.936,
+        "under": 239
+      },
+      {
+        "t": 0.6,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.14,
+        "worstY": 0.919,
+        "under": 126
+      },
+      {
+        "t": 0.9,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 17.01,
+        "worstY": 0.898,
+        "under": 282
+      },
+      {
+        "t": 1.2,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 25.82,
+        "worstY": 0.883,
+        "under": 204
+      },
+      {
+        "t": 1.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 35.97,
+        "worstY": 0.813,
+        "under": 24
+      },
+      {
+        "t": 1.8,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 31.27,
+        "worstY": 0.712,
+        "under": 72
+      },
+      {
+        "t": 2.1,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 10.52,
+        "worstY": 0.657,
+        "under": 449
+      }
+    ]
+  },
+  {
+    "id": "sienna",
+    "tier": "phone",
+    "motion": "Sit",
+    "tris": 11953,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 436,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 7.25,
+    "worstT": 0,
+    "maxStepMs": 11.6,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 26.17,
+        "worstY": 0.957,
+        "under": 216
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 25.32,
+        "worstY": 0.944,
+        "under": 120
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 32.77,
+        "worstY": 0.881,
+        "under": 72
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 31.42,
+        "worstY": 0.785,
+        "under": 72
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.77,
+        "worstY": 0.681,
+        "under": 120
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 21.15,
+        "worstY": 0.594,
+        "under": 292
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 7.25,
+        "worstY": 0.558,
+        "under": 436
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 10.1,
+        "worstY": 0.569,
+        "under": 412
+      }
+    ]
+  },
+  {
+    "id": "petrol",
+    "tier": "high",
+    "motion": "Walk",
+    "tris": 144021,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 1659,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 4.22,
+    "worstT": 0,
+    "maxStepMs": 127.1,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.19,
+        "worstY": 0.781,
+        "under": 780
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 21.52,
+        "worstY": 0.802,
+        "under": 1239
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 13.66,
+        "worstY": 0.834,
+        "under": 1449
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 25.51,
+        "worstY": 0.851,
+        "under": 548
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 39.13,
+        "worstY": 0.82,
+        "under": 184
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 19.72,
+        "worstY": 0.808,
+        "under": 1166
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 4.22,
+        "worstY": 0.822,
+        "under": 1659
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 21.45,
+        "worstY": 0.834,
+        "under": 968
+      }
+    ]
+  },
+  {
+    "id": "petrol",
+    "tier": "high",
+    "motion": "Turn",
+    "tris": 144021,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 1110,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 20.59,
+    "worstT": 0,
+    "maxStepMs": 72.5,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.12,
+        "worstY": 0.89,
+        "under": 888
+      },
+      {
+        "t": 0.3,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.06,
+        "worstY": 0.863,
+        "under": 913
+      },
+      {
+        "t": 0.6,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 30.68,
+        "worstY": 0.843,
+        "under": 411
+      },
+      {
+        "t": 0.9,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 20.59,
+        "worstY": 0.834,
+        "under": 1102
+      },
+      {
+        "t": 1.2,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 22.15,
+        "worstY": 0.833,
+        "under": 1090
+      },
+      {
+        "t": 1.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 29.48,
+        "worstY": 0.828,
+        "under": 787
+      },
+      {
+        "t": 1.8,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.46,
+        "worstY": 0.83,
+        "under": 1018
+      },
+      {
+        "t": 2.1,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.92,
+        "worstY": 0.839,
+        "under": 1110
+      }
+    ]
+  },
+  {
+    "id": "petrol",
+    "tier": "high",
+    "motion": "Sit",
+    "tris": 144021,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 1867,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 8.46,
+    "worstT": 0,
+    "maxStepMs": 411.7,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.05,
+        "worstY": 0.879,
+        "under": 828
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 33.64,
+        "worstY": 0.863,
+        "under": 460
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 46.68,
+        "worstY": 0.821,
+        "under": 184
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 40.48,
+        "worstY": 0.733,
+        "under": 184
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 26.04,
+        "worstY": 0.626,
+        "under": 368
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 20.37,
+        "worstY": 0.546,
+        "under": 1088
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 8.46,
+        "worstY": 0.513,
+        "under": 1867
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 8.52,
+        "worstY": 0.512,
+        "under": 1817
+      }
+    ]
+  },
+  {
+    "id": "petrol",
+    "tier": "phone",
+    "motion": "Walk",
+    "tris": 11977,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 437,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 7.42,
+    "worstT": 0,
+    "maxStepMs": 17.3,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.59,
+        "worstY": 0.79,
+        "under": 182
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 21.51,
+        "worstY": 0.81,
+        "under": 304
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 17.97,
+        "worstY": 0.848,
+        "under": 338
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 29.72,
+        "worstY": 0.864,
+        "under": 81
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 31.92,
+        "worstY": 0.82,
+        "under": 48
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 19.07,
+        "worstY": 0.809,
+        "under": 312
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 7.42,
+        "worstY": 0.831,
+        "under": 437
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.02,
+        "worstY": 0.843,
+        "under": 185
+      }
+    ]
+  },
+  {
+    "id": "petrol",
+    "tier": "phone",
+    "motion": "Turn",
+    "tris": 11977,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 279,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 14.59,
+    "worstT": 0,
+    "maxStepMs": 6.7,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 22.91,
+        "worstY": 0.874,
+        "under": 202
+      },
+      {
+        "t": 0.3,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.63,
+        "worstY": 0.875,
+        "under": 170
+      },
+      {
+        "t": 0.6,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 26.43,
+        "worstY": 0.856,
+        "under": 72
+      },
+      {
+        "t": 0.9,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 14.59,
+        "worstY": 0.834,
+        "under": 279
+      },
+      {
+        "t": 1.2,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 21.4,
+        "worstY": 0.841,
+        "under": 266
+      },
+      {
+        "t": 1.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 27.24,
+        "worstY": 0.841,
+        "under": 150
+      },
+      {
+        "t": 1.8,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.21,
+        "worstY": 0.837,
+        "under": 236
+      },
+      {
+        "t": 2.1,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.64,
+        "worstY": 0.846,
+        "under": 265
+      }
+    ]
+  },
+  {
+    "id": "petrol",
+    "tier": "phone",
+    "motion": "Sit",
+    "tris": 11977,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 416,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 6.19,
+    "worstT": 0,
+    "maxStepMs": 7.9,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.18,
+        "worstY": 0.888,
+        "under": 168
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 30.39,
+        "worstY": 0.879,
+        "under": 72
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 38.4,
+        "worstY": 0.833,
+        "under": 48
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 38.39,
+        "worstY": 0.745,
+        "under": 48
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 27.53,
+        "worstY": 0.638,
+        "under": 96
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 20.79,
+        "worstY": 0.546,
+        "under": 292
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 8,
+        "worstY": 0.517,
+        "under": 416
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 6.19,
+        "worstY": 0.523,
+        "under": 388
+      }
+    ]
+  },
+  {
+    "id": "cornflower",
+    "tier": "high",
+    "motion": "Walk",
+    "tris": 147973,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 1727,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 10.26,
+    "worstT": 0,
+    "maxStepMs": 134.9,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 20.86,
+        "worstY": 0.923,
+        "under": 960
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.26,
+        "worstY": 0.939,
+        "under": 1348
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 16.42,
+        "worstY": 0.991,
+        "under": 1450
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 29.66,
+        "worstY": 1.009,
+        "under": 638
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 31.1,
+        "worstY": 0.955,
+        "under": 276
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 19.78,
+        "worstY": 0.947,
+        "under": 1325
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 10.26,
+        "worstY": 0.97,
+        "under": 1727
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.41,
+        "worstY": 0.993,
+        "under": 1038
+      }
+    ]
+  },
+  {
+    "id": "cornflower",
+    "tier": "high",
+    "motion": "Turn",
+    "tris": 147973,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 1150,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 15.11,
+    "worstT": 0,
+    "maxStepMs": 107.1,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 15.63,
+        "worstY": 0.933,
+        "under": 1033
+      },
+      {
+        "t": 0.3,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.97,
+        "worstY": 0.959,
+        "under": 1127
+      },
+      {
+        "t": 0.6,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 24.03,
+        "worstY": 0.938,
+        "under": 784
+      },
+      {
+        "t": 0.9,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 15.11,
+        "worstY": 0.93,
+        "under": 1150
+      },
+      {
+        "t": 1.2,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 17.17,
+        "worstY": 0.934,
+        "under": 1147
+      },
+      {
+        "t": 1.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 28.29,
+        "worstY": 0.975,
+        "under": 1039
+      },
+      {
+        "t": 1.8,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 22.3,
+        "worstY": 0.931,
+        "under": 1021
+      },
+      {
+        "t": 2.1,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.14,
+        "worstY": 0.932,
+        "under": 1100
+      }
+    ]
+  },
+  {
+    "id": "cornflower",
+    "tier": "high",
+    "motion": "Sit",
+    "tris": 147973,
+    "draws": 10,
+    "activeVerts": 2754,
+    "underTested": 2416,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 3.96,
+    "worstT": 0,
+    "maxStepMs": 274.3,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 20.85,
+        "worstY": 1.038,
+        "under": 960
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 26.44,
+        "worstY": 1.015,
+        "under": 552
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 42.13,
+        "worstY": 0.955,
+        "under": 276
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 41.41,
+        "worstY": 0.851,
+        "under": 276
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 25.93,
+        "worstY": 0.731,
+        "under": 552
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.04,
+        "worstY": 0.636,
+        "under": 1250
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 3.96,
+        "worstY": 0.592,
+        "under": 2416
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.5,
+        "worstY": 0.618,
+        "under": 2314
+      }
+    ]
+  },
+  {
+    "id": "cornflower",
+    "tier": "phone",
+    "motion": "Walk",
+    "tris": 11981,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 452,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 9.69,
+    "worstT": 0,
+    "maxStepMs": 16.7,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 20.71,
+        "worstY": 0.919,
+        "under": 239
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.11,
+        "worstY": 0.947,
+        "under": 325
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 17.05,
+        "worstY": 1.002,
+        "under": 346
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 29.63,
+        "worstY": 1.022,
+        "under": 92
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 28.19,
+        "worstY": 0.969,
+        "under": 50
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.19,
+        "worstY": 0.947,
+        "under": 354
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 9.69,
+        "worstY": 0.97,
+        "under": 452
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 20.01,
+        "worstY": 0.993,
+        "under": 227
+      }
+    ]
+  },
+  {
+    "id": "cornflower",
+    "tier": "phone",
+    "motion": "Turn",
+    "tris": 11981,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 286,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 12.94,
+    "worstT": 0,
+    "maxStepMs": 6.4,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.08,
+        "worstY": 0.943,
+        "under": 248
+      },
+      {
+        "t": 0.3,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.03,
+        "worstY": 0.945,
+        "under": 272
+      },
+      {
+        "t": 0.6,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 22.87,
+        "worstY": 0.938,
+        "under": 156
+      },
+      {
+        "t": 0.9,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 12.94,
+        "worstY": 0.931,
+        "under": 286
+      },
+      {
+        "t": 1.2,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.74,
+        "worstY": 0.942,
+        "under": 276
+      },
+      {
+        "t": 1.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 22.03,
+        "worstY": 0.941,
+        "under": 234
+      },
+      {
+        "t": 1.8,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.95,
+        "worstY": 0.939,
+        "under": 230
+      },
+      {
+        "t": 2.1,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 18.5,
+        "worstY": 0.941,
+        "under": 261
+      }
+    ]
+  },
+  {
+    "id": "cornflower",
+    "tier": "phone",
+    "motion": "Sit",
+    "tris": 11981,
+    "draws": 10,
+    "activeVerts": 189,
+    "underTested": 454,
+    "maxPen": 0,
+    "maxDepthMm": 0,
+    "minClrMm": 5.03,
+    "worstT": 0,
+    "maxStepMs": 6.6,
+    "errors": 0,
+    "frames": [
+      {
+        "t": 0,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 21.31,
+        "worstY": 1.045,
+        "under": 216
+      },
+      {
+        "t": 0.125,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 26.46,
+        "worstY": 1.02,
+        "under": 120
+      },
+      {
+        "t": 0.25,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 37.62,
+        "worstY": 0.955,
+        "under": 72
+      },
+      {
+        "t": 0.375,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 31.09,
+        "worstY": 0.851,
+        "under": 72
+      },
+      {
+        "t": 0.5,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 23.64,
+        "worstY": 0.735,
+        "under": 120
+      },
+      {
+        "t": 0.625,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 19.03,
+        "worstY": 0.645,
+        "under": 292
+      },
+      {
+        "t": 0.75,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 5.03,
+        "worstY": 0.606,
+        "under": 454
+      },
+      {
+        "t": 0.875,
+        "pen": 0,
+        "depthMm": 0,
+        "clrMm": 8.53,
+        "worstY": 0.618,
+        "under": 410
+      }
+    ]
+  }
+]

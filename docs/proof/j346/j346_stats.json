@@ -1,0 +1,66 @@
+[
+  {
+    "garment": "overcoat",
+    "tier": "High",
+    "tris": 137065,
+    "maxPen": 7303,
+    "maxHand": 0,
+    "minClrMm": -285.31,
+    "minFrontGapMm": 145.7,
+    "maxStepMs": 58.2,
+    "worst": "Sit · 3q side(p=7303,h=0) Sit · front(p=7158,h=0) Climb · step 2(p=1,h=0) Gust · side wind(p=108,h=0) ",
+    "errs": 0
+  },
+  {
+    "garment": "overcoat",
+    "tier": "Phone",
+    "tris": 11853,
+    "maxPen": 437,
+    "maxHand": 0,
+    "minClrMm": -299.58,
+    "minFrontGapMm": 280.7,
+    "maxStepMs": 3.5,
+    "worst": "Sit · 3q side(p=431,h=0) Sit · front(p=437,h=0) Gust · side wind(p=23,h=0) ",
+    "errs": 0
+  },
+  {
+    "garment": "pleats",
+    "tier": "High",
+    "tris": 119853,
+    "maxPen": 0,
+    "maxHand": 0,
+    "minClrMm": 14.25,
+    "minFrontGapMm": null,
+    "maxStepMs": 26.6,
+    "worst": "",
+    "errs": 0
+  },
+  {
+    "garment": "pleats",
+    "tier": "Phone",
+    "tris": 11369,
+    "maxPen": 0,
+    "maxHand": 0,
+    "minClrMm": 27.69,
+    "minFrontGapMm": null,
+    "maxStepMs": 7.2,
+    "worst": "",
+    "errs": 0
+  },
+  {
+    "garment": "overcoat",
+    "tier": "Phone-WebGL2",
+    "tris": 11853,
+    "maxPen": 0,
+    "maxHand": 0,
+    "errs": 0
+  },
+  {
+    "garment": "pleats",
+    "tier": "Phone-WebGL2",
+    "tris": 11369,
+    "maxPen": 0,
+    "maxHand": 0,
+    "errs": 0
+  }
+]
