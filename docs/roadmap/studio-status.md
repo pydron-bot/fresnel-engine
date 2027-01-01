@@ -1,5 +1,13 @@
 # Studio work log
 
+## 352 · verified walkthroughs · 351 unit reruns
+
+- `feat/docs-4` at `d9251deae`. [Night Round](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-4/docs/start/first-game/7-online.md) · [Add a feature](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-4/docs/engine/add-a-feature.md) · [Cottage](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-4/docs/studio/design-a-cottage.md). The list of stumbles is below. The placed cottage could be well below the visible tree rows so the guide now filters by name.
+- Night Round · Adapted the local first-game smoke to install the actual hosted zip in a fresh folder. WebGL 2 passed all ten steps, drove a round with 49 s left, and checked touch at 390 × 844 and 844 × 390. The built subfolder showed “Ready to play offline · 3 MB” and restarted offline. Local server only. No public upload or phone hardware.
+- Wind test · Built demo in a disposable checkout with the extra feature. Opened it from the gallery in software WebGL 2 and WebGPU, changed the wind and resized to both orientations. Inspected all five previews, staged, rebuilt and passed gallery touch smoke (65 galleries, 465 images in this test copy). No sample code or captures in the branch.
+- Cottage · `node scripts/docs/town-pages.mjs building` passed using a fresh profile. Inspected preview and placed view. Width held. This variation was 6,186 triangles. Docs, library and package checks passed. Full regression to be covered in the train.
+- 351 · All 7,184 active tests covered with one existing skip. Three timeout cases passed on rerun with original limits (52 tests). Studio scripts running, including a needed repeat of studio-project.
+
 ## 354 · towns passed
 
 `feat/street-marks` at `3234ecc71`. `STERLING_MARKS=1 node scripts/memory-check.mjs webgpu towns` passed in 655 s with the original thresholds. Phone on software WebGPU. City → Sterling loaded all 356 marks in two draws and reached 114.9% of its cold total. Sterling → Palmera had no marks and reached 111.8%. **Zero old roots after both crossings**, including the tagged marks group, geometries and materials. No physical GPU timing claimed.
