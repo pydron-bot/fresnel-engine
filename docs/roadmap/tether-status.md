@@ -2,7 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Full `8960266d3` Batch Complete: `426` · `courier` (`#0000e6`) · `415 v3` · `417` · `424` · `414` · `418`
+## 2027-01-01 — Job 406 Complete (`feat/storm-engine-3` @ `fb900af58`) · Moving to `404` (`wardrobe.py`)
+
+- **Job 406 complete & pushed (`feat/storm-engine-3` @ `fb900af58`, `docs/roadmap/storm-engine-3.md`):**
+  - Fixed all 8 items:
+    1. Moved outer breakwater spray barriers seaward `3.5 m → 14.0 m` (`0.0 cm → 191.3 cm` wave peak) and sea-stack barriers windward to `1.45 × r` (`1.6 cm → 175.3 cm`). Verified in `docs/proof/j406/breakwater_spray.png` (`activeNow: 100`, `peak: 156`, white spray puff bursting against outer east breakwater; honest note: `maxParticles = 160` is shared across all outer barriers).
+    2. `poseWreck()` now updates transform even when `wreckGone >= 1` + `StormRigging.syncWreckSail()` removes `wreckSailId` once hidden. Verified in `docs/proof/j406/wreck_gone_adrift.png` (`wreckVisible: false`, `wreckY: -10.25`, `cloths: 2`, zero floating sail).
+    3. Lazy `await import` behind `?next=1` for both `ShoreSprayEmitter` (`world.ts`) and `StormRigging` (`game.ts`).
+    4. Shared `ClothView` shader untouched unless `tear: true` (`alphaTest = 0`, `opacityNode = null` by default).
+    5. Clamped `smoothstep` lower edge in `ClothView` (`float(1.0).sub(max(tearAmt.mul(0.72), 0.01))`) — no undefined `smoothstep(1,1,x)`.
+    6. Added `shouldAttachRescueLine(p)` — rejects `p.boarded` and anyone stepping ashore.
+    7. `StormRigging` attaches via `await game.attachRigging(scene)` strictly after `boat.place(L.START, 0.5)`. Verified calm mooring lines in `docs/proof/j406/title_moored.png`.
+    8. `vitest`: `stormEngine.test.ts` **4/4**, `cloth.test.ts` **39/39**, `tsc --noEmit` **exit 0**, Quadro P1000 **`ERRORS: []`**.
+- **Next:** **`404` (`wardrobe.py`) → `356` (`feat/engine-train-gpu-7`) → `366 → 386 → 367 → 377 → 378 → 379`.**
+
+---
+
+## (Previous) 2027-01-01 — Full `8960266d3` Batch Complete: `426` · `courier` (`#0000e6`) · `415 v3` · `417` · `424` · `414` · `418`
 
 Every requested item from `8960266d3` / `5c8ce3b17` / `e45823bcc` is pushed and visually checked on the Quadro P1000 (`errs: []`):
 
