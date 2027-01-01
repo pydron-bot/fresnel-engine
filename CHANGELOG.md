@@ -5,12 +5,14 @@
 ### Three carved models on trial in Port Sterling
 
 **To try, off everywhere else:** [Port Sterling with visitors](https://deeek.org/fresnel-engine/curbside-city/index.html?map=sterling&visit=1)
-- A dock worker walks his round on the quay and stops for a word with whoever comes up to him on foot. His dog follows, and an old harbor cannon looks out to sea.
-- They were made with [Bloodlathe](https://github.com/Sstobo/bloodlathe) from our own drawings and measurements: under 30,000 triangles and 2.5 MB each, the cannon in a single draw.
+- A dock worker walks his round on the quay and stops for a word with whoever comes up to him on foot. He blinks, and his mouth moves as he talks. His dog follows, and an old harbor cannon looks out to sea.
+- They were made with [Bloodlathe](https://github.com/Sstobo/bloodlathe) from our own drawings and measurements: about 30,000 triangles and at most 2.5 MB each, the cannon in a single draw.
 - Only on the web page and only with `?visit=1`. The installed game downloads none of it.
 
 **Tools**
-- `scripts/lathe/` paints the shoulders and crown that no drawing shows, and packs a model of 6 MB down to about 2.4 MB.
+- `scripts/lathe/` helps with what Bloodlathe leaves open. `drawings.py` measures the drawings before a model is built. `above.py` lays on a ninth drawing from straight above, for shoulders, crown and an animal's back.
+- `face.py` gives a finished person a face that moves: lids, lips, jaw, brows, teeth and tongue on 13 bones, with 12 moves. Bones and not blend shapes, so a game needs no new shaders.
+- `pack.py` packs a model of 6 MB down to about 2.5 MB.
 - The plan for remaking more of our models this way: `docs/roadmap/remake-with-bloodlathe.md`.
 
 ## 9.0.0-rc.124
