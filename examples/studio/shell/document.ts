@@ -1,5 +1,5 @@
 import { checkSpots, type Spot } from './placeSound';
-import { Box3, Matrix3, Vector3, type Object3D } from 'three';
+import { Box3, Matrix3, Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import { groundAt } from '../../../src/experimental/landscape';
 import { selectionRoots, worldMatrix } from '../../../src/experimental/hierarchy';
 import { box, type SceneDocument, type SceneNode, type Triple } from '../../../src/experimental/scene';
@@ -136,6 +136,31 @@ export function boundsOf(root: Object3D, objects: Object3D[]) {
   const box = new Box3();
   for (const o of objects) box.expandByObject(o);
   return box;
+}
+// Box3.expandByObject makes a world-aligned box around every child, including
+// hidden LODs. Keep a single selection in its own axes until the helper is drawn.
+// Several unrelated selections share world axes. Preserve nested non-uniform scale.
+export function selectionBounds(root: Object3D, objects: Object3D[]) {
+  root.updateMatrixWorld();
+  const frame = objects.length === 1 ? objects[0].matrixWorld.clone() : new Matrix4();
+  const box = new Box3(), scratch = new Box3();
+  function include(node: Object3D, transform: Matrix4) {
+    if (!node.visible) return;
+    const mesh = node as Mesh & { boundingBox?: Box3 | null; computeBoundingBox?(): void };
+    if (mesh.geometry) {
+      // Instanced and skinned meshes have per-object bounds.
+      const source = mesh.boundingBox !== undefined ? mesh : mesh.geometry;
+      if (!source.boundingBox) source.computeBoundingBox?.();
+      if (source.boundingBox) box.union(scratch.copy(source.boundingBox).applyMatrix4(transform));
+    }
+    for (const child of node.children) include(child, new Matrix4().multiplyMatrices(transform, child.matrix));
+  }
+  for (const object of objects) include(object, objects.length === 1 ? new Matrix4() : object.matrixWorld);
+  if (!box.isEmpty()) {
+    const scale = new Vector3().setFromMatrixScale(frame);
+    box.expandByVector(new Vector3().setScalar(0.06).divide(scale.max(new Vector3().setScalar(1e-6))));
+  }
+  return { frame, box };
 }
 export function subtree(doc: Layout, ids: Set<string>) {
   const all = nodes(doc);

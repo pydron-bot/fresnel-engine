@@ -2,6 +2,7 @@ import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import {
   boundsOf,
+  selectionBounds,
   initialModelPosition,
   DriveTest,
   movedPositions,
@@ -115,4 +116,48 @@ it('places an imported model with an offset origin beside the gate and ignores t
   expect(placed.intersectsBox(gate)).toBe(false);
   expect(placed.min.y).toBe(-.5);
   expect(placed.getCenter(new Vector3()).z).toBe(0);
+});
+
+it('turns the outline with the cottage, including the roof but excluding hidden detail', () => {
+  const root = new Group(), house = new Group();
+  root.add(house);
+  const wall = new Mesh(new BoxGeometry(8, 4, 3));
+  wall.position.set(1, 2, 0);
+  const far = new Mesh(new BoxGeometry(60, 60, 60));
+  far.visible = false;
+  house.add(wall, far);
+  house.position.set(7, 0, -2);
+  const roof = new Mesh(new BoxGeometry(3, 2, 8));
+  roof.rotation.y = Math.PI / 2;
+  roof.position.set(1, 5, 0);
+  house.add(roof);
+  for (const angle of [0, Math.PI / 6, -Math.PI / 4]) {
+    house.rotation.y = angle;
+    const { frame, box } = selectionBounds(root, [house]);
+    expect(frame.equals(house.matrixWorld)).toBe(true);
+    expect(box.getCenter(new Vector3()).distanceTo(new Vector3(1, 3, 0))).toBeLessThan(1e-10);
+    const size = box.getSize(new Vector3());
+    expect(size.x).toBeCloseTo(8.12);
+    expect(size.y).toBeCloseTo(6.12);
+    expect(size.z).toBeCloseTo(3.12);
+  }
+});
+
+it('preserves six centimetres of clearance under non-uniform scale and groups selections in world space', () => {
+  const root = new Group(), parent = new Group(), item = new Mesh(new BoxGeometry(4, 2, 1));
+  root.add(parent);
+  parent.add(item);
+  parent.position.x = 10;
+  parent.rotation.y = Math.PI / 2;
+  item.scale.set(2, 1, 0.5);
+  const { frame, box } = selectionBounds(root, [item]);
+  const world = box.applyMatrix4(frame);
+  expect(world.min.x).toBeCloseTo(9.69);
+  expect(world.max.z).toBeCloseTo(4.06);
+  const other = new Mesh(new BoxGeometry(1, 1, 1));
+  root.add(other);
+  const group = selectionBounds(root, [item, other]);
+  expect(group.box.min.x).toBeCloseTo(-0.56);
+  expect(group.box.max.x).toBeCloseTo(10.31);
+  expect(selectionBounds(root, []).box.isEmpty()).toBe(true);
 });

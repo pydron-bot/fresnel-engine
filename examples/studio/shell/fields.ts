@@ -41,6 +41,7 @@ export function numberField(
   min = -100000,
   max = 100000,
   short = title,
+  preview?: (v: number) => void,
 ) {
   const wrap = make('label', '', 'number'),
     handle = make('span', short);
@@ -66,32 +67,44 @@ export function numberField(
     if (e.key === 'Enter') input.blur();
   };
   handle.title = 'Drag to adjust ' + title;
-  let x: number | undefined;
-  handle.onpointerdown = (e) => {
-    e.preventDefault();
-    handle.setPointerCapture(e.pointerId);
-    x = e.clientX;
+  let drag: { id: number; x: number; start: number; moved: boolean } | undefined;
+  wrap.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    if (e.target !== input) e.preventDefault();
+    drag = { id: e.pointerId, x: e.clientX, start: Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : value, moved: false };
+    (e.target as Element).setPointerCapture(e.pointerId);
   };
-  handle.onpointermove = (e) => {
-    if (x !== undefined) input.value = String(+clamp(value + Math.round((e.clientX - x) / 3) * step).toFixed(4));
+  wrap.onpointermove = (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    drag.moved = true;
+    const next = +clamp(drag.start + Math.round(dx / 3) * step).toFixed(4);
+    input.value = String(next);
+    preview?.(next);
   };
-  handle.onpointerup = (e) => {
-    if (x !== undefined) {
-      x = undefined;
-      apply();
+  wrap.onpointerup = (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const moved = drag.moved;
+    drag = undefined;
+    if (moved) {
       e.preventDefault();
+      apply();
     }
   };
-  handle.onpointercancel = handle.onlostpointercapture = () => {
-    if (x === undefined) return;
-    x = undefined;
-    input.value = String(value);
+  wrap.onpointercancel = wrap.onlostpointercapture = (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (drag.moved) {
+      input.value = String(drag.start);
+      preview?.(value);
+    }
+    drag = undefined;
   };
   wrap.append(handle, input);
   return wrap;
 }
 export type Edit = (title: string, change: (d: Layout) => void) => void;
-export function properties(panel: HTMLElement, project: GameProject, doc: Layout, n: Item, edit: Edit) {
+export function properties(panel: HTMLElement, project: GameProject, doc: Layout, n: Item, edit: Edit, preview: (node: Item) => void) {
   function change(title: string, update: (target: Item, d: Layout) => void) {
     edit(title, (d) =>
       update(
@@ -154,6 +167,16 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ? (new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(n.rotation)).toArray().slice(0, 3) as number[])
       : n[key];
     const name = key[0].toUpperCase() + key.slice(1);
+    function adjust(m: Item, i: number, next: number) {
+      if (angle) {
+        const e = new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(m.rotation));
+        e[(['x', 'y', 'z'] as const)[i]] = T.MathUtils.degToRad(next);
+        m.rotation = new T.Quaternion().setFromEuler(e).toArray();
+      } else {
+        m[key] = [...m[key]];
+        m[key][i] = next;
+      }
+    }
     panel.append(
       make('p', name + (angle ? ' · degrees' : '')),
       line(
@@ -161,18 +184,16 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
           numberField(
             name + ' ' + 'XYZ'[i],
             angle ? T.MathUtils.radToDeg(v) : v,
-            (next) =>
-              change('Change ' + key, (m) => {
-                if (angle) {
-                  const e = new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(m.rotation));
-                  e[(['x', 'y', 'z'] as const)[i]] = T.MathUtils.degToRad(next);
-                  m.rotation = new T.Quaternion().setFromEuler(e).toArray();
-                } else m[key][i] = next;
-              }),
+            (next) => change('Change ' + key, (m) => adjust(m, i, next)),
             angle ? 1 : 0.1,
             key === 'scale' ? 0.01 : undefined,
             undefined,
             'XYZ'[i],
+            (next) => {
+              const draft = { ...n };
+              adjust(draft, i, next);
+              preview(draft);
+            },
           ),
         ),
       ),

@@ -12,6 +12,21 @@ For a TypeScript component with inspector fields, a key pickup and an editable g
 
 For patrols, static cover and a live view of what each guard knows, try [Night watch](studio-guards.md#slip-past-the-watch).
 
+## Turn a cottage on a phone
+
+1. Select the cottage in **Tree**. In **Inspect**, tap **Half**. The camera keeps its viewing direction and fits the selection in the space above the panel.
+2. Touch **Y** under **Rotation · degrees**. Tap **Strip** or swipe the panel header down a step. Check for **Rotation Y** beside the height buttons.
+3. Drag the number or its Y label sideways. Dragging right 90 screen pixels turns the cottage 30°. Watch the roof as you drag. Release to save one change. **Undo** brings it back. You can still tap the number and type.
+4. Swipe up or tap **Full** for the whole list. Full uses the editing area, so choose Half or Strip to see the scene. The height stays on this browser when storage is available. It is independent of the project file.
+
+| Touch viewport | Half | During a turn |
+| --- | --- | --- |
+| 390 × 844 | [Half](../proof/j383/390-half.jpg) | [Strip](../proof/j385/390-turn.jpg) |
+| 844 × 390 | [Half](../proof/j383/844-half.jpg) | [Strip](../proof/j385/844-turn.jpg) |
+| 360 × 640 | [Half](../proof/j383/360-half.jpg) | [Strip](../proof/j385/360-turn.jpg) |
+
+Run `node scripts/studio-inspector.mjs` to create a cottage, try all three heights and check live rotation, cancellation, undo and reload in touch Chromium. Position, rotation and scale preview directly on the selected scene object. Other number fields update their value while dragging and commit on release. In landscape the half-height view is small. The turquoise outline turns with one object. It fits visible geometry in the object’s own axes, with six centimetres of clearance on each side even when scaled. A group of selected objects uses one box aligned with the world.
+
 ## Try the handling loop
 
 1. From an empty project choose **Create test track**. The plus beside the document picker offers the same track, a blank scene and a nine-tile world.

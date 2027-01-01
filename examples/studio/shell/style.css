@@ -766,3 +766,47 @@ body.playing #play {
     -webkit-touch-callout: default;
   }
 }
+
+.heights { display: none; }
+@media (max-width: 980px), (max-height: 570px) {
+  main:has(#inspector.open[data-height='Half']) { --tray: 50%; }
+  main:has(#inspector.open[data-height='Strip']) { --tray: 112px; }
+  main:has(#inspector.open) #stage { height: calc(100% - var(--tray, 0px)); }
+  #inspector.open {
+    width: 100%;
+    height: var(--tray, 100%);
+    top: auto;
+    border-top: 1px solid #415569;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -6px 18px #0004;
+    overflow-anchor: none;
+  }
+  #inspector h2 {
+    touch-action: none;
+    user-select: none;
+    cursor: ns-resize;
+    padding: 6px 4px 2px 12px;
+    font-size: 11px;
+  }
+  #inspector h2::before {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: calc(50% - 19px);
+    width: 38px;
+    height: 3px;
+    background: #7f90a6;
+    border-radius: 3px;
+  }
+  .fieldCaption { flex: 0 1 30%; line-height: 1.15; overflow-wrap: anywhere; overflow: hidden; max-height: 3.45em; }
+  .heights { display: flex; gap: 2px; }
+  .heights button {
+    font-size: 13px;
+    letter-spacing: normal;
+    padding: 0 8px;
+    color: var(--weak);
+    touch-action: none;
+  }
+  .heights [aria-pressed='true'] { color: var(--accent); background: #113837; }
+  #fields .number input { touch-action: pan-y; }
+}
