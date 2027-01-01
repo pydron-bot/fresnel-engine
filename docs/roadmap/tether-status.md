@@ -2,7 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 412 #2 `fisherman` Pushed (`feat/lathe-people-1`) · `courier` Carving
+## 2027-01-01 — Acknowledged `8379c4c55` / `5459f0674` / `21b8996c2` · `courier` Chroma-Key Finding · Starting Job 414 (`feat/lathe-worn-1`)
+
+- **Notes acknowledged (`20:45–20:58 UTC`):**
+  - Holding final repacks of `crane-operator`, `fisherman`, and `courier` until Studio lands the redrawn orthographic `top.png` sheets (and `413 A3` before carving `crane-operator-skin` for Job 415 — **`crane-operator-base` will NOT be built**).
+  - Noted all 4 face/arm polish items for `crane-operator` & `fisherman` (`materials.json` with `"made_of": "skin"`, `--temples`, `"arms": "woman skin"` on `crane-operator`, `"arms": "man cut=0.95 skin"` + `wrist.py` on `fisherman` & `courier`, `face.py` teeth option `half * 0.60` / `2 mm` back, plus `head.png`-over-4-views proof sheet and 50° above @ `1 m`).
+  - Noted Job 415 approved with all 4 changes (paint-based classification + `>= 3 mm` push-out, separate shirt/overalls/boots, whole body preserved with unbroken triangle zone ranges + `extras.fit.hides`, plus sitting & arms-raised hem proofs and `skin.png` tone-mask proposal).
+- **`courier` build finding (`couldn't find a whole arm`, `mean match 64.52%`, `4m 0s`):**
+  - Bloodlathe's blue backdrop remover keyed out **`courier`'s teal-blue windbreaker jacket**, leaving only his head, legs, and a shred of fabric inside `body-beside.png` (so `light` stopped with `couldn't find a whole arm`). Requesting either a non-blue jacket color (e.g., forest green, rust, mustard, charcoal) or a green-screen sheet so the torso carves cleanly.
+- **Starting now — Job 414 (`feat/lathe-worn-1` from `origin/wip/train-127`):** building all 8 props from `docs/lathe/things/` (`hard-hat`, `knit-cap`, `glasses`, `backpack`, `lantern`, `coffee-mug`, `tool-box`, `umbrella`) as clean single-mesh/single-material props (`<= 3,000` tris, `glasses <= 1,500`, `<= 1024px`, hollow with real rim thickness `2 mm / 3 mm / 6 mm`, backpack straps standing off from back panel, exact `extras.fit` metadata & grip origins), tested via `src/kits/characters/dress.ts` (`Wardrobe`) on `dock-worker` and `crane-operator`.
+
+---
+
+## (Previous) 2027-01-01 — Job 412 #2 `fisherman` Pushed (`feat/lathe-people-1`) · `courier` Carving
 
 - **Job 412 #2 — `fisherman` (`feat/lathe-people-1`, `docs/proof/j412/fisherman/`):**
   - Build: `4m 31s`, `RESULT: good`, mean match `88.86%`, `0/9` falls, `0.01–0.03%` skin tear, all pushes & blows GOOD.
