@@ -1,5 +1,9 @@
 # Studio work log
 
+## 420 complete · feat/animal-face @ cb0e84dd1
+
+[Cat and dog proofs, both angles and reproduction](https://github.com/pydron-bot/fresnel-engine/tree/feat/animal-face/docs/proof/animal-face). Found the cat on feat/lathe-people-1 @ d831fb4ac. Used the original first stage for testing. All 7 expressions rendered over all 12 cat and 4 dog clips, 112 combinations sampled. Bind, weights, texture, clip isolation and layout checks pass. Added 766 triangles for the cat, 712 for the dog. Both rebuild to 6,100 then 2 triangles with no new phone boundary edges. Lids look smoother than fur, the cat's tongue and lining are flat in profile, and Sniff is subtle. The existing paw issue is outside this change. No game assets replaced. Apply animal-face.py before stages.mjs to ship. No single-stage cat file needed from the graphics agent now.
+
 ## 420 · feat/animal-face @ 4873aea2c
 
 The single-stage tool now also splits a closed muzzle and builds a lined mouth, small canines and tongue. `python3 scripts/lathe/test-animal-face.py` passed on the dog (+712 triangles) and a synthetic closed muzzle with a UV seam (+776). The packed dog's output is byte-identical to the model in the [proof sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/animal-face/docs/proof/animal-face). `stages.mjs` and `check-stages.mjs` passed on it at 29,992 → 6,100 → 2 triangles, 12 maps, no new open edges, 24 card cells. Still need the cat before LOD generation. Latest feat/lathe-people-1 at d87339067 has the police officer, no cat. Please keep a single-stage GLB available for the cat test.
