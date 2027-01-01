@@ -19,3 +19,29 @@
 }
 #panel.collapsed { display: none !important; }
 #panelToggle { display: none !important; }
+
+/* Keep both actions on screen. Long subjects can use two lines between them. */
+@media (max-width: 540px) {
+  .lab-top { gap: 4px; right: max(10px, env(safe-area-inset-right)); }
+  .lab-top > .lab-pill {
+    display: grid; place-items: center; min-height: 44px; padding: 5px 7px;
+    white-space: normal; text-align: center; overflow-wrap: anywhere;
+  }
+  .lab-top > span.lab-pill { flex: 1; min-width: 0; }
+  #panel {
+    top: calc(max(10px, env(safe-area-inset-top)) + 50px) !important;
+    max-height: calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+}
+.lab-top > .quality-open {
+  position: static !important;
+  font-size: 12px !important;
+  padding: 6px 9px !important;
+  min-height: 36px !important;
+}
+@media (max-width: 540px) {
+  .lab-top > a.lab-pill { font-size: 0; min-width: 40px; }
+  .lab-top > a.lab-pill::before { content: '←'; font-size: 18px; }
+  .lab-top > .quality-open { min-height: 44px !important; }
+}

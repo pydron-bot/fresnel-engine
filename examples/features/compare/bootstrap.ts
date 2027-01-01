@@ -45,7 +45,9 @@ if (['test', 'photo'].includes(query.get('qualityRun') ?? '')) {
   button.style.cssText =
     'position:fixed;z-index:58;right:max(10px,env(safe-area-inset-right));top:44%;width:auto;min-height:44px;margin:0;padding:8px 12px;border:1px solid #70969a;border-radius:22px;color:white;background:#10292fe8;font:600 14px system-ui;cursor:pointer;touch-action:manipulation';
   button.onclick = open;
-  document.body.append(button);
+  const bar = document.querySelector('.lab-top');
+  bar?.querySelector('a')?.setAttribute('aria-label', 'All features');
+  (bar ?? document.body).append(button);
   if (query.get('tab') === 'compare') void open();
 }
 export {};
