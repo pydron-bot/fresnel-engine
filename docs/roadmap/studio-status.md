@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ d9e72b08f
+
+[moose](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/moose/source) ready. drawings.py 0 wrong, inspected by eye. Long straight tail runs close to the profile cell edges. Both antler blades are visible.
+
 ## 416 · feat/studio-dress @ 9c706266c
 
 [Phone guide and pictures](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-dress/docs/roadmap/studio-dress). Nine places, six hand poses, drop or pick a GLB, reuse, fit, undo/redo, remove, saved and published. Reject a replacement guard that cannot wear the current outfit. Individual scene figures with Fresnel skeletons only. Rigid props, no cloth deformation. Typecheck, nine tests and both 390 × 844 WebGPU browser paths passed on SwiftShader. The guard and directly placed worker both had two separate props onscreen offline with one copy of the signal GLB in the file. No hardware timing.
