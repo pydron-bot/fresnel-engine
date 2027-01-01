@@ -180,7 +180,7 @@ export function playBehaviors(
   log: (s: string, id?: string, level?: 'error') => void,
   channel?:Channel,
 ) {
-  const active = items.filter((n) => n.behavior || n.pickup);
+  const active = items.filter((n) => n.behavior || n.pickup || n.opensAt);
   if (!active.length) return;
   const keys = channel?.keys ?? new Set<string>();
   /** Returns about how many squares of the collision grid it had to touch. */
@@ -192,7 +192,7 @@ export function playBehaviors(
     if (raised >= 1.8) return across * across;
     const at = node.getWorldPosition(new Vector3()),
       dir = node.getWorldDirection(new Vector3());
-    collision.addOrientedBox(item.id, at.x, at.z, width, depth, Math.atan2(dir.x, dir.z), 'solid', height, at.y);
+    collision.addOrientedBox(item.id, at.x, at.z, width, depth, Math.atan2(dir.x, dir.z), 'solid', height, item.opensAt ? at.y - height / 2 : at.y);
     return across * across;
   }
   const slots = active.map((item) => {
@@ -220,7 +220,17 @@ export function playBehaviors(
   status.setAttribute('role', 'status');
   status.style.cssText =
     'position:absolute;top:12%;left:50%;transform:translateX(-50%);color:white;background:#12243bed;padding:8px 14px;border-radius:12px;pointer-events:none;z-index:8;max-width:90%;overflow-wrap:anywhere';
-  if (active.some(n => n.prize)) status.style.top = '28%';
+  const total = active.filter(n => n.prize).length;
+  const count = total || active.some(n => n.opensAt) ? document.createElement('output') : undefined;
+  function updateCount() {
+    if (count) count.textContent = 'Found ' + keys.size + ' / ' + total;
+  }
+  if (count) {
+    status.style.top = '30%';
+    count.style.cssText = status.style.cssText + ';top:21%;font-weight:bold;white-space:nowrap;color:#ffdc84';
+    (document.getElementById('pad')?.parentElement ?? document.body).append(count);
+    updateCount();
+  }
   status.hidden = true;
   (document.getElementById('pad')?.parentElement ?? document.body).append(status);
   function show(text: string, seconds: number) {
@@ -241,7 +251,23 @@ export function playBehaviors(
       if (item.pickup && node.visible && distance <= item.pickup.radius) {
         node.visible = false;
         keys.add(item.pickup.key);
+        if (item.prize) {
+          updateCount();
+          channel?.sound('click');
+        }
         show(item.prize ? 'Collected ' + (item.name || 'gold') : 'Key · ' + item.pickup.key, 1.2);
+      }
+      if (item.opensAt) {
+        if (keys.size >= item.opensAt) {
+          if (!s.lift) {
+            s.lift = 2.6;
+            channel?.sound('bass');
+          }
+          const before = node.position.y - s.y;
+          node.position.y = Math.min(s.y + s.lift, node.position.y + 0.065);
+          if (before < 1.8 && node.position.y - s.y >= 1.8) moved.add(s);
+        } else if (distance < 3 && time > until) show('Gate · Find ' + (item.opensAt - keys.size) + ' more', 1);
+        continue;
       }
       const binding = s.binding;
       if (!binding) continue;
@@ -292,8 +318,10 @@ export function playBehaviors(
   }
   return {
     step,
+    get collected() { return count ? keys.size : 0; },
     replace,
     dispose() {
+      count?.remove();
       status.remove();
     },
   };

@@ -59,13 +59,18 @@ export type Channel = {
 export function journey(route: Route, initial: Layout) {
   const keys = new Set<string>();
   const audio = allItems(initial, route.stages).some((n) =>
-    n.behavior?.program.graph?.blocks.some((b) => b.kind === 'sound'),
+    n.prize || n.opensAt || n.winText || n.behavior?.program.graph?.blocks.some((b) => b.kind === 'sound'),
   )
     ? chimes()
     : undefined;
+  let ringing = false;
   let count = 0;
   return {
     keys,
+    win() {
+      ringing = true;
+      audio?.sound('bell');
+    },
     trace: route.trace,
     sound(cue: keyof typeof cues) {
       audio?.sound(cue);
@@ -79,7 +84,8 @@ export function journey(route: Route, initial: Layout) {
       return stage;
     },
     close() {
-      audio?.close();
+      if (ringing) setTimeout(() => audio?.close(), 500);
+      else audio?.close();
     },
   };
 }

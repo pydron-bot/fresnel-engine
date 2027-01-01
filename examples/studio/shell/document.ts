@@ -12,7 +12,7 @@ import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
 export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string; marks?: import('../decals/document').Marks; sea?: boolean; storm?: boolean; evening?: boolean };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { prize?: 'gold'; soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
+export type Item = SceneNode & { prize?: 'gold' | 'apple' | 'key' | 'model'; opensAt?: number; winText?: string; soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 /** What a component scene hands to Play. A saved scene or world has none of it, whatever its file says. */
 const LIVE = ['guard', 'barrier', 'behavior', 'pickup', 'person', 'seat', 'visualOf', 'instance'] as const;
@@ -23,12 +23,26 @@ export function saved<T extends Layout>(doc: T): T {
   // A saved pickup carries a choice of object, never an executable component.
   const parents = new Set(all.map(n => n.parent));
   for (const n of all) {
-    if (n.prize === undefined) continue;
-    if ('tiles' in doc || n.prize !== 'gold' || n.parent !== null || parents.has(n.id) ||
+    const roles = [n.prize, n.opensAt, n.winText].filter(v => v !== undefined).length;
+    if (!roles) continue;
+    if ('tiles' in doc || roles !== 1 || n.parent !== null || parents.has(n.id) || n.prop || n.falling ||
         n.group || n.light || n.collider || n.soundPoint || n.drive || n.patrolPath || n.rule || n.effect)
-      throw Error('Use a separate object without a collider as a collectible in a scene.');
-    n.pickup = { key: n.id, radius: 1.25 };
+      throw Error('Use a separate scene object without a collider for each collectible, gate or goal.');
+    if (n.prize !== undefined) {
+      if (!['gold', 'apple', 'key', 'model'].includes(n.prize) || !!n.model !== (n.prize === 'model'))
+        throw Error('Choose a collectible or an imported model.');
+      n.pickup = { key: n.id, radius: 1.25 };
+    } else if (n.model) throw Error('Use Add object to place a gate or goal.');
+    else if (n.opensAt !== undefined) {
+      if (!Number.isInteger(n.opensAt) || n.opensAt < 1 || n.opensAt > 999)
+        throw Error('Choose a whole number from 1 to 999 for the gate.');
+      if (n.scale.some(v => v <= 0 || v > 20) || Math.abs(n.rotation[0]) + Math.abs(n.rotation[2]) > 1e-5)
+        throw Error('Keep the gate upright and at most 20 metres across.');
+      n.barrier = [...n.scale];
+    } else if (typeof n.winText !== 'string' || !n.winText.trim() || n.winText.length > 64)
+      throw Error('Write a finish message of 1 to 64 characters.');
   }
+  if (all.filter(n => n.winText).length > 1) throw Error('Move the existing goal instead.');
   // Plain scenes store only the relative stops and a uniform key. Never trust runtime
   // components in a file. Rebuild the watch from bounded coordinates.
   const guards = new Set<string>();
@@ -50,6 +64,16 @@ export function saved<T extends Layout>(doc: T): T {
     for (const n of all) if (n.parent && guards.has(n.parent)) n.visualOf = n.parent;
   }
   return doc;
+}
+export const kitItem = (n: Item) => n.prize !== undefined || n.opensAt !== undefined || n.winText !== undefined;
+
+/** The explicit goal takes priority over the older course marker. The highest threshold
+ * also applies when somebody walks around a gate instead of through it. */
+export function goalOf(all: Item[]) {
+  const end = all.find(n => n.winText) ?? all.find(n => n.parent === null && n.name === 'Finish' && !kitItem(n));
+  if (!end) return;
+  const required = all.reduce((max, n) => Math.max(max, n.opensAt ?? 0), 0);
+  return { ...end, required };
 }
 export const uid = () => crypto.randomUUID();
 export const label = (n: SceneNode) => n.name ?? n.id;

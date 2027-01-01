@@ -42,7 +42,7 @@ import { StudioSync } from '../project/sync';
 import { ask, button, choose, make, pickFile } from '../project/sheet';
 import {
   carAt,
-  guardAt,
+  kitItem, guardAt,
   duplicate,
   paste,
   label,
@@ -383,7 +383,7 @@ async function boot() {
         const d = (await draft.read(id)) as Layout;
         change(d);
         setNodes(d, nodes(d));
-        if (nodes(d).some(n => n.prize)) saved(structuredClone(d));
+        if (nodes(d).some(kitItem)) saved(structuredClone(d));
         await draft.write(id, d);
       }),
     );
@@ -1117,13 +1117,14 @@ async function boot() {
     play.focus();
   }
   /** The gold gate ends the run here as it does in the published game. */
-  function finish(seconds: number) {
+  function finish(seconds: number, message?: string) {
     if (!playing) return;
     view.pause(true);
     const result = make('div', '', 'courseHint');
     result.setAttribute('role', 'status');
     result.tabIndex = -1;
-    result.append(make('strong', 'Finish · ' + seconds.toFixed(1) + ' s'));
+    if (message) view.winSound();
+    result.append(make('strong', message || 'Finish · ' + seconds.toFixed(1) + ' s'));
     const again = button('Again', () => {
       stop();
       void start();
@@ -1228,7 +1229,7 @@ async function boot() {
         const state = course.step(at);
         if (state === 'finish') {
           over = true;
-          queueMicrotask(() => finish(at.seconds));
+          queueMicrotask(() => finish(at.seconds, course?.goal.winText));
         } else if (state === 'away') {
           view.home();
           lost.textContent = 'That was the edge. Back at the start.';
@@ -1245,7 +1246,10 @@ async function boot() {
       if (course) {
         const hint = make('div', '', 'courseHint');
         const touch = matchMedia('(pointer: coarse)').matches;
-        if (car) {
+        if (course.goal.winText || course.goal.required) {
+          hint.append(make('strong', course.goal.required
+            ? 'Find ' + course.goal.required + ' and reach the gold goal' : 'Reach the gold goal'));
+        } else if (car) {
           hint.append(
             make('strong', 'Drive through the gold gate'),
             make('span', touch ? 'Hold ↑ to drive · ↓ brake · ◀ ▶ steer' : 'W drive · S brake · A D steer · Space handbrake'),
@@ -1437,20 +1441,40 @@ async function boot() {
     const kind = await choose(
       'Add object',
       layout && !('tiles' in layout) ? 'Choose Guard for a walking person or Collectible for a prize.' : '',
-      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock', 'Import GLB here', ...(layout && !('tiles' in layout) ? ['Guard', 'Collectible', 'Sound point'] : [])].map((label) => ({ label, value: label })),
+      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock', 'Import GLB here', ...(layout && !('tiles' in layout) ? ['Guard', 'Sound point', 'Collectible', 'Gate', 'Goal'] : [])].map((label) => ({ label, value: label })),
     );
     if (!kind) return;
     el('notice').hidden = true;
-    if (kind === 'Collectible' && layout && !('tiles' in layout)) {
-      const [x,z] = layout.spawn ?? [0,5];
-      const gold: Item = {
-        ...box(uid()), name: 'Gold', prize: 'gold', scale: [.54, .54, .54],
-        surface: {color: '#ffbf19', metalness: .25, roughness: .32},
-      };
-      gold.position = view.boxPosition(gold, [x, z < -16 ? z + 3 : z - 3])!;
-      gold.position[1] += .5;
-      add([gold]);
-      warn('Gold added. Press Play and walk up to collect it.');
+    if (['Collectible', 'Gate', 'Goal'].includes(kind) && layout && !('tiles' in layout)) {
+      const [x, z] = layout.spawn ?? [0, 5];
+      const all = nodes(layout);
+      const count = all.filter(n => n.prize).length;
+      if (kind === 'Goal' && all.some(n => n.winText)) return warn('Select the existing goal to move it.');
+      const n: Item = box(uid());
+      const step = Math.min(count, 4);
+      let distance = 3 + step * 1.6;
+      n.surface = {color: '#ffbf19', metalness: .25, roughness: .32};
+      if (kind === 'Collectible') {
+        n.name = 'Gold';
+        n.prize = 'gold';
+        n.scale = [.62, .62, .62];
+      } else if (kind === 'Gate') {
+        n.name = 'Gate';
+        n.opensAt = Math.max(1, Math.min(999, count));
+        n.scale = [3.6, 2.2, .32];
+        n.surface.color = '#197775';
+        distance += 1;
+      } else {
+        n.name = 'Goal';
+        n.winText = 'You made it!';
+        n.scale = [3, .18, 1.35];
+        distance += 4;
+      }
+      n.position = view.boxPosition(n, [x, z - distance < -19 ? z + distance : z - distance])!;
+      if (n.prize) n.position[1] += .5;
+      add([n]);
+      warn(n.prize ? 'Gold coin added. Choose Apple or Key in Inspect.' : n.opensAt
+        ? 'Gate added. Set how many to find in Inspect.' : 'Goal added. Write a message in Inspect.');
       return;
     }
     if (kind === 'Sound point' && layout && !('tiles' in layout)) {

@@ -148,7 +148,30 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
-  if (n.prize) panel.append(make('small', 'Collectible · Walk close in Play to pick this up.'));
+  if (n.prize && n.prize !== 'model') {
+    const options: [string, string][] = [['gold', 'Gold coin'], ['apple', 'Apple'], ['key', 'Key']];
+    panel.append(choice('Collectible', options, n.prize, v => change('Change collectible', m => {
+      if (['Gold', 'Apple', 'Key'].includes(m.name ?? '')) m.name = v === 'gold' ? 'Gold' : v === 'apple' ? 'Apple' : 'Key';
+      m.prize = v as Item['prize'];
+    })), make('small', 'Walk close to pick it up. Each one counts once.'));
+  }
+  if (n.model && !('tiles' in doc) && !n.parent && !n.drive && !n.rule && !n.effect && !n.falling &&
+      !nodes(doc).some(child => child.parent === n.id)) {
+    panel.append(choice('Collectible', [['', 'Scenery'], ['model', 'Pick up in Play']], n.prize ?? '',
+      v => change('Change model pickup', m => {
+        if (v) m.prize = 'model';
+        else delete m.prize;
+      })));
+    if (n.collider) panel.append(make('small', 'Remove the collider before making this a pickup.'));
+  }
+  if (n.opensAt) {
+    const count = nodes(doc).filter(m => m.prize).length;
+    panel.append(numberField('Open after', n.opensAt, v => change('Set gate count', m => m.opensAt = v), 1, 1, 999),
+      make('small', count < n.opensAt ? 'Add ' + (n.opensAt - count) + ' more to open this gate.' :
+        'There are ' + count + ' to find. The goal waits for this gate too.'));
+  }
+  if (n.winText) panel.append(textField('Finish message', n.winText, v => change('Set finish message', m => m.winText = v)),
+    make('small', 'Up to 64 characters. Reach the gold marker to finish.'));
   if (n.soundPoint) {
     panel.append(audition(n.soundPoint));
     const set = (changeTo: Partial<Spot>) =>
@@ -235,7 +258,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
-  if (n.soundPoint || n.patrolPath || n.prize) return;
+  if (n.soundPoint || n.patrolPath || n.prize || n.opensAt || n.winText) return;
   if (n.parent === null && !n.light) {
     panel.append(
       make('h3', 'Handling'),
