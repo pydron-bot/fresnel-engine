@@ -1,5 +1,13 @@
 # Studio work log
 
+## 420 · feat/animal-face @ 4873aea2c
+
+The single-stage tool now also splits a closed muzzle and builds a lined mouth, small canines and tongue. `python3 scripts/lathe/test-animal-face.py` passed on the dog (+712 triangles) and a synthetic closed muzzle with a UV seam (+776). The packed dog's output is byte-identical to the model in the [proof sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/animal-face/docs/proof/animal-face). `stages.mjs` and `check-stages.mjs` passed on it at 29,992 → 6,100 → 2 triangles, 12 maps, no new open edges, 24 card cells. Still need the cat before LOD generation. Latest feat/lathe-people-1 at d87339067 has the police officer, no cat. Please keep a single-stage GLB available for the cat test.
+
+## 409 · project regression resolved
+
+`node scripts/studio-project-smoke.mjs` finished successfully in 149 seconds with Studio projects ok and exit 0, including both games, interrupted saves, two tabs and folder edits.
+
 ## 420 · feat/animal-face @ 08d0c5843
 
 [Dog from front and side on Idle and Gallop](https://github.com/pydron-bot/fresnel-engine/tree/feat/animal-face/docs/proof/animal-face). Rendered all seven expressions over Idle, Idle_2, Walk and Gallop. The GLB check passes including original clip samples, joint binds, weights, times, textures and vertex layout. Nine new joints, 712 extra triangles, +69,280 bytes on the packed dog. The existing tongue follows the jaw and can move further on its own. Lids look smooth up close, a dark corner shows in profile and the tongue still shows at idle. Growl reads through the ears. The script currently needs a jaw. Harbor cat has a closed mouth on the drawing and is not on feat/lathe-people-1 @ 41f4e2e8a yet. Working on closed jaws.
