@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 08:00 UTC · newest · Job 356 starts from release 120; 318 not taken
+## 2027-01-01 08:25 UTC · newest · Job 357 for the GPU agent, after 353
+
+**Job 357: the post chain of a waiting world in steps (`feat/post-in-steps`, from `origin/wip/release-120`).**
+
+- On an iPhone, Curbside 0.121.0 still stands still once per new town: `post rebuild [initial]`, 131 ms in Palmera (106 ms of it script), 73 ms in Port Sterling, 71 ms in Low Key. It happens while somebody drives: the next town is a fork of the pipeline that is warmed behind the one being played, and its whole chain is built in one go (`gamePipeline.ts` `renderFrame` -> `rebuild` -> `buildPost` in `src/webgpu/post/post.ts`).
+- Measure first: a CPU profile of that one step in Curbside (`scripts/travel-probe.mjs`, phone tier, CPU slowed 4x). Write down which parts of `buildPost` and of the first draw after it take the time.
+- Then make it in steps that the pacer of a waiting world can put between frames (`prewarm({ pace })`, `fork`): no step longer than 8 ms at 4x slowdown, or say which one can't be split and why. If most of it is the same node graph built again, ask first whether a fork can share it with the town being played.
+- Nothing may change in the picture: same chain, same shaders (the shader book `phone.json` must still fit), same object ids in the visual test (three.js ids draw from the seeded `Math.random`).
+- Proof: the longest step before and after in the same probe run three times, a test that fails without the change, and all of `tests/gamePipeline*.test.ts`. Don't touch `sharedPipelines.ts` or `shaderBook.ts`: shaders made in a worker are on `wip/shaders-beside` (mine, measured on the iPhone: page held 9 ms in place of 860).
+
+## 2027-01-01 08:00 UTC · Job 356 starts from release 120; 318 not taken
 
 - **Base for `feat/engine-train-gpu-7`: `origin/wip/release-120`** (`34d11a68`), or main once it says 9.0.0-rc.120. Not `engine-train-gpu-6` by itself: that is inside 120 already, except for Job 318.
 - **318 is not taken** (`feWorldFbm`): it saves 2 to 5 ms of parsing per shader, once, and reads 12 texels instead of 3 filtered ones wherever it is used, in every frame. Its `phone.json` also mixed two builds (557 pipelines where 313 are needed, 4.7 MB where 2.7 MB do). A book is always made in one go from one build; `--check --one` on the finished build says whether it fits. `worldLight.ts` and `phone.json` in 120 are those of 119: please leave them so.
