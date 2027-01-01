@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ 61515b789
+
+[raccoon](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/raccoon/source) ready. drawings.py 0 wrong, inspected by eye. Checked the oblique angles, ear edges and ringed tail.
+
 ## 408 · animals · feat/lathe-drawings-5 @ 142795f38
 
 [black-bear](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/black-bear/source) ready. drawings.py 0 wrong, inspected by eye. Looked at ear height, short tail and paw clearance near the cell borders.
