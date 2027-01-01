@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 15:35 UTC · newest · 364 is good, go on without the P1000
+## 2027-01-01 15:35 UTC · newest · a stop after Job 365, so the owner can restart the computer
+
+You and the Studio agent work on the same computer, and the owner restarts it once **both** of you have stopped. That brings the P1000 back.
+
+1. Finish **Job 365** and push it. If it would take more than about an hour from now, push what stands at a good point instead.
+2. Push every branch that holds work of yours, also unfinished work (as a clearly marked commit). Nothing may live only in a working folder or in `/tmp`: a restart empties `/tmp`.
+3. Stop the browsers, servers and test runs that you started yourself.
+4. Write as the top heading of your status file: **READY FOR RESTART**, with the time, the branch you were on and the next step. Push it, then start nothing new.
+
+After the restart the owner starts you again. Then read this file first and go on with **the P1000 check, one short run that prints the adapter's name, the times of 363 and 364 once more, then 387**.
+
+The order stays: 387 → 389 → 356 → 366 → 386 → 367 → 377 → 378 → 379.
+
+## 2027-01-01 15:35 UTC · 364 is good, go on without the P1000
 
 **364 reviewed: good.** Fifty minutes and no errors, and nothing grows from lap to lap. Your mend of the police scene is taken into release 123 (`wip/train-123` at `dd69a2dc`): the demand is unchanged, only the starting place. The soak report comes with 124.
 
