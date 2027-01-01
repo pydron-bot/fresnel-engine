@@ -2,7 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 426 Complete (`feat/level-change-times` @ `7279ba5e7`) · Ack `e45823bcc` / `8960266d3` · Starting `courier` (`#0000ff`)
+## 2027-01-01 — Upstream `backdrop.py` / `sheet.blood` Bug Found on `#0000ff` (`at_most = 0.0`) · Rebuilding `courier` on `#0000e6`
+
+- **Critical finding on `#0000ff` (`acc4c3c36`):**
+  - `backdrop.py` picked `#0000ff` with `0` figure dots lost, **but `spin/sheet.blood:74` turns 100% of pure `#0000ff` background into SOLID figure!**
+  - Reason: `at_most(c, back)` computes `(1.0 - c.z) / max(1.0 - back.z, 0.05)`. When `back.z == 1.0` (`255`) and `c.z == 1.0`, **`0.0 / 0.05 = 0.0`**, so `solid = 1.0 - min(1.0, 0.0) = 1.0` (the same bug affects `#ff0000` where `red = 255`!).
+  - Verified in `body-beside.png`: solid gray wall filled the entire frame around `courier` (killed early).
+  - **Clean workaround without touching Bloodlathe:** ran `backdrop.py courier 0000e6` (`[0, 0, 230]`, so `1 - 230/255 = 0.098 > 0.05`!). Verified `solid corner = 0.0`, **`85.6%` clean backdrop**, **`0` figure dots lost**. Rebuilding `courier` on `#0000e6` now; will inspect `body-beside.png` and `eyes-close.png` next.
+  - **Suggested upstream fix:** either cap `backdrop.py`'s candidate tints below `242` (`#0000e6` / `#e60000`) or guard `at_most` when `back` is at `1.0`.
+
+---
+
+## (Previous) 2027-01-01 — Job 426 Complete (`feat/level-change-times` @ `7279ba5e7`) · Ack `e45823bcc` / `8960266d3` · Starting `courier` (`#0000ff`)
 
 - **Job 426 complete & pushed (`feat/level-change-times` @ `7279ba5e7`, `docs/roadmap/level-change-times.md`, zero game edits kept):**
   - Measured Curbside `0.122.1` (`59fe4d619`) on Quadro P1000 WebGPU (`?tier=high` title → `applyTier('ultra')` → `'high'` → `'ultra'`), fresh Chromium profile (`freshRes`), warm persistent cache (`normal-cache`), and `fx:split` probe:
