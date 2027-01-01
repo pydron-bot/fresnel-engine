@@ -1,5 +1,9 @@
 # Studio work log
 
+## 396 · five corrected PNGs · feat/lathe-drawings · d71d957c5
+
+Replaced humpback body and body-normal, dock-worker hat, harbor-dog head and head-normal. All five are 1774 × 887 RGB. Checked all eight cells of each and the three new contact sheets. The flukes spread across the rear view, flatten in both profiles and show a little underside in oblique views. Magenta eye openings are smaller. The cap rims are level with no visible inside. Dog jaws are shut in both sheets. The master whale still has its original tail angle. Use the two new sheets for the flukes and check the very thin profile tips after carving. No claim of pixel-perfect normal registration or a reconstructed model here.
+
 ## 392 · music controls passed after rebuilding Studio
 
 The prior tools/editor/dist/music.html was dated December 25. npm run build:studio regenerated the preview and the unchanged test found all 42 presets in five groups. Portrait, landscape and desktop passed including edits during playback, undo and export/import. Both music audio and the separate music smoke passed too. No source edit required.
