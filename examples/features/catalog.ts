@@ -1487,11 +1487,13 @@ meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, c
       ['Ribbons LOD (Phone max)', '240 ribbons (~2,400 tris)'],
       ['Locks LOD (Far)', '64 locks (~512 tris)'],
     ],
-    snippet: `import { StrandHairSim, StrandHairMesh } from 'fresnel-engine/experimental';
+    snippet: `import { StrandHairSim, StrandHairMesh, HAIR_PRESETS } from 'fresnel-engine/experimental';
 
-const sim = new StrandHairSim(scalpRoots, { cut: 'long', guideCount: 128, segments: 8 });
-const hair = new StrandHairMesh(sim, 'strands', 'auburn');`,
-    keywords: ['hair', 'strands', 'marschner', 'fur', 'physics', 'wet', 'wind', 'measured body'],
+const sim = new StrandHairSim(scalpRoots, { preset: 'loose', guideCount: 220, segments: 16 });
+const hair = new StrandHairMesh(sim, 'high', 'chestnut');`,
+    keywords: ['hair', 'strands', 'melanin', 'marschner', 'fur', 'physics', 'wet', 'wind', 'ponytail', 'coily'],
+  },
+  {
     slug: 'materials',
     title: 'Materials shelf',
     summary: 'Forty-four procedural PBR materials across eight families — metal, stone, wood, fabric, plastic, glass, paint and living tissue — in true meters with one shared shader per family.',

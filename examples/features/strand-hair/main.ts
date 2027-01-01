@@ -510,7 +510,7 @@ function buildPersonAndHair(nextCut: HairCutKind, nextColor: HairColorKind): voi
     chest: { a: [0, jLSh[1] - 0.18, -0.02], b: [0, jLSh[1] - 0.02, 0.0], radius: 0.13 },
   };
 
-  sim = new StrandHairSim(scalpRoots, { cut: nextCut, feminine: activePreset.feminine, guideCount: 160, segments: 8, seed: 2026 + activePreset.id.length * 13 });
+  sim = new StrandHairSim(scalpRoots, { cut: nextCut, feminine: activePreset.feminine, guideCount: 160, segments: 8, seed: 2026 + activePreset.id.length * 13, headCenter: [0, 0.088, 0.008], headRadii: [activePreset.feminine ? 0.076 : 0.081, 0.098, 0.092] });
   sim.reset(headPosWorld, headQuatArr);
   for (let i = 0; i < 45; i++) sim.step(1 / 60, headPosWorld, headQuatArr, colliders, [windStrength, 0, windStrength * 0.2], wetness, i / 60);
 

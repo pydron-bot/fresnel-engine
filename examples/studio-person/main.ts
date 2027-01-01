@@ -5,17 +5,21 @@ import { street } from './street';
 import { fitPiece, people, type Adult } from './cast';
 import { hair, roots, crop } from './hair';
 import { dress, type OutfitPreset } from './body';
+import { createChestnutStrandHair, type ChestnutHairRig } from './strandHairFit';
+import { buildHairShadowSkinMultiplier, type HairPresetId } from '../../src/experimental/strandHair';
 import type { Pose } from './mesh';
 import image from './diffuse.jpg?url';
 
+const url = new URL(location.href);
+const reqSize = Math.max(256, Math.min(2048, Number(url.searchParams.get('size')) || 720));
 const canvas = document.querySelector('canvas')!;
 const renderer = new T.WebGPURenderer({
   canvas,
   antialias: true,
-  forceWebGL: new URLSearchParams(location.search).has('webgl'),
+  forceWebGL: url.searchParams.has('webgl'),
 });
 await renderer.init();
-renderer.setSize(720, 720, false);
+renderer.setSize(reqSize, reqSize, false);
 const scene = new T.Scene();
 scene.background = new T.Color(0xf2eae0);
 const camera = new T.PerspectiveCamera(24, 1, 0.04, 60);
@@ -34,7 +38,21 @@ const lighting = [
   [0xf0f7ff, 3.7, -0.35, -1.3, 1.05, 0x6587d2, 0x6c5a53, 0.5, 0x10121e],
 ];
 const picker = document.querySelector<HTMLSelectElement>('#person')!;
-const url = new URL(location.href);
+const hairModeSel = document.querySelector<HTMLSelectElement>('#hairMode');
+const presetSel = document.querySelector<HTMLSelectElement>('#hairPreset');
+if (hairModeSel && url.searchParams.get('hair')) hairModeSel.value = url.searchParams.get('hair')!;
+if (presetSel && url.searchParams.get('preset')) presetSel.value = url.searchParams.get('preset')!;
+const melaninParam = url.searchParams.get('melanin');
+const melaninOverride = melaninParam
+  ? (melaninParam.split(',').map(Number) as [number, number])
+  : undefined;
+const strandHairRigs = new Map<string, ChestnutHairRig>();
+let activeHairRig: ChestnutHairRig | null = null;
+const hairWindVec: [number, number, number] = [Number(url.searchParams.get('wind') ?? 0), 0, 0];
+const hairYawOverride = url.searchParams.has('yaw') ? Number(url.searchParams.get('yaw')) : null;
+const hairDistOverride = url.searchParams.has('dist') ? Number(url.searchParams.get('dist')) : null;
+const hairCyOverride = url.searchParams.has('cy') ? Number(url.searchParams.get('cy')) : null;
+const hairHeadTurn = Number(url.searchParams.get('headTurn') ?? 0);
 picker.value = url.searchParams.get('person') ?? '';
 if (picker.selectedIndex < 0) picker.selectedIndex = 0;
 const id = picker.value as Adult | '';
@@ -81,6 +99,7 @@ function create(phone: boolean, street = false, outfit: OutfitPreset = 'default'
     cropped ? crop(phone, people[id].hair, id === 'sienna') : hair(phone, street, adult?.hair,
       id === 'petrol' ? 'silver' : id === 'cornflower' ? 'curl' : 'bob'),
     roots(phone, adult?.brows, !cropped),
+    ...(id ? [] : [(() => { const b = roots(phone, adult?.brows, false); b.mesh.name = 'Brows'; b.mesh.visible = false; return b; })()]),
   ];
   if (id) for (const part of pieces) fitPiece(part, id, street);
   if (handle) {
@@ -104,8 +123,14 @@ const motion = document.querySelector<HTMLSelectElement>('#motion')!;
 // Preserve the framing so the same pose can be compared across people.
 const selectors = [tier, view, rig, motion];
 for (const s of selectors) {
-  const i = Number(url.searchParams.get(s.id));
+  const raw = url.searchParams.get(s.id);
+  if (raw === null) continue;
+  const i = Number(raw);
   if (Number.isInteger(i) && i >= 0 && i < s.length) s.selectedIndex = i;
+  else {
+    const byVal = [...s.options].findIndex((o) => o.value.toLowerCase() === raw.toLowerCase());
+    if (byVal >= 0) s.selectedIndex = byVal;
+  }
 }
 picker.onchange = () => {
   url.searchParams.set('person', picker.value);
@@ -164,12 +189,49 @@ function render(
       current = pieces;
       for (const p of current) scene.add(p.mesh);
     }
-    const pose = { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra };
+    const pose = { turn: hairHeadTurn, blink: 0, look: 0, smile: Number(smiling), ...extra };
     const bare = inspection?.bare ?? bareButton.getAttribute('aria-pressed') === 'true';
+    const useNewHair = !id && (hairModeSel?.value === 'new' || url.searchParams.get('hair') === 'new');
+    const hairTier = tier.value === 'Ultra' ? 'ultra' : phone ? 'phone' : 'high';
+    const presetId = (presetSel?.value || url.searchParams.get('preset') || 'loose') as HairPresetId;
+    const radius = inspection?.distance ?? hairDistOverride ?? (view.value === 'Waist' ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3);
+    let fade = 1.0;
+    if (useNewHair && !bare) {
+      const key = `${presetId}:${hairTier}`;
+      if (!strandHairRigs.has(key)) strandHairRigs.set(key, createChestnutStrandHair(presetId, hairTier, melaninOverride));
+      const nextRig = strandHairRigs.get(key)!;
+      if (activeHairRig && activeHairRig !== nextRig) activeHairRig.group.removeFromParent();
+      activeHairRig = nextRig;
+      scene.add(activeHairRig.group);
+      fade = activeHairRig.mesh.setLodDistance(radius, 3.5, 5.5);
+      activeHairRig.setViewport(camera.fov, reqSize);
+      activeHairRig.step(1 / 60, pose.turn, [hairWindVec[0] || wind * 6, 0, hairWindVec[2]], 0, time);
+      const skinH = closeSkin.get(phone);
+      if (skinH && activeHairRig.shadowPass && !(skinH.material.userData as { hairShadowAttached?: boolean }).hairShadowAttached) {
+        const prevColorNode = skinH.material.colorNode;
+        if (prevColorNode) {
+          skinH.material.colorNode = (prevColorNode as never as { mul: (x: unknown) => typeof prevColorNode }).mul(buildHairShadowSkinMultiplier(activeHairRig.shadowPass));
+          skinH.material.needsUpdate = true;
+        }
+        (skinH.material.userData as { hairShadowAttached?: boolean }).hairShadowAttached = true;
+      }
+    } else if (activeHairRig) {
+      activeHairRig.group.removeFromParent();
+      activeHairRig = null;
+    }
     for (const p of current) {
-      p.mesh.visible = !bare || !['Crop', 'Chestnut waves', 'Lashes and smile', 'Roots'].includes(p.mesh.name);
+      if (p.mesh.name === 'Chestnut waves' && useNewHair) {
+        p.mesh.visible = !bare && fade < 0.85;
+      } else if (p.mesh.name === 'Roots' && useNewHair) {
+        // Real strand hair replaces the painted hairline/ear-seam patch; keep `Brows` visible!
+        p.mesh.visible = false;
+      } else if (p.mesh.name === 'Brows') {
+        p.mesh.visible = useNewHair && !bare;
+      } else {
+        p.mesh.visible = !bare || !['Crop', 'Chestnut waves', 'Lashes and smile', 'Roots'].includes(p.mesh.name);
+      }
       p.pose(pose);
-      if (p.mesh.name === 'Chestnut waves') {
+      if (p.mesh.name === 'Chestnut waves' && !useNewHair) {
         const geo = p.mesh.geometry;
         let basePos = hairRests.get(geo);
         if (!basePos) {
@@ -195,11 +257,14 @@ function render(
       }
     }
     const waist = view.value === 'Waist';
-    const a = inspection?.azimuth ?? [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
-    const radius = inspection?.distance ?? (waist ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3);
-    const cy = inspection?.distance === 0.5 ? 0.047 : waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014;
+    const a = inspection?.azimuth ?? hairYawOverride ?? [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
+    const cy = hairCyOverride ?? (inspection?.distance === 0.5 ? 0.047 : waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014);
     camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
     camera.lookAt(0, cy, 0.015);
+    if (activeHairRig && activeHairRig.shadowPass) {
+      const headMeshes = current.filter((p) => p.mesh.name === 'Face' || p.mesh.name === 'Neck').map((p) => p.mesh);
+      activeHairRig.updateShadow(renderer, scene, camera, light.position.clone().normalize(), headMeshes);
+    }
   }
   renderer.info.reset();
   renderer.render(scene, camera);
@@ -224,6 +289,8 @@ function tick(ms: number) {
   frame = requestAnimationFrame(tick);
 }
 motion.onchange = rig.onchange = view.onchange = tier.onchange = outfitPicker.onchange = windSlider.oninput = () => render();
+if (hairModeSel) hairModeSel.onchange = () => render();
+if (presetSel) presetSel.onchange = () => render();
 smileButton.onclick = () => {
   smiling = !smiling;
   smileButton.setAttribute('aria-pressed', String(smiling));
@@ -266,4 +333,68 @@ Object.assign(window, {
   },
   setOutfit: (o: OutfitPreset) => { outfitPicker.value = o; return render(); },
   setWind: (w: number, t = lastTime) => { windSlider.value = String(Math.round(w * 100)); return render({}, t); },
+  hairState: () => activeHairRig ? {
+    strands: activeHairRig.mesh.strandCount,
+    flyaways: activeHairRig.mesh.flyawayCount,
+    tris: activeHairRig.mesh.triangleCount,
+    texBytes: activeHairRig.mesh.textureBytes,
+    geoBytes: activeHairRig.mesh.geometryBytes,
+    sleeping: activeHairRig.sim.sleeping,
+    substeps: activeHairRig.sim.substepsLastCall,
+    stretch: activeHairRig.sim.maxSegmentStretch(),
+  } : null,
+  hairStep: (_dt: number, yaw: number, windX: number, windZ: number, timeSec: number) => {
+    hairWindVec[0] = windX; hairWindVec[2] = windZ;
+    return render({ turn: yaw }, timeSec);
+  },
+  hairBench: async (frames = 24, windX = 0, shadow = true) => {
+    hairWindVec[0] = windX;
+    const dev = (renderer.backend as { device?: { queue?: { onSubmittedWorkDone?: () => Promise<void> } } }).device;
+    const syncGpu = async () => { if (dev?.queue?.onSubmittedWorkDone) await dev.queue.onSubmittedWorkDone(); };
+    const headMeshes = current.filter((p) => p.mesh.name === 'Face' || p.mesh.name === 'Neck').map((p) => p.mesh);
+    // Warmup shaders + pipelines cleanly.
+    for (let i = 0; i < 4; i++) {
+      if (shadow && activeHairRig?.shadowPass) {
+        activeHairRig.updateShadow(renderer, scene, camera, light.position.clone().normalize(), headMeshes);
+      }
+      renderer.render(scene, camera);
+    }
+    await syncGpu();
+    // Batch GPU submissions across `frames` frames per single fence to eliminate Chromium IPC latency!
+    if (activeHairRig) activeHairRig.group.visible = false;
+    const b0 = performance.now();
+    for (let i = 0; i < frames; i++) renderer.render(scene, camera);
+    await syncGpu();
+    const bMed = (performance.now() - b0) / frames;
+
+    if (activeHairRig) activeHairRig.group.visible = true;
+    const cpuTimes: number[] = [];
+    for (let i = 0; i < frames; i++) {
+      const t0 = performance.now();
+      activeHairRig?.step(1 / 60, hairHeadTurn, hairWindVec, 0, i / 60);
+      cpuTimes.push(performance.now() - t0);
+    }
+    const g0 = performance.now();
+    for (let i = 0; i < frames; i++) {
+      if (shadow && activeHairRig?.shadowPass) {
+        activeHairRig.updateShadow(renderer, scene, camera, light.position.clone().normalize(), headMeshes);
+      }
+      renderer.render(scene, camera);
+    }
+    await syncGpu();
+    const gMed = (performance.now() - g0) / frames;
+
+    cpuTimes.sort((a, b) => a - b);
+    return {
+      cpuMedMs: +cpuTimes[cpuTimes.length >> 1].toFixed(3),
+      baseGpuMedMs: +bMed.toFixed(3),
+      totalGpuMedMs: +gMed.toFixed(3),
+      hairGpuMs: +(gMed - bMed).toFixed(3),
+      sleeping: activeHairRig?.sim.sleeping ?? false,
+      tris: activeHairRig?.mesh.triangleCount ?? 0,
+      strands: activeHairRig?.mesh.strandCount ?? 0,
+      texBytes: activeHairRig?.mesh.textureBytes ?? 0,
+      geoBytes: activeHairRig?.mesh.geometryBytes ?? 0,
+    };
+  },
 });
