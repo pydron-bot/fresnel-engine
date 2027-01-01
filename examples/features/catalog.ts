@@ -144,6 +144,33 @@ vol?.trigger(x, y, z, { scale: 1 });`,
     keywords: ['fire', 'volume', 'fluid', 'smoke', 'explosion', 'webgpu', 'experimental', 'fire-pro'],
   },
   {
+    slug: 'burning',
+    title: 'Burning sheet (experimental)',
+    summary: 'Scale-free heat, roasted brown scorch, matte black char, broken ember threads, curling scraps, fire-flipbook edge flames, and weak firelight on WebGPU & WebGL 2.',
+    area: 'VFX',
+    layer: 'core',
+    icon: '🔥',
+    tint: 'linear-gradient(135deg,#c2410c,#18181b)',
+    about: [
+      '<code>BurningSheet</code> simulates heat, fuel, solid char, scorch, yellow-to-brown staining, distance-to-hole cracking, and coarse upward plume heating off the main thread in a Web Worker.',
+      'Physical dimensions are completely free (letter 0.28 m, poster 0.91 m, flag 2.0 m) across paper, cloth, and dry leaf presets.',
+      'Places the engine’s 8×8 premultiplied fire flipbooks (<code>sfxlab/burning-128|256.webp</code>) along active burning blocks with weak local firelight so unburnt top paper stays paper-coloured.',
+    ],
+    cost: [
+      ['Grid', '76×96 phone / 128×166 high (worker core, transferable buffers)'],
+      ['Target tier', 'Phone & desktop WebGPU / WebGL 2 (0 downloads in unrelated games)'],
+      ['Attribution', 'Algorithmic inspiration: nk412/burn (MIT, ASSETS_CREDITS.md)'],
+    ],
+    snippet: `const { BurningSheet } = await import('../../../src/experimental/burning');
+const sheet = new BurningSheet({ preset: 'paper', size: 'letter', texture });
+sheet.ignite(0.5, 0.08);
+sheet.update(dt);`,
+    docs: [
+      { label: 'Burning sheet report', href: GH + 'docs/roadmap/burning.md' },
+    ],
+    keywords: ['burning', 'paper', 'cloth', 'leaf', 'fire', 'char', 'curl', 'smoke', 'webgpu', 'webgl'],
+  },
+  {
     slug: 'colour-grade',
     title: 'Colour grade & neon',
     summary: 'A custom AgX tone curve with a seven-control grade, threshold bloom and neon that reflects on wet roads. Split-screen against the stock look.',
@@ -533,15 +560,15 @@ ash.dispose();`,
     slug: 'dense-scenery',
     unlisted: true,
     title: 'Dense scenery & GPU meshlets',
-    summary: 'Millions of triangles driven on the GPU by three.js r188 MeshletDrawingPipeline: 64-triangle cluster LOD, DAG mode, HZB occlusion culling, and cluster-color view.',
+    summary: 'Three CC0 Poly Haven photogrammetry rock/cliff scans (5.11M tris) driven by three.js r188 MeshletDrawingPipeline vs fair normal-mapped reduced twins.',
     area: 'Weather & World',
     layer: 'experimental',
     icon: '🪨',
     tint: 'linear-gradient(135deg,#4f4b44,#2d4866)',
     about: [
       'Uses <code>three.js r188</code> native <code>MeshletDrawingPipeline</code> (64-triangle meshlets, hierarchical DAG option, and HZB occlusion culling) on WebGPU desktops.',
-      'Compare <b>Meshlets + HZB</b>, <b>Meshlets (DAG)</b>, <b>Cluster colors</b>, and <b>Regular baseline</b> across <b>Cliffs &amp; Statues (8.2M tris)</b>, <b>Forest Trunks (6.4M tris)</b>, and <b>Boulder Field (6.6M tris)</b>.',
-      'On WebGL 2 or phones, automatically falls back to reduced-detail regular drawing so the page stays smooth and responsive.',
+      'Instanced across a winding canyon from three CC0 Poly Haven 1k scans (<code>10.71 MB</code>, loaded only on this page): <code>namaqualand_cliff_01</code>, <code>namaqualand_boulders_01</code>, and <code>rock_face_01</code>.',
+      'Fair <b>Regular baseline</b> renders the exact same three scans simplified via <code>meshopt_simplifier.simplifyWithAttributes</code> (<code>~403k</code> tris) with their baked albedo, OpenGL normal, and ARM maps.',
     ],
     cost: [
       ['Desktop (WebGPU)', 'GPU-driven cluster culling + LOD (`pipeline.info.triangles`, `lodThreshold`)'],
@@ -1883,6 +1910,56 @@ rt.updateDynamic(dynamicCarTris); // every frame, pre-allocated GPU buffers
 rt.dispatch(renderer, gPosTex, gNormTex, sceneColTex, depthTex, camera, 'ssr+rt', t, w, h);`,
     docs: [{ label: 'Job 274 — Ray tracing verdict & timings', href: GH + 'docs/roadmap/rt-page.md' }],
     keywords: ['ray tracing', 'bvh', 'ssr', 'reflections', 'soft shadow', 'webgpu', 'ultra', 'compute'],
+  },
+  {
+    slug: 'decals',
+    title: 'Placed lit decals',
+    summary: 'Persistent surface-wrapping oil stains, grime drips, curb paint, posters and tags clipped to corners and curbs, lit like the wall.',
+    area: 'VFX',
+    layer: 'experimental',
+    icon: '🏷️',
+    tint: 'linear-gradient(135deg,#3b4552,#a86f38)',
+    about: [
+      'Clips each decal once against target static meshes via a 6-plane OBB Sutherland–Hodgman clipper and merges all stamps sharing an atlas into a single lit PBR draw call.',
+      'Lives beside the ephemeral <code>DecalSystem</code> (<code>src/vfx/decals.ts</code>): receives sun, lamps, shadows, fog and wetness, skips moving cars unless tagged, and supports plain v1 JSON shared with Studio.',
+    ],
+    cost: [
+      ['Draws', '1 per atlas (200 placed decals in a single draw)'],
+      ['Budget', 'Mesh-cut static geometry, 0 depth copies, WebGPU and WebGL 2'],
+    ],
+    snippet: `import { placedDecals } from 'fresnel-engine/experimental';
+const set = new placedDecals.PlacedDecalSet(atlas, { albedo, normal, roughness });
+set.loadJSON(jsonDoc, [streetGroup]);
+scene.add(set.mesh);`,
+    docs: [{ label: 'JSON schema & design', href: GH + 'docs/roadmap/decals.md' }],
+    keywords: ['decals', 'graffiti', 'oil', 'stains', 'posters', 'curb', 'pbr', 'clip', 'studio'],
+  },
+  {
+    slug: 'game-feel',
+    title: 'Game feel: nine quiet tricks',
+    summary: 'A sunlit wooden courtyard you can walk, jump and swing through, toggling each classic trick on and off to feel the difference.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🎯',
+    tint: 'linear-gradient(135deg,#2a484f,#b37a3a)',
+    about: [
+      'A 3–5 minute playable course exercising every helper in <code>src/experimental/gameFeel</code>: silent first lessons, coyote time (0.10 s) and jump buffer (0.12 s), frame-rate-independent hit pause, camera trauma shake, announced guard attacks, backpack LED gauges (with a plain-numbers option), fair-chance chest odds beside plain 25% rolls, leading floor lines and lanterns, and a 20 s lost-player glow.',
+      'Press <b>T</b> for 0.25× slow motion around the gap and dummy. Reduced motion turns hit pause and camera shake off automatically.',
+    ],
+    cost: [
+      ['Logic', 'Zero downloads, zero allocations per step'],
+      ['Sound', 'Procedural wood/metal modal hits (MaterialSoundEngine, zero voices)'],
+      ['Controls', 'Keyboard, touch thumbstick & buttons, and gamepad'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { gameFeel } from 'fresnel-engine/experimental';
+const jump = new gameFeel.JumpHelp({ coyote: 0.1, buffer: 0.12 });
+const pause = new gameFeel.HitPause({ shortest: 0.03, longest: 0.08 });
+const guard = new gameFeel.Telegraph({ warning: 0.5, strike: 0.12, recover: 0.5 });
+const chest = new gameFeel.FairChance(0.25, { atMost: 6 });
+if (jump.update(dt, grounded, jumpPressed)) vel.y = 7.4;`,
+    docs: [{ label: 'Game feel plan', href: GH + 'docs/roadmap/game-feel.md' }],
+    keywords: ['game feel', 'coyote', 'buffer', 'hitstop', 'telegraph', 'pity', 'fair chance', 'diegetic', 'accessibility'],
   },
 ];
 

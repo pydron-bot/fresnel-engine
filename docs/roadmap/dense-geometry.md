@@ -91,3 +91,39 @@ Every private Three.js field Fresnel currently touches (from `docs/roadmap/produ
 3. **Decide foliage clustering separately** (per `threejs-nanites` findings in `production-plan.md`): card-halving + widening for mid-range leaves, keeping impostor cards for distance.
 4. **Offline cluster pre-bake** in `scripts/asset-pipeline.ts` (`npm run asset:pack`) *only* if step 2 passes the ≥ 20% GPU-time bar with zero visual defects.
 5. **Do NOT use `chromium-experimental-multi-draw-indirect`** in shipped builds — wait for standardized WebGPU or Three.js's built-in fallback.
+
+---
+
+## 5. Job 323 — Real CC0 Poly Haven Scans & Fair Normal-Mapped Comparison (`feat/dense-r188`)
+
+Replaced the procedural folded-strata canyon rocks with **three real CC0 1.0 Poly Haven photogrammetry scans** (`examples/public/assets/dense-scenery/`, **`10.71 MB` total on disk / `10.88 MB` HTTP**, loaded **only** on `examples/features/dense-scenery/`, credited in `ASSETS_CREDITS.md`):
+- `namaqualand_cliff_01` (`176,938` source tris) — Jenelle van Heerden & Rico Cilliers
+- `namaqualand_boulders_01` (`76,590` source tris) — Greg Zaal & Jenelle van Heerden
+- `rock_face_01` (`20,174` source tris) — Dario Barresi
+
+**Fair comparison setup (`examples/features/dense-scenery/scans.ts`):**
+- **Meshlets + HZB / DAG (`5.11M` full source scan tris):** instanced across the winding gorge with `DoubleSide` (photogrammetry open backs) and a clean world-XZ sandy desert ground shader matched to Namaqualand's palette (zero stretched atlas seams).
+- **Regular baseline (`403k` tris):** the **exact same three scans** simplified via `three/examples/jsm/libs/meshopt_simplifier.module.js` (`simplifyWithAttributes`, preserving UV seams & normals) **WITH their exact baked `1k` albedo, OpenGL `+Y` normal, and ARM roughness/AO maps**.
+
+### Quadro P1000 Measurements (Chrome 153, Linux Vulkan — `0` errors across all 10 runs)
+
+| Mode / View | Full source | Drawn tris | Clusters | Build ms | Frame med / p95 | Errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Regular` (reduced + normal map) · Ground | `5.11M` | `920,905` (incl. terrain+shadow) | — | `96.9` | `16.7 / 16.8 ms` | `0` |
+| **`Meshlets + HZB` · Ground** | `5.11M` | **`406,848` (`-92.0%`)** | `6,357` | `96.7` | **`16.6 / 16.8 ms`** | `0` |
+| `Regular` (reduced + normal map) · Close-up | `5.11M` | `920,905` | — | `96.1` | `16.7 / 16.8 ms` | `0` |
+| **`Meshlets + HZB` · Close-up** | `5.11M` | **`178,240` (`-96.5%`)** | `2,785` | `96.0` | **`16.7 / 16.8 ms`** | `0` |
+| `Regular` (reduced + normal map) · Overhead | `5.11M` | `920,905` | — | `98.3` | `16.7 / 16.8 ms` | `0` |
+| **`Meshlets + HZB` · Overhead** | `5.11M` | **`455,936` (`-91.1%`)** | `7,124` | `98.3` | **`16.7 / 16.8 ms`** | `0` |
+| `Meshlets (DAG)` · Ground | `5.11M` | **`332,736` (`-93.5%`)** | `5,199` | `97.6` | `16.7 / 16.8 ms` | `0` |
+| Phone WebGPU (reduced scans) · Ground | `258k` | `503,977` | — | `24.7` | `16.7 / 16.8 ms` | `0` |
+| High WebGL 2 (reduced scans) · Ground | `5.11M` | `920,905` | — | `97.4` | `16.7 / 16.8 ms` | `0` |
+
+### Proof Sheets (visually inspected)
+- [`j323_scans_regular_above_meshlets.jpg`](../proof/j323/j323_scans_regular_above_meshlets.jpg) (`127 KB`, `0` errors) — Regular reduced + baked normal map (top) vs Full-density Meshlets + HZB (bottom), across Ground, Close-up, and Overhead.
+- [`j323_scans_overview.jpg`](../proof/j323/j323_scans_overview.jpg) (`87 KB`, `0` errors) — Cluster colors, DAG, Phone WebGPU, and High WebGL 2 parity.
+
+### Honest Result
+- **With baked normal maps on the reduced twins, the visual difference between `403k` reduced scans and `5.11M` full-density scans is genuinely small** at ground, overhead, and even most close-up angles (minor silhouette crispness gains appear along close-up edges and overhangs).
+- **The practical win of `MeshletDrawingPipeline` here is workflow & triangle efficiency:** zero offline LOD authoring while drawing **`178k–456k` tris (`-91% to -96.5%`)** vs `921k` regular+terrain+shadows, holding a flat `60 fps` (`16.7 ms`) on the P1000.
+- *(Note: `Phone · WebGPU` shows one open-back edge where a photogrammetry cliff shell meets the curved canyon floor. `dense-scenery` does not carry `unlisted: true` on this branch; drop `unlisted: true` in `wip/release-118` once merged.)*

@@ -1531,6 +1531,7 @@ export class GamePipeline {
         const shown = (opts.pace && this.waiting) || batches === 1 ? this.forcePrewarmState(!!opts.includeHidden) : null;
         const { matrixWorldAutoUpdate } = this.scene;
         const promises: Promise<unknown>[] = [];
+        const pending = new Set<Promise<unknown>>();
         let counted = 0;
         let finished = 0;
         try {
@@ -1554,16 +1555,39 @@ export class GamePipeline {
                 restore?.();
               }
               buildMs += performanceNow() - tb;
-              for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
+              for (; counted < promises.length; counted++) {
+                const tracked = Promise.resolve(promises[counted]).then(
+                  () => { finished++; pending.delete(tracked); },
+                  () => { finished++; pending.delete(tracked); },
+                );
+                pending.add(tracked);
+              }
               // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
               await yieldNow(`shaders: ${this.longestBuild}`);
               recorded += this.recorded.done;
               // (One batch: how far it is comes from its slices, or a loading bar would stand still until the end.)
               if ((opts.pace || batches === 1) && !done) opts.onProgress?.(recorded, recorded + this.recorded.left, 'build');
               // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
-              while ((opts.pace || this.lag) && !this.alone && counted - finished > PACED_COMPILES && !this.disposed) {
+              // On a cold loading screen (`!opts.pace`), wake immediately on `Promise.race` instead of polling a 4 ms timer clamp.
+              while ((opts.pace || this.lag) && !this.alone && pending.size > PACED_COMPILES && !this.disposed) {
                 this.links.check(1);
-                await yieldNow('shaders: checking on them');
+                if (opts.pace) {
+                  await yieldNow('shaders: checking on them');
+                } else {
+                  let timedOut = false;
+                  let timer: ReturnType<typeof setTimeout> | undefined;
+                  await Promise.race([
+                    ...pending,
+                    new Promise<void>((r) => {
+                      timer = setTimeout(() => {
+                        timedOut = true;
+                        r();
+                      }, 1000);
+                    }),
+                  ]);
+                  clearTimeout(timer);
+                  if (timedOut) break;
+                }
               }
             }
             opts.onProgress?.(b + 1, batches, 'build');

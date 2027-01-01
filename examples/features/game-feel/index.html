@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../loader.css" />
+    <link rel="stylesheet" href="./style.css" />
+    <title>Game feel · Fresnel</title>
+  </head>
+  <body>
+    <div id="gf-top">
+      <div id="gf-badge" aria-live="polite">
+        <span id="gf-event">Walk toward the gap</span>
+        <span id="gf-window"></span>
+      </div>
+      <div id="gf-numbers" hidden>HP <b id="gf-hp">5/5</b> · ST <b id="gf-st">5/5</b> · Tokens <b id="gf-tok">0</b></div>
+    </div>
+
+    <div id="gf-lesson" hidden aria-live="polite"></div>
+
+    <section id="gf-chance" aria-label="Chest chance history">
+      <div class="gf-ch-head">
+        <strong>Chest odds (25%)</strong>
+        <button id="gf-roll10" type="button">Roll ×10</button>
+      </div>
+      <div class="gf-strip-row">
+        <span class="gf-strip-lbl">Fair</span>
+        <div id="gf-strip-fair" class="gf-strip"></div>
+        <span id="gf-stat-fair" class="gf-strip-stat">0/0</span>
+      </div>
+      <div class="gf-strip-row">
+        <span class="gf-strip-lbl">Plain</span>
+        <div id="gf-strip-plain" class="gf-strip"></div>
+        <span id="gf-stat-plain" class="gf-strip-stat">0/0</span>
+      </div>
+    </section>
+
+    <div id="gf-quick">
+      <button id="gf-slow" type="button" aria-pressed="false" title="Slow motion (T)">Slow-Mo <kbd>T</kbd></button>
+      <button id="gf-lost20" type="button" title="Advance idle timer by 20 seconds">+20 s idle</button>
+      <button id="gf-mute" type="button" aria-pressed="false" title="Mute sounds (M)">Sound</button>
+      <button id="gf-reset" type="button" title="Return to start">Reset</button>
+    </div>
+
+    <div id="gf-touch" aria-label="Touch controls">
+      <div id="gf-stick-zone"><div id="gf-stick-base"><div id="gf-stick-knob"></div></div></div>
+      <div id="gf-actions">
+        <button id="gf-btn-open" type="button">Chest</button>
+        <button id="gf-btn-swing" type="button">Stick</button>
+        <button id="gf-btn-jump" type="button">Jump</button>
+      </div>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

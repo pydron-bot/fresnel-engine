@@ -1135,7 +1135,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     return out;
   };
 
-  const cityStreet = (w: N, u: N, v: N, hw: N, lanes: N, oneWay: N, px: N, pDampKerb: N, pWetGutter: N, baseC?: N, midIn?: N, fineFadeIn?: N): N => {
+  const cityStreet = (w: N, u: N, v: N, hw: N, lanes: N, oneWay: N, px: N, pDampKerb: N, pWetGutter: N, baseC?: N, midIn?: N, fineFadeIn?: N, nMacroIn?: N, nMidIn?: N): N => {
     const av = max(fwidth(v), 0.01).toVar();
     const coords = (nat ? nat.cityStreetCoords : cityStreetCoordsFn)(v, aMarks, aStops).toVar();
     const a = coords.x;
@@ -1169,8 +1169,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
       c = asphalt(w, a, b, true, incoming, laneB, px, seg).toVar();
     }
     c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(abs(b)), lane: abs(b).sub(laneB), seed: seg, pixel: px }));
-    const nMacroR = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
-    const nMidR = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+    const nMacroR = nMacroIn ?? ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
+    const nMidR = nMidIn ?? ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
     const det = rd.asphaltDetail(c, w, nMacroR, nMidR, px, snowFree);
     c.assign(det.rgb);
     if (wantCityStreet) {
@@ -1557,16 +1557,16 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
       const fine = ubHash(floor(w.mul(9))).sub(0.5);
       const fineFade = float(1).sub(smoothstep(0.03, 0.09, wpx)).toVar();
       const baseC = srgb(0.3, 0.31, 0.33).mul(float(0.9).add(big.mul(0.16)).add(mid.mul(0.08)).add(fine.mul(0.09).mul(fineFade))).toVar();
+      const nMacroR = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7))).toVar();
+      const nMidR = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2))).toVar();
       If(kind.lessThan(0.5), () => {
         const hw = aRoad.x.toVar();
         const lanes = aRoad.z.toVar();
         const flags = floor(aRoad.w.add(0.5)).toVar();
         const oneWay = mod(floor(flags.mul(0.5)), 2).toVar();
-        out.assign(cityStreet(w, u, v, hw, lanes, oneWay, wpx, pDampKerb, pWetGutter, baseC, mid, fineFade));
+        out.assign(cityStreet(w, u, v, hw, lanes, oneWay, wpx, pDampKerb, pWetGutter, baseC, mid, fineFade, nMacroR, nMidR));
       }).Else(() => {
-        const nMacroJ = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
-        const nMidJ = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
-        const detJ = rd.asphaltDetail(baseC, w, nMacroJ, nMidJ, wpx, float(0.75));
+        const detJ = rd.asphaltDetail(baseC, w, nMacroR, nMidR, wpx, float(0.75));
         out.assign(detJ.rgb);
         pSheen.assign(max(pSheen, detJ.a.mul(night).mul(0.28)));
         pDampKerb.assign(4);
