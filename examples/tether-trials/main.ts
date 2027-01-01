@@ -185,6 +185,7 @@ async function boot() {
         return us;
       },
       trialRead: () => ({
+        backend: renderer.gl.backend.constructor.name,
         time,
         calls,
         triangles,

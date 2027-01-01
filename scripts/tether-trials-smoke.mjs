@@ -37,6 +37,8 @@ try {
       if (r.status() >= 400) console.log(r.status(), r.url().slice(-120));
     });
     page.setDefaultTimeout(120000);
+    if (process.argv.includes('--webgl'))
+      await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
     await page.goto(server.resolvedUrls.local[0] + 'tether-trials/index.html?tier=' + tier);
     await page.waitForFunction(
       () =>
@@ -56,6 +58,7 @@ try {
     }
     const initial = await shot('shield');
     assert.ok(initial.enabled);
+    assert.match(initial.backend, process.argv.includes('--webgl') ? /WebGL/ : /WebGPU/);
     if (process.argv.includes('--probe')) break;
     const set = async (id, value) =>
       page.evaluate(
