@@ -1,5 +1,13 @@
 # Studio work log
 
+## 413 overhead · feat/lathe-drawings-5 @ 3acdbd6fb
+
+Redrew all six top.png views. 312390eda crane operator in A3, overalls and shorts (width to depth 6.19, 5.71, 5.96), 3acdbd6fb fisherman, courier and police officer (5.38, 6.23, 5.45). All six pass above() from drawings.py @ 43d9e6c7.
+
+## 416 · feat/studio-dress @ e585b58a0
+
+Nine points, import, fit, poses, removal. Eight focused tests and examples typecheck passed. Emulated touch WebGPU smoke with dock worker and signal cylinders passes drop, fit, undo/redo, reuse on hand, reload, Play and single-file offline. Proofs and docs in progress.
+
 ## 413 A3 · feat/lathe-drawings-5 @ 8d64f6fe1
 
 [crane-operator-skin](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator-skin/source) ready. drawings.py body and head 0 wrong, inspected by eye. Updated the body, normal, overhead and tint masks. Bounds within 1 px of 413 A. At 128 the masks overlap by 1,024 pixels along edges. Give cover priority and exclude the magenta eye openings. Dice against approximate colour selections 96.8% skin and 93% cover. Whole-folder drawings.py interprets masks as geometry (4 and 9 errors), check body and head by filename. Police officer and cat already pushed before this note.
