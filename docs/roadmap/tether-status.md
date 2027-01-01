@@ -2,7 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 412 #4 `police-officer` Pushed (`feat/lathe-people-1`) · Starting `harbor-cat`
+## 2027-01-01 — Job 412 #5 `harbor-cat` Pushed (Honest Defect: Right Front Paw Tapered) · Starting Job 405 (`feat/tether-engine-3`)
+
+- **`harbor-cat` pushed (`feat/lathe-people-1`, `docs/proof/j412/harbor-cat/`, `2.83 MB`, `28,800 → 6,096 → 2` tris, `12` anims, `87.79%`, `RESULT: good`, `errs=0` on Quadro P1000):**
+  - Used `"animal": "fox"`, degree-scale slit emerald-green cat eyes (`iris_size: 30.0`, `pupil_size: 9.0`, `slit: true`), `materials.json` (`100% fur`), and straight-down `top.png` + `above.py` (`3%` unfilled). Tabby stripes, dorsal fur from `50°` above, notched ear, and emerald slit-eye close-up look great.
+  - **Honest defect seen:** her **right front paw (viewer's left) tapered away to a thin peg** in carving (`Front`, `Slanted 3/4`, `Walk · Side`), while the other 3 legs/paws are intact; also `stand` logged `no ear found` on both ears, and `render_j412.mjs` human camera framing cropped tail/muzzle on pure side shots. Marked **needs recarve** (with `thicken`/pose adjustment or reviewer guidance) rather than final.
+- **Batch 1 Port Sterling summary on `feat/lathe-people-1`:** `crane-operator` (`2.34 MB`, `42` anims), `fisherman` (`2.44 MB`, `42` anims), `police-officer` (`2.30 MB`, `42` anims), `harbor-cat` (`2.83 MB`, `12` anims, right front paw defect). Waiting on non-blue jacket/green-screen redraw for **`courier`**, explicit `"413 A3"` handoff for **Job 415**, and 10-line plan sign-off for **Job 417** (`hair.py`).
+- **Starting now — Job 405 (`feat/tether-engine-3` from `origin/feat/tether-engine-2` @ `d4c7ebe6c`):** fixing all 9 reviewed TETHER engine extras defects + unit tests + P1000 proofs.
+
+---
+
+## (Previous) 2027-01-01 — Job 412 #4 `police-officer` Pushed (`feat/lathe-people-1`) · Starting `harbor-cat`
 
 - **`police-officer` completed & pushed (`feat/lathe-people-1`, `docs/proof/j412/police-officer/`, `2.30 MB`, `30,909 → 6,103 → 2` tris, `42` anims, `89.82%`, `RESULT: good`, `errs=0` on Quadro P1000):**
   - Passed `drawings.py` cleanly (`"The drawings agree."`). Dark navy uniform did NOT key out.
