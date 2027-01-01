@@ -1,5 +1,11 @@
 # Studio work log
 
+## 343 · assembled with graphics · 344 ready to try
+
+- `feat/studio-train-6` now at `42b61d0b4` includes the graphics train `d506aa006`. The studio delta adds no changes under the games. Rebuilt after integration. Types, library, package, Vite examples and the reader passed. All 128 pages, 27,635 bytes compressed search index, largest page 85,015 bytes. Phone, small phone, sideways, desktop, light, dark, menu, search, copy, wrap, print, no JS and offline passed. All 26 checks in the docs, hub and release-defaults tests passed. The previous [release list](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-6/docs/roadmap/studio-train-6.md) still applies.
+- **344** on `feat/hands` from `0d1ee9eb2`. [Study](https://github.com/pydron-bot/fresnel-engine/blob/feat/hands/docs/proof/j344/study.jpg) first at `109769175`, then mesh `6bf8e29ab` and controls `b0585a6d0`. Open `studio-person/index.html?view=11`. Choose Cup, Wheel, Rail, Cuff and hand. Shaped fingers with the same wrist bones, fixed grips fitted to the three handles. No change to game rigs. Twenty specific tests and twenty cast tests passed, as did types, library, package and example builds. The rail test initially found the little finger short of the far side. Fixed by curling it more. The final camera checks include an uncropped count with culling disabled.
+- Final pictures and longer regressions still running. These hosts share CPU and memory. Reporting retries separately and keeping original test limits.
+
 ## 343 · Studio train six available for review · 342 fitting views checked
 
 - `feat/studio-train-6` at `a33e6cd59` starts on `95f85aa94` (119 merge). The GPU train was still absent on GitHub at 03:18 UTC. Both trials, the four lossless replacements, the reader additions and people 5 are together. There is no game directory diff. [One list of what changed and where to try it](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-6/docs/roadmap/studio-train-6.md).
