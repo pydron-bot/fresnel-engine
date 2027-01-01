@@ -77,9 +77,9 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     const side = Math.tanh(t.x * 40);
     t.y += low * (0.041 + 0.06 * front);
     if (curl) {
-      t.x += 0.011 * Math.sin(wave * 1.9) + side * 0.006;
-      t.z += 0.013 * Math.cos(wave * 2.1);
-      t.y += 0.012 * Math.sin(phase + t.z * 71) + 0.009 + low * 0.036;
+      t.x += 0.005 * Math.sin(wave * 1.24) + side * 0.004;
+      t.z += 0.006 * Math.cos(wave * 1.26);
+      t.y += 0.006 * Math.sin(phase + t.z * 43) + 0.01 + low * 0.036;
     } else {
       t.x += 0.004 * Math.sin(wave) + 0.009 * smooth(t.y, 0.032, 0.118);
       t.z += 0.006 * Math.sin(phase + t.y * 30);
@@ -109,7 +109,8 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     // Give the silhouette the longer curves. A wisp only a pixel across
     // still needs the bends, but not as many sides as a wave at the crown.
     const broad = w >= 46;
-    const steps = !phone ? 46 : street ? (broad ? 15 : 12) : broad ? 17 : 13;
+    const curly = style === 'curl';
+    const steps = !phone ? 46 : (street ? (broad ? 15 : 12) : broad ? 17 : 13) - Number(curly);
     const sides = !phone ? 12 : !street ? (broad ? 6 : 4) : w < 20 ? 3 : broad && n > 11 ? 5 : 4;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
@@ -135,7 +136,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.98 * smooth(v, 0.69 + 0.07 * Math.sin(n), 1));
+      const fullness = (curly ? 0.91 + 0.07 * Math.sin(n) : 1) * smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.98 * smooth(v, 0.69 + 0.07 * Math.sin(n), 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
@@ -155,6 +156,21 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
       const color = new T.Color().setScalar(light * Math.max(0.21, shine) * (1 + 0.22 * Math.sin(v * Math.PI)));
       return { p, uv: [u + offset, 1 - v], color };
     });
+    // Split a few fine tips out of the silhouette. Spend the saved tube
+    // rings on short ribbons, tapering back into the main curl at both ends.
+    if (curly && n % 3 === 0) {
+      const from = 0.25 + 0.08 * Math.cos(n);
+      const guide = new T.CatmullRomCurve3([from, 0.48, 0.66, 0.81, 0.98].map(center));
+      locks.grid(1, phone ? 8 : 24, (u, v) => {
+        const p = guide.getPoint(v);
+        const radial = new T.Vector3(p.x, Math.max(0, p.y), p.z).normalize();
+        const width = new T.Vector3().crossVectors(guide.getTangent(v), radial).normalize();
+        const bend = Math.sin(Math.PI * v);
+        p.addScaledVector(radial, bend * (w / 3200 + 0.006 + 0.004 * Math.sin(10 * v + n)));
+        p.addScaledVector(width, bend * (0.008 * Math.cos(v * 8 + n) + (u - 0.5) * 0.004));
+        return { p, uv: [0.47 + u * 0.045, 1 - v], color: new T.Color().setScalar(1.45) };
+      });
+    }
     if (!fly || n <= 11) return;
     // Thin tapered outer strands lift away, cross, then settle again.
     // At street distances individual flyaways flicker. Bundle a few fibres together.
@@ -184,11 +200,33 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     const x = (rx + ripple) * Math.sin(angle);
     const z = 1172 + (rz + ripple) * Math.cos(angle);
     return {
-      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v, z), 0),
+      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v + (style === 'curl' ? 100 * v ** 4 : 0), z), 0),
       color: new T.Color().setScalar(0.34),
       uv: [u * 2, 1 - v * 0.9],
     };
   });
+  if (style === 'curl') {
+    // Carry the underlayer into the nape, then fan soft curls over the
+    // temple and the outer edge of the large waves. One strip per curl.
+    for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const t = k * 0.62;
+      const path = new T.CatmullRomCurve3([
+        xyz(80 * side, 87, 1006 + 133 * k),
+        xyz((163 + 76 * Math.sin(t)) * side, 43 + k * 31, 851 + 182 * k),
+        xyz((177 + 162 * Math.sin(t)) * side, 75 + k * 53, 837 + 160 * k),
+        xyz((138 + 185 * Math.sin(t)) * side, 147 + k * 71, 785 + 178 * k),
+        xyz((108 + 213 * Math.sin(t)) * side, 233 + k * 93, 833 + 153 * k),
+      ]);
+      locks.grid(1, phone ? 7 : 23, (u, v) => {
+        const p = path.getPoint(v);
+        const taper = Math.sin(Math.PI * v);
+        p.y += 0.006 * Math.sin(12 * v + k * side) + (u - 0.5) * 0.014 * taper;
+        p.x += taper * (side * 0.006 + 0.008 * Math.cos(9 * v + side));
+        p.z += taper * (0.007 * Math.sin(11 * v + k) + (u - 0.5) * 0.012);
+        return { p, uv: [0.6 + u * 0.06, 1 - v], color: new T.Color().setScalar(1.18) };
+      });
+    }
+  }
   // Underlayer fans out from the part to the nape, leaving room for the collar.
   for (let i = -5; i <= 5; i++) {
     const a = i * 0.35,
