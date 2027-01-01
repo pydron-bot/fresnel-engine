@@ -64,7 +64,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.25 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.24;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const standardPipeline = renderer.drawingPipeline;
@@ -590,7 +590,7 @@ const rockMat = new THREE.MeshStandardNodeMaterial({ color: 0x9c8f7d, roughness:
 }
 
 await load.step('scene');
-const scanPack: RockScanPack | null = await loadRockScans().catch((err) => {
+const scanPack: RockScanPack | null = await loadRockScans(phone).catch((err) => {
   console.warn('[dense-scenery] Rock scan load failed, using procedural fallback:', err);
   return null;
 });

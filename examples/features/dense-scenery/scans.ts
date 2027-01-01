@@ -1,14 +1,7 @@
-/**
- * Loads the three CC0 Poly Haven photogrammetry rock/cliff scans for `examples/features/dense-scenery/`
- * (10.71 MB total, loaded ONLY on this page; full credits in `ASSETS_CREDITS.md`) and creates their
- * fair game-budget reduced twins WITH the exact same baked normal/albedo/ARM maps via `meshopt_simplifier`.
- */
+// Use the same 1k maps for both levels. Phone never fetches or simplifies the full scans.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-// @ts-expect-error -- three ships meshopt_simplifier.module.js without a .d.ts declaration file
-import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
-
 export interface LoadedRockScan {
   readonly id: string;
   readonly highGeo: THREE.BufferGeometry;
@@ -53,50 +46,10 @@ function normalizeScanGeo(geo: THREE.BufferGeometry, targetMax: number, sinkFrac
   return geo;
 }
 
-/** Build a fair reduced-budget twin keeping UVs and normals intact for the scan's baked normal map. */
-function simplifyKeepingUvs(src: THREE.BufferGeometry, targetTris: number): THREE.BufferGeometry {
-  const posAttr = src.attributes.position as THREE.BufferAttribute;
-  const nrmAttr = src.attributes.normal as THREE.BufferAttribute;
-  const uvAttr = src.attributes.uv as THREE.BufferAttribute | undefined;
-  const rawIdx = src.index ? src.index.array : null;
-  const idx = rawIdx
-    ? (rawIdx instanceof Uint32Array ? rawIdx : Uint32Array.from(rawIdx))
-    : Uint32Array.from({ length: posAttr.count }, (_, i) => i);
-
-  const posF32 = posAttr.array instanceof Float32Array ? posAttr.array : Float32Array.from(posAttr.array);
-  const count = posAttr.count;
-  const attrStride = 5; // nx, ny, nz, u, v
-  const attrs = new Float32Array(count * attrStride);
-  for (let i = 0; i < count; i++) {
-    attrs[i * 5] = nrmAttr.getX(i);
-    attrs[i * 5 + 1] = nrmAttr.getY(i);
-    attrs[i * 5 + 2] = nrmAttr.getZ(i);
-    attrs[i * 5 + 3] = uvAttr ? uvAttr.getX(i) : 0;
-    attrs[i * 5 + 4] = uvAttr ? uvAttr.getY(i) : 0;
-  }
-
-  const targetIndices = Math.max(96, Math.min(idx.length, Math.floor(targetTris) * 3));
-  const [simplified] = MeshoptSimplifier.simplifyWithAttributes(
-    idx,
-    posF32,
-    3,
-    attrs,
-    attrStride,
-    [0.5, 0.5, 0.5, 1.5, 1.5],
-    null,
-    targetIndices,
-    0.25,
-    ['LockBorder'],
-  );
-
-  const out = src.clone();
-  out.setIndex(new THREE.BufferAttribute(simplified.slice(), 1));
-  out.computeBoundingBox();
-  out.computeBoundingSphere();
-  return out;
-}
-
-function makeNodeMatFromGltf(src: THREE.MeshStandardMaterial, name: string): {
+function makeNodeMatFromGltf(
+  src: THREE.MeshStandardMaterial,
+  name: string,
+): {
   material: THREE.MeshStandardNodeMaterial;
   maps: { map: THREE.Texture | null; normalMap: THREE.Texture | null; armMap: THREE.Texture | null };
 } {
@@ -133,40 +86,54 @@ async function loadOne(
   loader: GLTFLoader,
   id: string,
   targetSizeM: number,
-  targetLowTris: number,
   sinkFrac: number,
+  phone: boolean,
 ): Promise<LoadedRockScan> {
-  const gltf = await loader.loadAsync(`../../assets/dense-scenery/${id}/${id}_1k.gltf`);
-  gltf.scene.updateMatrixWorld(true);
-  const geos: THREE.BufferGeometry[] = [];
-  let srcMat: THREE.MeshStandardMaterial | null = null;
-  gltf.scene.traverse((obj) => {
-    const m = obj as THREE.Mesh;
-    if (!m.isMesh || !m.geometry) return;
-    if (!srcMat && m.material instanceof THREE.MeshStandardMaterial) srcMat = m.material;
-    const g = m.geometry.clone();
-    g.applyMatrix4(m.matrixWorld);
-    // Keep strictly POSITION, NORMAL, UV (and strip unused attributes so merging & meshlet build succeed cleanly).
-    for (const k of Object.keys(g.attributes)) {
-      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
-    }
-    if (!g.attributes.normal) g.computeVertexNormals();
-    if (!g.index) {
-      const idx = Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-    }
-    geos.push(g);
-  });
-  const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
-  if (!merged) throw new Error(`Failed to merge scan geometry for ${id}`);
-  if (geos.length > 1) for (const g of geos) g.dispose();
-  if (merged.attributes.uv && !merged.attributes.uv1) {
-    merged.setAttribute('uv1', merged.attributes.uv);
+  const base = `../../assets/dense-scenery/${id}/`;
+  // Both files share the same material. Read the original as geometry only so the
+  // full and budget views can switch without a second set of decoded textures.
+  async function fullGeometry() {
+    const response = await fetch(base + id + '_1k.gltf');
+    if (!response.ok) throw new Error('Missing scan ' + id);
+    const data = await response.json();
+    delete data.images;
+    delete data.textures;
+    delete data.materials;
+    for (const m of data.meshes) for (const p of m.primitives) delete p.material;
+    return loader.parseAsync(data, base);
   }
-  const highGeo = normalizeScanGeo(merged, targetSizeM, sinkFrac);
-  const lowGeo = simplifyKeepingUvs(highGeo, targetLowTris);
-  const { material, maps } = makeNodeMatFromGltf(srcMat ?? new THREE.MeshStandardMaterial(), `scan-${id}`);
-
+  const [gltf, full] = await Promise.all([loader.loadAsync(base + id + '_phone.gltf'), phone ? null : fullGeometry()]);
+  const srcMat = gltf.scene.getObjectByProperty('isMesh', true) as THREE.Mesh;
+  const { material, maps } = makeNodeMatFromGltf(srcMat.material as THREE.MeshStandardMaterial, `scan-${id}`);
+  function mergedGeometry(gltf: Awaited<ReturnType<GLTFLoader['loadAsync']>>) {
+    gltf.scene.updateMatrixWorld(true);
+    const geos: THREE.BufferGeometry[] = [];
+    gltf.scene.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      const g = m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      // Keep strictly POSITION, NORMAL, UV (and strip unused attributes so merging & meshlet build succeed cleanly).
+      for (const k of Object.keys(g.attributes)) {
+        if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+      }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (!g.index) {
+        const idx = Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
+        g.setIndex(new THREE.BufferAttribute(idx, 1));
+      }
+      geos.push(g);
+    });
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!merged) throw new Error(`Failed to merge scan geometry for ${id}`);
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    if (merged.attributes.uv && !merged.attributes.uv1) {
+      merged.setAttribute('uv1', merged.attributes.uv);
+    }
+    return normalizeScanGeo(merged, targetSizeM, sinkFrac);
+  }
+  const lowGeo = mergedGeometry(gltf);
+  const highGeo = full ? mergedGeometry(full) : lowGeo;
   return {
     id,
     highGeo,
@@ -176,7 +143,7 @@ async function loadOne(
     lowTris: triCountOf(lowGeo),
     maps,
     dispose: () => {
-      highGeo.dispose();
+      if (full) highGeo.dispose();
       lowGeo.dispose();
       material.dispose();
       maps.map?.dispose();
@@ -186,14 +153,12 @@ async function loadOne(
   };
 }
 
-/** Load all 3 Poly Haven CC0 rock scans (`10.71 MB` total) and prepare their UV/normal-preserved reduced twins. */
-export async function loadRockScans(): Promise<RockScanPack> {
-  await MeshoptSimplifier.ready;
+export async function loadRockScans(phone: boolean): Promise<RockScanPack> {
   const loader = new GLTFLoader();
   const [cliff, boulders, face] = await Promise.all([
-    loadOne(loader, 'namaqualand_cliff_01', 18.0, 7500, 0.14),
-    loadOne(loader, 'namaqualand_boulders_01', 5.2, 3400, 0.12),
-    loadOne(loader, 'rock_face_01', 9.0, 1600, 0.16),
+    loadOne(loader, 'namaqualand_cliff_01', 18.0, 0.14, phone),
+    loadOne(loader, 'namaqualand_boulders_01', 5.2, 0.06, phone),
+    loadOne(loader, 'rock_face_01', 9.0, 0.16, phone),
   ]);
   return {
     cliff,

@@ -71,10 +71,21 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
 
 ### Poly Haven — Rock & Cliff Scans for Dense Scenery (CC0 1.0)
 
-- Source: <https://polyhaven.com/models/nature/rocks> (all CC0 1.0 Universal Public Domain Dedication; loaded **only** by `examples/features/dense-scenery/`, total `10.71 MB` across all three 1k glTF scans + albedo, OpenGL `+Y` normal, and ARM roughness/AO maps):
-  - `namaqualand_cliff_01` ("Namaqualand Cliff 01", `176,938` tris, by Jenelle van Heerden & Rico Cilliers) — <https://polyhaven.com/a/namaqualand_cliff_01>
-  - `namaqualand_boulders_01` ("Namaqualand Boulders 01", `76,590` tris, by Greg Zaal & Jenelle van Heerden) — <https://polyhaven.com/a/namaqualand_boulders_01>
-  - `rock_face_01` ("Rock Face 01", `20,174` tris, by Dario Barresi) — <https://polyhaven.com/a/rock_face_01>
+[Poly Haven](https://polyhaven.com/license) releases these scans and maps under
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en).
+The creators waive copyright and related rights as far as the law permits.
+You may copy, modify, distribute and use the work commercially without permission.
+The dedication offers no warranty and does not grant trademark or patent rights.
+
+The original glTFs and the reduced Phone copies share the 1k colour, OpenGL
+normal and packed occlusion, roughness and metalness maps. To reproduce the
+Phone files run `node scripts/dense-phone.mjs` from the repository root.
+Use `--check` to compare them byte for byte. Triangle counts are for the
+actual glTF files here, before instancing.
+
+  - `namaqualand_cliff_01` ("Namaqualand Cliff 01", 94,369 triangles, 7,499 on Phone, by Jenelle van Heerden & Rico Cilliers) — <https://polyhaven.com/a/namaqualand_cliff_01>
+  - `namaqualand_boulders_01` ("Namaqualand Boulders 01", 40,850 triangles, 3,398 on Phone, by Greg Zaal & Jenelle van Heerden) — <https://polyhaven.com/a/namaqualand_boulders_01>
+  - `rock_face_01` ("Rock Face 01", 20,174 triangles, 1,600 on Phone, by Dario Barresi) — <https://polyhaven.com/a/rock_face_01>
 - Files:
   - `dense-scenery/namaqualand_cliff_01/*`
   - `dense-scenery/namaqualand_cliff_01/textures/*`
