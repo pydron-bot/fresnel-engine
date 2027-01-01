@@ -1,5 +1,17 @@
 # Studio work log
 
+## 380 · feat/studio-big · 8cfe20ba3
+
+On top of 379. See `docs/roadmap/studio-big.md` and `node scripts/studio-big.mjs`. Three alternating runs on each checkout in software Chromium with a 5,000-object scene, 200 distinct own PNG presets on the shelf and 40 real edits spaced one simulated minute apart. Median milliseconds before → after.
+
+| Open with Vite | Select | Move | Undo | Save | ZIP |
+| --- | --- | --- | --- | --- | --- |
+| 6497 → 5834 | 231 → 19 | 796 → 300 | 445 → 86 | 146 → 133 | 573 → 553 |
+
+Opening and moving were slowest. Batch the reference index, defer distant groups of buttons, reuse the hierarchy and flat box meshes on move, overlap small ZIP compression jobs. Post-GC heap after edits and export 59.66 → 59.53 MiB. ZIP and navigation times varied with machine load. No phone timing claim. All six runs closed the tab between journal and commit, recovered the rename at row 5,000 and undid it once. Set `ROADMAP_SHOTS` for depot.jpg. 120 focused tests, types and Learn passed. Full checks continue on the combined branch. Suggested changelog — Studio keeps the hierarchy responsive in large scenes and reuses plain meshes through move and undo.
+
+355 at `6415cccd0` passed package checks and the separate full 16 × 16 world crash + streaming test (520 frames, peak within budget, 27 mounted, 18 released). The parallel copy hit its time limit. The project browser run passed on retry, including all six editors and both games. The complete sweeps are still going. 388 at `4cc447d9c` has the version store, 106 project tests passing and the UI in progress.
+
 ## 355 · RC122 follow-up · requested learning and docs run passed
 
 `feat/studio-train-7` at `ef40b4551` contains `08a0e9757` (the fetched release tip). On that tree `npm run build && npm run test:learning && npm run test:docs` finished successfully. 1,694 typed examples executed, 2,957 supported entries checked and 128 documentation pages. The three TypeScript projects, Studio and site builds passed as well. The 13 changed feature pages opened in both sizes under both backend requests, 52 visits, no recorded errors. The custom pages do not all identify the active renderer.
