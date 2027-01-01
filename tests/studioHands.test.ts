@@ -79,3 +79,36 @@ describe.each(cast)('Hand fit · %s', (id) => {
     }
   });
 });
+
+describe.each([false, true])('Nail beds on the darker hand · High %s', (high) => {
+  it.each(['Cup', 'Wheel', 'Rail'] as const)('leaves skin on both sides and past the thumbnail on the %s', (hold) => {
+    const { surface, centre, scale } = hand('sienna', high, 1, hold);
+    // The final patch on each digit is the nail. Check it independently of
+    // camera, lighting, and how much of the hand the handle hides.
+    const nailColour = new T.Color(people.sienna.skin).lerp(new T.Color(0xffd2bc), 0.17);
+    const nails: T.Vector3[][] = [];
+    let newNail = true;
+    for (const { p, color } of surface.vertices) {
+      if (!color || color.b < nailColour.b - 0.001) {
+        newNail = true;
+        continue;
+      }
+      if (newNail) nails.push([]);
+      nails.at(-1)!.push(p);
+      newNail = false;
+    }
+    expect(nails).toHaveLength(5);
+    for (const patch of nails) {
+      const size = new T.Box3()
+        .setFromPoints(patch)
+        .getSize(new T.Vector3())
+        .multiplyScalar(1000 / scale);
+      expect(size.length()).toBeGreaterThan(6);
+      expect(size.length()).toBeLessThan(19);
+    }
+    const thumb = new T.Box3().setFromPoints(nails[4]);
+    const tip = surface.vertices[surface.vertices.length - (high ? 49 : 8) - 1].p;
+    expect(thumb.min.z - tip.z).toBeGreaterThan(0.003 * scale);
+    expect(thumb.max.x).toBeLessThan(centre.x - 0.026 * scale);
+  });
+});

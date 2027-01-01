@@ -27,7 +27,7 @@ export function addHand(
     new V(sign * (201 + (p.x - 201) * scale), 815 + (p.y - 815) * scale, p.z * scale).multiplyScalar(0.001);
   const base = new T.Color(skin),
     pink = base.clone().lerp(new T.Color(0xf6987e), 0.12);
-  const nail = base.clone().lerp(new T.Color(0xffd2bc), id === 'sienna' ? 0.32 : 0.43);
+  const nail = base.clone().lerp(new T.Color(0xffd2bc), id === 'sienna' ? 0.17 : 0.27);
 
   function vertex(p: T.Vector3, color: T.Color, uv: [number, number], w = 1) {
     weights.push(w === 1 ? [hand, hand, 0] : [arm, hand, w]);
@@ -45,17 +45,6 @@ export function addHand(
       if (j)
         for (let i = 0; i < n; i++) {
           const k = (i + 1) % n;
-          // On the small mesh colour the dorsal face of the distal segment.
-          // Matching its four corners exactly keeps the nail flush on a bent tip.
-          if (finger && !high && j === rows - 1 && i === 0) {
-            const [a, b, c, d] = [prev[i], prev[k], row[i], row[k]].map((index) => {
-              weights.push([hand, hand, 0]);
-              return g.vertices.push({ ...g.vertices[index], color: nail }) - 1;
-            });
-            tri(a, b, c);
-            tri(c, b, d);
-            continue;
-          }
           tri(prev[i], prev[k], row[i]);
           tri(row[i], prev[k], row[k]);
         }
@@ -97,11 +86,12 @@ export function addHand(
 
   // Shorter little finger and stepped root heights. The closed pose follows
   // the actual handle radius, with the pad inside and the nail outside.
-  const times = high
-    ? [0, 0.13, 0.27, 0.35, 0.39, 0.43, 0.51, 0.6, 0.66, 0.7, 0.76, 0.83, 0.91, 0.955, 0.986]
-    : [0, 0.36, 0.63, 0.76, 0.932];
+  const fine = high ? [0, 0.13, 0.27, 0.35, 0.39, 0.43, 0.51, 0.6, 0.66, 0.7, 0.76, 0.83, 0.91, 0.955, 0.986] : [];
   for (let i = 0; i < 5; i++) {
     const thumb = i === 4;
+    // Keep two extra thumb loops for opposition and a rounded pad. A
+    // four-ring finger leaves six triangles for a separate, inset nail.
+    const times = high ? fine : thumb ? [0, 0.24, 0.44, 0.61, 0.735, 0.944] : [0, 0.36, 0.66, 0.94];
     const len = [69, 86, 94, 88, 75][i],
       z = [-28, -10, 9, 28, 0][i];
     const r = [7.65, 8.8, 9.25, 9.1, 11.9][i];
@@ -112,10 +102,11 @@ export function addHand(
           (hold
             ? [
                 [205, 795, 18],
-                [190, 780, 32],
-                [171, 764, 39],
-                [156, 751, 35],
-                [156 - radius[hold] * 0.73, 732, 25],
+                [183, 778, 33],
+                [165, 757, 38],
+                [166 - radius[hold], 737, 33],
+                [161 - radius[hold], 725, 24],
+                [166 - radius[hold], hold === 'Rail' ? 716 : 720, 9],
               ]
             : [
                 [205, 795, 18],
@@ -134,7 +125,11 @@ export function addHand(
         const curl = i === 0 && hold === 'Rail' ? 0.19 * smooth(t, 0, 0.6) : 0;
         const a = -0.34 + (t * len) / axis + curl;
         const arc = hold === 'Wheel' ? (z * z) / 362 : 0;
-        return new V(centre.x - arc + axis * Math.cos(a), centre.y - axis * Math.sin(a) + 7 * (1 - smooth(t, 0, .32)), z);
+        return new V(
+          centre.x - arc + axis * Math.cos(a),
+          centre.y - axis * Math.sin(a) + 7 * (1 - smooth(t, 0, 0.32)),
+          z,
+        );
       }
       const bend = t * (0.07 + 0.05 * (3 - i)) + 0.28 * Math.max(0, t - 0.38) + 0.24 * Math.max(0, t - 0.67);
       return new V(212 - len * bend, root - len * (t - 0.42 * bend * bend), z + (i - 1.5) * t * 1.6);
@@ -144,7 +139,12 @@ export function addHand(
         .sub(path(Math.max(0, t - 0.04)))
         .normalize();
       const out = new V(0, 0, 1).cross(tangent).normalize();
-      if (thumb) out.applyAxisAngle(tangent, 1.27);
+      if (thumb && hold) {
+        // Across the first finger the thumb points down the handle. Orient
+        // its nail away from the index pad, independently of the tip angle.
+        out.set(-1, -0.27, 0.32);
+        out.addScaledVector(tangent, -out.dot(tangent)).normalize();
+      } else if (thumb) out.applyAxisAngle(tangent, 1.27);
       const side = tangent.clone().cross(out).normalize();
       const joint = Math.min(Math.abs(t - 0.38), Math.abs(t - 0.67));
       const width =
@@ -154,6 +154,7 @@ export function addHand(
       return { p: path(t), out, side, width, joint };
     }
     const rings = times.map(frame);
+    const first = g.vertices.length;
     tube(
       high ? 14 : 5,
       times.length,
@@ -174,21 +175,53 @@ export function addHand(
       () => vertex(path(1), pink, [0.16, 0.94]),
       true,
     );
-    if (!high) continue;
-    // A separate curved nail plate in the same draw and the same hand weights.
+    if (!high) {
+      // Trace the flat dorsal facet itself, even around a bent knuckle.
+      // The octagon leaves skin along the four sides and the whole end cap.
+      const last = first + 5 * (times.length - 1);
+      const a = g.vertices[last - 5].p,
+        b = g.vertices[last - 4].p;
+      const c = g.vertices[last].p,
+        d = g.vertices[last + 1].p;
+      // The thumb rolls as it closes. Flatten only its nail bed so the two
+      // triangles underneath cannot poke through the centre of the nail.
+      const middle = a.clone().add(b).add(c).add(d).multiplyScalar(0.25);
+      const normal = b.clone().sub(c).cross(d.clone().sub(a)).normalize().multiplyScalar(sign);
+      for (const v of [a, b, c, d]) v.addScaledVector(normal, middle.clone().sub(v).dot(normal));
+      normal.multiplyScalar(0.00012);
+      const start = g.vertices.length;
+      for (const [u, v] of [
+        [0.3, 0],
+        [0.7, 0],
+        [1, 0.22],
+        [1, 0.78],
+        [0.7, 1],
+        [0.3, 1],
+        [0, 0.78],
+        [0, 0.22],
+      ]) {
+        const x = 0.17 + u * 0.66;
+        const y = thumb ? 0.06 + v * 0.53 : 0.36 + v * 0.46;
+        const p = a.clone().lerp(b, x).lerp(c.clone().lerp(d, x), y).add(normal);
+        weights.push([hand, hand, 0]);
+        g.vertices.push({ p, color: nail, uv: [0.1 + 0.06 * u, 0.92 + 0.02 * v] });
+      }
+      for (let j = 1; j < 7; j++) tri(start, start + j, start + j + 1);
+      continue;
+    }
     g.grid(
       6,
-      5,
+      6,
       (u, v) => {
-        const t = 0.76 + v * 0.19;
+        const t = 0.747 + v * 0.109;
         const { p, out, side, width } = frame(t);
-        const x = (2 * u - 1) * (0.49 + 0.18 * Math.sin(Math.PI * v));
-        const lift = Math.sqrt(1 - x * x) + 0.04;
+        const x = (2 * u - 1) * (0.23 + 0.18 * Math.sqrt(4 * v * (1 - v)));
+        const lift = Math.sqrt(1 - x * x) + 0.022;
         weights.push([hand, hand, 0]);
         return {
           p: local(p.addScaledVector(out, width * lift).addScaledVector(side, width * x)),
           uv: [0.1 + u * 0.06, 0.92 + v * 0.02],
-          color: nail.clone().multiplyScalar(v > 0.95 ? 1.18 : 1),
+          color: nail.clone().multiplyScalar(v > 0.95 ? 1.1 : 1),
         };
       },
       sign === 1,
