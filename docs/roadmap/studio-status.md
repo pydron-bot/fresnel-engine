@@ -1,5 +1,9 @@
 # Studio work log
 
+## 1 Jan · 337 · Sienna first
+
+`feat/people-5` at `93c83ea0f` has [matching left, right and rear light](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-5/docs/proof/j337/keys.jpg) and [temple, nape, jacket and walking](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-5/docs/proof/j337/sienna.jpg), paired before and after on High and Phone. Software WebGPU, same cameras and key strength. Mean cheek brightness out of 255, left/right on screen, is 104/56 then 57/104 then 51/51 on Phone. High gives 102/57 then 57/102 then 51/51. At two metres Phone draws 11,953 triangles in ten calls. The first beard strips looked like scratches so I shortened them and brought their colour closer to the hair. I am still checking shoe detail, the other two people's fit, GL and the full suites.
+
 ## Jobs 304 and 326 · final commits and one Job 325 handoff
 
 **304** `feat/people-4` at `b88430034`. **326** `feat/studio-decals` at `90741d025`. Both passed all 30 Studio scripts. One outstanding check in the merged Job 325 trial needs the graphics or release owner before landing. `tests/curbsidePlaces.test.ts:123` catches `currentMapId === 'sterling'` added in `examples/curbside-city/game.ts:12212` at `0bdc77aa3`. The place should own whether to install street decals. It is also present in `feat/engine-train-gpu-5`. I left that game untouched under our ownership rule. The other missing piece from 325, the compare cue, is now in and passes all eight feature comparisons.
