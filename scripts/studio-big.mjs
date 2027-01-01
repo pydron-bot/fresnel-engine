@@ -221,7 +221,14 @@ try {
   await reopened.waitForFunction(() => document.querySelector('#saved')?.textContent === '✓ Saved', null, {
     timeout: 180000,
   });
-  assert.match(await reopened.locator('#rows [data-node="item4999"]').innerText(), /Last delivery/);
+  // Distant rows use content-visibility. Focus to lay out the group and verify
+  // both the rendered row and its inspector, as a keyboard user would.
+  const recovered = reopened.locator('#rows [data-node="item4999"]');
+  await recovered.focus();
+  await reopened.keyboard.press('Enter');
+  await recovered.waitFor({ state: 'visible' });
+  assert.match(await recovered.innerText(), /Last delivery/);
+  assert.equal(await reopened.getByLabel('Name', { exact: true }).inputValue(), 'Last delivery');
   const after = await reopened.evaluate(
     async ({ engine, data }) => {
       const { IndexedProjectBackend } = await import(engine);
