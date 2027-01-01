@@ -1,5 +1,13 @@
 # Studio work log
 
+## 344 · final hand sheets · 66e3b3175 on feat/hands
+
+[High](https://github.com/pydron-bot/fresnel-engine/blob/feat/hands/docs/proof/j344/high.jpg) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/hands/docs/proof/j344/phone.jpg) · [guide, counts and commands](https://github.com/pydron-bot/fresnel-engine/blob/feat/hands/docs/roadmap/studio-hands.md)
+
+Checked 40 views each on software WebGPU and WebGL 2. Four adults, Phone and High, hand at rest, cup, wheel, rail and walk. Max Phone 11,975 triangles. The first count from mesh indices missed the last colour pass. The smoke now renders again with every mesh in frame for accounting, including the whole object. No budget changes. Fixed the Phone nail lifting on a bent finger by colouring the tip face. The grip views simplify the unseen trouser rows. The three grasps are fitted poses. No new finger bones, dynamic grasping or gameplay changes.
+
+Types, package, library, Vite, 40 hand and cast tests and both browser passes are green. Full suite and Studio scripts still in progress. Suggested changelog wording — Studio Person has longer fingers with rounded tips, shaped knuckles and nails. Look at the hands around a cup, steering wheel and rail on Phone and High.
+
 ## 343 · assembled with graphics · 344 ready to try
 
 - `feat/studio-train-6` now at `42b61d0b4` includes the graphics train `d506aa006`. The studio delta adds no changes under the games. Rebuilt after integration. Types, library, package, Vite examples and the reader passed. All 128 pages, 27,635 bytes compressed search index, largest page 85,015 bytes. Phone, small phone, sideways, desktop, light, dark, menu, search, copy, wrap, print, no JS and offline passed. All 26 checks in the docs, hub and release-defaults tests passed. The previous [release list](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-6/docs/roadmap/studio-train-6.md) still applies.
