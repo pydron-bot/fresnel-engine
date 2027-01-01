@@ -383,6 +383,29 @@
       "cost": "Phone RT scale",
       "picture": "examples/docs/pictures/dream-passage.jpg",
       "alt": "A pond by night opens inside a bedroom along a glowing ink edge"
+    },
+    "edit-scene": {
+      "path": "examples/studio/index.html",
+      "title": "Give a box a brick surface",
+      "text": "Change a pattern in the scene editor and reopen your work.",
+      "picture": "examples/docs/pictures/edit-scene.jpg",
+      "alt": "Two boxes with bricks on the selected one"
+    },
+    "edit-world": {
+      "path": "examples/studio/world.html",
+      "query": "?world=sample",
+      "title": "Raise a bank beside a trail",
+      "text": "Shape the land in a tiled world and keep a portable copy.",
+      "picture": "examples/docs/pictures/edit-world.jpg",
+      "alt": "A saved bank on the centre tile of Trail valley"
+    },
+    "edit-graph": {
+      "path": "examples/studio/index.html",
+      "query": "?sample=signals",
+      "title": "Put checks on a striped gate",
+      "text": "Connect a mask, check the reflections and export the material.",
+      "picture": "examples/docs/pictures/edit-graph.jpg",
+      "alt": "The door with gold and black checks in the shader editor"
     }
   },
   "logs": [
@@ -1778,6 +1801,42 @@
               ],
               "studio": "studio",
               "status": "experimental"
+            },
+            {
+              "file": "docs/studio/edit-a-scene.md",
+              "name": "edit-a-scene",
+              "title": "Give a box a brick surface",
+              "text": "Change a pattern in the scene editor and reopen your work.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-scene"
+              ],
+              "studio": "edit-scene"
+            },
+            {
+              "file": "docs/studio/edit-a-world.md",
+              "name": "edit-a-world",
+              "title": "Raise a bank beside a trail",
+              "text": "Shape the land in a tiled world and keep a portable copy.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-world"
+              ],
+              "studio": "edit-world"
+            },
+            {
+              "file": "docs/studio/edit-a-graph.md",
+              "name": "edit-a-graph",
+              "title": "Put checks on a striped gate",
+              "text": "Connect a mask, check the reflections and export the material.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "edit-graph"
+              ],
+              "studio": "edit-graph"
             },
             {
               "file": "docs/roadmap/components.md",

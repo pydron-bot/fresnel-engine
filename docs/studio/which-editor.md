@@ -117,3 +117,13 @@ The project's page also lists the Curbside towns and TETHER arenas you keep in t
 - Use a model of your own in TETHER, or one that moves in Curbside.
 - Make a new car or weapon for either game without code.
 - Draw a whole TETHER arena on a phone. **Arena tools** works by touch, but walls, spawns and pickups want a mouse and keys.
+
+## Edit a file outside a project
+
+| File | Where to work |
+| --- | --- |
+| A single scene, including its models | [Classic Studio](edit-a-scene.md). Use **Open** and **Export** for scene JSON. |
+| A surface with a pattern and roughness | [Shader graph](edit-a-graph.md) in the Classic Studio inspector. **Export preset** saves the material alone. |
+| Many connected tiles | [Worlds](edit-a-world.md). **World ⋯** holds the import and export controls for a whole `.fworld`. |
+
+Files you download here do not update projects or replace a map in either game.
