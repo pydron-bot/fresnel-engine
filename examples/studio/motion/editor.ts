@@ -346,6 +346,27 @@ export async function editMotion(project: GameProject, id?: string) {
           ),
         );
       }
+      const joints = button(
+        'Joint motion',
+        async () => {
+          try {
+            const { editTake } = await import('./takeEditor');
+            const resume = live.suspend();
+            const data = await editTake(clips, file.clips).finally(resume);
+            if (!data || !dialog.open) return;
+            update(() => {
+              file.clips.push(data);
+              s.motion = data.name;
+              delete s.next;
+              checkMotion(file);
+            });
+          } catch (e) {
+            fault(e);
+          }
+        },
+        '',
+        'primary',
+      );
       const take = button('Import clip', async () => {
         try {
           const data = await borrow(clips);
@@ -370,8 +391,8 @@ export async function editMotion(project: GameProject, id?: string) {
       );
       remove.disabled = keys.length < 2;
       body.append(
-        row(take, remove),
-        make('small', 'Bring a humanoid motion from GLB or BVH. The fitted clip stays in this graph.'),
+        row(joints, take, remove),
+        make('small', 'Joint motion edits local JSON. Import clip takes GLB or BVH.'),
       );
     } else if (tab === 'Transitions') {
       body.append(
