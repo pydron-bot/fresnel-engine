@@ -2,6 +2,39 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — 335 Mend, 336 (`sit` + `car` + `apple`), 334 Two Points, 317 Batch 4 Pushed
+
+All items from `755ff5803:NOTES.md` completed in order; running Job 317 final batch (`9` audio/misc pages, `55 → 64/64`) now, then starting **Job 330 (`feat/lag-other-games`)**.
+
+### Job 335 Mend (`feat/clip-check` @ `1180ffd84`)
+- Rebuilt `scripts/clip-check.mjs` to replicate `keepHumanoidLod` + `mergeRigidParts` (`_blend` / `_BLEND` → `SkinnedMesh` + `_partBone`) and evaluate vertices via `mesh.applyBoneTransform()`. Dropped benign waist-hem `pants->shirt` hits; kept `> 15 mm` depth threshold.
+- Fixed self-test selector (`skinMesh` skipped `isSyntheticInner`): `clean=0`, `badBody=90` (`73.6 mm`), `badHand=32` (`150 mm`). `tests/clipCheck.test.ts` **`2/2` PASS** (sleeve-end-to-wrist delta `< 2 cm`).
+- **Real-person parity proof:** [j335_tuna_throw_parity.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-check/docs/proof/j335/j335_tuna_throw_parity.jpg) — `tuna` in `Throw (u=0.43)` from `clip-check` lies identically on the game's skinned renderer (zero floating hands; left hand genuinely enters hoodie belly).
+- **Fresh table** ([j335_table.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-check/docs/proof/j335/j335_table.md), [j335_five_worst.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-check/docs/proof/j335/j335_five_worst.jpg), [j335_selftest.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clip-check/docs/proof/j335/j335_selftest.jpg)):
+  - **`ped_coat` (`0/26`) and `ped_slim` (`0/26`) are completely clean.**
+  - **`13 / 234` person×motion pairs clip > 15 mm**, concentrated on stocky torsos: `tuna · Throw` (`471`, `132.7 mm`), `ped_stocky · Throw` (`460`, `129.3 mm`), `tuna · Punch` (`147`, `94.9 mm`), `ped_stocky · Punch` (`80`, `84.3 mm`), `vex · Throw` (`60`, `26.4 mm`, mostly `hand->pants:53`), `cop · Throw` (`56`, `43.3 mm`), `pike · Throw` (`35`, `28.0 mm`), `player · Throw` (`21`, `33.8 mm`), `player_f · Throw` (`12`, `18.8 mm`).
+  - Note on `Max Wrist Gap (cm)`: measures hand centroid to nearest sleeve vertex, so long sleeves read `9.89–11.34 cm` (wrist-to-cuff offset, zero gap in image), short sleeves ending above the elbow read `46.43–49.48 cm`, and `ped_coat` reads `0.00 cm`.
+
+### Job 336 (`feat/video-motion` @ `df0620c10`)
+- Raw clips (`sit.mp4`, `car.mp4`, `apple.mp4`, raw `*.json`) kept strictly outside git, `main`, `feat/*`, and the site. Curbside untouched.
+- **`sit` updated (`sit-video.motion.json`, `86 KB`):** first & last `0.25 s` blend cleanly to straight-legged rest standing pose (`footL.z = -0.002`, `kneeL.z = 0.004` at `f0`/`f191`, zero dip into idle), `deLeanDeg = -16.13°`, jitter `9.48/14.23/14.99 → 0.89/1.01/0.80 mm`, `farFootBelowFloorMm = 0.05`, **`maxFootSlideStandingCm = 0`**, **`maxFootSlideSeatedCm = 0`**, `boneLengthErrorMm = 0`, `maxHandToKneeMmSeated = 27.1 mm`. `tests/videoMotion.test.ts` **`2/2` PASS**.
+  - Updated still sheet: [j336_sit_studio_and_curbside.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_sit_studio_and_curbside.jpg).
+  - Moving loop (old rule beside new video sit, animated WebP, **`159.5 KB` ≤ `2048 KB`**, 44 frames, `loop: 0`): [j336_sit_loop.webp](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_sit_loop.webp).
+- **`car` (`car-video.motion.json`, `84 KB`):** sliced `[48, 192)` (false start at `1–2 s` removed), **mirrored RHD → LHD**, aligned forward to driving pose, feet settled on floor pedals (`y = 0.20 m`, `z = 0.56 m`), hands steadily gripping wheel rim (`35 cm` spread) for final `1.5 s`. `deLeanDeg = 8.8°`, jitter `26.89/46.13/45.21 → 0.96/0.09/0.84 mm`, `minFootBelowFloorMm = 1.53`, `boneLengthErrorMm = 0`, `drivingHipCm = 50.01`.
+  - Proof beside Curbside's current `BoardLeft` (`doors.ts`): [j336_car_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_car_proof.jpg).
+- **`apple` (`apple-video.motion.json`, `41 KB`):** strict side shot **frames `71–143` inclusive ONLY**, straight knees at start/end (`0.4 cm`), head tracks downward toward apple, `deLeanDeg = -12.41°`, jitter `16.12/27.14/23.33 → 2.17/6.19/2.89 mm`, `minFootBelowFloorMm = 1.49`, `boneLengthErrorMm = 0`, `minHandHeightCm = 31.01`.
+  - Proof (side + corner, Studio + `player_f`): [j336_apple_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion/docs/proof/j336/j336_apple_proof.jpg). (Note: temp proof loader stripped `userData.variant` meshes on `player_f` so her optional variant hair was hidden.)
+
+### Job 334 Two Points (`feat/helper-joints`)
+- **`shoulderHelper` kept identity** (`scale 1,1,1`, upper-arm `pb = 0`) so raised arm `172°` is **pixel-identical to plain** (zero armpit pinch!), while elbow `120°`, knee `120°`, forearm twist `160°`, and seated hip retain their smoother deformation: [j334_helper_joints.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/helper-joints/docs/proof/j334/j334_helper_joints.jpg).
+- Added **`selectHelperPeople(people, cameraPos, { maxCount = 3, maxDistance = 8 })`** (player + nearest 2 within `8 m`; stays **strictly off by default**, including in games). `tests/helperJoints.test.ts` **`4/4` PASS**; all 3 `tsc` configs clean (sole error was in deleted temp proof harness).
+- **50-people P1000 cost (45 frames, `gl.finish()`):** `0` helpers = `4.967 ms` (`0.064 ms` update, cold first run) · **`1` near + `49` plain = `3.713 ms` (`0.116 ms` update, `+0.052 ms`)** · **`3` near + `47` plain = `4.536 ms` (`0.138 ms` update, `+0.074 ms`)** · `50` helpers = `37.951 ms` (`0.880 ms` update — unbatched 44-bone skins, confirming why the cap matters).
+
+### Job 317 Batch 4 Pushed (`feat/quality-compare-p1000` @ `7a2f76b9b`)
+- Captured & visually inspected `10` WebGPU pages (`active-ragdoll,animals,animation,drawings,dream-passage,effects-system,furnishings,paper,physics,world-roads`): **`0` errors**, total gallery **`22.49 / 25.00 MiB`** (**`55 / 64`** P1000-measured).
+- Same-looking tiers noted for reviewer (not mended): `effects-system` (all 5 distinct); `active-ragdoll` (`low ≈ phone`); `dream-passage` (`high ≈ medium`, `ultra ≈ high`); `drawings`, `furnishings`, `paper` (`low ≈ phone`, `high ≈ medium`, `ultra ≈ high`); `animals`, `animation`, `physics`, `world-roads` (`low ≈ phone`, `medium ≈ low`, `high ≈ medium`, `ultra ≈ high`).
+- **Running now:** final 9 audio/misc pages (`listening-mix,living-sound,material-sound,rewind,roadmap,room-sound,sound-space,sound-studio,street-minds`).
+
 ## 2027-01-01 — Job 317 Batch 3 Pushed (`feat/quality-compare-p1000`) · Running Batch 4
 
 - Captured & visually inspected `10` more WebGPU pages on the Quadro P1000 (`FRESNEL_GPU=1`): `planet`, `rooms`, `ropes`, `scans`, `storm`, `terrain`, `towns`, `tree-designer`, `vehicles`, `water-interaction` (**`0` errors**, total gallery **`21.58 / 25.00 MiB`**, `+2.04 MiB`, **`45 / 64`** P1000-measured pages done, `19` remaining).
