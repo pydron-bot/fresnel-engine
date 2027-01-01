@@ -1,0 +1,597 @@
+{
+  "alignment": {
+    "scale": 0.99463,
+    "deltaMm": [
+      1.0,
+      0.0,
+      -4.9
+    ]
+  },
+  "mannequin": {
+    "file": "mannequin.glb",
+    "bytes": 1925860,
+    "zones": {
+      "body": {
+        "head": [
+          0,
+          17283
+        ],
+        "chest": [
+          17283,
+          3468
+        ],
+        "belly": [
+          20751,
+          480
+        ],
+        "hips": [
+          21231,
+          171
+        ],
+        "forearmL": [
+          21402,
+          48
+        ],
+        "forearmR": [
+          21450,
+          123
+        ],
+        "handL": [
+          21573,
+          75
+        ],
+        "handR": [
+          21648,
+          63
+        ],
+        "thighUpperL": [
+          21711,
+          2034
+        ],
+        "thighUpperR": [
+          23745,
+          2172
+        ]
+      },
+      "body-skin": {
+        "head": [
+          0,
+          15174
+        ],
+        "neck": [
+          15174,
+          396
+        ],
+        "chest": [
+          15570,
+          6018
+        ],
+        "belly": [
+          21588,
+          2616
+        ],
+        "upperArmL": [
+          24204,
+          1914
+        ],
+        "upperArmR": [
+          26118,
+          2019
+        ],
+        "forearmL": [
+          28137,
+          1602
+        ],
+        "forearmR": [
+          29739,
+          1497
+        ],
+        "handL": [
+          31236,
+          147
+        ],
+        "handR": [
+          31383,
+          60
+        ],
+        "thighUpperL": [
+          31443,
+          3159
+        ],
+        "thighUpperR": [
+          34602,
+          3258
+        ],
+        "thighLowerL": [
+          37860,
+          2448
+        ],
+        "thighLowerR": [
+          40308,
+          2394
+        ],
+        "shinL": [
+          42702,
+          3270
+        ],
+        "shinR": [
+          45972,
+          3240
+        ]
+      },
+      "arms": {
+        "forearmL": [
+          0,
+          492
+        ],
+        "forearmR": [
+          492,
+          417
+        ],
+        "handL": [
+          909,
+          4620
+        ],
+        "handR": [
+          5529,
+          4695
+        ]
+      },
+      "feet": {
+        "shinL": [
+          0,
+          573
+        ],
+        "shinR": [
+          573,
+          573
+        ],
+        "footL": [
+          1146,
+          1989
+        ],
+        "footR": [
+          3135,
+          1989
+        ]
+      }
+    }
+  },
+  "garments": {
+    "shirt": {
+      "tris": 7439,
+      "bytes": 378288,
+      "hides": [],
+      "zones": {
+        "belly": {
+          "verts": 854,
+          "coveredPct": 100.0,
+          "minMm": 6.0,
+          "p5Mm": 6.0,
+          "p50Mm": 6.0
+        },
+        "chest": {
+          "verts": 2308,
+          "coveredPct": 100.0,
+          "minMm": 6.0,
+          "p5Mm": 6.0,
+          "p50Mm": 6.0
+        },
+        "footL": {
+          "verts": 395,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "footR": {
+          "verts": 395,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "forearmL": {
+          "verts": 923,
+          "coveredPct": 8.5,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "forearmR": {
+          "verts": 871,
+          "coveredPct": 10.2,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "handL": {
+          "verts": 1229,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "handR": {
+          "verts": 1147,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "head": {
+          "verts": 8126,
+          "coveredPct": 3.2,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "hips": {
+          "verts": 63,
+          "coveredPct": 30.2,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "neck": {
+          "verts": 161,
+          "coveredPct": 100.0,
+          "minMm": 6.0,
+          "p5Mm": 6.0,
+          "p50Mm": 6.0
+        },
+        "shinL": {
+          "verts": 935,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "shinR": {
+          "verts": 922,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighLowerL": {
+          "verts": 610,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighLowerR": {
+          "verts": 595,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighUpperL": {
+          "verts": 1312,
+          "coveredPct": 40.2,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighUpperR": {
+          "verts": 1379,
+          "coveredPct": 40.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "upperArmL": {
+          "verts": 478,
+          "coveredPct": 100.0,
+          "minMm": 6.0,
+          "p5Mm": 6.0,
+          "p50Mm": 6.0
+        },
+        "upperArmR": {
+          "verts": 513,
+          "coveredPct": 100.0,
+          "minMm": 6.0,
+          "p5Mm": 6.0,
+          "p50Mm": 6.0
+        }
+      }
+    },
+    "overalls": {
+      "tris": 11838,
+      "bytes": 604392,
+      "hides": [
+        "thighLowerL",
+        "thighLowerR",
+        "thighUpperL",
+        "thighUpperR"
+      ],
+      "zones": {
+        "belly": {
+          "verts": 854,
+          "coveredPct": 100.0,
+          "minMm": 11.5,
+          "p5Mm": 11.5,
+          "p50Mm": 11.8
+        },
+        "chest": {
+          "verts": 2308,
+          "coveredPct": 94.8,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": 11.5
+        },
+        "footL": {
+          "verts": 395,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "footR": {
+          "verts": 395,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "forearmL": {
+          "verts": 923,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "forearmR": {
+          "verts": 871,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "handL": {
+          "verts": 1229,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "handR": {
+          "verts": 1147,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "head": {
+          "verts": 8126,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "hips": {
+          "verts": 63,
+          "coveredPct": 100.0,
+          "minMm": 13.5,
+          "p5Mm": 13.5,
+          "p50Mm": 13.5
+        },
+        "neck": {
+          "verts": 161,
+          "coveredPct": 23.6,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "shinL": {
+          "verts": 935,
+          "coveredPct": 92.6,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": 13.5
+        },
+        "shinR": {
+          "verts": 922,
+          "coveredPct": 91.4,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": 13.5
+        },
+        "thighLowerL": {
+          "verts": 610,
+          "coveredPct": 100.0,
+          "minMm": 13.5,
+          "p5Mm": 13.5,
+          "p50Mm": 13.5
+        },
+        "thighLowerR": {
+          "verts": 595,
+          "coveredPct": 100.0,
+          "minMm": 13.5,
+          "p5Mm": 13.5,
+          "p50Mm": 13.5
+        },
+        "thighUpperL": {
+          "verts": 1312,
+          "coveredPct": 100.0,
+          "minMm": 12.1,
+          "p5Mm": 12.5,
+          "p50Mm": 13.5
+        },
+        "thighUpperR": {
+          "verts": 1379,
+          "coveredPct": 100.0,
+          "minMm": 12.0,
+          "p5Mm": 12.5,
+          "p50Mm": 13.5
+        },
+        "upperArmL": {
+          "verts": 478,
+          "coveredPct": 19.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "upperArmR": {
+          "verts": 513,
+          "coveredPct": 28.3,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        }
+      }
+    },
+    "boots": {
+      "tris": 1665,
+      "bytes": 113516,
+      "hides": [
+        "footL",
+        "footR"
+      ],
+      "zones": {
+        "belly": {
+          "verts": 854,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "chest": {
+          "verts": 2308,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "footL": {
+          "verts": 395,
+          "coveredPct": 100.0,
+          "minMm": 10.5,
+          "p5Mm": 10.5,
+          "p50Mm": 14.5
+        },
+        "footR": {
+          "verts": 395,
+          "coveredPct": 100.0,
+          "minMm": 10.5,
+          "p5Mm": 10.5,
+          "p50Mm": 14.5
+        },
+        "forearmL": {
+          "verts": 923,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "forearmR": {
+          "verts": 871,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "handL": {
+          "verts": 1229,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "handR": {
+          "verts": 1147,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "head": {
+          "verts": 8126,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "hips": {
+          "verts": 63,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "neck": {
+          "verts": 161,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "shinL": {
+          "verts": 935,
+          "coveredPct": 15.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "shinR": {
+          "verts": 922,
+          "coveredPct": 18.7,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighLowerL": {
+          "verts": 610,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighLowerR": {
+          "verts": 595,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighUpperL": {
+          "verts": 1312,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "thighUpperR": {
+          "verts": 1379,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "upperArmL": {
+          "verts": 478,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        },
+        "upperArmR": {
+          "verts": 513,
+          "coveredPct": 0.0,
+          "minMm": -1000.0,
+          "p5Mm": -1000.0,
+          "p50Mm": -1000.0
+        }
+      }
+    }
+  },
+  "skinMask": {
+    "maskShape": [
+      2048,
+      2048
+    ],
+    "skinCoveragePct": 41.02
+  }
+}
