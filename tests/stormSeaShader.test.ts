@@ -16,9 +16,9 @@ const SEAS: Record<string, { sea: StormSeaOptions; detail: boolean; foam: boolea
   beach: { sea: { softShore: true, clipLand: true, facetScale: 1.6, deckMaskAt: () => 1 }, detail: true, foam: true },
 };
 const HASHES: Record<string, string> = {
-  'open wgsl': '9349480559ba156f', 'open glsl': 'a4b58f6deb7c58d3',
-  'phone wgsl': '50b1773472af99f4', 'phone glsl': '4cc3b81557ba7dbd',
-  'beach wgsl': 'ea243bd55d21c93e', 'beach glsl': '1050752024e97231',
+  'open wgsl': '4677161b73957c02', 'open glsl': 'f4760dbc5715cb6c',
+  'phone wgsl': '1ab9f35b1ac02ba9', 'phone glsl': '5dcb0e4eebeca200',
+  'beach wgsl': '59ec862685bb500d', 'beach glsl': 'c27049b5b701170e',
 };
 
 function shader(name: string, backend: 'wgsl' | 'glsl'): string {

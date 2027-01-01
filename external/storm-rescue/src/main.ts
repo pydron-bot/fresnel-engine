@@ -60,14 +60,21 @@ async function boot(): Promise<void> {
   const untrack = trackFetchProgress(load, 'files', (url) => url.includes('.glb'));
   const kit = new Kit();
   const files = kit.load(`${import.meta.env.BASE_URL}models`, ['boat', 'coast', 'sea'], __VERSION__);
+  const hdrParam = query.get('hdr');
+  const hdrForce = hdrParam === 'force' || hdrParam === '1' || hdrParam === 'soft' || hdrParam === 'full';
+  const hdrView = query.get('hdrview') === '1';
+  const hdrSplit = query.get('hdrsplit') === '1';
   pipeline = await GamePipeline.create(scene, camera, {
     ...(query.get('benchGpu') === '1' ? { renderer: { trackTimestamp: true } } : {}),
     tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32,
     // A machine that can't keep up draws fewer pixels, without a hitch, and gets them back when it can.
     governor: { enabled: query.get('governor') !== '0', targetMs: tier.name === 'phone' ? 1000 / 30 : 1000 / 60 },
-    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false, contactShadows: false, horizonHaze: true }, onFatal: lost, onLost: lost,
+    toneMapNode: (hdr) => agxGradeNode(hdr, grade),
+    hdr: { peak: { day: 4.0, night: 2.5 }, force: hdrForce, view: hdrView, split: hdrSplit },
+    settings: { lens: false, contactShadows: false, horizonHaze: true }, onFatal: lost, onLost: lost,
   });
   const pipe = pipeline;
+  ui.hdrPossible(pipe.hdr.possible);
   await files;
   untrack();
   load.complete('files');
@@ -81,6 +88,7 @@ async function boot(): Promise<void> {
     await yieldToPaint();
   });
   game = new Game(scene, pipe, tier, kit, world, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
+  game.hdrOverride = hdrParam;
   const play = game;
   pipe.setView(scene, play.rig.camera);
   let width = innerWidth, height = innerHeight;
@@ -121,6 +129,7 @@ async function boot(): Promise<void> {
       get gpuMs() { return pipe.gpuTimer?.total ?? 0; },
       get renderScale() { return pipe.governor.budget.renderScale; },
       get waterPro() { return world.waterProActive; },
+      get hdr() { return pipe.hdr; },
       get state() {
         const { story, boat, mode } = play;
         return {

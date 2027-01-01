@@ -196,7 +196,7 @@ it('matches Surface poses and preserves the deterministic cap on overlapping tri
   expect(() => snapSurface(overlap, { bodies, ray })).toThrow(/Surface search limit reached/);
 });
 
-it('meets every vertex of a turned and stretched model as the plain way does', async () => {
+it.each([0, 200])('meets every vertex of a turned and stretched model as the plain way does, from pose %i', async (first) => {
   const mesh = new T.Mesh(new T.BoxGeometry(2, 2, 2, 50, 50, 50), new T.MeshBasicMaterial({ side: T.DoubleSide }));
   const cache = new PickIndex(build);
   cache.get(mesh.geometry);
@@ -205,7 +205,7 @@ it('meets every vertex of a turned and stretched model as the plain way does', a
   const target = new T.Vector3(),
     from = new T.Vector3();
   let hits = 0;
-  for (let i = 0; i < 400; i++) {
+  for (let i = first; i < first + 200; i++) {
     mesh.scale.set(0.002 + (i % 7) * 0.4, 1 + (i % 11) * 27, 0.5 + (i % 3));
     mesh.rotation.set(i * 0.37, i * 0.71, i * 0.13);
     mesh.updateMatrixWorld(true);
@@ -214,7 +214,7 @@ it('meets every vertex of a turned and stretched model as the plain way does', a
     const ray = new T.Raycaster(from.clone(), target.clone().sub(from).normalize());
     if (compare(ray, [mesh], cache)) hits++;
   }
-  expect(hits).toBeGreaterThan(250);
+  expect(hits).toBeGreaterThan(125);
 });
 it('ends an idle worker, opens another for the next model and stays off a failed one', async () => {
   vi.useFakeTimers();

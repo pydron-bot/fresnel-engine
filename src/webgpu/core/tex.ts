@@ -72,6 +72,59 @@ function tileFbm(u: number, v: number, base: number, octaves: number, seed = 0):
   return s;
 }
 
+/**
+ * Bit-exact grid evaluation of `tileFbm((x / size * uScale) % 1, (y / size * vScale) % 1, base, octaves, seed)`
+ * over a `size × size` image: looks up each octave's `noiseGrid` once and precomputes row/column lattice indices.
+ */
+export function tileFbmGrid(size: number, base: number, octaves: number, seed = 0, uScale = 1, vScale = 1, wrapU = false, wrapV = false): Float64Array {
+  const out = new Float64Array(size * size);
+  const x0s = new Int32Array(size), x1s = new Int32Array(size);
+  const sxs = new Float64Array(size);
+  let amp = 0.5, f = base;
+  for (let o = 0; o < octaves; o++) {
+    if (!(f > 0 && f <= 128 && Number.isInteger(f))) {
+      for (let y = 0; y < size; y++) {
+        const vv = wrapV ? ((y / size) * vScale) % 1 : (y / size) * vScale;
+        const row = y * size;
+        for (let x = 0; x < size; x++) {
+          const uu = wrapU ? ((x / size) * uScale) % 1 : (x / size) * uScale;
+          out[row + x] += amp * tileNoise(uu * f, vv * f, f, seed + o);
+        }
+      }
+    } else {
+      const g = noiseGrid(f, seed + o);
+      for (let x = 0; x < size; x++) {
+        const uu = wrapU ? ((x / size) * uScale) % 1 : (x / size) * uScale;
+        const px = uu * f;
+        const xi = Math.floor(px), fx = px - xi;
+        sxs[x] = fx * fx * (3 - 2 * fx);
+        let x0 = xi % f; if (x0 < 0) x0 += f;
+        x0s[x] = x0;
+        x1s[x] = x0 + 1 === f ? 0 : x0 + 1;
+      }
+      for (let y = 0; y < size; y++) {
+        const vv = wrapV ? ((y / size) * vScale) % 1 : (y / size) * vScale;
+        const py = vv * f;
+        const yi = Math.floor(py), fy = py - yi;
+        const sy = fy * fy * (3 - 2 * fy);
+        let y0 = yi % f; if (y0 < 0) y0 += f;
+        const y1 = y0 + 1 === f ? 0 : y0 + 1;
+        const r0 = y0 * f, r1 = y1 * f;
+        const row = y * size;
+        for (let x = 0; x < size; x++) {
+          const x0 = x0s[x], x1 = x1s[x], sx = sxs[x];
+          const a = g[r0 + x0], b = g[r0 + x1];
+          const c = g[r1 + x0], d = g[r1 + x1];
+          out[row + x] += amp * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
+        }
+      }
+    }
+    amp *= 0.5;
+    f *= 2;
+  }
+  return out;
+}
+
 /** A tangent-space normal map from a tiling height field (h: size×size, 0..1). */
 function normalsFrom(h: Float32Array, size: number, strength: number): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);

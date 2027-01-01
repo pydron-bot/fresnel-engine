@@ -498,8 +498,22 @@ label > select {
 }
 .courseHint strong, .courseHint span { display: block; }
 .courseHint strong { color: var(--accent); }
+/* A long press holds a button. It must never select its label, nor anything else beside a running game. */
+#pad,
+body.playing {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body.playing input,
+body.playing textarea,
+body.playing #logs {
+  -webkit-user-select: text;
+  user-select: text;
+}
 #pad button {
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
 #pad button:not(.primary) {
   background: #111d2df0;
@@ -736,3 +750,16 @@ body.playing #play {
 .modelPreview { display: block; width: 100%; height: clamp(72px, 18vh, 144px); object-fit: contain; background: #111821; border-radius: 9px; }
 #fields > button.primary { background: var(--accent); color: #102833; justify-content: center; font-weight: 650; }
 #fields p { overflow-wrap: anywhere; }
+
+@media (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  input, textarea, [contenteditable], #logs, pre, code {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}

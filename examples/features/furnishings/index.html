@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="icon" href="data:," />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fresnel Engine — Rule-Based Furnishings (Job 166)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #1e1c1a; color: #f2ece4; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; z-index: 10;
+      width: 260px; max-width: calc(100vw - 24px);
+      background: rgba(20, 18, 16, 0.86); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 12px; font-size: 12px;
+    }
+    h1 { font-size: 13px; color: #f5d8a8; margin-bottom: 4px; }
+    .sub { font-size: 11px; color: #beb5a8; margin-bottom: 8px; }
+    select, button {
+      background: rgba(255,255,255,0.10); color: #f2ece4;
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+    #stats { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12); font-family: ui-monospace, monospace; font-size: 10.5px; color: #d5cfc6; white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Rule-Based Furnishings</h1>
+    <div class="sub">30 rule-based room furnishings · Studio origins (y = 0, +Z front) · 3 seeds</div>
+    <div class="row">
+      <select id="kindSel"></select>
+      <button id="roomBtn">Rooms View</button>
+    </div>
+    <div id="stats">Loading furnishings…</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

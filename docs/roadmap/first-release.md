@@ -8,7 +8,7 @@ Put the Fresnel package from this release in the folder as `engine.tgz`. From a 
 
 ```sh
 npm init -y
-npm install ./engine.tgz three@0.186.1
+npm install ./engine.tgz three@0.188.0
 ```
 
 ## 2. Mark a trail

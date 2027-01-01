@@ -1,5 +1,5 @@
 import * as f from 'fresnel-engine';
-import { seaFoamTexture, seaTextureSteps } from 'fresnel-engine/webgpu';
+import { hdrExpandNode, hdrExposureViewNode, hdrGainNode, seaFoamTexture, seaTextureSteps } from 'fresnel-engine/webgpu';
 import * as style from 'fresnel-engine/stylized';
 import { createShieldMaterial } from 'fresnel-engine/combat';
 import {
@@ -154,8 +154,17 @@ export function wetRoad() {
   const graded = f.agxGradeNode(vec4(wet.color, 1), f.createAgxGradeUniforms());
   // The same puddles for the screen-space reflections: a puddle mirrors, the wet road around it a little.
   const material = new MeshStandardNodeMaterial();
+  const ssrState = f.evalPuddleWetNode(positionWorld.xz, float(1), puddles, undefined, { enabled: float(1) });
   material.userData.reflectivity = f.evalPuddleMaskNode(positionWorld.xz, float(1), puddles).mul(0.5).add(0.3);
-  return { mask: wet.puddle.isNode, graded: graded.isNode, reflectivity: material.userData.reflectivity.isNode };
+  return { mask: wet.puddle.isNode, graded: graded.isNode, localWet: ssrState.localWet.isNode, reflectivity: material.userData.reflectivity.isNode };
+}
+
+/** Build HDR headroom-in-alpha encoding, display expansion, and exposure view shader nodes. */
+export function hdrNodes() {
+  const gain = hdrGainNode(vec3(2.0, 1.5, 1.0), float(1));
+  const expanded = hdrExpandNode(vec3(0.8, 0.7, 0.6), gain, float(1));
+  const view = hdrExposureViewNode(vec3(2.0, 1.5, 1.0), float(1));
+  return { gain: gain.isNode, expanded: expanded.isNode, view: view.isNode };
 }
 
 /** Prepare a cutaway and its wire pass with one shared progress value. */

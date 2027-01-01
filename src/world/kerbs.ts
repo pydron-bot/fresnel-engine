@@ -196,11 +196,34 @@ function* buildSquares(lines: readonly KerbLine[], options: KerbOptions): Steps<
   return [...squares.values()];
 }
 
+function packNormal(nrm: Float32Array): Int8Array {
+  const count = nrm.length / 3;
+  const out = new Int8Array(count * 4);
+  for (let i = 0, s = 0, d = 0; i < count; i++, s += 3, d += 4) {
+    out[d] = Math.max(-127, Math.min(127, Math.round(nrm[s] * 127)));
+    out[d + 1] = Math.max(-127, Math.min(127, Math.round(nrm[s + 1] * 127)));
+    out[d + 2] = Math.max(-127, Math.min(127, Math.round(nrm[s + 2] * 127)));
+  }
+  return out;
+}
+
+function packColor(col: Float32Array): Uint8Array {
+  const count = col.length / 3;
+  const out = new Uint8Array(count * 4);
+  for (let i = 0, s = 0, d = 0; i < count; i++, s += 3, d += 4) {
+    out[d] = Math.max(0, Math.min(255, Math.round(col[s] * 255)));
+    out[d + 1] = Math.max(0, Math.min(255, Math.round(col[s + 1] * 255)));
+    out[d + 2] = Math.max(0, Math.min(255, Math.round(col[s + 2] * 255)));
+    out[d + 3] = 255;
+  }
+  return out;
+}
+
 function squareGeometry(pos: Float32Array, nrm: Float32Array, col: Float32Array, along: Float32Array): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(packNormal(nrm), 4, true));
+  geometry.setAttribute('color', new THREE.BufferAttribute(packColor(col), 4, true));
   geometry.setAttribute('aKerb', new THREE.BufferAttribute(along, 2));
   return geometry;
 }
@@ -224,7 +247,7 @@ function* kerbBatchSteps(lines: readonly KerbLine[], options: KerbOptions, mater
   const squares = yield* buildSquares(lines, options);
   yield 'kerb stones';
   const vertices = squares.reduce((n, g) => n + g.pos.length / 3, 0);
-  const pos = new Float32Array(vertices * 3), nrm = new Float32Array(vertices * 3), col = new Float32Array(vertices * 3), along = new Float32Array(vertices * 2);
+  const pos = new Float32Array(vertices * 3), nrm = new Int8Array(vertices * 4), col = new Uint8Array(vertices * 4), along = new Float32Array(vertices * 2);
   const spheres = new Float32Array(squares.length * 4);
   const ranges = new Uint32Array(squares.length * 4);
   const index = new Uint32Array(squares.reduce((n, g) => n + g.idx.length + g.far.length, 0));
@@ -239,13 +262,26 @@ function* kerbBatchSteps(lines: readonly KerbLine[], options: KerbOptions, mater
       for (let k = 0; k < list.length; k++) index[at++] = base + list[k];
     }
     pos.set(g.pos.used, base * 3);
-    nrm.set(g.nrm.used, base * 3);
-    col.set(g.col.used, base * 3);
+    const sn = g.nrm.used, sc = g.col.used, vc = g.pos.length / 3;
+    for (let v = 0, s = 0, d = base * 4; v < vc; v++, s += 3, d += 4) {
+      nrm[d] = Math.max(-127, Math.min(127, Math.round(sn[s] * 127)));
+      nrm[d + 1] = Math.max(-127, Math.min(127, Math.round(sn[s + 1] * 127)));
+      nrm[d + 2] = Math.max(-127, Math.min(127, Math.round(sn[s + 2] * 127)));
+      col[d] = Math.max(0, Math.min(255, Math.round(sc[s] * 255)));
+      col[d + 1] = Math.max(0, Math.min(255, Math.round(sc[s + 1] * 255)));
+      col[d + 2] = Math.max(0, Math.min(255, Math.round(sc[s + 2] * 255)));
+      col[d + 3] = 255;
+    }
     along.set(g.along.used, base * 2);
-    base += g.pos.length / 3;
+    base += vc;
   }
   yield 'kerb stones: one mesh';
-  const batch = new IndexBatch(squareGeometry(pos, nrm, col, along), material, squares.reduce((n, g) => n + g.idx.length, 0), FAR);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
+  geometry.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+  geometry.setAttribute('aKerb', new THREE.BufferAttribute(along, 2));
+  const batch = new IndexBatch(geometry, material, squares.reduce((n, g) => n + g.idx.length, 0), FAR);
   batch.setItems(squares.length, spheres, ranges, index);
   return batch;
 }

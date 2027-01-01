@@ -6,6 +6,14 @@ export { ENGINE_VERSION } from './version';
 // Core Runtime
 export { EngineLoop, type EngineLoopOptions, type FrameProbe } from './core/loop';
 export { FramePacer, type FramePacerOptions } from './core/framePacer';
+export {
+  freezeStaticTransforms,
+  thawStaticTransforms,
+  updateStaticTransform,
+  countFrozenTransforms,
+  type FreezeStaticOptions,
+  type FreezeStaticStats,
+} from './core/staticTransforms';
 export { allAtOnce, inSteps, named, type Rest, type Steps } from './core/steps';
 export { retryFetch, type RetryFetchOptions } from './core/retryFetch';
 export { LoadProgress, trackFetchProgress, yieldToPaint, type LoadProgressState, type LoadStage } from './core/loadProgress';
@@ -48,6 +56,14 @@ export { EventBus, type EventMap, type EventHandler } from './core/events';
 export { SceneManager, type GameScene } from './core/sceneManager';
 export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState, type ChaseFeel } from './core/camera';
+export {
+  OverheadCameraRig,
+  type OverheadRoomBounds,
+  type OverheadTargetState,
+  type OverheadFraming,
+  type VisibleGroundBounds,
+  type EdgeProjection,
+} from './core/overheadCamera';
 export { AudioBus } from './core/audio';
 export { SaveStore, keepOriginal, type SaveStoreOptions, type StorageLike } from './core/storage';
 export { deprecate, type Deprecation } from './core/deprecate';
@@ -315,8 +331,10 @@ export {
   type BenchmarkReport,
 } from './ui/benchmark';
 export {
+  LAST_RECOVERY_KEY,
   RendererRecovery,
   RECOVERY_WINDOW,
+  hasRecentRecovery,
   recoveryStores,
   releaseGpu,
   releaseThenGo,
@@ -350,7 +368,23 @@ export { KIT_DRUMS, COMP_TONES, KIT_RATE, renderKitDrum, renderComp, renderStrin
 export { SCALES, parseChord, parseKey, voiceChord, degreeMidi, midiNote, type ChordSymbol, type MusicKey, type ScaleName } from './audio/chords';
 export { song, songSeconds, parseBeat, type SongSheet, type SongPart } from './audio/songSheet';
 export { AdaptiveScore, TENSION_LEVELS, type AdaptiveScoreOptions, type ScoreHost, type TensionLevel, type ScoreLayer } from './audio/adaptiveScore';
-export { Mixer, ceilingCurve, type MixerOptions } from './audio/mixer';
+export { Mixer, ceilingCurve, type MixerOptions, type StripOptions } from './audio/mixer';
+export { Rack, glide, type SoundEffect } from './audio/rack';
+export { Equalizer, equalizerCurve, type EqualizerBand, type BandKind, type FollowBand } from './audio/equalizer';
+export {
+  Compressor, Gate, Expander, Limiter, TransientShaper, ThreeBands,
+  type CompressorOptions, type GateOptions, type ExpanderOptions, type LimiterOptions, type TransientOptions, type ThreeBandsOptions, type BandOptions,
+} from './audio/dynamics';
+export {
+  Reverb, Delay, Chorus, Flanger, Phaser, Tremolo, Drive, Tape, Crusher, PitchShift, StereoWidth, Sweep, roomImpulse,
+  type SoundQuality, type ReverbOptions, type ReverbSettings, type DelaySettings, type ChorusSettings, type FlangerSettings, type TremoloSettings, type DriveSettings, type DriveKind,
+  type TapeSettings, type CrusherSettings, type PitchShiftSettings, type StereoWidthSettings, type SweepSettings,
+} from './audio/effects';
+export {
+  SoundDesk, EFFECTS, SOUND_CHAINS, onCurve,
+  type DeskState, type DeskStrip, type DeskEffect, type EffectKind, type Knob, type KnobCurve, type KnobSettings, type KnobValue,
+} from './audio/soundDesk';
+export { SoundMeter, RunningLoudness, measureSoundCost, type SoundReading, type SoundMeterOptions } from './audio/soundMeter';
 export { measureLoudness, measureSpectrum, guessKeys, pulseClarity } from './audio/loudness';
 export {
   MUSIC_USES,
@@ -589,9 +623,17 @@ export {
   tyreSprayRate,
   createPuddleUniforms,
   evalPuddleMaskNode,
+  evalPuddleWetNode,
   puddleOverlayNode,
+  PATCHY_DRY_THRESHOLD,
+  PATCHY_DRY_HALF_WIDTH,
+  evalDryingThresholdCpu,
+  evalPatchyWetnessCpu,
+  patchyWetnessNode,
   type PuddleUniforms,
   type PuddleNoise,
+  type PatchyPlaceInput,
+  type PuddlePatchyOptions,
 } from './world/puddles';
 export {
   SEE_THROUGH_STUB,

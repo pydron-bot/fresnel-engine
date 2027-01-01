@@ -15,6 +15,8 @@ export interface Settings {
   leftHanded: boolean;
   haptics: boolean;
   shake: boolean;
+  /** Optional HDR headroom output on capable WebGPU screens; default `'off'`. */
+  hdr?: 'off' | 'soft' | 'full';
 }
 export interface Best {
   people: number;
@@ -31,7 +33,7 @@ export type SaveData = {
 };
 
 export const DEFAULTS: SaveData = {
-  settings: { music: 0.7, effects: 0.9, quality: 'auto', leftHanded: false, haptics: true, shake: true },
+  settings: { music: 0.7, effects: 0.9, quality: 'auto', leftHanded: false, haptics: true, shake: true, hdr: 'off' },
   checkpoint: [],
   choice: [],
   endings: [],

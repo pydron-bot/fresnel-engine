@@ -23,8 +23,10 @@
  *     for it once its shadow is drawn from a pass with motion vectors: also in the shadow map's own, which has no use
  *     for them, and which then replaces them just before that pass reads them (nothing seems to move). Here only a
  *     pass that writes motion vectors has them.
+ *  6. **Helper functions.** They are written out in the order the build first met them, and what a shader shares with
+ *     another is met where that one left it. WGSL doesn't care for the order; here they are sorted by their text.
  *
- * 1 to 3 are for WebGPU (the WGSL builder): the WebGL 2 fallback has no storage buffers in vertex shaders, and
+ * 1 to 3 and 6 are for WebGPU (the WGSL builder): the WebGL 2 fallback has no storage buffers in vertex shaders, and
  * `instanceTwins.ts` keeps the counts out of its code. Reaches into three r186's internals; what it doesn't find, it
  * leaves alone. Install once, before the first build ({@link GamePipeline.create} does).
  */
@@ -52,10 +54,15 @@ interface BindingLike {
   groupNode?: { shared?: boolean };
   nodeUniform?: { id?: number };
 }
+interface BindingsOwnerLike {
+  getSharedBindGroup?(bindGroup: BindGroupLike, renderContext?: object | null): BindGroupLike;
+  backend?: { renderer?: object };
+}
 interface BuilderLike {
   object: THREE.Object3D | null;
-  renderer?: { _currentRenderContext?: object };
+  renderer?: { _currentRenderContext?: object; _bindings?: BindingsOwnerLike };
   uniformGroups: Record<string, UniformsGroupLike | undefined>;
+  codes?: Record<string, { code: string }[] | undefined>;
   /** Our per-shader buffer numbering. */
   __stableBuffers?: Map<NodeUniformLike, string>;
 }
@@ -63,6 +70,7 @@ type BuilderProto = {
   getUniformFromNode(this: BuilderLike, node: unknown, type: string, stage?: string, name?: string | null): NodeUniformLike;
   _getBindGroup?(this: BuilderLike, groupName: string, bindings: BindingLike[]): BindGroupLike;
   buildCode(this: BuilderLike): void;
+  getCodes?(this: BuilderLike, shaderStage: string): string;
   build(this: BuilderLike, ...args: unknown[]): unknown;
   buildAsync?(this: BuilderLike, ...args: unknown[]): unknown;
 };
@@ -172,6 +180,41 @@ export function installStableShaderCode(): boolean {
     return u;
   };
 
+  // r188+: `NodeBuilderState.createBindings()` also calls `renderer._bindings.getSharedBindGroup()`, which re-sorts
+  // shared uniform groups by `node.id` and breaks alignment with our name-sorted WGSL structs. Patch that prototype
+  // once per backend so WebGPU renderers keep `compareUniforms` order everywhere.
+  const webgpuRenderers = new WeakSet<object>();
+  const wrappedBindingsProtos = new WeakSet<object>();
+  const installBindingsPatch = (renderer: BuilderLike['renderer']): void => {
+    if (!renderer) return;
+    webgpuRenderers.add(renderer);
+    const bindings = renderer._bindings;
+    if (!bindings || typeof bindings.getSharedBindGroup !== 'function') return;
+    const bProto = Object.getPrototypeOf(bindings) as BindingsOwnerLike;
+    if (wrappedBindingsProtos.has(bProto)) return;
+    const origShared = bProto.getSharedBindGroup;
+    if (typeof origShared !== 'function') return;
+    wrappedBindingsProtos.add(bProto);
+    bProto.getSharedBindGroup = function (bindGroup, renderContext = null) {
+      const owner = this.backend?.renderer;
+      if (!owner || !webgpuRenderers.has(owner)) return origShared.call(this, bindGroup, renderContext);
+      const savedSorts: [UniformLike[], UniformLike[]['sort']][] = [];
+      for (const b of bindGroup.bindings ?? []) {
+        if (b.isNodeUniformsGroup && Array.isArray(b.uniforms)) {
+          sortUniformGroup(b as UniformsGroupLike);
+          const arr = b.uniforms;
+          savedSorts.push([arr, arr.sort]);
+          arr.sort = () => arr;
+        }
+      }
+      try {
+        return origShared.call(this, bindGroup, renderContext);
+      } finally {
+        for (const [arr, sort] of savedSorts) arr.sort = sort;
+      }
+    };
+  };
+
   // 2. Each uniform group's members in deterministic name order (named uniforms first), before the code AND layout
   //    are made from them. three r186's `NodeBuilder._getBindGroup` re-sorts shared groups (`render`, `frame`) by
   //    `node.id` (global creation order) right inside `buildCode` -> `sortBindingGroups`, which undoes a sort done
@@ -181,6 +224,7 @@ export function installStableShaderCode(): boolean {
   const origGetBindGroup = proto._getBindGroup;
   if (typeof origGetBindGroup === 'function') {
     proto._getBindGroup = function (groupName, bindings) {
+      installBindingsPatch(this.renderer);
       const groupNode = bindings[0]?.groupNode;
       let shared = groupNode?.shared === true;
       if (shared) {
@@ -236,20 +280,33 @@ export function installStableShaderCode(): boolean {
   }
   const buildCode = proto.buildCode;
   proto.buildCode = function () {
+    installBindingsPatch(this.renderer);
     for (const key in this.uniformGroups) sortUniformGroup(this.uniformGroups[key]);
     return buildCode.call(this);
   };
+
+  // 6. Helper functions in the order of their text (on the WGSL builder only: GLSL wants them before their use).
+  const getCodes = proto.getCodes;
+  if (typeof getCodes === 'function') {
+    proto.getCodes = function (shaderStage) {
+      const codes = this.codes?.[shaderStage];
+      if (!Array.isArray(codes)) return getCodes.call(this, shaderStage);
+      return codes.map((c) => `${c.code}\n`).sort().join('');
+    };
+  }
 
   // 3. An instanced mesh's matrices as a storage buffer (no count in the code), set before its first build.
   const storageMatrices = (b: BuilderLike): void => stabilizeInstances(b.object);
   const build = proto.build;
   proto.build = function (...args) {
+    installBindingsPatch(this.renderer);
     storageMatrices(this);
     return build.apply(this, args);
   };
   const buildAsync = proto.buildAsync;
   if (typeof buildAsync === 'function') {
     proto.buildAsync = function (...args) {
+      installBindingsPatch(this.renderer);
       storageMatrices(this);
       return buildAsync.apply(this, args);
     };

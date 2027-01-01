@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /** A captured place made of soft splats, with solid things of the engine standing in it, or a scan of the visitor's own. */
 import * as THREE from 'three/webgpu';
 import { clamp, float, Fn, fract, length, lights, max, min, pmremTexture, select, sin, dot, smoothstep, texture, uniform, uv, vec2, vec3, vec4, screenCoordinate, mix } from 'three/tsl';
@@ -18,7 +19,7 @@ import { glassBall, lantern, toyCar, windowLight, type ThingLight } from './thin
 import gardenInfo from './garden.json';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const loading = startLoading('scans', [STAGE.renderer, { ...STAGE.assets, label: 'Downloading the garden' }, { ...STAGE.scene, label: 'Finding the floor' }, STAGE.shaders, STAGE.warm]);
+const loading = startLoading('scans', [STAGE.renderer, { ...STAGE.assets, label: 'Downloading the garden' }, { ...STAGE.scene, label: 'Finding the floor' }, STAGE.shaders, STAGE.warm], { recovers: true });
 await loading.step('renderer');
 const params = new URLSearchParams(location.search), tier: QualityTier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low', touch = matchMedia('(pointer: coarse)').matches;
 const limits = splatLimitsFor(tier), asked = Number(params.get('splats'));
@@ -814,7 +815,7 @@ const pipelines = (): number => (renderer as N)._pipelines?.caches?.size ?? -1;
 const madeAtStart = pipelines();
 await loading.done();
 
-let then = performance.now(), statAt = 0, stopped = params.has('hold');
+let then = measuring ? 0 : performance.now(), statAt = 0, stopped = params.has('hold');
 function step(dt: number): void {
   live(dt);
   moveCamera(dt);
@@ -876,14 +877,15 @@ async function heal(): Promise<THREE.WebGPURenderer> {
 }
 lost = () => { ready = false; };
 recovery.watch(renderer);
-await renderer.setAnimationLoop(animate);
+if (measuring) meter({ renderer })!(animate);
+else await renderer.setAnimationLoop(animate);
 if (scan.given > scan.cloud.count) say(`The garden has ${count(scan.given)} splats. This device draws the ${count(scan.cloud.count)} that matter most.`, 7);
 Object.assign(window, {
   done: true,
   __fresnel: { stats: () => ({ frames, draws: drawn.all, triangles: drawn.triangles, splats: splats.count, given: scan.given, sorts: splats.sorter.sorts, sortMs: splats.sorter.took, worker: splats.sorter.inWorker, pipelines: pipelines(), madeAtStart, backend, tier, size: [target.width, target.height], roomy, mode, x: drive.x, z: drive.z }) },
   __scans: {
     /** `n` steps, and a picture of the last. */
-    step: (dt: number, n = 1) => { stopped = true; for (let i = 1; i < n; i++) { live(dt); moveCamera(dt); } step(dt); }, live, open, drive, setMode, lab, camera, eye, aimed,
+    step: (dt: number, n = 1) => { stopped = true; for (let i = 1; i < n; i++) { live(dt); moveCamera(dt); } step(dt); }, live, open, back, drive, setMode, lab, camera, eye, aimed,
     /** For pictures: a camera held still. */
     from(e: number[], a: number[], hour = hourNow) { stopped = true; hourNow = hourWant = hour; tourDay = false; mode = 'tour'; reveal = 1; live(0); camera.position.set(e[0], e[1], e[2]); camera.lookAt(a[0], a[1], a[2]); camera.updateMatrixWorld(); render(); },
     get renderer() { return renderer; }, get splats() { return splats; }, get ground() { return ground; }, get scan() { return scan; },

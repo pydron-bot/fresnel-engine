@@ -1,5 +1,153 @@
 # Curbside
 
+## [0.121.0] - 2027-01-01 — Into the car like a person
+
+- Getting into a car looks like it does in life: a leg in, down into the seat, the head under the roof, the other leg in, the door shut, hands on the wheel. Worked out from a video clip. It takes about a second longer; touch the pedals and you are in at once, as before.
+- A car's front door now opens onto a real cabin with seats, floor and wheel. Until now there was a dark picture behind it. Both are for all low cars; vans, pickups and trucks are got into as before.
+- The gun is put away at the door.
+- Knocked out, or picking a perk, the game stood still for a second or more, several times over, on an iPhone. It was getting the next towns' materials ready, and took lying in the street for a calm moment. It did the same beside a street they had only stopped in, for up to 3.5 seconds. It now leaves that for menus, and for when nobody has touched or turned the phone for twenty seconds.
+- Press the door button a moment too soon, still a step from the car or not quite out of the last one, and it now opens as soon as it can.
+- Road materials are lighter to get ready on a phone, and the start waits for the graphics only when they have fallen behind.
+- The first start of 0.120.0 took an iPhone almost two minutes. It had to make every material anew, two at a time, while the part of the game that does this ahead stood waiting. Both now work together, this town's materials first. Whether that is quicker on a phone isn't known: on the test computer the whole start takes as long as before. So the loading screen now says when a start is the slow one after an update.
+- Before a town is shown, the materials for its first road are ready, and on later starts those of all the towns next door too. Fewer are left to be made on the way.
+- Stains, cracks and old paint in Port Sterling are there to look at with `?decals=1` in the address. Off until their look is decided.
+
+## [0.120.0] - 2026-12-31 — On three.js r188
+
+**The new three.js underneath.** The picture was matched to the old one in every town, by day, by night and in the rain. On a Quadro P1000 no town runs slower.
+
+- Preparing materials in the background waits while the graphics have other work. The longest wait on the way from The City to Port Sterling went from 0.48 to 0.27 seconds on that card. The price is a first start that takes up to two seconds longer there.
+- An iPhone's browser was measured to shut the graphics down after about three seconds of work in line, and to refuse them for a moment after that. When the game starts again after such a stop, it now asks for WebGPU for up to five seconds before it goes on with the older WebGL 2, and the report says which it was.
+- On a phone the town you leave now goes before the next one is built. Until now the page kept most of it until you had arrived. On the test computer the most memory in use from The City to Port Sterling went from 352 to 306 MB.
+- Now and then a town you had left stayed in memory whole, through what its page had lent the browser while it was being prepared. Its page is now cut loose as soon as it is on screen.
+- Picking a place on the map, or being put somewhere by a job, just as the road to the next town started over could put the car 90 meters beside that place. It no longer does.
+- While a town is being prepared, a phone no longer keeps a second copy of the shapes and pictures the graphics already have.
+- If a town can't be loaded, the game says so and offers to try again. It goes on by itself when the connection is back.
+- After rain the streets dry in patches: tire tracks first, then the open road, gutters and puddles last. It shows best at night under the lamps.
+- New in Settings on screens that can show it: brighter lights (HDR), soft or full. Off by default.
+- Not tried on a real phone yet.
+
+## [0.119.3] - 2026-12-31 — The sky's light, a step at a time
+
+**The longest line for the graphics came from the sky.** On a real graphics card, lighting a town by its sky was 32 pieces of work sent at once, and the last of them waited up to two seconds. A slower phone could come near the three seconds after which Safari shuts the graphics down.
+
+- The light of the sky is now made one step at a time, each after the last is done, at the first start and on the way to the next town. It looks the same.
+- 0.119.2 never went out on its own and comes with this one. Its tests stopped at a dented car on a phone: the page had let go of shapes that still change. It now lets go only of those that never do: curbs, paving and stars.
+- Not tried on a real phone yet, and it isn't proven that this is what stopped the game.
+
+## [0.119.2] - 2026-12-31 — A quarter less memory on a phone
+
+**A town took 400 MB on a phone.** Counted on the test computer, The City now takes about 300, and the most at any moment of a crossing is 400 instead of 490.
+
+- On an iPhone or iPad the game no longer hands the graphics a whole town at once. Safari shuts them down when they fall three seconds behind, and an iPhone's reports had waits of 3.1 and 3.4 seconds. That may be what stopped the game on the way to a third town; it isn't proven.
+- If the game is cut short, the report in the menu now says how: closed by the device or its graphics stopped, in which town, at which step, and how far the graphics were behind. An iPhone was measured to give a page 1.9 GB, so memory alone doesn't explain it.
+- What the graphics chip already has is no longer kept a second time by the page.
+- The models are unpacked one after another instead of all at once. They still arrive together, so the start takes about a second longer at most.
+- Street furniture seen close is drawn from pictures half as wide on a phone.
+- Computers keep everything as it was, but for ground maps and curbs, which take less room for the same picture.
+- Not tried on a real phone yet.
+
+## [0.119.1] - 2026-12-31 — One town at a time on an iPhone
+
+**An iPhone closed the game on the way to the third town, and 0.118.1 did not cure it.** Counted whole this time, with shapes, code and every texture: one town takes about 400 MB, and two at once took 660. Now the most held at any moment is one town.
+
+- On an iPhone the town you leave goes before the next one comes. The crossing is a short card in the mist instead of a road that runs on. Computers, iPads and Android devices with memory to spare keep the seamless road.
+- While the next town was loading, the last one was still kept whole in memory, twice over: by the page, and by the lens flares of a town with hills. It isn't any more.
+- If the device closes the game all the same, it opens again where you were, with the same car, health and stars, and says so. A job under way is lost. It does so once: closed again soon after, it opens at the title.
+- Not tried on a real phone yet.
+
+## [0.119.0] - 2026-12-31 — A shorter start, and streets that answer
+
+**Less to prepare before you drive.** On a phone The City needs 120 kinds of drawing instead of 162, and less than half the shader text. On the test computer the towns came 0.5 to 3 seconds sooner; how much an iPhone gains is not measured yet.
+
+- The radio breaks up in a tunnel, walls answer the street, and music comes from next door behind the pause sheet.
+- On a phone, small things are drawn more simply: glowing signs, and no dust in the air.
+- Not tried on a real phone yet.
+
+## [0.118.1] - 2026-12-31 — The town you leave is really gone
+
+**An iPhone stopped the graphics on the way to the third town.** The town you had left stayed in memory whole, so the third came on top of two others.
+
+- What a town takes up is let go once you have left it, also what it shared with the next one.
+- The next town is not begun before the last one has gone.
+- Stopping behind a bridge no longer builds the town you have just come from once more.
+- Not tried on a real phone yet.
+
+## [0.118.0] - 2026-12-30 — No standing still on the way to the next town
+
+**An iPhone stood still up to four seconds at a time on the bridge to Port Sterling.** Ground, walls, walks, containers and buildings had new shaders since 0.115.0, and the book that prepares them was not written again. It is now, and a release fails when one of its large shaders is missing.
+
+- At the title the shaders of the other neighboring towns are prepared again once nobody has touched the screen for four seconds.
+- Building the next town behind the one you play takes shorter turns: its coast, its lights and what is cut away in front of the camera.
+- The performance report says how long the start took, on what, and how well the book of shaders fits.
+- Not tried on a real phone yet.
+
+## [0.117.0] - 2026-12-30 — Better things to stand beside
+
+**Street furniture is detailed up close.** Benches, bins, recycling bins, dumpsters, parking meters and drink machines change to finer models within 28 meters on a phone and 38 on a computer. They still fall over as before. Six models by Horrd, CC0.
+
+- Port Sterling: rain streaks, rust below the seams and moss at the foot of containers and cranes.
+- Measured on a Quadro P1000 at the phone setting: 4 more draws, 2,000 more triangles, 0.1 ms more per picture.
+- Not tried on a real phone yet.
+
+## [0.116.0] - 2026-12-30 — Real grass at Test Lake
+
+**Lawns are lawns now.** Around the houses the grass is short and closed, by the water it is a meadow of single blades with flowers, and the ground beneath has the same green. A phone draws it too, with fewer blades.
+
+- Ultra with WebGPU: fire and explosions near you have real volume, with smoke that rises and shades itself. When the graphics card gets too slow, they go back to the usual fire on their own.
+- Northridge's shops have signs one can read from the street, and shelves behind the glass by day.
+- Northpass's waterfall is no longer plain white.
+- People standing still no longer smear on High.
+- Changing the window's size on Ultra no longer stops the picture for a moment.
+- Not tried on a real phone yet.
+
+## [0.115.0] - 2026-12-29 — A sixth off the start
+
+**A phone gets on the road about a sixth sooner.** Measured on a computer with its processor slowed four times, in a phone's size, five starts each: 29.8 seconds instead of 35.6 on the first visit, 27.7 instead of 33.3 on the next. The picture is the same.
+
+- 39 of the 206 surfaces that were prepared at the start were prepared twice or in several nearly equal kinds. They now share one.
+- The moon, the clouds, bark, leaves, shore and the shadows under things are worked out by quicker ways that give the very same result.
+- Pictures for awnings, signs, spray and smoke go to the graphics chip before the first frame needs them.
+- Not tried on a real phone yet.
+
+## [0.114.0] - 2026-12-28 — Sooner on the road, smoother into town
+
+**The start on a phone is shorter, and arriving in the next town is smoother.** Measured on a computer with its processor slowed four times, in a phone's size: 4 % less time until one can drive on the first visit, 11 % on the next (corrected; 13 and 23 % were measured with plainer cars than the game shows). The worst frame of the way from the City to Port Sterling is 67 ms instead of 150 at full speed, and 283 instead of 383 slowed.
+
+- A phone no longer prepares the big clouds, which only strong computers draw.
+- The cars, the effects and the models are fetched while the town is being built, not after it.
+- The first touch no longer builds the music, the radio and the siren in one go, and the shaders of the neighboring towns wait until the title is left.
+- On arrival the picture changes its size once at most. It changed four times: the town left behind still listened, and the new one began with a size of its own.
+- The next town's pictures go to the graphics chip beforehand and in smaller pieces, those of awnings, signs and spray too.
+- The sky's light is no longer made twice on arrival.
+- Not tried on a real phone yet.
+
+## [0.113.2] - 2026-12-28 — A phone on High is still a phone
+
+**A phone set to High could be closed by the system on the road between two towns.** Near a road out, the next town is built while the last one still plays. On High the game took an iPhone for a computer and gave the two towns four times the memory it should.
+
+- How much memory two towns may take goes by the device now, not by the picture quality. Where there isn't enough, the towns come one after the other, with a loading screen.
+- If a phone or tablet closes the game in the middle of play on a level heavier than its own, the next start is on Automatic again and says why.
+- When a level you chose is too slow for your phone, the game says so once, and where to change it.
+- The report in Settings says which picture quality was chosen, and whether the last visit ended that way.
+- An iPhone counts as a phone also with a mouse or a controller.
+- Found in a report from an iPhone. The mend has not been tried on one yet.
+
+## [0.113.1] - 2026-12-28 — Drive off at once
+
+**Drive off at once.** The first road out of the town you begin in is prepared first now, behind the loading screen. Setting off from the City to Port Sterling without a rest met 13 shaders on the way before, and held the car for 11 seconds in our test. Now it meets none, there and back.
+
+- Driven on a computer without a graphics card. Nobody has driven it on an iPhone yet.
+
+## [0.113.0] - 2026-12-28 — Towns without the wait
+
+**Driving from town to town on a phone no longer waits for shaders.** An iPhone shows nothing while it prepares one, up to two seconds each, and the road from the City to Port Sterling met 23 of them, 41 on the way back.
+
+- They are prepared behind the loading screen now, and then whenever nothing moves: on the title, in the pause menu, on the map, or standing still. What was prepared once stays for as long as the game is open.
+- After such a rest there are none left between the City, Port Sterling, Palmera, Low Key and Northridge (two were met on the way from Palmera to Low Key and into Northpass, before the last mend).
+- **Limit:** whoever drives off at once still meets 13 on the first way out. By our reckoning a phone needs about 20 seconds of rest if you begin in the City, 50 in Port Sterling and 80 in Low Key, all at once or in pieces.
+- Measured on a desktop at a phone's pace. Nobody has driven it on an iPhone yet.
+
 ## [0.112.0] - 2026-12-27 — Real clouds, and jobs that wait for a race
 
 **Real clouds.** On High and Ultra the clouds have depth: they drift over the town, dim the sun, and their shadows cross the streets. In a storm they hang low and dark. (With WebGPU; phones keep the painted sky.)

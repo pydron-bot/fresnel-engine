@@ -73,6 +73,7 @@ export function printCutFeature(u: PrintUniforms): Feature {
   return {
     id: PRINT_CUT_FEATURE_ID,
     slots: {
+      shadowMask: (prev) => prev.and(h().lessThanEqual(u.cut)),
       color: (prev) =>
         Fn(() => {
           Discard(h().greaterThan(u.cut));

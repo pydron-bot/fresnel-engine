@@ -39,7 +39,7 @@ import { CarPartMaterial, steerNormal } from '../src/assets/carShading';
 import { ENGINE_PROFILES, createEngine } from '../examples/curbside-city/engineProfiles';
 import { UNDERGLOW_ODDS, WHEELS } from '../examples/curbside-city/carFx';
 import type { VehicleArchetype } from '../examples/curbside-city/economy';
-import { compileNodeMaterial } from './fixtures/nodeShaders';
+import { buildNodeMaterial } from './fixtures/nodeShaders';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const REF: any = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/curbsideCarVisualsAudio1to1.json'), 'utf8'));
@@ -349,10 +349,12 @@ describe('Phase 3 node materials', () => {
     camera.lookAt(0, 0, 0);
     return { scene, camera };
   }
+  // Lit by the scene's own lights, as a render would find them: unlit, three (from r188) leaves the normal out.
   const both = (o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera) => {
-    const glsl = compileNodeMaterial(o, scene, camera, 'glsl');
+    const lights = scene.children.filter((c): c is THREE.Light => (c as THREE.Light).isLight);
+    const glsl = buildNodeMaterial(o, scene, camera, 'glsl', { lights });
     expect(glsl.fragment.length).toBeGreaterThan(100);
-    return compileNodeMaterial(o, scene, camera, 'wgsl');
+    return buildNodeMaterial(o, scene, camera, 'wgsl', { lights });
   };
 
   it('the glow batch (one additive instanced draw of seven analytic shapes) and the ground ribbons compile on both backends', () => {

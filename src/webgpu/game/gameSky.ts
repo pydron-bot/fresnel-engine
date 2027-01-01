@@ -119,6 +119,8 @@ export interface GameSkyOptions {
   timeOfDay?: 'physical' | 'keyframes';
   /** 'keyframes' only: a game's own keyframes (ascending hours, wrapping at 24), in place of Original Curbside's. */
   skyKeys?: readonly SkyKey[];
+  /** {@link GameSky.build} leaves the light of the sky to {@link GameSky.prepareEnvironment}, which the game awaits next. */
+  paceEnv?: boolean;
   /** 'keyframes' only: scene IBL strength at a key's `env` of 1 (day); it scales with the keys (0.25 at night). Default 0.5. */
   envFill?: number;
   /**
@@ -166,6 +168,8 @@ export interface GameSkyOptions {
   lightning?: { rate?: number | 'auto'; groundAt?: (x: number, z: number) => number; seed?: number };
   /** 6.19 — snow in the air, 0..1 (hazier, whiter light; the falling flakes are `WeatherSystem`'s). */
   snow?: number;
+  /** Add comets, meteors and contrail meshes to the scene (default true; disable on phone top-down views to save pipelines). */
+  skyExtras?: boolean;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -465,6 +469,8 @@ export class GameSky implements PipelineSkySource {
   /** Albedo-ish colour of the ground the environment capture sees (default warm dark earth). */
   readonly envGroundColor = new THREE.Color(0x3b352c);
   private envBake: EnvironmentBake | null = null;
+  /** An {@link update} that leaves the sky's light alone. */
+  private envHeld = false;
   /** Checked on the GPU before the materials get it (`checkedEnvironment.ts`). */
   private readonly env: CheckedEnvironment;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
@@ -505,7 +511,9 @@ export class GameSky implements PipelineSkySource {
       const sunDir = new THREE.Vector3(...sky.sunArr);
       yield* sky.atmosphere.prepare({ sunDir, rayleighSpace: 'LMS', rain: sky.effectiveRain, snow: THREE.MathUtils.clamp(sky.snow, 0, 1), aerosol: sky.aerosol });
     }
+    sky.envHeld = opts.paceEnv === true;
     sky.update(pipeline.camera.position, 0);
+    sky.envHeld = false;
     yield 'the sky: its first light';
     return sky;
   }
@@ -540,7 +548,7 @@ export class GameSky implements PipelineSkySource {
     this.snow = opts.snow ?? 0;
     scene.add(this.lightning.mesh);
     this.contrailRenderer = buildContrailRenderer(NO_DEPTH);
-    scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
+    if (opts.skyExtras !== false) scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
     const pp = new Map<PlanetName, BodyPosition>();
     for (const name of PLANETS) {
       const pos = createBodyPosition();
@@ -574,7 +582,7 @@ export class GameSky implements PipelineSkySource {
 
     this.fog = new THREE.FogExp2(0x9ab0c8, GameSky.BASE_FOG_DENSITY);
 
-    this.atmosphere = buildAtmosphere(scene, NO_DEPTH);
+    this.atmosphere = buildAtmosphere(scene, NO_DEPTH, { skyExtras: opts.skyExtras });
     this.cloudSystem = opts.clouds === false ? null : buildCloudSystem(scene);
     const cs = this.cloudSystem;
     // The part of a bolt in front of the clouds, which the post chain's cloud composite adds back over them.
@@ -889,7 +897,8 @@ export class GameSky implements PipelineSkySource {
     const other = this.env.texture === null || turned < ENV_JUMP_COS;
     // Nobody sees a waiting world's sky: by steps there while another is played, begun again when its hour is changed
     // meanwhile.
-    if (this.envBake?.pending && !other) this.bakeStep();
+    if (this.envHeld) { /* `prepareEnvironment` sees to it. */ }
+    else if (this.envBake?.pending && !other) this.bakeStep();
     else if ((turned < this.envCos || other || this.env.again || local !== this.envLocal || (local && refresh)) &&
         ((this.pipeline.isWaiting && !this.pipeline.alone) || !other ? this.beginBake() : this.env.bake())) {
       if (this.scene.environment !== this.env.texture) this.scene.environment = this.env.texture;
@@ -1108,12 +1117,13 @@ export class GameSky implements PipelineSkySource {
     return !!this.envBake?.pending || (this.pipeline.isWaiting && this.env.looking);
   }
 
-  /** The next step of a bake: a face of the sky, or a part of the filtering. */
-  private bakeStep(): void {
+  /** The next step of a bake: a face of the sky, or a part of the filtering. Not `now`: once the GPU is done with the last. */
+  private bakeStep(now = false): void {
     const bake = this.envBake!;
     const disc = this.atmosphere.sunDisc.value;
     if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
-    bake.turn();
+    if (now) bake.step();
+    else bake.turn();
     this.atmosphere.sunDisc.value = disc;
     if (!bake.pending) this.env.finish();
   }
@@ -1127,6 +1137,36 @@ export class GameSky implements PipelineSkySource {
     bake.start(this.envScene, into);
     this.bakeStep();
     return true;
+  }
+
+  /**
+   * The light of the sky for the hour and weather that are set now, `pause` after each step of it. At once, its 32
+   * passes wait in the GPU's line one behind the other: two seconds of it on a Quadro P1000. The {@link update} after it
+   * finds the light made. For a loading screen, or a world that waits behind the one being played.
+   */
+  async prepareEnvironment(pause: () => Promise<unknown>): Promise<void> {
+    this.envHeld = true;
+    try {
+      this.update(this.pipeline.camera.position, 0);
+    } finally {
+      this.envHeld = false;
+    }
+    if (this.env.texture !== null && !this.env.again && !this.envBake?.pending && this.envSunDir.dot(this.sunDir) >= this.envCos) return;
+    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
+    const into = this.env.begin(() => bake.allocate(), true);
+    if (!into) return;
+    this.setEnvironmentSky();
+    bake.start(this.envScene, into);
+    this.envSunDir.copy(this.sunDir);
+    this.envLocal = this.cloudSystem?.formation;
+    this.lastCaptureAt = this.time;
+    this.envEye.copy(this.pipeline.camera.position);
+    while (bake.pending) {
+      // (Between the steps another world may have been drawn.)
+      this.pipeline.inWorld(() => this.bakeStep(true));
+      if (bake.pending) await pause();
+    }
+    this.scene.environment = this.env.texture;
   }
 
   /** Bake the sky as it is now, at once. */
@@ -1144,11 +1184,12 @@ export class GameSky implements PipelineSkySource {
   private setEnvironmentSky(): void {
     const sky = this.envSky;
     sky.sunPosition.value.copy(this.sunDir).multiplyScalar(1000);
-    sky.turbidity.value = 2.2 + this.rain * 6;
+    const turbidity = 2.2 + this.rain * 6;
     sky.rayleigh.value = 1.4;
     // No sun disc and a weak halo: direct sun comes from the shadowed key light, not the unshadowed fill.
     sky.showSunDisc.value = 0;
-    sky.mieCoefficient.value = 0.0012;
+    // r188 deprecated `sky.turbidity`; fold it into `mieCoefficient` (`* turbidity / 2`).
+    sky.mieCoefficient.value = 0.0012 * (turbidity / 2);
     sky.mieDirectionalG.value = 0.8;
     // Ground radiance ≈ albedo × (sun + sky irradiance), scaled to the analytic sky's output range.
     const lit = 0.25 + 0.75 * THREE.MathUtils.smoothstep(this.sunDir.y, -0.05, 0.35);

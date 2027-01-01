@@ -1,0 +1,92 @@
+.decalTool, .decalShelf {
+  background: #1a202af7;
+  border: 1px solid #465567;
+  color: #f0f5fc;
+  padding: 10px;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px #080d1859;
+}
+.decalTool {
+  position: absolute;
+  z-index: 4;
+  right: 10px;
+  top: 10px;
+  width: min(285px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.decalTool header, .decalShelf header, .decalFields > div:not([hidden]), .decalFields label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.decalTool button, .decalTool select, .decalTool input, .decalShelf button {
+  padding: 5px 8px;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 13px;
+  touch-action: manipulation;
+}
+.decalTool header button:first-child {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 6px;
+  text-align: left;
+  padding: 3px;
+}
+.decalThumb {
+  background: #676f79 center / contain no-repeat;
+  border-radius: 6px;
+  display: block;
+  width: 37px;
+  aspect-ratio: 1;
+  flex: none;
+}
+.decalTool button[aria-pressed=true], .decalShelf button[aria-pressed=true] {
+  background: #17433e;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.decalFields:not([hidden]) { display: grid; gap: 3px; margin-top: 7px; }
+.decalFields > label { font-size: 13px; color: var(--weak); }
+.decalFields > label span { width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
+.decalFields select { width: 100%; margin-bottom: 3px; }
+.decalFields button, .decalFields input { flex: 1; }
+.decalFields input { width: 76px; padding: 3px; accent-color: var(--accent); }
+.decalFields input[type=number] { width: 86px; }
+.decalFields input[type=range] { touch-action: pan-y; }
+.decalTool output, .decalShelf output { font-size: 12px; color: var(--weak); padding: 4px 1px; }
+.decalShelf { width: min(600px, 96vw); max-height: 88dvh; overflow: auto; }
+.decalShelf::backdrop { background: #0a0e18ab; }
+.decalShelf header { position: sticky; top: -10px; padding-bottom: 8px; background: var(--panel); }
+.decalShelf strong { font-size: 17px; flex: 1; }
+.decalGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+.decalGrid .decalThumb { width: 100%; margin-bottom: 5px; }
+.decalGrid button { padding: 4px; font-size: 12px; align-content: start; overflow-wrap: anywhere; }
+.decalTrace { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.decalTrace i { position: absolute; width: 9px; height: 9px; transform: translate(-50%, -50%); border: 1px solid #134737; border-radius: 50%; background: var(--accent); }
+@media (max-width: 660px) and (orientation: portrait) {
+  .decalTool { top: auto; bottom: 5px; right: 5px; width: calc(100% - 10px); max-height: 46%; }
+  .decalTool header { position: sticky; top: -10px; background: var(--panel); z-index: 1; }
+}
+@media (max-height: 490px) {
+  .decalTool { width: 246px; }
+  .decalTool header { position: sticky; top: -10px; background: var(--panel); z-index: 1; }
+}
+.decalTool header, .decalShelf header { height: auto; padding: 0 0 6px; border: 0; }
+.decalGrid button { display: block; color: #e2ebfa; background: #252e3b; }
+.decalGrid button:hover { background: #354557; }
+.decalTool header button:first-child { justify-content: start; }
+.decalTool header button:last-child { color: var(--accent); }
+.decalFields div > button { background: #273342; }
+.decalFields div > button:hover { background: #354557; }
+.decalFields div > button[aria-pressed=true] { background: #17433e; }
+.decalFields div > button:last-child[aria-label="Delete decal"] { color: #ffbaa7; }
+.decalTool:focus-within, .decalShelf:focus-within { border-color: #517783; }
+@media (max-width: 460px) {
+  #toolbar:has(#decals:not([hidden])) #new { width: 44px; font-size: 0; }
+  #toolbar:has(#decals:not([hidden])) #new::before { content: '+'; font-size: 21px; }
+  #toolbar:has(#decals:not([hidden])) button { padding-inline: 5px; }
+}

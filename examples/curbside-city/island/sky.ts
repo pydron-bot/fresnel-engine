@@ -130,6 +130,8 @@ export interface IslandSkyExtras {
   cloud3d?: ((dir: N) => N) | null;
   /** Optional enhanced painted clouds (for WebGL 2 `high` comparison; never enabled on `phone`). */
   richClouds?: boolean;
+  /** Optional HDR lift uniform (`pipeline.hdrLift`: 0 in SDR, >0 when HDR active) to raise sun/moon disc past white. */
+  hdrLift?: N;
 }
 
 /** The storm the sky paints: cloud overhead, a bank of it to one side, lightning in it (each 0 … 1). */
@@ -469,8 +471,11 @@ export function createIslandSky(
     // Untouched by the grade on the handheld tiers (see the module comment).
     const u = pow(clamp(sky, 0, 1), vec3(1 / 2.2));
     const raw = (texture3D(lut, vec3(u.x, u.y, u.z).mul((LUT_N - 1) / LUT_N).add(0.5 / LUT_N)) as N).rgb.div(max(grade.uniforms.u0.x, 1e-3));
-    // (Free of the exposure, so it would stay as bright over a city gone dark.)
-    return vec4(mix(sky, raw.mul(mix(float(1), mix(float(0.42), float(1), worldLight.cityGlow), night)), uRaw), 1);
+    const baseSky = mix(sky, raw.mul(mix(float(1), mix(float(0.42), float(1), worldLight.cityGlow), night)), uRaw);
+    // HDR-only sun/moon disc lift (§4.3): strictly 0 when hdrLift is 0 (byte-identical SDR).
+    if (!extras?.hdrLift) return vec4(baseSky, 1);
+    const discLift = disc.mul(smoothstep(0.9993, 0.9997, sd)).mul(float(1).sub(uStorm.w)).mul(mix(float(8.0), float(1.8), night)).div(max(grade.uniforms.u0.x, 1e-3)).mul(extras.hdrLift);
+    return vec4(baseSky.add(discLift), 1);
   })() as N;
   const geo = new THREE.SphereGeometry(1, 32, 16);
   const mesh = new THREE.Mesh(geo, mat);

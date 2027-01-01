@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature experiment v3: RDR2-grade volumetric foliage, Mountain Pines & Snags,
  * Tropical Palms & Broadleafs, realistic grass & undergrowth, Curbside game budget.
@@ -715,9 +716,9 @@ bindViewportResize(renderer.domElement, (w, h) => {
 
 const totalVramMb = () => (texLib.vramBytes + biomeTex.vramBytes + forest.stats().impostorVramBytes + biomeSys.stats().impostorVramBytes) / (1024 * 1024);
 
-let frames = 0, elapsed = 0, last = performance.now(), fpsEma = 60;
+let frames = 0, elapsed = 0, last = measuring ? 0 : performance.now(), fpsEma = 60;
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fpsEma += (1 / dt - fpsEma) * 0.05;
   last = now; elapsed += dt; frames++;
@@ -736,7 +737,8 @@ function frame(now: number): void {
     );
   }
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

@@ -22,7 +22,7 @@ import {
 } from 'three/tsl';
 import { fx } from '../webgpu/core/shaderfx';
 import { MAX_BREACHES, BREACH_DISTRICTS, type BreachDistrict } from './breaches';
-import { NOISE_SIZE, worldLight } from './worldLight';
+import { worldLight, worldNoise } from './worldLight';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -183,16 +183,8 @@ export class BreachScars {
 
 // ---- The shader (original BREACH_FRAGMENT_GLSL) ----
 
-/**
- * `ubNoise` at an explicit LOD (the crater loop is non-uniform control flow: no implicit derivatives there). Inline:
- * a layout function's code is cached across materials, whose texture and uniform names differ.
- */
-function bNoise(p: N): N {
-  const i = floor(p);
-  const f = p.sub(i);
-  const u = f.mul(f).mul(float(3).sub(f.mul(2)));
-  return (worldLight.noise as N).sample(i.add(u).add(0.5).mul(1 / NOISE_SIZE)).level(float(0)).r;
-}
+/** Reuse shared `worldNoise` (`feWorldNoiseUv`, explicit LOD 0) so every breach noise lookup emits 3 nodes instead of 16. */
+const bNoise = (p: N): N => worldNoise(p);
 
 /** `ubHash`: a floored lattice point through one PCG round, 0..1. */
 const bHash = Fn(([p]: [N]) => {
@@ -265,7 +257,8 @@ const breachMaps = Fn(([wp, ng, px]: [N, N, N]) => {
       const axes = vec3(r, r.mul(0.85), depth).toVar();
       const q = f.div(axes).toVar();
       const dir = normalize(q.xy.add(vec2(1e-4, 0))).toVar();
-      const rim = float(1).add(bNoise(dir.mul(2.2).add(seed.mul(61))).sub(0.5).mul(0.3)).add(bNoise(dir.mul(7).add(seed.mul(23))).sub(0.5).mul(0.14)).toVar();
+      const rimBase = bNoise(dir.mul(2.2).add(seed.mul(61))).toVar();
+      const rim = float(1).add(rimBase.sub(0.5).mul(0.3)).add(bNoise(dir.mul(7).add(seed.mul(23))).sub(0.5).mul(0.14)).toVar();
       const e = length(q).toVar();
       const aa = px.div(r).add(0.004).toVar();
 
@@ -297,7 +290,7 @@ const breachMaps = Fn(([wp, ng, px]: [N, N, N]) => {
       const ig = vec3(0).toVar();
       If(rich, () => {
         // Into the cavity: the far root of the view ray through q in the ellipsoid, with the rim's broad shape only.
-        const rimC = float(1).add(bNoise(dir.mul(2.2).add(seed.mul(61))).sub(0.5).mul(0.3));
+        const rimC = float(1).add(rimBase.sub(0.5).mul(0.3));
         const vd = normalize(wp.sub(cameraPosition)).toVar();
         const D = vec3(dot(vd, t), vd.y, dot(vd, n).negate()).div(axes).toVar();
         const A = dot(D, D);
@@ -381,6 +374,7 @@ export function addBreaches(material: THREE.NodeMaterial): void {
   const usesVertexColors = (material as THREE.Material & { vertexColors?: boolean }).vertexColors === true;
   set.add({
     id: BREACH_FEATURE,
+    shape: usesVertexColors ? 'vc' : 'plain',
     slots: {
       color: (prev) => {
         const m = maps.element(int(0)) as N;

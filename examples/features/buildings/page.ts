@@ -1,3 +1,4 @@
+import {uses,useKeys,type Use} from '../../../src/experimental/buildings/uses';
 /** What the pages of this feature share: where you can go, the buttons at the bottom and the room the panel leaves. */
 import type { PerspectiveCamera } from 'three/webgpu';
 
@@ -16,9 +17,17 @@ export const places = {
   brick: 'Brick walk-up',
   apartments: 'Balcony block',
   factory: 'Factory yard',
+  motel: 'Motel',
+  fuel: 'Gas station',
+  diner: 'Diner',
+  hotel: 'Small hotel',
+  row: 'Row house',
+  church: 'Church',
+  cabin: 'Mountain cabin',
   garage: 'Parking garage',
   stone: 'Stone tower',
   tower: 'Glass tower',
+  ...Object.fromEntries(useKeys.map(k=>[k,uses[k][0]])) as Record<Use,string>,
   mixed: 'Shop street',
   city: 'City street',
   skyline: 'Skyline',

@@ -8,7 +8,7 @@ import {
 import {
   applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, WATER_TYPES,
 } from 'fresnel-engine/experimental';
-import { assemble, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
+import { assemble, createCoastalGlass, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
 import { lightCone } from './lights';
 import { grade } from './look';
@@ -57,11 +57,15 @@ export class World {
   readonly foam: FoamField;
   readonly terrain: TerrainSystem;
   readonly skins: Skins;
+  /** Unweathered hull/engine paint for the maintained lifeboat (no moss creeping onto outboard motors!). */
+  readonly boatPaint: THREE.Material;
   /** Lamp levels: the village's windows, the village's extra lanterns, buoys and harbour lights, the big light. */
   readonly village = uniform(0);
   readonly lanternLevel = uniform(0);
   readonly buoyLevel = uniform(1);
   readonly lensLevel = uniform(1);
+  /** Exposure without lightning flash boost (used by HDR headroom transport). */
+  exposureNoFlash = 1;
   /** The lighthouse beam's heading, and whether it burns. */
   beamYaw = 0;
   lampOn = true;
@@ -76,6 +80,8 @@ export class World {
   private readonly buoys: { spot: (typeof L.BUOYS)[number]; index: number; meshes: THREE.InstancedMesh[] }[] = [];
   private readonly moored: { spot: (typeof L.MOORED)[number]; index: number; meshes: THREE.InstancedMesh[] }[] = [];
   private readonly lens = new THREE.Group();
+  private readonly glassUniforms: { uSunDir: { value: THREE.Vector3 }; uTime: { value: number } }[] = [];
+  private lensGlassMat: THREE.Material | null = null;
   private readonly beam: THREE.Mesh;
   private readonly uBeam = uniform(0);
   private readonly trees: BiomeSystem;
@@ -204,8 +210,18 @@ export class World {
     this.fft = parts.fft;
     this.waterProActive = parts.waterProActive;
 
-    const paint = paintMaterial();
-    const glass = glassMaterial();
+    const paint = paintMaterial(tier.name === 'phone' ? 'phone' : tier.engine, true);
+    this.boatPaint = paintMaterial(tier.name === 'phone' ? 'phone' : tier.engine, false);
+    let glass: THREE.Material;
+    if (tier.name === 'high' || tier.name === 'ultra') {
+      const pane = createCoastalGlass('clear_soda', 1.35);
+      const lensCrystal = createCoastalGlass('crystal_prism', 2.1);
+      this.glassUniforms.push(pane.uniforms, lensCrystal.uniforms);
+      glass = pane.material;
+      this.lensGlassMat = lensCrystal.material;
+    } else {
+      glass = glassMaterial();
+    }
     this.skins = { paint, glass, glow: glowMaterial(this.village) };
     // The trees bend the way the sea runs and the gulls are carried.
     this.wind.setDirection?.(WIND.x, WIND.z);
@@ -316,7 +332,7 @@ export class World {
       { name: 'jetty', matrix: placeMatrix(L.LIGHT_LANDING.x + 2, 1.5, L.LIGHT_LANDING.z + 17) },
     ]), { paint, glass, glow: this.skins.glow }, 'lighthouse');
     this.scene.add(tower);
-    const lens = assemble(kit.get('lighthouse_lens'), { paint, glass, glow: glowMaterial(this.lensLevel) }, 'lens', false);
+    const lens = assemble(kit.get('lighthouse_lens'), { paint, glass: this.lensGlassMat ?? glass, glow: glowMaterial(this.lensLevel) }, 'lens', false);
     this.lens.add(lens);
     this.lens.position.set(x, y + L.LENS_Y, z);
     this.scene.add(this.lens);
@@ -455,7 +471,9 @@ export class World {
     const open = 1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722));
     // Hold heavy storm nights genuinely dark so lights, flares, and whitecaps stand out against the gale.
     const dark = dusk * Math.max(storm, Math.min(1, n.rain) * 0.82);
-    grade.setExposure(open * (1 - (this.sheet ? 0.46 : 0.6) * dark));
+    const expNoFlash = open * (1 - (this.sheet ? 0.46 : 0.6) * dark);
+    this.exposureNoFlash = expNoFlash;
+    grade.setExposure(expNoFlash);
     // Match sea, far fog, and lower storm sky to a dark slate haze so near waves stay vivid and far silhouettes stay darker than mist.
     const haze = smooth(n.sea, 0.25, 1) * (0.28 + 0.72 * Math.min(1, n.rain * 1.15));
     s.fogNightFloor = 0.04 + 0.11 * haze;
@@ -471,6 +489,10 @@ export class World {
     this.buoyLevel.value = 0.25 + 0.75 * dusk;
 
     const light = { sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith };
+    for (const gu of this.glassUniforms) {
+      gu.uSunDir.value.copy(s.lightDir);
+      gu.uTime.value = uTime.value;
+    }
     this.sea.setLighting(light);
     // From the sky's own horizon to the mist, little by little: the weather must not switch.
     this.sea.setFog(this.seaFog.copy(s.skyHorizon).lerp(this.hazeColor, smooth(haze, 0, 0.3)));

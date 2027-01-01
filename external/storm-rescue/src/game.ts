@@ -46,6 +46,8 @@ export class Game {
   paused = false;
   /** Set to let the pilot steer (`?pilot=1`, and the automated session). */
   pilotOn = false;
+  /** Optional URL `?hdr=` override (`off` | `soft` | `full` | `1` | `force`). */
+  hdrOverride: string | null = null;
   private readonly actors: Actors;
   private readonly life: Life;
   private readonly effects: Effects;
@@ -514,6 +516,19 @@ export class Game {
     boat.present(dt, alpha, looking);
     rig.update(dt, width / Math.max(1, height), boat, world, story.active ?? (looking && looking.kind === 'pickup' ? looking : null));
     world.present(dt, rig.camera);
+    const hp = this.hdrOverride;
+    const hdrStrengthNow = hp === 'full' || hp === '1' || hp === 'force'
+      ? 1
+      : hp === 'soft'
+        ? 0.5
+        : hp === 'off'
+          ? 0
+          : this.saves.settings.hdr === 'full'
+            ? 1
+            : this.saves.settings.hdr === 'soft'
+              ? 0.5
+              : 0;
+    this.pipeline.setHdr(hdrStrengthNow, { night: world.dusk, reducedMotion: this.calm, exposureNoFlash: world.exposureNoFlash });
     this.actors.update(dt, story);
     this.life.update(dt, boat);
     this.effects.update(dt, rig.camera, world, boat, height);

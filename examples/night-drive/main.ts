@@ -6,7 +6,9 @@
  *   - 4 drivable hero vehicles (`?veh=sedan|pickup|semi|motorcycle`) + 18 traffic classes on I-44.
  *   - Showroom (`?showroom=1&veh=...&sview=...`) and full 18-vehicle lineup (`?fleet=1`).
  */
+import { SedanLamps } from './light/sedanLamps';
 import * as THREE from 'three/webgpu';
+import { loadDone, loadStep } from './loadingBar';
 import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
 import { CONTRACT_VERSION, type DrivableModelId, type NightDriveTelemetry, type QualityTier, type RoadPlace, type Vec3d } from './contract';
 import { loadI44Route } from './route/routeData';
@@ -15,10 +17,13 @@ import binUrl from './route/data/route.bin.gz?url';
 import rawExits from './route/data/exits.json';
 import { makeNightLitMaterial, makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
 import { TrafficLights } from './light/trafficLights';
+import { ExitLiveRig } from './light/exitLiveRig';
 import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
 import { INTEGRATED_EXITS, lotToWorld, PlaceHost } from './world/placeHost';
+import { ForestEdgeDeerHost } from './world/deerHost';
+import { EXIT_TOWN_ID, EXIT_TOWN_NUMBER, ExitTownHost, type TownMemoryStats } from './world/exitTownHost';
 import { HighwaySigns } from './signs/highwaySigns';
 import { createHeroSedan, type HeroSedan, type SedanPaintId } from './vehicles/heroSedan';
 import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicles/drivableFleet';
@@ -28,6 +33,7 @@ import { roadAds, signPainter } from './ads/index';
 import { NightDriving } from './driving/index';
 import { NightSound } from './sound/index';
 import { NightTraffic } from './traffic/index';
+import { adaptExposure, updateRackFocus } from '../../src/experimental/filmCamera/rigs';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -35,6 +41,12 @@ const tierParam = (params.get('tier') ?? (Math.min(innerWidth, innerHeight) <= 5
 const phone = tierParam === 'phone' || tierParam === 'low';
 const FINGERS = matchMedia('(pointer: coarse)').matches;
 if (FINGERS) document.body.classList.add('touch');
+const wowOld = params.get('wow') === 'old';
+const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let filmFocusDist = 24;
+let filmGain = 1.0;
+let filmRoll = 0;
+let filmBaseFov = 62;
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
@@ -47,11 +59,15 @@ const paintId: SedanPaintId = paintParam === 'silver' || paintParam === 'pearl' 
 let currentVeh: DrivableModelId =
   vehParam === 'pickup' || vehParam === 'semi' || vehParam === 'motorcycle' ? vehParam : 'sedan';
 
+const sedanLamps = new SedanLamps();
 function buildDrivable(id: DrivableModelId, isPhone: boolean, showroom: boolean): HeroSedan {
   if (id === 'pickup') return createHeroPickup({ showroom });
   if (id === 'semi') return createHeroSemi({ showroom });
   if (id === 'motorcycle') return createHeroMotorcycle({ showroom });
-  return createHeroSedan({ phone: isPhone, showroom, paint: paintId });
+  return createHeroSedan({
+    phone: isPhone, showroom, paint: paintId,
+    paintLights: showroom ? undefined : [...scene.children.filter((o): o is THREE.Light => o instanceof THREE.Light), ...sedanLamps.pair],
+  });
 }
 
 const renderer = new THREE.WebGPURenderer({
@@ -65,6 +81,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0; // Pre-exposed in linear cd/m2 shaders via uExposure!
 document.body.appendChild(renderer.domElement);
+await loadStep('graphics');
 await renderer.init();
 
 // Auto lower-res scale on High for P1000-class GPUs (28.9 ms at full 1080p accepted; RTX 5070 stays 100%).
@@ -224,7 +241,9 @@ if (isShowroom) {
 }
 
 // ----- LIVE I-44 DRIVE -----
+await loadStep('route');
 const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
+await loadStep('world');
 scene.environment = makeNightHighwayEnvironment(renderer);
 // Restrained moonlight hemisphere + gentle tail-lamp rear glow (1/3 of M1) + soft road bounce on the nose.
 scene.add(new THREE.HemisphereLight(0x6e88b0, 0x1a1e26, 0.14));
@@ -276,21 +295,34 @@ scene.add(adBoards.group);
 const placeHost = new PlaceHost(service, adPainter, tierParam);
 scene.add(placeHost.group);
 
+const exitTown = new ExitTownHost(service, phone);
+scene.add(exitTown.group);
+
+const allClearPads = [...placeHost.pads, exitTown.clearPad];
 const roadMat = makeRoadNightMaterial();
-const worldStream = new WorldStream(route, roadMat, phone, placeHost.pads);
+const worldStream = new WorldStream(route, roadMat, phone, allClearPads);
 scene.add(worldStream.group);
 
-const realExitNums = new Set(INTEGRATED_EXITS.map((id) => id.split('-')[0]));
+const realExitNums = new Set([...INTEGRATED_EXITS.map((id) => id.split('-')[0]), EXIT_TOWN_NUMBER]);
 const clearZones = adBoards.boards
   .map((b) => ({ s: b.placement.place.s, offset: b.placement.place.offset, radius: 34 }));
-const roadside = new RoadsideInstancer(route, service, phone, clearZones, placeHost.pads, realExitNums);
+const roadside = new RoadsideInstancer(route, service, phone, clearZones, allClearPads, realExitNums);
 scene.add(roadside.group);
 
+const forestDeer = new ForestEdgeDeerHost(service, clearZones, allClearPads);
+scene.add(forestDeer.group);
+(window as unknown as { __nightDriveDeerSites?: unknown }).__nightDriveDeerSites = forestDeer.sites;
+
+await loadStep('signs');
 const highwaySigns = await HighwaySigns.create(service);
 scene.add(highwaySigns.group);
 
 const trafficLights = new TrafficLights(service, phone);
 scene.add(trafficLights.group);
+
+// Job 160: High/Ultra localized Exit 84 & Exit 185 lighting (many-shadows + live-light), strictly off on Phone!
+const exitLiveRig = phone ? null : new ExitLiveRig(service);
+if (exitLiveRig) scene.add(exitLiveRig.group);
 // `traffic/` (Job 25): who else is on the road. `trafficLights` draws them.
 const traffic = new NightTraffic(service, {
   seed: Number(params.get('seed') ?? 44),
@@ -322,16 +354,20 @@ scene.add(car.root);
 
 const startId = params.get('start') ?? '247';
 const exitParam = params.get('exit');
-const startInLot = params.get('lot') === '1' && !!exitParam;
+const startInTown = params.get('town') === '1';
+const townStopParam = (params.get('townstop') ?? 'ramp') as 'ramp' | 'main' | 'end' | 'back';
+const startInLot = !startInTown && params.get('lot') === '1' && !!exitParam;
 const startAtPump = params.get('pump') === '1';
 const startPreset = service.starts.find((st) => st.id === startId) ?? service.starts[0];
 const sOverride = params.has('s') ? Number(params.get('s')) : NaN;
 let player: RoadPlace = Number.isFinite(sOverride)
   ? { way: 'wb', s: Math.max(service.range[0], Math.min(service.range[1], sOverride)), offset: 1.83, lane: 1 }
-  : startInLot && exitParam && service.getExit(exitParam)
-    ? { way: 'wb', s: service.getExit(exitParam)!.s + 360, offset: 1.83, lane: 1 }
-    : { ...startPreset.place };
-let speed = startInLot ? 0 : autoDrive ? cruiseSpeed : 0;
+  : startInTown
+    ? { way: 'wb', s: exitTown.station + 40, offset: 1.83, lane: 1 }
+    : startInLot && exitParam && service.getExit(exitParam)
+      ? { way: 'wb', s: service.getExit(exitParam)!.s + 360, offset: 1.83, lane: 1 }
+      : { ...startPreset.place };
+let speed = startInLot || startInTown ? 0 : autoDrive ? cruiseSpeed : 0;
 let laneOffset = player.offset;
 let steer = 0;
 const keys = new Set<string>();
@@ -358,8 +394,8 @@ driving.onEvent = (e) => sound.onEvent(e);
 (window as unknown as { __nightSound: NightSound }).__nightSound = sound;
 const travelLane = (way: 'wb' | 'eb'): number => (way === 'wb' ? 1.83 : -1.83);
 
-// Job 134: seamless highway <-> off-ramp/lot state + working fuel tank (`canDrive` / `refuel`).
-let driveMode: 'highway' | 'lot' = 'highway';
+// Job 134 + Job 183: seamless highway <-> off-ramp/lot & Exit 195 Town state + working fuel tank.
+let driveMode: 'highway' | 'lot' | 'town' = 'highway';
 let activeExitId: string | null = null;
 let lotWorld: Vec3d = [0, 0, 0];
 let lotYaw = 0;
@@ -369,7 +405,23 @@ let fillingHeld = false;
 
 const vehicleHalfLen = (id: DrivableModelId): number => (id === 'semi' ? 8.0 : id === 'pickup' ? 2.8 : id === 'motorcycle' ? 1.1 : 2.35);
 
+const enterTown = (stop: 'ramp' | 'main' | 'end' | 'back' = 'ramp'): boolean => {
+  exitTown.ensureLoaded(player.s);
+  const pose = exitTown.getStopPose(stop);
+  driveMode = 'town';
+  activeExitId = EXIT_TOWN_ID;
+  autoDrive = false;
+  speed = stop === 'ramp' ? Math.min(11, Math.max(6, speed * 0.45)) : 0;
+  steer = 0;
+  lotWorld = pose.world;
+  lotYaw = pose.yaw;
+  driving.enterLot(lotWorld, lotYaw, speed);
+  syncButtons();
+  return true;
+};
+
 const enterLot = async (exitId: string, atPump = false): Promise<boolean> => {
+  if (exitId === EXIT_TOWN_ID) return enterTown('ramp');
   const place = await placeHost.ensureLoaded(exitId);
   if (!place) return false;
   driveMode = 'lot';
@@ -393,10 +445,15 @@ const enterLot = async (exitId: string, atPump = false): Promise<boolean> => {
 };
 
 const returnToHighway = (): void => {
-  const ex = activeExitId ? service.getExit(activeExitId) : null;
-  if (ex) {
-    player = { way: 'wb', s: Math.min(service.range[1] - 10, ex.s + 780), offset: 1.83, lane: 1 };
+  if (driveMode === 'town') {
+    player = { way: 'wb', s: Math.min(service.range[1] - 10, exitTown.station + 480), offset: 1.83, lane: 1 };
     laneOffset = 1.83;
+  } else {
+    const ex = activeExitId ? service.getExit(activeExitId) : null;
+    if (ex) {
+      player = { way: 'wb', s: Math.min(service.range[1] - 10, ex.s + 780), offset: 1.83, lane: 1 };
+      laneOffset = 1.83;
+    }
   }
   driveMode = 'highway';
   activeExitId = null;
@@ -453,8 +510,8 @@ const syncButtons = () => {
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
-  nightState.moonLx.value = fullMoon ? (rainOn ? 0.34 : 0.92) : (rainOn ? 0.06 : 0.14);
-  nightState.skyLx.value = fullMoon ? 0.095 : 0.026;
+  nightState.moonLx.value = fullMoon ? (rainOn ? 0.72 : 1.95) : (rainOn ? 0.08 : 0.22);
+  nightState.skyLx.value = fullMoon ? 0.22 : 0.045;
   rainMesh.visible = rainOn;
   starPoints.visible = !rainOn;
 };
@@ -490,9 +547,11 @@ for (const pick of [startSel, vehSel]) pick.addEventListener('change', () => { i
 
 /** Off the highway at the exit that is near, or back onto it: the key E, or a tap on the line that says so. */
 const takeExit = () => {
-  if (driveMode === 'lot') {
+  if (driveMode === 'lot' || driveMode === 'town') {
     returnToHighway();
   } else {
+    const nearTown = exitTown.nearbyExit(player.s);
+    if (nearTown) { enterTown('ramp'); return; }
     const near = placeHost.nearbyExit(player.s);
     if (near) void enterLot(near.exitId, false);
   }
@@ -522,12 +581,15 @@ const statsEl = document.getElementById('stats')!;
 const mphEl = document.getElementById('mph')!;
 const exitEl = document.getElementById('exitline')!;
 
-// Pre-seed initial pieces + any nearby exit lot (`?exit=...&lot=1` or Exit 84 Glimmerjack's!).
-if (startInLot && exitParam) {
+// Pre-seed initial pieces + any nearby exit lot (`?exit=...&lot=1`, `?town=1`, or Exit 84 Glimmerjack's!).
+await loadStep('places');
+if (startInTown) {
+  enterTown(townStopParam);
+} else if (startInLot && exitParam) {
   await enterLot(exitParam, startAtPump);
 }
 const initialFrame = service.sample(player);
-const initOrigin: Vec3d = (driveMode as 'highway' | 'lot') === 'lot' ? lotWorld : initialFrame.position;
+const initOrigin: Vec3d = (driveMode as 'highway' | 'lot' | 'town') !== 'highway' ? lotWorld : initialFrame.position;
 for (const pd of placeHost.pads) {
   if (Math.abs(player.s - pd.exitS) <= (pd.exitId === '84-wb' ? 3400 : 2200)) {
     await placeHost.ensureLoaded(pd.exitId);
@@ -538,10 +600,13 @@ for (let i = 0; i < 6; i++) {
   await new Promise((r) => setTimeout(r, 12));
 }
 roadside.update(initOrigin, player.s);
+forestDeer.update(initOrigin, player.s);
 highwaySigns.update(initOrigin, player.s);
 adBoards.update(player.s, initOrigin, highBeam);
 placeHost.update(player.s, initOrigin);
+exitTown.update(player.s, initOrigin, camera);
 await adBoards.ready();
+await loadStep('shaders');
 // Pre-warm and pin dynamically-streamed material variants (`ads/` faces & frames, `exits/` solids, glazing & scatter,
 // plus `placeHost` ramp/barricade mats) behind the startup loader so `RenderPipelines` refCount never hits 0 and `pipeD === 0`!
 const prewarmGroup = new THREE.Group();
@@ -573,6 +638,8 @@ const pwSpecs: [THREE.BufferGeometry, THREE.Material][] = [
   [pwPlane, makeNightLitMaterial('pw-ramp', [0.055, 0.055, 0.06], 0.04, 0.0)],
   [pwPlane, makeNightLitMaterial('pw-bar-y', [0.92, 0.68, 0.08], 0.14, 1.8)],
   [pwPlane, makeNightLitMaterial('pw-bar-b', [0.06, 0.06, 0.07], 0.06, 0.0)],
+  [pwNoUv, forestDeer.bodyMat],
+  [pwNoUv, forestDeer.eyeMat],
 ];
 for (const [g, pm] of pwSpecs) {
   const m = new THREE.Mesh(g, pm);
@@ -581,12 +648,15 @@ for (const [g, pm] of pwSpecs) {
   prewarmGroup.add(m);
 }
 scene.add(prewarmGroup);
+const townPrewarm = exitTown.buildPrewarmGroup();
+prewarmGroup.add(townPrewarm);
 
-const savedVis: [THREE.Object3D, boolean, number | undefined][] = [];
+const savedVis: [THREE.Object3D, boolean, number | undefined, boolean][] = [];
 scene.traverse((obj) => {
   const im = obj as THREE.InstancedMesh;
-  savedVis.push([obj, obj.visible, im.isInstancedMesh ? im.count : undefined]);
+  savedVis.push([obj, obj.visible, im.isInstancedMesh ? im.count : undefined, obj.frustumCulled]);
   obj.visible = true;
+  obj.frustumCulled = false;
   if (im.isInstancedMesh && im.count === 0) im.count = 1;
 });
 await renderer.compileAsync(scene, camera);
@@ -597,7 +667,8 @@ const vUp = new THREE.Vector3();
 const vEye = new THREE.Vector3();
 const vLook = new THREE.Vector3();
 
-// Aim camera at the real starting view and warm two throwaway frames + mirror pass behind #loading.
+await loadStep('view');
+// Aim camera at both the starting view AND eye view (plus live mirrors) behind #loading -> 0 compiles on first V switch!
 {
   const f0 = service.sample(player);
   vFwd.set(f0.forward[0], f0.forward[1], f0.forward[2]).normalize();
@@ -606,58 +677,68 @@ const vLook = new THREE.Vector3();
   matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   car.root.position.set(0, 0, 0);
   car.root.quaternion.setFromRotationMatrix(matCar);
-  if (viewMode === 'eye') {
-    vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion);
-    vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
-  } else {
-    const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
-    const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
-    vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
-    vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
-  }
+  // Warm Eye-view cabin & mirrors first regardless of initial ?view=.
+  vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion);
+  vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
   camera.position.copy(vEye);
   camera.lookAt(vLook);
   skyDome.position.copy(camera.position);
   trafficLights.update(0.016, service, initOrigin, player.s, car.root.quaternion, car.root.position, camera.position);
+  if (car.updateMirrors) {
+    car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, 999);
+  }
+  renderer.render(scene, camera);
+  if (viewMode === 'chase') {
+    const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
+    const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
+    vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
+    vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
+    camera.position.copy(vEye);
+    camera.lookAt(vLook);
+  }
+  const camOvr = (window as unknown as { __nightDriveCamOverride?: { eye: [number, number, number]; look: [number, number, number] } | null }).__nightDriveCamOverride;
+  if (camOvr) {
+    camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
+    camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
+  }
+  skyDome.position.copy(camera.position);
 }
 renderer.render(scene, camera);
-if (car.updateMirrors) {
-  car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, 999);
-}
 await new Promise((r) => setTimeout(r, 80));
 renderer.render(scene, camera);
 // Hide prewarm meshes from draw list AFTER warming (keeping objects alive pins `RenderPipelines` refCount >= 1 — 0 compiles during drive!).
 prewarmGroup.visible = false;
-for (const [obj, vis, cnt] of savedVis) {
+for (const [obj, vis, cnt, fc] of savedVis) {
   if (obj === prewarmGroup || obj.parent === prewarmGroup) continue;
   obj.visible = vis;
+  obj.frustumCulled = fc;
   if (cnt !== undefined) (obj as THREE.InstancedMesh).count = cnt;
 }
 // One final pre-release render with real visibility states so `basePipes` strictly measures driving compiles.
 renderer.render(scene, camera);
-document.getElementById('loading')!.remove();
+loadDone();
 const seedCommitMs = worldStream.stream.stats.maxCommitMs;
 worldStream.stream.stats.maxCommitMs = 0;
 (window as unknown as { __nightDriveSeedCommitMs?: number }).__nightDriveSeedCommitMs = seedCommitMs;
 
 // Job 135: real 12-town I-44 light-dome catalog + 4 Ozark geology palettes interpolated smoothly by station `s`.
 const TOWN_GLOWS: [number, number, number][] = [
-  [0, 14_000, 0.042],      // St. Louis metro
-  [27_000, 10_000, 0.032], // Kirkwood / I-270
-  [52_000, 6_000, 0.020],  // Eureka / Pacific
-  [73_000, 5_500, 0.018],  // Union
-  [83_000, 5_500, 0.020],  // St. Clair
-  [107_000, 5_000, 0.016], // Sullivan
-  [135_000, 4_500, 0.015], // Cuba
-  [156_000, 4_500, 0.014], // St. James
-  [172_000, 7_500, 0.028], // Rolla
-  [214_000, 7_000, 0.024], // Waynesville / Ft. Leonard Wood
-  [261_000, 6_500, 0.022], // Lebanon
-  [308_000, 5_000, 0.016], // Marshfield
-  [334_000, 9_500, 0.036], // Springfield / Exit 84 Glimmerjack's
+  [0, 14_000, 0.015],      // St. Louis metro (restrained cool/warm sky bounce, never flat orange turf!)
+  [27_000, 10_000, 0.012], // Kirkwood / I-270
+  [52_000, 6_000, 0.008],  // Eureka / Pacific
+  [73_000, 5_500, 0.007],  // Union
+  [83_000, 5_500, 0.008],  // St. Clair
+  [107_000, 5_000, 0.006], // Sullivan
+  [135_000, 4_500, 0.006], // Cuba
+  [156_000, 4_500, 0.005], // St. James
+  [172_000, 7_500, 0.010], // Rolla
+  [214_000, 7_000, 0.009], // Waynesville / Ft. Leonard Wood
+  [261_000, 6_500, 0.008], // Lebanon
+  [308_000, 5_000, 0.006], // Marshfield
+  [334_000, 9_500, 0.012], // Springfield / Exit 84 Glimmerjack's
 ];
 function updateCorridorAtmosphere(s: number): void {
-  let g = 0.0022;
+  let g = 0.0012;
   for (const [ts, rad, amp] of TOWN_GLOWS) {
     const d = Math.abs(s - ts);
     if (d < rad) {
@@ -666,22 +747,22 @@ function updateCorridorAtmosphere(s: number): void {
     }
   }
   nightState.townGlow.value.set(g * TOWN_TINT.x, g * TOWN_TINT.y, g * TOWN_TINT.z);
-  // Smooth geology shift across Missouri: pale buff dolomite -> warm red-ochre sandstone -> dark cherty shale -> Springfield plateau.
+  // Distinct Missouri regional geology & clearly readable full-moon night turf/rock/hills (even without headlights!).
   if (s < 115_000) {
     const t = Math.max(0, Math.min(1, (s - 85_000) / 30_000));
-    nightState.rockTint.value.set(0.24 + t * 0.055, 0.215 - t * 0.070, 0.175 - t * 0.088);
-    nightState.vergeTint.value.set(0.068 - t * 0.008, 0.086 - t * 0.016, 0.042 - t * 0.008);
-    nightState.wallTint.value.set(0.28, 0.27, 0.25);
+    nightState.rockTint.value.set(0.32 + t * 0.065, 0.29 - t * 0.085, 0.25 - t * 0.105);
+    nightState.vergeTint.value.set(0.082 - t * 0.008, 0.132 - t * 0.012, 0.076 - t * 0.006);
+    nightState.wallTint.value.set(0.36, 0.35, 0.32);
   } else if (s < 235_000) {
     const t = Math.max(0, Math.min(1, (s - 180_000) / 45_000));
-    nightState.rockTint.value.set(0.295 - t * 0.155, 0.145 - t * 0.005, 0.087 + t * 0.073);
-    nightState.vergeTint.value.set(0.060 - t * 0.016, 0.070 - t * 0.006, 0.034 + t * 0.008);
-    nightState.wallTint.value.set(0.25 - t * 0.03, 0.24 - t * 0.02, 0.24);
+    nightState.rockTint.value.set(0.39 - t * 0.18, 0.195 - t * 0.005, 0.125 + t * 0.095);
+    nightState.vergeTint.value.set(0.070 + t * 0.010, 0.118 + t * 0.016, 0.072 + t * 0.010);
+    nightState.wallTint.value.set(0.33 - t * 0.03, 0.32 - t * 0.02, 0.32);
   } else {
     const t = Math.max(0, Math.min(1, (s - 255_000) / 35_000));
-    nightState.rockTint.value.set(0.140 + t * 0.105, 0.140 + t * 0.095, 0.160 + t * 0.055);
-    nightState.vergeTint.value.set(0.044 + t * 0.042, 0.064 + t * 0.034, 0.042 + t * 0.010);
-    nightState.wallTint.value.set(0.22 + t * 0.07, 0.22 + t * 0.07, 0.24 + t * 0.05);
+    nightState.rockTint.value.set(0.24 + t * 0.12, 0.24 + t * 0.11, 0.26 + t * 0.07);
+    nightState.vergeTint.value.set(0.076 + t * 0.022, 0.126 + t * 0.032, 0.084 + t * 0.018);
+    nightState.wallTint.value.set(0.30 + t * 0.08, 0.30 + t * 0.08, 0.32 + t * 0.06);
   }
 }
 
@@ -714,7 +795,31 @@ function step(now: number): void {
   let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200).find((e) => e.number != null && String(e.number) !== 'null' && String(e.number).length > 0);
   let fillingActive = false;
 
-  if (driveMode === 'lot' && activeExitId) {
+  if (driveMode === 'town') {
+    const gy = exitTown.heightAt(lotWorld[0], lotWorld[2]);
+    driving.updateLot(dt, now, nightState.wetness.value, highBeam, gy,
+      (at, yaw) => exitTown.canDrive(at, yaw, vehicleHalfLen(currentVeh)));
+    speed = driving.state.speed;
+    braking = driving.state.lights.brake;
+    lotWorld = driving.origin;
+    lotYaw = driving.driver.plane.heading;
+    const tp = exitTown.worldToTown(lotWorld[0], lotWorld[2]);
+    if (tp.tz < 12 && Math.abs(speed) > 1.5) {
+      returnToHighway();
+    } else {
+      promptEl.style.display = 'block';
+      promptEl.textContent = FINGERS ? 'Exit 195 · Tap here to return to I-44' : 'Exit 195 St. James · Press E to return to I-44';
+    }
+    origin = lotWorld;
+    vFwd.copy(driving.forward);
+    vRight.copy(driving.right);
+    const slope = exitTown.surfacePitch(lotWorld[0], lotWorld[2], lotYaw);
+    vFwd.y = Math.sin(slope);
+    vFwd.normalize();
+    vUp.crossVectors(vRight, vFwd).normalize();
+    vRight.crossVectors(vFwd, vUp).normalize();
+    matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
+  } else if (driveMode === 'lot' && activeExitId) {
     const place = placeHost.getPlace(activeExitId);
     driving.updateLot(dt, now, nightState.wetness.value, highBeam, place ? place.origin[1] : lotWorld[1],
       (at, yaw) => !place || placeHost.canDriveLot(place, at, yaw, vehicleHalfLen(currentVeh)));
@@ -763,12 +868,22 @@ function step(now: number): void {
       driving.put(player, speed);
     }
 
+    const nearTownExit = exitTown.nearbyExit(player.s);
     const nearPlaceExit = placeHost.nearbyExit(player.s);
-    if (nearPlaceExit) {
+    const signalRight = driving.state.lights.right;
+    const distToEndM = travelWay === 'wb' ? service.range[1] - player.s : player.s - service.range[0];
+    if (nearTownExit) {
       promptEl.style.display = 'block';
-      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — ${FINGERS ? 'tap here' : 'press E'} to pull off`;
-      // Also allow seamless manual pull-off past shoulder onto exit apron!
-      if (!autoDrive && laneOffset > 4.95) void enterLot(nearPlaceExit.exitId, false);
+      promptEl.textContent = `Exit ${nearTownExit.number} · ${nearTownExit.label} — ${FINGERS ? 'tap here' : 'steer right / press E'} to take ramp`;
+      if (!autoDrive && (laneOffset > 4.95 || (signalRight && laneOffset > 3.15))) enterTown('ramp');
+    } else if (nearPlaceExit) {
+      promptEl.style.display = 'block';
+      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — ${FINGERS ? 'tap here' : 'steer right / press E'} to take ramp`;
+      // Seamless manual pull-off past shoulder OR signaling right into the exit lane!
+      if (!autoDrive && (laneOffset > 4.95 || (signalRight && laneOffset > 3.15))) void enterLot(nearPlaceExit.exitId, false);
+    } else if (travelWay === 'wb' && distToEndM < 1800) {
+      promptEl.style.display = 'block';
+      promptEl.textContent = `Springfield, MO · ${(distToEndM / 1609.344).toFixed(1)} mi to I-44 loop`;
     } else {
       promptEl.style.display = 'none';
     }
@@ -780,11 +895,13 @@ function step(now: number): void {
     matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   }
 
-  const streamMs = worldStream.update(player.s, travelWay === 'wb' ? 1 : -1, driveMode === 'lot' ? 0 : speed, origin, 2.0);
+  const streamMs = worldStream.update(player.s, travelWay === 'wb' ? 1 : -1, driveMode !== 'highway' ? 0 : speed, origin, 2.0);
   roadside.update(origin, player.s);
+  forestDeer.update(origin, player.s);
   highwaySigns.update(origin, player.s);
   adBoards.update(player.s, origin, highBeam);
   placeHost.update(player.s, origin);
+  exitTown.update(driveMode === 'town' ? exitTown.station : player.s, origin, camera);
 
   car.root.position.set(0, 0, 0);
   car.root.quaternion.setFromRotationMatrix(matCar).multiply(driving.body);
@@ -815,7 +932,31 @@ function step(now: number): void {
     const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
     vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
     // Job 140: inside exit lots, keep outer chase camera from hiding behind pumps or pillars!
-    if (driveMode === 'lot' && activeExitId) {
+    if (driveMode === 'town') {
+    const gy = exitTown.heightAt(lotWorld[0], lotWorld[2]);
+    driving.updateLot(dt, now, nightState.wetness.value, highBeam, gy,
+      (at, yaw) => exitTown.canDrive(at, yaw, vehicleHalfLen(currentVeh)));
+    speed = driving.state.speed;
+    braking = driving.state.lights.brake;
+    lotWorld = driving.origin;
+    lotYaw = driving.driver.plane.heading;
+    const tp = exitTown.worldToTown(lotWorld[0], lotWorld[2]);
+    if (tp.tz < 12 && Math.abs(speed) > 1.5) {
+      returnToHighway();
+    } else {
+      promptEl.style.display = 'block';
+      promptEl.textContent = FINGERS ? 'Exit 195 · Tap here to return to I-44' : 'Exit 195 St. James · Press E to return to I-44';
+    }
+    origin = lotWorld;
+    vFwd.copy(driving.forward);
+    vRight.copy(driving.right);
+    const slope = exitTown.surfacePitch(lotWorld[0], lotWorld[2], lotYaw);
+    vFwd.y = Math.sin(slope);
+    vFwd.normalize();
+    vUp.crossVectors(vRight, vFwd).normalize();
+    vRight.crossVectors(vFwd, vUp).normalize();
+    matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
+  } else if (driveMode === 'lot' && activeExitId) {
       const place = placeHost.getPlace(activeExitId);
       if (place) {
         const probePos: Vec3d = [lotWorld[0] + vEye.x, lotWorld[1], lotWorld[2] + vEye.z];
@@ -833,20 +974,63 @@ function step(now: number): void {
   }
   camera.position.copy(vEye);
   camera.lookAt(vLook);
+  const camOvr = (window as unknown as { __nightDriveCamOverride?: { eye: [number, number, number]; look: [number, number, number] } | null }).__nightDriveCamOverride;
+  if (camOvr) {
+    camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
+    camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
+  } else if (!wowOld && !reducedMotion && driveMode === 'highway') {
+    // Job 240: physical filmCamera rig — speed FOV breathing, gentle corner bank roll & road micro-sway (0 extra draws).
+    const spdNorm = Math.min(1.2, Math.abs(speed) / 36);
+    const tSec = now * 0.001;
+    const rack = updateRackFocus(filmFocusDist, 26 - spdNorm * 11, dt);
+    filmFocusDist = rack.dist;
+    const wantFov = filmBaseFov + rack.breathFovDeltaDeg * (viewMode === 'eye' ? 0.85 : 1.15);
+    if (Math.abs(camera.fov - wantFov) > 0.02) {
+      camera.fov = wantFov;
+      camera.updateProjectionMatrix();
+    }
+    const swayY = (Math.sin(tSec * 2.1) * 0.012 + Math.sin(tSec * 6.3) * 0.004) * spdNorm;
+    const swayX = Math.sin(tSec * 1.35) * 0.010 * spdNorm;
+    camera.position.addScaledVector(vUp, swayY).addScaledVector(vRight, swayX);
+    const targetRoll = Math.max(-0.024, Math.min(0.024, -driving.driver.car.steer * 0.04 * spdNorm));
+    filmRoll += (targetRoll - filmRoll) * Math.min(1, dt * 6);
+    camera.rotation.z += filmRoll;
+  }
   skyDome.position.copy(camera.position);
 
-  traffic.update(dt, driving.driver, nightState.wetness.value, driveMode === 'lot');
+  traffic.update(dt, driving.driver, nightState.wetness.value, driveMode !== 'highway');
   traffic.draw(origin, player.s, camera);
   sound.update(dt, now, {
     driver: driving.driver, state: driving.state, origin, forward: vFwd, right: vRight,
     traffic: traffic.vehicles, count: traffic.count, behind: viewMode === 'eye' ? 0 : currentVeh === 'semi' ? 20.5 : 8,
-    wet: nightState.wetness.value, lot: driveMode === 'lot', lamp: (blinkL || blinkR || hazard) && now % 720 < 360,
+    wet: nightState.wetness.value, lot: driveMode !== 'highway', lamp: (blinkL || blinkR || hazard) && now % 720 < 360,
   });
-  trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
+  const nearbyLamps = exitTown.getNearbyLamps(origin, 6);
+  trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position, nearbyLamps);
+  if (exitLiveRig && driveMode === 'highway') {
+    exitLiveRig.update(renderer, scene, camera, service, origin, player.s);
+    (window as unknown as { __nightDriveExitFx?: unknown }).__nightDriveExitFx = {
+      activeExitId: exitLiveRig.activeExitId,
+      shadowTilesCached: exitLiveRig.shadowTilesCached,
+    };
+  }
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
-  const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
-  uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
+  const rawTargetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
+  if (!wowOld) {
+    // Job 240: asymmetric filmCamera eye/pupil adaptation (fast glare clamp, slower dark open!).
+    const sceneLum = Math.max(0.18, Math.min(2.6, 0.52 + trafficLights.veil * 1.8 + (nearExit ? 0.42 : 0) + (highBeam ? 0.25 : 0)));
+    filmGain = adaptExposure(filmGain, sceneLum, dt);
+    const blended = rawTargetExp * (0.86 + 0.14 * filmGain);
+    uExposure.value += (blended - uExposure.value) * Math.min(1, dt * 2.8);
+  } else {
+    uExposure.value += (rawTargetExp - uExposure.value) * Math.min(1, dt * 2.4);
+  }
+
+  if (currentVeh === 'sedan') {
+    const lot = driveMode === 'lot' && activeExitId ? placeHost.getPlace(activeExitId) : undefined;
+    sedanLamps.update(origin, uExposure.value, nearbyLamps, lot ?? undefined);
+  }
 
   if (viewMode === 'eye' && car.updateMirrors) {
     car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, now);
@@ -892,9 +1076,11 @@ function step(now: number): void {
     lastHud = now;
     const mp = (292.0 - player.s / 1609.344).toFixed(1);
     mphEl.textContent = `${Math.round(mph)} mph`;
-    exitEl.textContent = driveMode === 'lot'
-      ? `Exit ${activeExitId?.split('-')[0] ?? ''} Lot · MP ${mp}`
-      : `I-44 ${travelWay === 'wb' ? 'W' : 'E'} · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
+    exitEl.textContent = driveMode === 'town'
+      ? `Exit 195 St. James Town · MP ${mp}`
+      : driveMode === 'lot'
+        ? `Exit ${activeExitId?.split('-')[0] ?? ''} Lot · MP ${mp}`
+        : `I-44 ${travelWay === 'wb' ? 'W' : 'E'} · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
     fuelEl.textContent = `FUEL ${fuelLitres.toFixed(1)} / ${fuelCapLitres} L${fillingActive ? ' ▲' : ''}`;
     statsEl.textContent = `res ${worldStream.stream.stats.resident} · fly ${worldStream.stream.stats.inFlight} · stream ${streamMs.toFixed(2)} ms (max ${worldStream.stream.stats.maxCommitMs.toFixed(2)}) · ${frameDraws} draws · ${info.render.triangles.toLocaleString()} tris`;
   }
@@ -934,6 +1120,13 @@ function step(now: number): void {
   (window as unknown as { __nightDriveFuel: number }).__nightDriveFuel = fuelLitres;
   (window as unknown as { __nightDriveActiveExit: string | null }).__nightDriveActiveExit = activeExitId;
   (window as unknown as { __nightDriveEnterLot: (id: string, atPump?: boolean) => Promise<boolean> }).__nightDriveEnterLot = enterLot;
+  (window as unknown as { __nightDriveEnterTown: (stop?: 'ramp' | 'main' | 'end' | 'back') => boolean }).__nightDriveEnterTown = enterTown;
+  (window as unknown as { __nightDriveTownStats: () => TownMemoryStats }).__nightDriveTownStats = () => exitTown.getStats();
+  (window as unknown as { __nightDriveExitTownStation: number }).__nightDriveExitTownStation = exitTown.station;
+  (window as unknown as { __nightDriveTownPose: () => { tx: number; tz: number; y: number; yaw: number; speed: number } }).__nightDriveTownPose = () => {
+    const tp = exitTown.worldToTown(lotWorld[0], lotWorld[2]);
+    return { tx: +tp.tx.toFixed(2), tz: +tp.tz.toFixed(2), y: +lotWorld[1].toFixed(2), yaw: +lotYaw.toFixed(4), speed: +speed.toFixed(2) };
+  };
   (window as unknown as { __nightDriveExitLot: () => void }).__nightDriveExitLot = returnToHighway;
   (window as unknown as { __nightDriveSetFill: (on: boolean) => void }).__nightDriveSetFill = (on: boolean) => { fillingHeld = on; };
   (window as unknown as { __nightDriveJump: (s: number, way?: 'wb' | 'eb') => void }).__nightDriveJump = (s: number, way: 'wb' | 'eb' = 'wb') => {
@@ -946,6 +1139,32 @@ function step(now: number): void {
   };
   (window as unknown as { __nightDriveResetStats: () => void }).__nightDriveResetStats = () => {
     worldStream.stream.stats.maxCommitMs = 0;
+  };
+  (window as unknown as { __nightDriveTrafficNear?: () => { model: string; way: string; ds: number; dx: number; dy: number; dz: number; fx: number; fy: number; fz: number; rx: number; rz: number; offset: number; speed: number; count: number; playerS: number }[] }).__nightDriveTrafficNear = () => {
+    const out: { model: string; way: string; ds: number; dx: number; dy: number; dz: number; fx: number; fy: number; fz: number; rx: number; rz: number; offset: number; speed: number; count: number; playerS: number }[] = [];
+    for (let i = 0; i < traffic.count; i++) {
+      const v = traffic.vehicles[i];
+      const ds = v.place.s - player.s;
+      if (Math.abs(ds) > 280) continue;
+      const wp = service.sample(v.place);
+      out.push({
+        model: v.model, way: v.place.way, ds: +ds.toFixed(1),
+        dx: +(wp.position[0] - origin[0]).toFixed(2),
+        dy: +(wp.position[1] - origin[1]).toFixed(2),
+        dz: +(wp.position[2] - origin[2]).toFixed(2),
+        fx: +wp.forward[0].toFixed(4),
+        fy: +wp.forward[1].toFixed(4),
+        fz: +wp.forward[2].toFixed(4),
+        rx: +wp.right[0].toFixed(4),
+        rz: +wp.right[2].toFixed(4),
+        offset: +v.place.offset.toFixed(2),
+        speed: +v.speed.toFixed(1),
+        count: traffic.count,
+        playerS: Math.round(player.s),
+      });
+    }
+    out.sort((a, b) => Math.hypot(a.dx, a.dz) - Math.hypot(b.dx, b.dz));
+    return out;
   };
   requestAnimationFrame(step);
 }

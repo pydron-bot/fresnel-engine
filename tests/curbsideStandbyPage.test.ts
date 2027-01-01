@@ -424,6 +424,34 @@ describe('a page getting ready behind the one on screen', () => {
     })).toBe(true);
   });
 
+  it('left behind, its page goes also where the browser keeps the getters it had put on the document', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const at = page(), sessions = new PageScope(at.win), clean = StandbyPage.globalsOf(at.win);
+    // V8 keeps a property that was taken off in the shapes the object once had, for as long as it likes.
+    const kept: unknown[] = [];
+    const arrive = () => {
+      const town = sessions.prepare([new Node_('div', 'hud') as never], { html: [], body: [] }, clean);
+      for (const o of [at.win.document, at.win, at.win.console]) kept.push(Object.getOwnPropertyDescriptors(o));
+      kept.push(Promise.prototype.then);
+      sessions.goLive(at.canvas as never);
+      expect(doc().body).not.toBe(town.body);
+      expect((at.win.document as unknown as { body: unknown }).body).toBe(town.body);
+      return [new WeakRef(town), new WeakRef(town.body)];
+    };
+    sessions.open();
+    const second = arrive();
+    const third = arrive();
+    for (let i = 0; i < 5 && second.some((r) => r.deref()); i++) {
+      await new Promise((r) => setTimeout(r, 0));
+      collect();
+    }
+    expect(second.map((r) => !r.deref())).toEqual([true, true]);
+    expect(third.map((r) => !r.deref())).toEqual([false, false]);
+    // What is kept still answers, with the page on screen.
+    expect((kept[0] as { body: { get(): unknown } }).body.get()).toBe(third[1].deref());
+  });
+
   it('dropped, none of its callbacks ever runs', async () => {
     let ran = 0;
     let settled!: () => void;

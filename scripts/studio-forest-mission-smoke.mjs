@@ -38,7 +38,7 @@ try {
   await page.goto(host.resolvedUrls.local[0] + 'studio/home.html');
   await page.click('#project-new');
   await field('Name').fill('Palm watch');
-  await field('Template').selectOption('');
+  await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
   await btn('Create').click();
   await btn('Edit in Studio').click();
   await ready();

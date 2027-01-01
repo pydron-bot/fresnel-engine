@@ -62,7 +62,9 @@ describe("three's table for shiny surfaces", () => {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(), material);
     const { fragment } = compileNodeMaterial(mesh, scene, new THREE.PerspectiveCamera(), backend);
     // The table itself is only sampled, judged by its sum and, if that is right, taken; all else reads what came of that.
-    const uses = fragment.split('\n').filter((l) => /\bdfg\b/.test(l));
+    // (Scope to main so helper function parameter names such as r188's `fn126(..., dfg : vec2<f32>)` aren't counted.)
+    const main = fragment.slice(fragment.search(/(fn|void) main\(/));
+    const uses = main.split('\n').filter((l) => /\bdfg\b/.test(l));
     expect(uses).toHaveLength(3);
     expect(uses.filter((l) => /\bdfg\.[xy]/.test(l))).toHaveLength(1);
     expect(fragment).toMatch(/dfgSafe\.x \+ dfgSafe\.y/);
@@ -154,6 +156,15 @@ describe('the environment in use', () => {
     expect(env.texture).toBe(texture);
     expect(lightingHealth).toMatchObject({ good: 2, refused: 1 });
     expect(warn.mock.calls.at(-1)![0]).toContain('refused');
+  });
+
+  it('thrown away, it holds on to nothing by the textures a material may keep', () => {
+    const { env } = setUp();
+    env.bake();
+    const target = env.texture!.renderTarget as unknown as { _listeners?: { dispose?: unknown[] } };
+    expect(target._listeners?.dispose?.length).toBeGreaterThan(0);
+    env.dispose();
+    expect(target._listeners?.dispose ?? []).toEqual([]);
   });
 
   it('is wiped when the first is bad, and one that is bad every time is not baked for ever', async () => {

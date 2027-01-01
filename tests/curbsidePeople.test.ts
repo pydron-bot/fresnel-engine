@@ -16,6 +16,7 @@ import { ARREST_HAUL_SECONDS, BUSTED_SECONDS, CurbsideLife, curbsideLifeSpawns }
 import { PlayerKnockdown } from '../examples/curbside-city/knockdown';
 import { holdInCustody } from '../examples/curbside-city/people/custody';
 import { CarDoor, cutDoor, doorOf } from '../examples/curbside-city/people/carDoor';
+import { FILMED, likeFilm } from '../examples/curbside-city/people/doors';
 import { LaidGround } from '../examples/curbside-city/people/ground';
 import { PlayerBody, playerLibrary, type PlayerNow } from '../examples/curbside-city/people/playerBody';
 import { buildIslandLook, type IslandLook } from '../examples/curbside-city/island/islandLook';
@@ -556,11 +557,55 @@ describe('a car door', () => {
     }
     return { s, c, t };
   };
-  /** How far the hand is from the handle while the door is being pulled, by its bones; NaN while it is not. */
+  /** How far the hand is from the handle while the door is being pulled, by its bones; NaN while it is not, also as it falls shut. */
+  const wide = new WeakSet<Seen>();
   const pulls = (s: Seen): number => {
     const { cars } = s.body, a = cars.door.angle;
-    return cars.step === 'door' && a > 0 && a < 0.35 ? Math.min(s.at('handL').distanceTo(cars.handle), s.at('handR').distanceTo(cars.handle)) : NaN;
+    if (a > 0.5) wide.add(s);
+    return !wide.has(s) && cars.step === 'door' && a > 0 && a < 0.35 ? Math.min(s.at('handL').distanceTo(cars.handle), s.at('handR').distanceTo(cars.handle)) : NaN;
   };
+
+  it('shows the cabin of a low car while it is open: the same buffers, nothing in the doorway, and the car whole again after', () => {
+    let low = 0;
+    for (const [name, g] of cars) for (const side of [1, -1] as const) {
+      const place = doorOf(g, side);
+      if (!place) continue;
+      const c = car(name), door = new CarDoor(new THREE.MeshBasicMaterial(), null, likeFilm), what = `${name} ${side}`;
+      door.on(c.mesh, place);
+      expect(c.mesh.geometry, what).toBe(g);
+      door.open(1);
+      if (!likeFilm(place)) {
+        expect(c.mesh.geometry, what).toBe(g);
+        continue;
+      }
+      low++;
+      const o = c.mesh.geometry;
+      expect(o, what).not.toBe(g);
+      // Another layout would be another pipeline, compiled as the door opens.
+      expect(Object.keys(o.attributes)).toEqual(Object.keys(g.attributes));
+      for (const k of Object.keys(g.attributes)) {
+        const a = o.getAttribute(k), b = g.getAttribute(k);
+        expect([a.itemSize, a.normalized, a.count], `${what} ${k}`).toEqual([b.itemSize, b.normalized, o.getAttribute('position').count]);
+        expect(a instanceof THREE.InterleavedBufferAttribute ? [a.offset, a.data.stride] : null, `${what} ${k}`).toEqual(b instanceof THREE.InterleavedBufferAttribute ? [b.offset, b.data.stride] : null);
+        for (let v = 0; v < a.count; v++) if (!Number.isFinite(a.getX(v))) throw new Error(`${what}: ${k} ${v}`);
+      }
+      expect(new Set(Object.values(o.attributes).map((a) => (a instanceof THREE.InterleavedBufferAttribute ? a.data : a))).size).toBe(new Set(Object.values(g.attributes).map((a) => (a instanceof THREE.InterleavedBufferAttribute ? a.data : a))).size);
+      // From the street to the seat: shut before, free now.
+      const from = new THREE.Vector3((place.out + 1) * side, (place.bottom + place.belt) / 2 + 0.05, (place.front + place.rear) / 2), ray = new THREE.Raycaster(from, new THREE.Vector3(-side, 0, 0));
+      const wall = (of: THREE.BufferGeometry): number => ray.intersectObject(new THREE.Mesh(of, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))[0]?.distance ?? Infinity;
+      expect(wall(g), what).toBeLessThan(1.2);
+      expect(wall(o), what).toBeGreaterThan(1.2);
+      door.open(0);
+      expect(c.mesh.geometry, what).toBe(g);
+      // Another model meanwhile stays; letting go puts back what is its own.
+      door.open(1);
+      expect(c.mesh.geometry).toBe(o);
+      door.off();
+      expect(c.mesh.geometry, what).toBe(g);
+      door.dispose();
+    }
+    expect(low).toBeGreaterThan(10);
+  });
 
   it('is what they get in by: a hand on the handle, into the seat, on time', () => {
     for (const [name, x, z, fps, side] of [
@@ -575,7 +620,10 @@ describe('a car door', () => {
         last = hips;
       });
       expect(s.body.cars.door.place?.side, name).toBe(side);
-      expect(t, name).toBeLessThan(1.65);
+      // As in the clip, or the quick way into what is higher.
+      const film = likeFilm(s.body.cars.door.place!);
+      expect(film, name).toBe(!/van|firetruck|vehicles sports/.test(name));
+      expect(t, name).toBeLessThan(film ? 1.3 + FILMED : 1.65);
       expect(off.some(Number.isFinite), `${name}: pulled by nobody`).toBe(true);
       expect(Math.max(...off.filter(Number.isFinite)), `${name}: the hand from the handle`).toBeLessThan(0.03);
       expect(fast, name).toBeLessThan(12);
@@ -583,11 +631,36 @@ describe('a car door', () => {
       const seat = c.root.worldToLocal(s.at('hips')), box = c.mesh.geometry.boundingBox!;
       expect(Math.abs(seat.x), name).toBeLessThan(box.max.x);
       expect(s.at('head').y, name).toBeLessThan(box.max.y + 0.05);
-      expect(s.body.cars.door.mesh.visible).toBe(true);
+      // Who is seen down in the seat is seen until it is shut.
+      if (film) expect(s.body.cars.door.angle, name).toBeLessThan(0.13);
+      else expect(s.body.cars.door.mesh.visible).toBe(true);
       s.body.cars.swing(0.3);
       expect(s.body.cars.door.mesh.visible).toBe(false);
       expect(s.body.cars.at).toBeNull();
     }
+  });
+
+  it('is got in by with a shoe on the street, not in it, and a head under the roof, however low the car', () => {
+    let low = 0;
+    for (const [name, g] of cars) {
+      const place = doorOf(g, 1);
+      if (!place || !likeFilm(place)) continue;
+      low++;
+      let deep = Infinity, high = -Infinity, jump = 0, last: THREE.Vector3[] = [];
+      goIn(name, place.out + 1.2, -0.6, 60, (_t, s, c) => {
+        if (s.body.cars.step !== 'door') return;
+        const feet = [s.at('footL'), s.at('footR')], head = c.root.worldToLocal(s.at('head'));
+        deep = Math.min(deep, feet[0].y, feet[1].y);
+        feet.forEach((f, i) => { if (last[i]) jump = Math.max(jump, f.distanceTo(last[i])); });
+        last = feet;
+        // (The bone; the crown is 0.2 m over it.)
+        if (head.x < place.out * 0.55) high = Math.max(high, head.y + 0.17 - place.roof);
+      });
+      expect(deep, `${name}: an ankle over the street`).toBeGreaterThan(0.06);
+      expect(high, `${name}: the head over the roof`).toBeLessThan(0.02);
+      expect(jump, `${name}: a shoe in a frame`).toBeLessThan(0.18);
+    }
+    expect(low).toBeGreaterThan(5);
   });
 
   it('is run up to without a hand that jumps, however they stood', () => {

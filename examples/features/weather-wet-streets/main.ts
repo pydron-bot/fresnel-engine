@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: weather and wet streets. `WeatherCycle` (rain, wetness, snow, cover), `puddleOverlayNode` (ripples and
  * reflections on the road), `seeThroughAlphaNode` (a dithered cutout through the building that hides the player), and
@@ -169,12 +170,12 @@ bindViewportResize(renderer.domElement, (w, h) => {
   renderer.setSize(w, h, false);
 });
 
-let last = performance.now();
+let last = measuring ? 0 : performance.now();
 let elapsed = 0;
 let frames = 0;
 let fpsEma = 60;
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   // The first rAF timestamp can be earlier than `last`: keep the step positive.
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fpsEma += (1 / dt - fpsEma) * 0.05;
@@ -215,7 +216,8 @@ function frame(now: number): void {
     lab.setStats(`${fpsEma.toFixed(0)} fps · ${renderer.info.render.drawCalls} draws · rain ${weather.rain.toFixed(2)} · wet ${weather.wetness.toFixed(2)} · snow ${weather.cover.toFixed(2)} · cut ${seeU.uSeeThrough.value.w.toFixed(1)} m`);
   }
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

@@ -22,12 +22,19 @@ export class IndexBatch {
    * `geometry`: the vertices (no index), `capacity`: the most indices ever drawn at once, `farFrom`: from how far away
    * (m, to an item's sphere) its far range is drawn.
    */
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number, private readonly farFrom = Infinity) {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number, private readonly farFrom = Infinity, instanced = false) {
     const index = new THREE.BufferAttribute(new Uint32Array(Math.max(3, capacity)), 1).setUsage(THREE.DynamicDrawUsage);
     geometry.setIndex(index);
     // Something to draw while nothing is in view yet: a prewarm shows the mesh to compile it.
     geometry.setDrawRange(0, 3);
-    this.mesh = new THREE.Mesh(geometry, material);
+    if (instanced) {
+      const mesh = new THREE.InstancedMesh(geometry, material, 1);
+      mesh.setMatrixAt(0, new THREE.Matrix4());
+      mesh.instanceMatrix.needsUpdate = true;
+      this.mesh = mesh;
+    } else {
+      this.mesh = new THREE.Mesh(geometry, material);
+    }
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.visible = false;

@@ -101,6 +101,7 @@ export class FoamField {
     this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping;
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
   }
 
   /** Patches of foam still drifting. */
@@ -220,6 +221,7 @@ export class FoamField {
       this.data[o + 1] = this.quiet ? 0 : Math.min(255, this.churn[i] * 255);
     }
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
   }
 
   private stamp(p: Patch, dt: number): void {
@@ -285,6 +287,7 @@ export class FoamField {
     this.churn.fill(0);
     this.data.fill(0);
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
     this.quiet = true;
   }
 

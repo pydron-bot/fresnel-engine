@@ -207,6 +207,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # One heap check, split across independent runners. Keep the three-town drive in one browser.
+          - name: memory drive webgl
+            run: npm run test:memory -- webgl towns
+          - name: memory drive webgpu
+            run: npm run test:memory -- webgpu towns
+          - name: memory scanned places webgl
+            run: npm run test:memory -- webgl scans
+          - name: memory scanned places webgpu
+            run: npm run test:memory -- webgpu scans
+          - name: memory changing worlds webgl
+            run: npm run test:memory -- webgl labs
+          - name: memory changing worlds webgpu
+            run: npm run test:memory -- webgpu labs
+          - name: memory one town at a time on a phone
+            run: npm run test:memory -- webgpu onebyone
+          - name: memory return after a phone closes the page
+            run: npm run test:memory -- webgpu killed
           - name: editors
             run: |
               npm run test:showcase
@@ -229,8 +246,10 @@ jobs:
             run: |
               npm run test:curbside:detail
               npm run test:curbside:touch
-              npm run test:curbside:press -- --only hud --sizes owner,home
               npm run test:curbside:press -- --only menus --sizes owner
+          # (On its own: together with the three above, a slow machine ran out of time.)
+          - name: touch, the buttons in play
+            run: npm run test:curbside:press -- --only hud --sizes owner,home
           # What a house hides, a lamp that lies and the view from above have no glare.
           - name: lens flares
             run: npm run test:curbside:flares
@@ -246,6 +265,11 @@ jobs:
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,report,rotation,background,loss
           - name: phone Curbside, from the title
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgpu --only=title
+          # What this book lacks, an iPhone compiles on the road, with nothing moving for seconds.
+          - name: the book of shaders fits, 1
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:shaders -- --maps=city,sterling,palmera
+          - name: the book of shaders fits, 2
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:shaders -- --maps=lowkey,northridge,northpass
           - name: landmarks
             run: npm run test:curbside:landmarks
           - name: regions 1
@@ -376,13 +400,13 @@ jobs:
           - name: webgl-phone
             args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
           - name: webgpu-high-city
-            args: --query=map=city --backend=webgpu --load-builds=500 --load-pipelines=335 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=city --backend=webgpu --load-builds=300 --load-pipelines=335 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           - name: webgpu-high-northridge
-            args: --query=map=northridge --backend=webgpu --load-builds=455 --load-pipelines=300 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=northridge --backend=webgpu --load-builds=255 --load-pipelines=300 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           - name: webgl-high-city
-            args: --query=map=city --backend=webgl --load-builds=545 --load-pipelines=345 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=city --backend=webgl --load-builds=315 --load-pipelines=345 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           - name: webgl-high-northridge
-            args: --query=map=northridge --backend=webgl --load-builds=530 --load-pipelines=330 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+            args: --query=map=northridge --backend=webgl --load-builds=265 --load-pipelines=330 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           # The City without power, its cars' headlights on.
           - name: webgl-phone-blackout
             args: --query=mission=lightsout --backend=webgl --tiers=phone --scenarios=night --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360

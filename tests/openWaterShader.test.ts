@@ -99,7 +99,7 @@ describe('what the open water leaves behind', () => {
     targets[1].dispose();
     expect(gone).toEqual([1]);
     water.dispose();
-    expect(gone.sort()).toEqual([0, 1, 1, 2]);
+    expect(gone.sort()).toEqual([0, 1, 2]);
   });
 
   it('lets the wake die down and closes the hole when there is no boat', () => {

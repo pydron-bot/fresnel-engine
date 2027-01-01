@@ -1,6 +1,14 @@
 import { Vector3, type Camera } from 'three/webgpu';
 
-import { measurements, projectAxis, orient, storey, type Axis, type Form } from '../../buildingHandles';
+import {
+  measurements,
+  dragHandle,
+  projectAxis,
+  orient,
+  storey,
+  type Axis,
+  type Form,
+} from '../../buildingHandles';
 
 /** `line`: where the front wall stands; null for a house that stands round the middle. */
 export function handles<R extends Form>(
@@ -24,7 +32,9 @@ export function handles<R extends Form>(
     active = !active;
     toggle.setAttribute('aria-pressed', String(active));
   };
-  const axes: Axis[] = read().kind === 'factory' ? ['width', 'depth'] : ['width', 'depth', 'floors'];
+  const axes: Axis[] = ['factory', 'fuel', 'diner', 'church'].includes(read().kind ?? '')
+    ? ['width', 'depth']
+    : ['width', 'depth', 'floors'];
   const projections = new Map<Axis, ReturnType<typeof projectAxis>>();
   const readout = document.createElement('output');
   readout.className = 'dimensions';
@@ -40,23 +50,22 @@ export function handles<R extends Form>(
       start?.();
       const initial = read(),
         axis = projections.get(key)!;
-      b.setPointerCapture(e.pointerId);
       readout.hidden = false;
       readout.textContent = measurements(initial);
-      b.onpointermove = (p) => {
-        if (p.pointerId !== e.pointerId) return;
-        const delta = axis.metres(p.clientX - e.clientX, p.clientY - e.clientY);
-        set(key, key === 'floors' ? delta / storey(initial) : delta, initial);
-        readout.textContent = measurements(read());
-      };
-      const end = (p: PointerEvent) => {
-        if (p.pointerId !== e.pointerId) return;
-        b.onpointermove = b.onpointerup = b.onpointercancel = b.onlostpointercapture = null;
-        if (p.type === 'pointercancel') set(key, 0, initial);
-        readout.hidden = true;
-        finish();
-      };
-      b.onpointerup = b.onpointercancel = b.onlostpointercapture = end;
+      dragHandle(
+        b,
+        e,
+        (p) => {
+          const delta = axis.metres(p.clientX - e.clientX, p.clientY - e.clientY);
+          set(key, key === 'floors' ? delta / storey(initial) : delta, initial);
+          readout.textContent = measurements(read());
+        },
+        (p) => {
+          if (p.type === 'pointercancel') set(key, 0, initial);
+          readout.hidden = true;
+          finish();
+        },
+      );
     };
     b.onkeydown = (e) => {
       if (!e.key.startsWith('Arrow')) return;

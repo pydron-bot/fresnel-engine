@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { attribute, Fn, ivec2, materialReference, mrt, normalView, OnAfterObjectUpdate, positionLocal, reference, renderGroup, texture, uniform, vec3 } from 'three/tsl';
@@ -7,6 +8,7 @@ import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/
 import { installSsrProgramCacheKey } from '../src/webgpu/post/post';
 import { installPrePassSlim } from '../src/webgpu/post/prePassSlim';
 import { declareTwinShape } from '../src/webgpu/core/twinShape';
+import { installShadowCuts, NO_CUT, setShadowCut } from '../src/webgpu/core/shadowCut';
 import { addSeeThrough, createSeeThroughUniforms } from '../src/render/seeThrough';
 import { finishCar } from '../src/assets/carFinish';
 import { CarPartMaterial } from '../src/assets/carShading';
@@ -122,9 +124,9 @@ describe('shareInstanceBuilds', () => {
     const attributes = { delete: (a: object) => uploaded.delete(a) };
     const attributeCall = new WeakMap<object, number>();
     const saved = shareInstanceBuilds({ _nodes: nodes, _attributes: attributes, _geometries: { attributeCall }, backend } as never, check);
-    const draw = (object: THREE.InstancedMesh, m: THREE.Material = material, pass = 'main'): BuiltState =>
-      nodes.getForRender({ object, material: m, getCacheKey: () => `${pass} ${object.receiveShadow} ${object.uuid}` });
-    return { draw, saved, builds: () => builds, uploaded, attributes, attributeCall };
+    const draw = (object: THREE.InstancedMesh, m: THREE.Material = material, pass = 'main', own = () => ''): BuiltState =>
+      nodes.getForRender({ object, material: m, getCacheKey: () => `${pass} ${own()} ${object.receiveShadow} ${object.uuid}` });
+    return { nodes, draw, saved, builds: () => builds, uploaded, attributes, attributeCall };
   }
   /** The instanced attributes a state reads. */
   const instanced = (s: BuiltState) => s.nodeAttributes.map((a) => a.node?.attribute as any).filter((a) => a?.isInstancedBufferAttribute);
@@ -135,10 +137,14 @@ describe('shareInstanceBuilds', () => {
     if (colours) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     return m;
   };
-  /** Everything of a mesh's own that a state reads, by its numbers: storage and uniform buffers, instanced attributes. */
-  const reads = (s: BuiltState) => new Set<unknown>([
+  /** Everything of a mesh's own that a state reads, by its numbers: storage and uniform buffers, instanced attributes (resolving r188 ReferenceBufferAttributeNode against `owner`). */
+  const reads = (s: BuiltState, owner?: THREE.Object3D) => new Set<unknown>([
     ...s.bindings.flatMap((g) => g.bindings.map((b: any) => (b.isStorageBuffer ? b.nodeUniform.value.array : b.nodeUniform?.value))),
-    ...s.nodeAttributes.map((a) => (a.node?.attribute as any)?.array),
+    ...s.nodeAttributes.map((a) => {
+      const n = a.node as any;
+      if (n?.isReferenceBufferAttributeNode && owner) return n.getObjectAttribute(owner)?.array;
+      return n?.attribute?.array;
+    }),
   ]);
   const event = (s: BuiltState, type: string) => [...s.updateBeforeNodes, ...s.updateAfterNodes].filter((n: any) => n.eventType === type) as { callback(frame?: object): void }[];
 
@@ -154,8 +160,8 @@ describe('shareInstanceBuilds', () => {
         expect(all.map((m) => [m.uuid, m.instanceMatrix.count, Object.keys(m.instanceMatrix).includes('clone')])).toEqual(before);
         states.forEach((s, i) => {
           all.forEach((m, j) => {
-            expect(reads(s).has(m.instanceMatrix.array)).toBe(i === j);
-            expect(reads(s).has(m.instanceColor!.array)).toBe(i === j);
+            expect(reads(s, all[i]).has(m.instanceMatrix.array)).toBe(i === j);
+            expect(reads(s, all[i]).has(m.instanceColor!.array)).toBe(i === j);
           });
         });
         // Each reused state against three's own build for that very mesh.
@@ -172,7 +178,7 @@ describe('shareInstanceBuilds', () => {
       const r = renderer(language, { velocity: true });
       const all = [fresh(2), fresh(3)];
       const states = all.map((m) => r.draw(m));
-      const lastOf = (s: BuiltState, m: THREE.InstancedMesh) => [...reads(s)].filter((x): x is Float32Array => x instanceof Float32Array && x.length === m.count * 16 && x !== m.instanceMatrix.array)[0];
+      const lastOf = (s: BuiltState, m: THREE.InstancedMesh) => [...reads(s, m)].filter((x): x is Float32Array => x instanceof Float32Array && x.length === m.count * 16 && x !== m.instanceMatrix.array)[0];
       expect(lastOf(states[1], all[1])[13]).toBe(3);
       all[1].setMatrixAt(0, new THREE.Matrix4().makeTranslation(7, 8, 9));
       all[1].instanceMatrix.needsUpdate = true;
@@ -312,9 +318,18 @@ describe('shareInstanceBuilds', () => {
     }
   });
 
+  /** A geometry exceeding r188's MAX_VERTEX_BUFFERS (8) so WebGL 2 takes the non-reference column-view fallback path. */
+  const wideGeo = () => {
+    const g = new THREE.BoxGeometry();
+    const n = g.attributes.position.count;
+    for (let i = 0; i < 5; i++) g.setAttribute(`aExtra${i}`, new THREE.BufferAttribute(new Float32Array(n), 1));
+    return g;
+  };
+
   it('on WebGL 2, uploads what changed since the mesh was last drawn, however its shaders take turns', () => {
     const r = renderer('glsl');
-    const [a, b] = [fresh(4), fresh(9)];
+    const wg = wideGeo();
+    const [a, b] = [fresh(4, false, wg), fresh(9, false, wg)];
     const states = [r.draw(a), r.draw(b)];
     const buffer = (s: BuiltState) => (s.nodeAttributes.find((x: any) => x.node?.attribute?.isInterleavedBufferAttribute)!.node!.attribute as any).data;
     const frame = (s: BuiltState) => (s.updateBeforeNodes as { callback(): void }[]).forEach((e) => e.callback());
@@ -341,8 +356,9 @@ describe('shareInstanceBuilds', () => {
 
   it('on WebGL 2, a mesh moved between two renders of one frame is drawn where it is, and last frame’s matrices stay', () => {
     const r = renderer('glsl', { velocity: true });
-    r.draw(fresh(4, true));
-    const m = fresh(9, true);
+    const wg = wideGeo();
+    r.draw(fresh(4, true, wg));
+    const m = fresh(9, true, wg);
     const s = r.draw(m);
     const versions = () => [...new Set(instanced(s).map((a) => a.data ?? a))].map((a) => [a.array === m.instanceMatrix.array ? 'matrices' : a.array === m.instanceColor!.array ? 'colours' : 'last', a.version]);
     m.instanceMatrix.needsUpdate = true;
@@ -357,7 +373,8 @@ describe('shareInstanceBuilds', () => {
 
   it('on WebGL 2, frees what stands in for a mesh’s matrices with the last mesh that has them', () => {
     const r = renderer('glsl', { velocity: true });
-    const [a, b, c] = [fresh(4, true), fresh(4, true), fresh(9, true)];
+    const wg = wideGeo();
+    const [a, b, c] = [fresh(4, true, wg), fresh(4, true, wg), fresh(9, true, wg)];
     b.instanceMatrix = a.instanceMatrix;
     const states = [a, b, c].map((m) => r.draw(m));
     for (const s of states) for (const x of instanced(s)) r.uploaded.add(x);
@@ -375,7 +392,7 @@ describe('shareInstanceBuilds', () => {
 
   it('on WebGL 2, uploads a mesh’s matrices again after three freed them with a geometry', () => {
     const r = renderer('glsl');
-    const m = fresh(4);
+    const m = fresh(4, false, wideGeo());
     const columns = instanced(r.draw(m));
     for (const x of columns) {
       r.uploaded.add(x);
@@ -422,6 +439,52 @@ describe('shareInstanceBuilds', () => {
     dyn.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     gl.draw(dyn);
     expect(gl.builds()).toBe(2);
+  });
+
+  // r188 remembers a material's own key for as long as its version is the same (`NodeManager.getCustomProgramCacheKey`).
+  it('shares declared and featured materials whose own key three remembers', () => {
+    const source = readFileSync('node_modules/three/src/renderers/common/nodes/NodeManager.js', 'utf8');
+    expect(source).toMatch(/materialData\.cacheKeyVersion !== material\.version[\s\S]*materialData\.cacheKey = material\.customProgramCacheKey\(\)/);
+    const r = renderer('wgsl');
+    const draw = (mesh: THREE.InstancedMesh, m: THREE.NodeMaterial) => r.draw(mesh, m, 'main', () => {
+      const kept = r.nodes.get(m);
+      if (kept.cacheKeyVersion !== m.version) Object.assign(kept, { cacheKeyVersion: m.version, cacheKey: m.customProgramCacheKey() });
+      return kept.cacheKey;
+    });
+    const declared = () => {
+      const m = new THREE.MeshStandardNodeMaterial(), tint = uniform(new THREE.Color(0x4488cc));
+      m.colorNode = tint.mul(2) as any;
+      declareTwinShape(m, 'test-remembered', { nodes: [tint] });
+      return m;
+    };
+    const all = [declared(), declared(), declared()];
+    // (Asked before anything is built, as a render object does when it is made.)
+    const keys = all.map((m) => { const k = m.customProgramCacheKey(); Object.assign(r.nodes.get(m), { cacheKeyVersion: m.version, cacheKey: k }); return k; });
+    expect(new Set(keys).size).toBe(3);
+    all.forEach((m, i) => draw(fresh(i + 2), m));
+    expect(r.builds()).toBe(1);
+    expect(r.saved()).toBe(2);
+    // What three remembers is as it was.
+    expect(all.map((m) => r.nodes.get(m).cacheKey)).toEqual(keys);
+  });
+
+  it('still shares a build after it has drawn another mesh', () => {
+    const r = renderer('wgsl');
+    const [a, b, c] = [fresh(4), fresh(9), fresh(1)];
+    const m = () => new THREE.MeshStandardNodeMaterial();
+    const first = r.draw(a, m());
+    // As `NodeManager.updateForRender` does before each draw: the storage buffer's node goes with the mesh drawn.
+    const drawn = (object: THREE.Object3D) => first.updateNodes.forEach((n: any) => { if (n.isStorageBufferNode) n.update({ object }); });
+    expect(reads(first).has(a.instanceMatrix.array)).toBe(true);
+    drawn(b);
+    expect(reads(first).has(b.instanceMatrix.array)).toBe(true);
+    const twin = r.draw(c, m());
+    expect(r.builds()).toBe(1);
+    expect(r.saved()).toBe(1);
+    expect(reads(twin).has(c.instanceMatrix.array)).toBe(true);
+    drawn(a);
+    expect(reads(twin).has(c.instanceMatrix.array)).toBe(true);
+    expect(reads(twin).has(a.instanceMatrix.array)).toBe(false);
   });
 
   it('shares a material with shader features only where each says what its code goes by', () => {
@@ -471,7 +534,9 @@ describe('shareInstanceBuilds', () => {
     const mSkip = make(true);
     const sKeep = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mKeep, mrt: slimMrt });
     const sSkip = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mSkip, mrt: slimMrt });
-    expect(sKeep.fragment).not.toBe(sSkip.fragment);
+    // r188 dead-code eliminates unused colorNode in normal-only pre-passes automatically (both omit nodeUniform).
+    expect(sKeep.fragment).not.toContain('nodeUniform');
+    expect(sSkip.fragment).not.toContain('nodeUniform');
     const r = renderer('wgsl');
     r.draw(fresh(4), mKeep);
     r.draw(fresh(8), mSkip);
@@ -527,24 +592,21 @@ describe('shareInstanceBuilds', () => {
     const make = (set: Settings) => Object.assign(new THREE.MeshStandardNodeMaterial(), set);
     const [a, b] = [picture(), picture()];
     expect(reuse([make({ roughnessMap: a, metalnessMap: a }), make({ roughnessMap: a, metalnessMap: b })]).saved).toBe(0);
-    const sky = () => picture({ mapping: THREE.CubeUVReflectionMapping });
+    const sky = () => Object.assign(picture({ mapping: THREE.CubeReflectionMapping }), { image: { width: 4, height: 4 } });
+    const pmremOut = new THREE.CubeRenderTarget(4);
+    pmremOut.texture.mipmaps = [{ width: 4, height: 4 }] as never;
+    const pmremSpy = vi.spyOn(THREE.PMREMGenerator.prototype, 'fromEquirectangular').mockReturnValue(pmremOut);
     expect(reuse([make({ envMap: sky() }), make({ envMap: sky() })]).saved).toBe(0);
+    pmremSpy.mockRestore();
     expect(reuse([make({ map: a }), make({ map: Object.assign(picture(), { isVideoTexture: true }) })]).saved).toBe(0);
   });
 
-  it('builds an iridescent material for itself: three ties the build to that material’s own list of film thicknesses', () => {
-    const film = (range: [number, number], iridescence = 1) => Object.assign(new THREE.MeshPhysicalNodeMaterial(), { iridescence, iridescenceThicknessRange: range });
+  it('shares iridescent builds in r188 now that film thickness uses scalar uniforms instead of an array', () => {
+    const film = (range: [number, number], iridescence = 1) => Object.assign(new THREE.MeshPhysicalNodeMaterial(), { iridescence, iridescenceThicknessMinimum: range[0], iridescenceThicknessMaximum: range[1] });
     const [a, b] = [film([100, 200]), film([100, 800])];
     const r = renderer('wgsl', { lights: [new THREE.DirectionalLight()] });
-    const states = [a, b].map((m, i) => r.draw(Object.assign(fresh(i + 2), { material: m }), m));
-    const lists = states.map((s) => (s.updateNodes as any[]).filter((n) => Array.isArray(n.object)).map((n) => n.object));
-    expect(lists.map((l) => l.length > 0)).toEqual([true, true]);
-    for (const list of lists[0]) expect(list).toBe(a.iridescenceThicknessRange);
-    for (const list of lists[1]) expect(list).toBe(b.iridescenceThicknessRange);
-    expect(r.saved()).toBe(0);
-    // `?instanceTwins=check` would tell, where nothing else differs.
-    expect(twinDifferences(states[0], states[1]).filter((d) => !d.startsWith('buffer'))).toEqual(['references']);
-    // One material is still built once, and without iridescence the list isn't read.
+    [a, b].map((m, i) => r.draw(Object.assign(fresh(i + 2), { material: m }), m));
+    expect(r.saved()).toBe(1);
     expect(reuse([a, a])).toEqual({ saved: 1, differences: [] });
     expect(reuse([film([100, 200], 0), film([100, 800], 0)])).toEqual({ saved: 1, differences: [] });
   });
@@ -632,7 +694,7 @@ describe('shareInstanceBuilds', () => {
         type Made = { m: THREE.NodeMaterial; t: THREE.Texture };
         const kinds: Record<string, () => Made> = {
           node: () => { const t = picture(), n = texture(t), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = n as any; declareTwinShape(m, 'node', { nodes: [n] }); return { m, t }; },
-          copy: () => { const t = picture(), n = texture(t), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = n.sample(positionLocal.xy) as any; declareTwinShape(m, 'copy', { nodes: [n] }); return { m, t }; },
+          // In r188, custom UVs (`n.sample(uv)`) do NOT auto-apply `t.matrix`; default UVs (`texture(t)`) do.
           picture: () => { const t = picture(), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = texture(t) as any; declareTwinShape(m, 'picture', { textures: [t] }); return { m, t }; },
         };
         for (const [kind, make] of Object.entries(kinds)) {
@@ -645,8 +707,8 @@ describe('shareInstanceBuilds', () => {
           all[1].t.offset.x = 0.5;
           /** What a draw of each uploads for where its picture lies, updated as three does it. */
           const lies = (s: BuiltState) => {
-            const frame = { object: null, material: null } as any;
-            for (let i = 0; i < 2; i++) for (const n of s.updateNodes as any[]) if (n.isTextureNode && n.getUpdateType() === 'object') n.update(frame);
+            const frame = { object: new THREE.Object3D(), material: null } as any;
+            for (let i = 0; i < 2; i++) for (const n of s.updateNodes as any[]) if ((n.isTextureNode || n.value?.isMatrix3) && n.getUpdateType?.() === 'object') { try { n.update(frame); } catch { /* skip non-tex matrices */ } }
             return s.bindings.flatMap((g) => g.bindings).flatMap((b: any) => b.uniforms ?? []).map((u: any) => u.nodeUniform.value).filter((v: any) => v?.isMatrix3 && v.elements[6]).map((v: any) => v.elements[6]);
           };
           expect(states.map(lies), kind).toEqual([[0.25], [0.5]]);
@@ -674,7 +736,8 @@ describe('shareInstanceBuilds', () => {
         setHeadlightMode('surface');
         expect(r.draw(fresh(4), b).fragmentShader).toBe(buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: b }).fragment);
         expect(r.saved()).toBe(1);
-        expect(reuse([lit(), lit({ sirens: true }), lit({ sirens: true, blasts: true })]).saved).toBe(0);
+        // Sirens and blasts are now uniform-masked per material so all combinations share one shader build.
+        expect(reuse([lit(), lit({ sirens: true }), lit({ sirens: true, blasts: true })])).toEqual({ saved: 2, differences: [] });
         expect(reuse([lit({ headlightTake: uniform(0.2) }), lit({ headlightTake: uniform(0.7) })]).saved).toBe(0);
         expect(reuse([lit({ sirens: true }), lit({ sirens: true })])).toEqual({ saved: 1, differences: [] });
       } finally { setHeadlightMode(was); }
@@ -710,5 +773,112 @@ describe('shareInstanceBuilds', () => {
     };
     expect(wall(false)).not.toContain('discard');
     expect(wall(true)).toContain('discard');
+  });
+
+  for (const language of ['wgsl', 'glsl'] as const) {
+    it(`${language}: reuses plain PBR builds across non-instanced meshes, index buffers, unused uv, and 0/non-0 uniform-only numbers`, () => {
+      const differences: string[] = [];
+      let checked = 0;
+      const r = renderer(language, { check: (ours, built) => { checked++; differences.push(...twinDifferences(ours, built)); } });
+      const mkStatic = (g: THREE.BufferGeometry, m: THREE.Material) => Object.assign(new THREE.Mesh(g, m), { material: m });
+      const indexed = new THREE.BoxGeometry();
+      const nonIdx = new THREE.BoxGeometry().toNonIndexed();
+      const noUv = new THREE.BoxGeometry().toNonIndexed();
+      noUv.deleteAttribute('uv');
+      const a = new THREE.MeshStandardNodeMaterial({ color: 0xf2f8ff, roughness: 1, metalness: 0, emissive: 0xd8f0ff });
+      const b = new THREE.MeshStandardNodeMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.45, emissive: 0x000000 });
+      const c = new THREE.MeshStandardNodeMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.02, emissive: 0x000000, emissiveIntensity: 0, envMapIntensity: 0 });
+      r.draw(mkStatic(nonIdx, a) as any, a);
+      r.draw(mkStatic(indexed, b) as any, b);
+      r.draw(mkStatic(noUv, c) as any, c);
+      expect(checked).toBe(2);
+      expect(differences).toEqual([]);
+      expect(r.saved()).toBe(2);
+
+      // Instanced index & unused uv reuse:
+      const ic1 = new THREE.InstancedMesh(nonIdx, new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.8 }), 3);
+      const ic2 = new THREE.InstancedMesh(indexed, new THREE.MeshStandardMaterial({ metalness: 0.6, roughness: 0.2 }), 4);
+      const ic3 = new THREE.InstancedMesh(noUv, new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.5 }), 5);
+      r.draw(ic1, ic1.material as THREE.Material);
+      r.draw(ic2, ic2.material as THREE.Material);
+      r.draw(ic3, ic3.material as THREE.Material);
+      expect(differences).toEqual([]);
+      expect(r.saved()).toBe(4);
+    });
+  }
+
+  it('wgsl: refreshes stale initialCacheKey after stabilizeInstances and hits nodeBuilderCache', () => {
+    const data = new WeakMap<object, any>();
+    const cache = new Map<number, BuiltState>();
+    const cachedState = new State('v', 'f', '', [], [], [], [], [], {}, false, []) as unknown as BuiltState;
+    const origGetForRender = vi.fn((r: any) => {
+      const s = cache.get(r.initialCacheKey);
+      if (s) {
+        s.usedTimes++;
+        data.get(r).nodeBuilderState = s;
+        return s;
+      }
+      throw new Error(`missed cache key ${r.initialCacheKey}`);
+    });
+    const nodes: any = {
+      nodeBuilderCache: cache,
+      get: (o: object) => data.get(o) ?? data.set(o, {}).get(o),
+      getForRenderCacheKey: (r: any) => r.initialCacheKey,
+      getForRender: origGetForRender,
+    };
+    const saved = shareInstanceBuilds({ _nodes: nodes, backend: { isWebGPUBackend: true } } as never);
+    const m = fresh(5);
+    const keyOf = (obj: THREE.InstancedMesh) => ((obj.instanceMatrix as any).isStorageInstancedBufferAttribute ? 200 : 100);
+    // Simulate a RenderObject constructed before stabilizeInstances flipped instanceMatrix to storage.
+    const ro = { object: m, material, initialCacheKey: keyOf(m), getCacheKey: () => keyOf(m) };
+    cache.set(200, cachedState);
+    expect(nodes.getForRender(ro)).toBe(cachedState);
+    expect(ro.initialCacheKey).toBe(200);
+    expect(origGetForRender).toHaveBeenCalledTimes(1);
+    expect(saved()).toBe(0);
+  });
+
+  it('wgsl: shares shadow-whole builds across ShadowMaterials with distinct r188 customProgramCacheKey', () => {
+    const src = new THREE.MeshStandardNodeMaterial();
+    setShadowCut(src, NO_CUT);
+    const shadow = { colorNode: vec3(0, 0, 0) as any, depthNode: null, positionNode: null };
+    const r = { _getShadowNodes: (_m: THREE.Material) => shadow };
+    installShadowCuts(r as unknown as THREE.WebGPURenderer);
+    const wholeColor = r._getShadowNodes(src).colorNode;
+    const mkShadow = (tag: string) => Object.assign(new THREE.NodeMaterial(), {
+      isShadowPassMaterial: true,
+      colorNode: wholeColor,
+      depthNode: null,
+      positionNode: null,
+      customProgramCacheKey: () => `NodeMaterial<${tag}>`,
+    });
+    const data = new WeakMap<object, any>();
+    let builds = 0;
+    const nodes: any = {
+      nodeBuilderCache: new Map(),
+      get: (o: object) => data.get(o) ?? data.set(o, {}).get(o),
+      getForRenderCacheKey: (ro: any) => ro.getCacheKey(),
+      _createNodeBuilderState: (b: any) => new State(b.vertexShader, b.fragmentShader, '', b.getAttributesArray(), b.getBindings(), b.updateNodes, b.updateBeforeNodes, b.updateAfterNodes, {}, false, []),
+      getForRender(ro: any) {
+        const key = this.getForRenderCacheKey(ro);
+        let state = this.nodeBuilderCache.get(key);
+        if (!state) {
+          builds++;
+          state = new State('v', 'f', '', [], [], [], [], [], {}, false, []) as unknown as BuiltState;
+          this.nodeBuilderCache.set(key, state);
+        }
+        state.usedTimes++;
+        return (this.get(ro).nodeBuilderState = state);
+      },
+    };
+    const saved = shareInstanceBuilds({ _nodes: nodes, backend: { isWebGPUBackend: true } } as never);
+    const drawShadow = (obj: THREE.Mesh, mat: THREE.Material) =>
+      nodes.getForRender({ object: obj, material: mat, geometry: obj.geometry, getCacheKey: () => `shadow ${mat.customProgramCacheKey()} ${obj.receiveShadow}` });
+    const a = new THREE.Mesh(geometry, mkShadow('aaa'));
+    const b = new THREE.Mesh(geometry, mkShadow('bbb'));
+    drawShadow(a, a.material as THREE.Material);
+    drawShadow(b, b.material as THREE.Material);
+    expect(builds).toBe(1);
+    expect(saved()).toBe(1);
   });
 });

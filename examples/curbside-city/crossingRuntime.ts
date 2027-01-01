@@ -38,12 +38,13 @@ import {
   type WorldId,
 } from './crossing';
 import { CrossingMist } from './crossingMist';
-import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, roadAhead, stepBack, type Ahead, type Need } from './travel/stretch';
+import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, roadAhead, stepBack, wayOut, type Ahead, type Need, type WayOut } from './travel/stretch';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { placeFor } from './places/index';
 import { deckMoved } from './travel/deck';
+import { playLeftBehind, writePlay } from './playKept';
 
 /** The mist closes this fast before the reload, s. */
 const CLOSE_TIME = 0.35;
@@ -59,6 +60,17 @@ const SOON_WITHIN = 220;
 const GOING_OVER = 0.12;
 /** They have to be on their way to a place this long before it is begun, s: not every bend that points to it for a moment (which way it was takes that long to notice). */
 const SURE_AFTER = 1 + GOING_OVER;
+/** Faster than this they are going somewhere, m/s. */
+const DRIVING = 4;
+/** Nothing here drives as fast, m/s. */
+const FASTEST = 150;
+/** Going back to the town they have come from: this much of their driving the way out (a cosine), for this long, s... */
+const OUTWARD = 0.3;
+const GOING_BACK_AFTER = 1;
+/** ...or at once this near its end, m. */
+const NO_TIME_WITHIN = 80;
+/** ...or, however slowly, once they are this much nearer its end than they have been, m. */
+const CREPT_BACK = 25;
 /** From this far off nobody sees a road's end, m; and how fast the view there shuts and opens, m/s. */
 const CLEAR = 1300;
 const OPENS = 260;
@@ -88,6 +100,8 @@ export interface Gate {
 export interface RoadAhead {
   /** The place being got ready, or ready; null: none. */
   begun(): WorldId | null;
+  /** True while the next place is actively using frame budget behind this one. */
+  building?(): boolean;
   /** Start on `to`, or keep at it; whatever else was being got ready is let go. */
   prepare(to: WorldId, need: Need): void;
   /** They aren't going there just now: what is done stays, and nothing more is done till {@link prepare} asks again. */
@@ -161,6 +175,12 @@ export function waitingHandoff(world: WorldId, stores: HandoffStores, known: (ar
   return readHandoff(text, world, now ?? pageClock(text), { archetype: known });
 }
 
+/** The play a page the phone ended left behind for this world (`playKept.ts`; read once), or null. */
+export function playToTakeUp(world: WorldId, stores: HandoffStores, known: (archetype: string) => boolean): Handoff | null {
+  const text = playLeftBehind(stores, world);
+  return readHandoff(text, world, pageClock(text), { archetype: known });
+}
+
 /**
  * The time to judge a hand-off's age by: when this page began to load, or when it was written if this page wrote it.
  * Not the time it is read, near the end of a boot: a phone short of memory can take over a minute to get there, and
@@ -201,8 +221,16 @@ export class Crossing {
   private vx = 0;
   private vz = 0;
   private since = 0;
-  /** The way in from which nothing more happens until they are off it again (they have just come that way). */
+  /**
+   * The way in from which nothing more happens (they have just come that way) until they drive out by it again. Not only
+   * until they are off it: whoever stopped behind the bridge had the town they had just left built once more.
+   */
   private from: WorldId | null = null;
+
+  /** On the way to another map: its hand-off is written, and this one's play is over. */
+  get left(): boolean {
+    return this.phase === 'leaving';
+  }
 
   /** Crossing or arriving right now (the mist's up). */
   get busy(): boolean {
@@ -218,6 +246,8 @@ export class Crossing {
   goOn(world: WorldId): void {
     this.phase = 'roam';
     this.from = world;
+    this.outward = this.vx = this.vz = this.inmost = 0;
+    this.wasX = NaN;
     this.out = 0;
     this.level = this.bank(0);
     this.d.mist.set(this.level);
@@ -238,9 +268,11 @@ export class Crossing {
   private going(p: CrossingPlayer, dt: number): void {
     this.since += dt;
     if (this.since < GOING_OVER && !Number.isNaN(this.wasX)) return;
-    const known = this.since > 0 && !Number.isNaN(this.wasX);
+    // (Put somewhere else in one step, they haven't driven there.)
+    const known = this.since > 0 && !Number.isNaN(this.wasX) && Math.hypot(p.x - this.wasX, p.z - this.wasZ) < this.since * FASTEST;
     this.vx = known ? (p.x - this.wasX) / this.since : 0;
     this.vz = known ? (p.z - this.wasZ) / this.since : 0;
+    if (!known) this.inmost = 0;
     this.wasX = p.x;
     this.wasZ = p.z;
     this.since = 0;
@@ -256,6 +288,16 @@ export class Crossing {
     this.going(p, dt);
     // (Paused, nobody is going anywhere.)
     const vx = dt > 0 ? this.vx : 0, vz = dt > 0 ? this.vz : 0;
+    if (this.from) {
+      const back = roads.find((r) => r.to === this.from);
+      // (Where they were seen last: a step to somewhere else is only known to be one with the next look.)
+      const w = back && wayOut(back, this.wasX, this.wasZ, vx, vz, this.back);
+      if (w) this.inmost = Math.max(this.inmost, w.left);
+      // Neither across the road nor a car spun round by a rail, whose nose points back while it slides on: a phone had
+      // the town just left built again behind it for that, on top of the one it was in and the one it drove to.
+      this.outward = w && Math.hypot(vx, vz) > DRIVING && w.coming && w.along > OUTWARD ? this.outward + dt : 0;
+      if (!w || this.outward >= GOING_BACK_AFTER || (w.off === 0 && ((this.outward > 0 && w.left < NO_TIME_WITHIN) || this.inmost - w.left > CREPT_BACK))) this.from = null;
+    }
     // (`from`: just come from there, and still on its road.)
     const begun = road.begun(), ahead = roadAhead(roads, p.x, p.z, vx, vz, begun, this.from, this.ahead);
     const to = (free ?? !this.d.busy()) && ahead.road ? ahead.road.to : null;
@@ -267,6 +309,11 @@ export class Crossing {
     else if (!ahead.road && ahead.nearest > FORGET_BEYOND) road.forget(true);
     else road.rest();
   }
+  /** How long they have been driving back out by the road they came in on, s. */
+  private outward = 0;
+  /** The farthest from its end they have been since, m. */
+  private inmost = 0;
+  private readonly back: WayOut = { left: 0, off: 0, coming: false, sure: false, maybe: false, along: 0 };
   private readonly ahead: Ahead = { road: null, street: false, sure: false, left: 0, nearest: 0 };
   /** Where they have been making for since, and for how long, s. */
   private toward: WorldId | null = null;
@@ -344,8 +391,7 @@ export class Crossing {
       if (d.road) d.mist.open(this.stretch, d.chase?.() ?? false);
       if (this.phase !== 'roam') return mistAt(s.d);
       if (road.to === this.from) {
-        // Coming in off the stretch: the fog thins behind them. Turned round on it, it is a way out like any other.
-        if (Math.sin(p.heading) * s.ox + Math.cos(p.heading) * s.oz > 0.3) this.from = null;
+        // Coming in off the stretch: the fog thins behind them. Driven back out on it, it is a way out like any other.
         this.lookAhead(p, dt);
         return fogAt(s.d);
       }
@@ -368,7 +414,6 @@ export class Crossing {
     }
     if (this.phase === 'roam') this.lookAhead(p, dt);
     this.told = this.stretch = false;
-    this.from = null;
     this.out = 0;
     return 0;
   }
@@ -420,6 +465,8 @@ export class Crossing {
       d.notice('THE MIST WON’T LET YOU THROUGH (STORAGE BLOCKED)');
       return;
     }
+    // (Should the phone end the page before the other map has read it: `playKept.ts`.)
+    writePlay(h, d.stores);
     this.phase = 'leaving';
     this.t = 0;
     this.to = road.to;

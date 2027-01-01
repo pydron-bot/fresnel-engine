@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as T from 'three/webgpu';
-import { finishBuildings, finishFacadeMaterial, FACADE_FEATURE, FRIEZE, GROUND_FLOOR, layOutWalls, wallLayout } from '../src/kits/urban/index';
+import { facadeKindNode, facadeWallOf, finishBuildings, finishFacadeMaterial, FACADE_FEATURE, FRIEZE, GROUND_FLOOR, layOutWalls, wallLayout } from '../src/kits/urban/index';
 import { buildCityNeon } from '../examples/curbside-city/cityNeon';
 import type { PlanBuilding } from '../examples/curbside-city/cityPlan';
 import { applyStreetMaterials, surfaces } from '../examples/curbside-city/streetMaterials';
@@ -72,6 +72,15 @@ describe('Curbside building walls', () => {
         expect(compileNodeMaterial(mesh, scene, new T.PerspectiveCamera(), lang).vertex).toMatch(/aFace/);
       }
     }
+  });
+
+  it('tells one shared finish where a front is wall and what it is built of', () => {
+    const m = new T.MeshStandardNodeMaterial();
+    expect(facadeWallOf(m)).toBeUndefined();
+    finishFacadeMaterial(m, 'brick', false);
+    expect(facadeWallOf(m)).toBeTruthy();
+    expect(facadeKindNode()).toBe(facadeKindNode());
+    m.dispose();
   });
 
   it('dresses the shipped City: every wall laid out, ledges packed near the camera only', () => {

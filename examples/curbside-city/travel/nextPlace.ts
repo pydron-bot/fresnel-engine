@@ -110,7 +110,7 @@ export class NextPlace {
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
       ifLetGo: (undo) => void this.undo.push(undo),
       pipeline: (scene, camera, opts) => {
-        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
+        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, hdr: opts.hdr, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
         source = null;
         this.pipeline = p;
         p.alone = this.isAlone;
@@ -284,7 +284,7 @@ export class NextPlace {
       this.doing = 'first draws';
       await this.pipeline!.rehearse({ pace: () => pacer.next(), onProgress: (done) => (this.drawn = done) });
       if (this.gone) return;
-      this.standDown();
+      this.standDown(true);
       timer.add('rehearsal', performance.now() - t);
       pacer.settle();
       if (this.gone) return;
@@ -331,13 +331,13 @@ export class NextPlace {
     }
   }
 
-  /** Undoes {@link stand}, before anything is carried over. */
-  standDown(): void {
+  /** Undoes {@link stand}, before anything is carried over. `keepEnvironment` avoids resetting hour/weather right before `carryOn`. */
+  standDown(keepEnvironment = false): void {
     const { back } = this;
     this.back = null;
-    if (back) this.page.run(back);
+    if (back) this.page.run(() => back(keepEnvironment));
   }
-  private back: (() => void) | null = null;
+  private back: ((keepEnvironment?: boolean) => void) | null = null;
 
   /** Day goes on while it waits by the road: now and then its sky is lit for the hour they would come in at. */
   private async keepUp(session: CurbsideSession): Promise<void> {
@@ -350,7 +350,7 @@ export class NextPlace {
       if (Math.abs(hour - lit) < SKY_HOURS) continue;
       lit = hour;
       await this.stand(session);
-      if (!this.gone && !this.live) this.standDown();
+      if (!this.gone && !this.live) this.standDown(true);
     }
   }
 

@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { HighwayRole, HighwayTraffic, type HighwayRoad } from '../../../src/ai/highway';
 import type { MainWayId, RouteService, Vec3d, VehicleState } from '../contract';
 import { BODY, DRIVABLE, type RoadDriver } from '../driving/index';
-import { FLEET_BY_ID, VEHICLE_FLEET_SPECS, type TrafficBlueprint } from '../vehicles/trafficFleet';
+import { FLEET_BY_ID, getTrafficLampSpec, VEHICLE_FLEET_SPECS, type TrafficBlueprint } from '../vehicles/trafficFleet';
 import { TRAFFIC_KINDS, TRAFFIC_MASS, TRAFFIC_MODELS } from './kinds';
 import { SignalLamps } from './lamps';
 import { roadTable } from './road';
@@ -21,6 +21,8 @@ export interface LitCar {
   speed: number;
   specIdx: number;
   spec: TrafficBlueprint;
+  /** The camera is inside it: its lamps are left out too. */
+  hidden?: boolean;
 }
 
 export interface NightTrafficOptions {
@@ -204,35 +206,51 @@ export class NightTraffic {
       c.specIdx = this.specOf[kind];
       c.spec = VEHICLE_FLEET_SPECS[c.specIdx];
       const l = v.lights;
-      if (Math.abs(d) > LAMPS_TO || !(l.brake || l.high || ((l.left || l.right || l.hazard) && blink))) continue;
+      if (c.hidden || Math.abs(d) > LAMPS_TO || !(l.brake || l.high || ((l.left || l.right || l.hazard) && blink))) continue;
       const f = this.route.sample(v.place);
       const x = f.position[0] - origin[0];
       const y = f.position[1] - origin[1];
       const z = f.position[2] - origin[2];
       const b = FLEET_BY_ID.get(v.model)!;
+      const spec = getTrafficLampSpec(b);
       const far = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
       const size = Math.min(2.8, 0.42 + far * 0.0034);
-      const half = b.length * 0.5 + 0.04;
       const one = b.width < 1;
-      const lamp = (color: 'red' | 'amber' | 'white', side: number, up: number, end: number, k: number): void => {
-        const w = side * b.width * 0.42;
-        lamps.add(color, x + f.right[0] * w + f.forward[0] * half * end, y + up + f.right[1] * w + f.forward[1] * half * end, z + f.right[2] * w + f.forward[2] * half * end, size * k);
-      };
+      const toWorld = (lx: number, ly: number, lz: number): [number, number, number] => [
+        // Generator frame: +X left (-right), +Y up, +Z forward
+        x - f.right[0] * lx + f.forward[0] * lz,
+        y + ly - f.right[1] * lx + f.forward[1] * lz,
+        z - f.right[2] * lx + f.forward[2] * lz,
+      ];
       // A lamp shines one way: only those that face the camera.
       const behind = f.forward[0] * (camera.position.x - x) + f.forward[2] * (camera.position.z - z) < 0;
-      const end = behind ? -1 : 1;
-      const up = behind ? b.tailY : b.headY;
+      const refY = behind ? (spec.tailLamps[0]?.[1] ?? b.tailY) : (spec.headLamps[0]?.[1] ?? b.headY);
+      const refZ = behind ? (spec.tailLamps[0]?.[2] ?? -b.length * 0.5) : (spec.headLamps[0]?.[2] ?? b.length * 0.5);
       if (l.brake && behind) {
-        if (one) lamp('red', 0, up, end, 1.1);
-        else { lamp('red', -1, up, end, 1.15); lamp('red', 1, up, end, 1.15); if (b.length < 7) lamp('red', 0, b.height * 0.92, end, 0.7); }
+        for (const [lx, ly, lz] of spec.tailLamps) {
+          const [wx, wy, wz] = toWorld(lx, ly, lz - 0.08);
+          lamps.add('red', wx, wy, wz, size * 1.15);
+        }
+        if (!one && b.length < 7) {
+          const [wx, wy, wz] = toWorld(0, b.height * 0.90, refZ + 0.12);
+          lamps.add('red', wx, wy, wz, size * 0.7);
+        }
       }
       if (l.high && !behind) {
-        if (one) lamp('white', 0, up, end, 1.5);
-        else { lamp('white', -0.8, up, end, 1.5); lamp('white', 0.8, up, end, 1.5); }
+        for (const [lx, ly, lz] of spec.headLamps) {
+          const [wx, wy, wz] = toWorld(lx, ly, lz + 0.08);
+          lamps.add('white', wx, wy, wz, size * 1.5);
+        }
       }
       if (blink) {
-        if (l.left || l.hazard) lamp('amber', one ? -0.6 : -1.1, up, end, 0.95);
-        if (l.right || l.hazard) lamp('amber', one ? 0.6 : 1.1, up, end, 0.95);
+        if (l.left || l.hazard) {
+          const [wx, wy, wz] = toWorld(one ? 0.25 : b.width * 0.46, refY, refZ);
+          lamps.add('amber', wx, wy, wz, size * 0.95);
+        }
+        if (l.right || l.hazard) {
+          const [wx, wy, wz] = toWorld(one ? -0.25 : -b.width * 0.46, refY, refZ);
+          lamps.add('amber', wx, wy, wz, size * 0.95);
+        }
       }
     }
     lamps.end();

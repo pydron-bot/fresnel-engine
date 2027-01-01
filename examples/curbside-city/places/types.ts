@@ -91,6 +91,8 @@ export interface PlaceGround {
   ownCauseways?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
+  /** Stains, cracks and old paint are laid on its streets and walls (`streetDecals.ts`; a trial, with `?decals=1`). */
+  marks?: boolean;
   /** What tires and feet press into, away from the streets (left out: grass), and how damp it is in dry weather, 0 … 1. */
   tracks?: { kind: 'sand' | 'gravel' | 'grass'; damp?: number };
   /** The offshore sea: how steep its chop is, its deep and shallow colours, and optional StormSea tuning. */
@@ -274,6 +276,8 @@ export interface CurbsidePlace {
   spawns: Readonly<LifeCycleSpawns>;
   /** Where a new game's car starts instead of at the map file's spawn, for as long as that is `insteadOf`: a spawn someone moved wins ({@link startOf}). */
   start?: Spot & { insteadOf: Spot };
+  /** Where the first jobs of a new game lead by road, if not down the first road of its list (`travel/links.ts`). */
+  firstRoadTo?: CurbsideMapId;
   /** The bay that buys listed cars. */
   exportBay?: { x: number; z: number };
   /** Parks with modelled lawns, paths and fountains, and planted boulevards. */

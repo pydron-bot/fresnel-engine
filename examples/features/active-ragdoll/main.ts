@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Active ragdolls (`CharacterActor`, `ActiveRagdollController`, `RagdollBudgetPool`).
  *
@@ -57,10 +58,8 @@ if (isCompactLab()) camera.position.set(1.8, 4.3, 5.8);
 else camera.position.set(2.2, 5.4, 7.8);
 
 const pipeline = await GamePipeline.create(scene, camera, {
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
-  },
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
+  onFatal: load.fail,
 });
 await load.step('scene');
 
@@ -1074,6 +1073,7 @@ function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
 }
 
 // ---- Lab controls
+const captureFrames=meter(pipeline);
 const lab = createLab('active-ragdoll', [
   { kind: 'section', label: 'GTA / DMS Animation Presets' },
   {
@@ -1764,7 +1764,8 @@ const loop = new EngineLoop({
   },
 });
 
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 function buildDebugSnapshot() {

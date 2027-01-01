@@ -657,7 +657,7 @@ export function buildWorld(preloadedPbr?: PbrLibrary, ktx2?: KTX2Loader | null):
   scene.add(cushionMesh);
   csmMaterials.push(cushion);
 
-  const bubble = new THREE.MeshPhysicalNodeMaterial({ color: 0xffffff, metalness: 0, roughness: 0, transmission: 1, thickness: 0.01, ior: 1.33, iridescence: 1, iridescenceIOR: 1.3, iridescenceThicknessRange: [180, 620] });
+  const bubble = new THREE.MeshPhysicalNodeMaterial({ color: 0xffffff, metalness: 0, roughness: 0, transmission: 1, thickness: 0.01, ior: 1.33, iridescence: 1, iridescenceIOR: 1.3, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 620 });
   const bubbleMesh = new THREE.Mesh(new THREE.SphereGeometry(0.55, 48, 24), bubble);
   bubbleMesh.position.set(5.5, PLAZA_TOP + 2.6, 4);
   bubbleMesh.layers.set(TRANSMISSIVE);

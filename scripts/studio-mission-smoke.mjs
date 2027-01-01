@@ -55,7 +55,7 @@ try {
   await page.goto(studio.resolvedUrls.local[0] + 'studio/home.html');
   await page.tap('#project-new');
   await field('Name').fill('Night shift');
-  await field('Template').selectOption('empty');
+  await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('empty');
   await act('Create');
   await page.waitForURL('**/project.html?id=p-*');
   await act('Missions');
@@ -274,7 +274,7 @@ try {
   await page.goto(studio.resolvedUrls.local[0] + 'studio/home.html');
   await page.tap('#project-new');
   await field('Name').fill('Relay run');
-  await field('Template').selectOption('drive');
+  await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('drive');
   await act('Create');
   await page.waitForURL('**/project.html?id=p-*');
   await act('Missions');

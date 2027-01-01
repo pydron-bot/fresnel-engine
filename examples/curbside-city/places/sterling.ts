@@ -65,7 +65,7 @@ export const sterling: CurbsidePlace = {
       fog.near *= 0.87 - 0.32 * sky.mist;
     },
   },
-  ground: { biome: 'meadow', bends: true, shapeRoads: true, quay: true, sea: { chop: 0.45, deep: 0x0b2938, shallow: 0x265d6e } },
+  ground: { biome: 'meadow', bends: true, shapeRoads: true, quay: true, marks: true, sea: { chop: 0.45, deep: 0x0b2938, shallow: 0x265d6e } },
   buildings: {
     blocks: false,
     walls: ['#b36349', '#dbc18d', '#678d89', '#8da6ba', '#a04d38', '#ddd2bd', '#7a8991', '#dba061', '#9fada6', '#e8e3d7', '#c9a776', '#567386'],

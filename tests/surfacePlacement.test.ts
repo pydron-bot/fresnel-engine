@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { BoxGeometry, Group, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three';
+import { Box3, Ray, BoxGeometry, Group, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { box } from '../src/experimental/scene';
 import { MemoryWorldStore, createWorld, emptyTile, loadTile, openWorld } from '../src/experimental/worldTiles';
 import { snapSurface } from '../tools/editor/surfaceSnap';
-import { placement, applyPoses, placeAcrossTiles } from '../tools/editor/surfacePlacement';
+import { mountNew, placement, applyPoses, placeAcrossTiles } from '../tools/editor/surfacePlacement';
 
 describe('Surface gesture adapters', () => {
   it('moves the highest selected ancestor once and keeps its children, collider and asset metadata', () => {
@@ -91,4 +91,21 @@ describe('Surface gesture adapters', () => {
     geometry.userData.planted = true;
     expect(drop()).toBeCloseTo(ground, 5);
   });
+});
+
+it('seats a new model by its offset base on tables and walls, even without a terrain hit', () => {
+  const support = new Mesh(new BoxGeometry(6, 2, 4));
+  support.position.set(8, 3, 0);
+  const { index } = placement([{node: box('desk'), object: support}], [], []);
+  const bounds = new Box3(new Vector3(1,-1,2), new Vector3(3,3,4));
+  const item = box('model');
+  const base = () => new Vector3(2,-1,3).applyQuaternion(new Quaternion(...item.rotation)).add(new Vector3(...item.position));
+  mountNew(index, new Ray(new Vector3(8,9,0), new Vector3(0,-1,0)), item, 0, bounds);
+  expect(base().toArray()).toEqual([8,4,0]);
+  mountNew(index, new Ray(new Vector3(8,3,8), new Vector3(0,0,-1)), item, 0, bounds);
+  expect(base().distanceTo(new Vector3(8,3,2))).toBeLessThan(0.0001);
+  expect(new Vector3(0,1,0).applyQuaternion(new Quaternion(...item.rotation)).z).toBeCloseTo(1);
+  const saved = structuredClone(item);
+  expect(() => mountNew(index, new Ray(new Vector3(0,7,0),new Vector3(0,1,0)),item,0)).toThrow();
+  expect(item).toEqual(saved);
 });

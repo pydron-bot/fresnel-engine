@@ -6,12 +6,13 @@
  * One of these can outlive the map it was made on: it keeps its own timer and draws nothing from the world but what
  * `update` tells it, so the music plays on while one place gives way to the next.
  */
-import { AdaptiveScore, Mixer, type MusicDef } from '../../src/index';
+import { AdaptiveScore, Mixer, SoundDesk, type MusicDef } from '../../src/index';
 import { CarRadio, onAir } from './music/carRadio';
 import { AFTER_HOURS, MENU, TITLE, sting, stingDuck, stingGrid, stingSeconds, type StingName } from './music/cues';
 import { levelled } from './music/levels';
 import { PLACE_THEMES, type ScoreMood, type ScorePlace } from './music/places';
 import { ALL_STATIONS, type CurbsideStation, type StationTrack } from './music/stations';
+import { MUSIC_DESK, inTunnel } from './soundDesks';
 
 export { ALL_STATIONS, CURBSIDE_STATIONS, REGIONAL_STATIONS, type CurbsideStation } from './music/stations';
 
@@ -57,6 +58,8 @@ export interface MusicMix {
 const WRITTEN = 0.8;
 /** How far the music as a whole comes up for the slider: at its usual 0.42 it sits under the effects. */
 const MUSIC = 1.7;
+/** Seconds between two looks at the music. */
+const STEP = 0.06;
 /** The hiss on the air while the city has no power. */
 const STATIC_LEVEL = 0.04;
 /** Metres and seconds the radio of a car just left is heard for. */
@@ -85,10 +88,12 @@ export function moodOf(hour: number, night: number, rain: number, was: ScoreMood
 export class CurbsideAudioController {
   private ctx: AudioContext | null = null;
   private mixer: Mixer | null = null;
+  private desk: SoundDesk | null = null;
   private score: AdaptiveScore | null = null;
   private radio: CarRadio | null = null;
   private menu: AdaptiveScore | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private bootTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Live continuous siren & helicopter rotor oscillators
   private sirenOsc: OscillatorNode | null = null;
@@ -135,40 +140,74 @@ export class CurbsideAudioController {
   /** How often each sting has played. */
   readonly stings: Partial<Record<StingName, number>> = {};
 
-  // Share the game's gesture-unlocked context, including its visibility and map teardown lifecycle.
+  // Share the game's gesture-unlocked context, splitting heavy synth/score setup off the touch handler.
   private ensureStarted(context: AudioContext): void {
     if (this.ctx === context) return;
     this.dispose();
     this.ctx = context;
-    const mixer = (this.mixer = new Mixer(context, context.destination, { channels: { score: 0, radio: 0, stings: 0, menu: 0, effects: this.sfxVolume * 0.85 } }));
-    const engine = this.lite ? { lite: true, maxVoices: 40 } : { maxVoices: 120 };
-    this.score = new AdaptiveScore(context, mixer.channel('score'), { engine, stings: mixer.channel('stings') });
-    this.radio = new CarRadio(context, mixer.channel('radio'), engine);
-    this.menu = new AdaptiveScore(context, mixer.channel('menu'), { engine });
+    this.mixer = new Mixer(context, context.destination, { channels: { score: 0, radio: 0, stings: 0, menu: 0, effects: this.sfxVolume * 0.85 } });
+    // Keep a lightweight gain node ready immediately; only build the 2 s static noise buffer if blackout is active.
+    this.staticGain = context.createGain();
+    this.staticGain.gain.value = 0;
+    this.staticGain.connect(this.mixer.channel('effects'));
+    if (this.blackout) this.ensureStaticNoise();
     this.applyVolumes(0.01);
+    if (this.muted) this.hush(true, 0);
+    // Defer score, radio, menu, oscillators & noise buffers past the first touch so phones never freeze on tap.
+    this.bootTimer = setTimeout(() => {
+      this.bootTimer = null;
+      if (this.ctx !== context || !this.mixer) return;
+      const engine = this.lite ? { lite: true, maxVoices: 40 } : { maxVoices: 120 };
+      this.score = new AdaptiveScore(context, this.mixer.channel('score'), { engine, stings: this.mixer.channel('stings') });
+      this.radio = new CarRadio(context, this.mixer.channel('radio'), engine);
+      this.menu = new AdaptiveScore(context, this.mixer.channel('menu'), { engine });
 
-    // Continuous police siren osc (silent unless heat >= 1)
-    this.sirenOsc = context.createOscillator();
-    this.sirenOsc.type = 'sawtooth';
-    const sirenFilter = context.createBiquadFilter();
-    sirenFilter.type = 'bandpass';
-    sirenFilter.frequency.value = 980;
-    sirenFilter.Q.value = 2.4;
-    this.sirenGain = context.createGain();
-    this.sirenGain.gain.value = 0;
-    this.sirenOsc.connect(sirenFilter).connect(this.sirenGain).connect(mixer.channel('effects'));
-    this.sirenOsc.start();
+      this.desk = new SoundDesk(this.mixer, {}, MUSIC_DESK, this.lite ? 'low' : 'high');
+      this.applyVolumes(0.01);
 
-    // Continuous helicopter rotor thump (silent unless heli active)
-    this.rotorOsc = context.createOscillator();
-    this.rotorOsc.type = 'triangle';
-    this.rotorOsc.frequency.value = 34;
-    this.rotorGain = context.createGain();
-    this.rotorGain.gain.value = 0;
-    this.rotorOsc.connect(this.rotorGain).connect(mixer.channel('effects'));
-    this.rotorOsc.start();
+      this.sirenOsc = context.createOscillator();
+      this.sirenOsc.type = 'sawtooth';
+      const sirenFilter = context.createBiquadFilter();
+      sirenFilter.type = 'bandpass';
+      sirenFilter.frequency.value = 980;
+      sirenFilter.Q.value = 2.4;
+      this.sirenGain = context.createGain();
+      this.sirenGain.gain.value = 0;
+      this.sirenOsc.connect(sirenFilter).connect(this.sirenGain).connect(this.mixer.channel('effects'));
+      this.sirenOsc.start();
 
-    // Soft filtered radio static (active only during citywide blackout)
+      this.rotorOsc = context.createOscillator();
+      this.rotorOsc.type = 'triangle';
+      this.rotorOsc.frequency.value = 34;
+      this.rotorGain = context.createGain();
+      this.rotorGain.gain.value = 0;
+      this.rotorOsc.connect(this.rotorGain).connect(this.mixer.channel('effects'));
+      this.rotorOsc.start();
+
+      this.humOsc = context.createOscillator();
+      this.humOsc.type = 'sawtooth';
+      this.humOsc.frequency.value = 60;
+      const humLp = context.createBiquadFilter();
+      humLp.type = 'lowpass';
+      humLp.frequency.value = 160;
+      this.humGain = context.createGain();
+      this.humGain.gain.value = 0;
+      this.humOsc.connect(humLp).connect(this.humGain).connect(this.mixer.channel('effects'));
+      this.humOsc.start();
+
+      if (this.blackout) this.ensureStaticNoise();
+      if (this.menuMode) {
+        this.menu.play(this.menuMode === 'title' ? levelled(TITLE) : levelled(MENU), 1.6);
+      }
+      if (this.muted) this.hush(true, 0);
+      this.timer = setInterval(() => this.step(), STEP * 1000);
+      this.step();
+    }, 0);
+  }
+
+  private ensureStaticNoise(): void {
+    if (this.staticSrc || !this.ctx || !this.mixer) return;
+    const context = this.ctx;
     const len = context.sampleRate * 2;
     const nbuf = context.createBuffer(1, len, context.sampleRate);
     const ch = nbuf.getChannelData(0);
@@ -180,27 +219,14 @@ export class CurbsideAudioController {
     bp.type = 'bandpass';
     bp.frequency.value = 1850;
     bp.Q.value = 1.1;
-    this.staticGain = context.createGain();
-    // (A job can begin before the page may make a sound.)
+    if (!this.staticGain) {
+      this.staticGain = context.createGain();
+      this.staticGain.connect(this.mixer.channel('effects'));
+    }
     this.staticGain.gain.value = this.blackout ? STATIC_LEVEL : 0;
-    src.connect(bp).connect(this.staticGain).connect(mixer.channel('effects'));
+    src.connect(bp).connect(this.staticGain);
     src.start();
     this.staticSrc = src;
-
-    // Dying low 60 Hz mains hum (sweeps down when power cuts out)
-    this.humOsc = context.createOscillator();
-    this.humOsc.type = 'sawtooth';
-    this.humOsc.frequency.value = 60;
-    const humLp = context.createBiquadFilter();
-    humLp.type = 'lowpass';
-    humLp.frequency.value = 160;
-    this.humGain = context.createGain();
-    this.humGain.gain.value = 0;
-    this.humOsc.connect(humLp).connect(this.humGain).connect(mixer.channel('effects'));
-    this.humOsc.start();
-
-    if (this.muted) this.hush(true, 0);
-    this.timer = setInterval(() => this.step(), 60);
   }
 
   /** The run's sound: on this context, or none (paused, sound off). What was playing goes on where it stopped. */
@@ -208,8 +234,19 @@ export class CurbsideAudioController {
     if (context) this.ensureStarted(context);
     if (this.muted === !context) return;
     this.muted = !context;
-    this.hush(this.muted, 0.18);
+    // Behind the pause sheet the music goes next door and out; the door opens again as play goes on.
+    this.hush(this.muted, this.muted ? 0.4 : 0.18);
+    this.setDesk();
     if (context) this.step();
+  }
+
+  /** Which of the desk's snapshots goes with what is going on. */
+  private setDesk(): void {
+    const { desk } = this;
+    if (!desk) return;
+    const signal = this.scene?.car?.signal ?? 1;
+    const to = this.muted ? 'paused' : inTunnel(1 - signal, desk.at === 'tunnel') ? 'tunnel' : '';
+    if (to !== desk.at) desk.go(to, to === 'paused' ? 0.35 : desk.at === 'paused' ? 0.5 : 1);
   }
 
   private hush(on: boolean, time: number): void {
@@ -238,15 +275,20 @@ export class CurbsideAudioController {
   }
 
   private applyVolumes(fade: number): void {
-    const m = this.mixer;
-    if (!m) return;
+    const { mixer, desk } = this;
+    if (!mixer) return;
     const music = this.musicVolume * MUSIC;
-    m.setVolume('score', (music * this.mix.score) / WRITTEN, fade);
-    m.setVolume('radio', (music * this.mix.radio) / WRITTEN, fade);
-    m.setVolume('menu', music, fade);
-    // Stings answer what the player did: they go with whichever is louder.
-    m.setVolume('stings', (music * Math.max(this.mix.score, this.mix.radio)) / WRITTEN, fade);
-    m.setVolume('effects', this.sfxVolume * 0.85, fade);
+    const volumes: Record<string, number> = {
+      score: (music * this.mix.score) / WRITTEN,
+      radio: (music * this.mix.radio) / WRITTEN,
+      menu: music,
+      // Stings answer what the player did: they go with whichever is louder.
+      stings: (music * Math.max(this.mix.score, this.mix.radio)) / WRITTEN,
+      effects: this.sfxVolume * 0.85,
+    };
+    for (const [name, volume] of Object.entries(volumes)) mixer.setVolume(name, volume, fade);
+    // The desk has them too, or it would set them back.
+    desk?.edit({ strips: Object.fromEntries(Object.entries(volumes).map(([name, volume]) => [name, { volume }])) });
   }
 
   getStationLabel(): string {
@@ -328,6 +370,8 @@ export class CurbsideAudioController {
       for (const m of [score, radio, menu]) m.lookahead = 1.2;
     }
     menu.step();
+    this.setDesk();
+    this.desk?.step(STEP);
     // Paused: nothing more is written, and it goes on from the same bar afterwards.
     if (this.muted) return;
     const s = this.scene;
@@ -412,6 +456,7 @@ export class CurbsideAudioController {
         this.humGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
       }
     }
+    if (active) this.ensureStaticNoise();
     if (this.staticGain) {
       this.staticGain.gain.setTargetAtTime(active ? STATIC_LEVEL : 0, now, 0.35);
     }
@@ -514,13 +559,16 @@ export class CurbsideAudioController {
   }
 
   dispose(): void {
+    if (this.bootTimer !== null) clearTimeout(this.bootTimer);
+    this.bootTimer = null;
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     for (const o of [this.sirenOsc, this.rotorOsc, this.humOsc, this.staticSrc]) {
       try { o?.stop(); } catch { /* its context is gone */ }
       o?.disconnect();
     }
-    for (const m of [this.score, this.radio, this.menu, this.mixer]) m?.dispose();
+    for (const m of [this.score, this.radio, this.menu, this.desk, this.mixer]) m?.dispose();
+    this.desk = null;
     this.sirenOsc = this.rotorOsc = this.humOsc = this.staticSrc = null;
     this.sirenGain = this.rotorGain = this.humGain = this.staticGain = null;
     this.score = this.menu = null;

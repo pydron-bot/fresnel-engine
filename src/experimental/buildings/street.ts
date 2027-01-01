@@ -1,4 +1,5 @@
 import { countFor, paneWidth } from './metric';
+import { landmark } from './landmarks';
 import { garage } from './garage';
 import { factory } from './works';
 import { apartment } from './city';
@@ -106,6 +107,13 @@ function street(m: Parts, site: Parcel) {
       [u, 0, v],
       [x, 0, v],
     ]);
+    if (keys && r.footprint === 'U') {
+      const ridge = (v + z) / 2;
+      for (const side of [v,z]) m.face(tone(accent,side===v?1:.8), [
+        [x,h,side],[u,h,side],[u,h+r.pitch*.5,ridge],[x,h+r.pitch*.5,ridge],
+      ]);
+      for(const side of [x,u]) m.face(wall,[[side,h,z],[side,h+r.pitch*.5,ridge],[side,h,v]]);
+    }
     if (!keys)
       m.face(0x786f65, [
         [x, h, z],
@@ -196,7 +204,7 @@ function street(m: Parts, site: Parcel) {
     if (!party) m.block(keys ? white : trim, 0, h - 0.07, 0, length, 0.15, 0.22);
     if (!keys) m.block(tone(wall, 0.74), 0, h + 0.18, -0.09, length, 0.36, 0.17);
     m.at = xyz;
-    if (keys) {
+    if (keys && r.footprint!=='U') {
       const e: Point = [x, h, z],
         f: Point = [u, h, v];
       m.face(tone(accent, dx > 0 ? 1.1 : dz > 0 ? 0.91 : 0.72), [e, f, apex]);
@@ -213,6 +221,13 @@ function street(m: Parts, site: Parcel) {
   }
 }
 export function buildStreetHouse(input: Partial<Design> = {}) {
+  if (input.kind === 'motel') return landmark(design(input));
+  if (input.kind === 'fuel') return landmark(design(input));
+  if (input.kind === 'diner') return landmark(design(input));
+  if (input.kind === 'hotel') return landmark(design(input));
+  if (input.kind === 'row') return landmark(design(input));
+  if (input.kind === 'church') return landmark(design(input));
+  if (input.kind === 'cabin') return landmark(design(input));
   if (input.kind === 'garage') return garage(input);
   if (input.kind === 'factory') return factory(input);
   if (input.kind === 'brick' || input.kind === 'apartments') return apartment(input);

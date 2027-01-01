@@ -13,6 +13,7 @@ import { stabilizeForBuild } from './stableShaders';
 interface FlowNode { build(b: Builder): unknown }
 interface Builder {
   object: THREE.Object3D | null;
+  objectSpecific?: boolean;
   context: { position?: { isNode?: boolean } };
   flowNodes: Record<string, FlowNode[]>;
   /** All it has come past. */
@@ -71,9 +72,15 @@ export function* buildSteps(builder: object): Generator<void, void> {
       for (const node of nodes) {
         if (stage === 'generate') b.flowNode(node);
         else node.build(b);
+        if (nodes.length > 1) {
+          yield;
+          pointBack(b);
+        }
       }
-      yield;
-      pointBack(b);
+      if (nodes.length <= 1) {
+        yield;
+        pointBack(b);
+      }
     }
     b.setShaderStage(SHADERS[SHADERS.length - 1]);
   }
@@ -129,6 +136,7 @@ export class BuildPieces {
   private readonly nodes: Nodes | null;
   private readonly begun = new WeakMap<object, Begun>();
   private more: (() => boolean) | null = null;
+  private remaining: (() => number) | null = null;
   /** Builds that took more than one slice, and pieces they went on in. */
   readonly stats = { cut: 0, pieces: 0 };
 
@@ -142,7 +150,7 @@ export class BuildPieces {
     const pieces = this;
     const original = this.nodes.getForRender;
     this.nodes.getForRender = function (r, useAsync) {
-      const { more } = pieces;
+      const { more, remaining } = pieces;
       if (!more || useAsync || this.get(r).nodeBuilderState !== undefined) return original.call(this, r, useAsync);
       const key = this.getForRenderCacheKey(r);
       if (this.nodeBuilderCache.has(key)) return original.call(this, r);
@@ -152,30 +160,46 @@ export class BuildPieces {
       if (goesOn) pieces.stats.pieces++;
       // What is built on the way (a pass of a node's own, drawn while it is set up) is built whole.
       pieces.more = null;
-      let state: object | null = null;
+      pieces.remaining = null;
+      let state: (object & { usedTimes?: number }) | null = null;
+      let objectSpecific = false;
       try {
         if (!goesOn) {
           const builder = this._createNodeBuilder(r, material);
           if (typeof builder.prebuild !== 'function' || typeof builder.buildUpdateNodes !== 'function') return original.call(this, r);
           pieces.begun.set(r, (b = { key, material, version: material.version, builder, steps: buildSteps(builder) }));
         }
+        let stepStart = performance.now();
         while (!b!.steps.next().done) {
-          if (more()) continue;
+          const took = performance.now() - stepStart;
+          if (more() && (remaining === null || took < 2 || remaining() >= took * 1.15)) {
+            stepStart = performance.now();
+            continue;
+          }
           if (!goesOn) pieces.stats.cut++;
           throw UNFINISHED;
         }
         pieces.begun.delete(r);
-        state = this._createNodeBuilderState(b!.builder);
-        this.nodeBuilderCache.set(key, state);
+        state = this._createNodeBuilderState(b!.builder) as object & { usedTimes?: number };
+        // r188 drops `object.id` from `getForRenderCacheKey` and skips caching builds whose builder sets `objectSpecific = true`
+        // (e.g. instanced meshes with > MAX_VERTEX_BUFFERS attributes whose `instanceMatrix`/`instanceColor` are baked directly).
+        objectSpecific = b!.builder.objectSpecific === true;
+        if (objectSpecific) {
+          if (typeof state.usedTimes === 'number') state.usedTimes++;
+          this.get(r).nodeBuilderState = state;
+        } else {
+          this.nodeBuilderCache.set(key, state);
+        }
       } catch (e) {
         if (e === UNFINISHED) throw e;
         // It can't be built: three says so in its own way, and puts something plain in its place.
         pieces.begun.delete(r);
       } finally {
         pieces.more = more;
+        pieces.remaining = remaining;
       }
       if (state) check?.(r, state, goesOn);
-      return original.call(this, r);
+      return objectSpecific && state ? state : original.call(this, r);
     };
     // three builds the whole shader of an object that is let go, to take back what was never made for it.
     const bindings = (renderer as unknown as { _bindings?: Bindings })._bindings;
@@ -189,13 +213,17 @@ export class BuildPieces {
   }
 
   /**
-   * Go on building the shader of `r` for as long as `more()` says there is time, a piece at the least. True where it is
-   * there and there is time for more; false: ask again, the next time the renderer comes to `r`.
+   * Go on building the shader of `r` for as long as `more()` says there is time, a piece at the least. With
+   * `remaining`, also stops before starting another step if the previous heavy step suggests it would overshoot the
+   * slice budget. True where it is there and there is time for more; false: ask again, the next time the renderer
+   * comes to `r`.
    */
-  build(r: object, more: () => boolean): boolean {
+  build(r: object, more: () => boolean, remaining?: () => number): boolean {
     if (!this.nodes || this.nodes.get(r).nodeBuilderState !== undefined) return true;
     const before = this.more;
+    const beforeRem = this.remaining;
     this.more = more;
+    this.remaining = remaining ?? null;
     try {
       void this.nodes.getForRender(r as RenderObject);
       return more();
@@ -204,6 +232,7 @@ export class BuildPieces {
       throw e;
     } finally {
       this.more = before;
+      this.remaining = beforeRem;
     }
   }
 }

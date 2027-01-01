@@ -23,22 +23,38 @@
  * - Everything it creates is released by `dispose()` (idempotent).
  */
 import * as THREE from 'three/webgpu';
-import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
+import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF, uniform } from 'three/tsl';
 import { FirstDraws } from '../core/firstDraws';
 import { gpuIdle } from '../core/gpuIdle';
 import { dropSpareCanvas, holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
+import { keepPipelines } from '../core/keptPipelines';
 import { sharePipelines } from '../core/sharedPipelines';
 import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
+import { registeredPrewarmTextures } from '../core/prewarmTextures';
 import { lightingHealth, type LightingHealth } from '../../core/lightingHealth';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
+import { gpuLagOf, type GpuLag } from '../core/gpuLag';
 import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { GpuTimer } from '../core/timing';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
+import {
+  configureHdrCanvas,
+  HDR_PEAK_DAY_DEFAULT,
+  HDR_PEAK_NIGHT_DEFAULT,
+  HdrAreaLimiter,
+  hdrPeakK,
+  probeHdrSupport,
+  resolveHdrPeak,
+  type HdrPeakRange,
+  type HdrPipelineOptions,
+  type HdrState,
+} from '../post/hdrOutput';
 import { PerfProbe } from '../core/perfProbe';
+import { attachRecordButton, PerfRecorder } from '../core/perfRecording';
 import { InstanceCuller } from '../core/instanceCuller';
 import { distantShadingUniforms } from '../core/distantShading';
 import { BuildPieces, checkPieces } from '../core/buildPieces';
@@ -50,7 +66,9 @@ import { FrameOverrides } from './frameOverrides';
 import { bytesOfPicture, FREE_BYTES_AT_ONCE, WorldSlot } from './worldSlot';
 import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
+import { installFastNodeBuild } from '../core/fastNodeBuild';
 import { installStableShaderCode } from '../core/stableShaders';
+import { installLeanWgsl } from '../core/leanWgsl';
 import { linkLate, type LateLinks } from '../core/lateLinks';
 import { sendFilledRows } from '../core/filledRows';
 
@@ -126,6 +144,61 @@ export function drawnPictures(scene: THREE.Object3D): THREE.Texture[] {
         const kind = t as { isDataTexture?: boolean; isRenderTargetTexture?: boolean; isDepthTexture?: boolean; isVideoTexture?: boolean };
         if (kind.isDataTexture || kind.isRenderTargetTexture || kind.isDepthTexture || kind.isVideoTexture) continue;
         found.add(t);
+      }
+    }
+  });
+  return [...found];
+}
+
+/** Every uploadable texture drawn by visible materials in `scene`, including textures inside TSL nodes and canvas/data maps. */
+export function prewarmTextures(scene: THREE.Object3D): THREE.Texture[] {
+  const found = new Set<THREE.Texture>(drawnPictures(scene));
+  const seenMat = new Set<THREE.Material>();
+  const seenObj = new Set<object>();
+  const isUploadable = (t: THREE.Texture): boolean => {
+    if (!t.version || !t.image) return false;
+    const k = t as { isRenderTargetTexture?: boolean; isDepthTexture?: boolean; isFramebufferTexture?: boolean; isVideoTexture?: boolean; isStorageTexture?: boolean };
+    return !(k.isRenderTargetTexture || k.isDepthTexture || k.isFramebufferTexture || k.isVideoTexture || k.isStorageTexture);
+  };
+  const scan = (v: unknown, depth: number): void => {
+    if (!v || typeof v !== 'object' || seenObj.has(v)) return;
+    seenObj.add(v);
+    const o = v as { isTexture?: boolean; isTextureNode?: boolean; isNode?: boolean; isMaterial?: boolean; value?: unknown; referenceNode?: unknown };
+    if (o.isTexture) {
+      if (isUploadable(v as THREE.Texture)) found.add(v as THREE.Texture);
+      return;
+    }
+    // `TextureNode.value` is a prototype getter over `_value`, so `Object.keys` + skipping `_` missed every TSL texture.
+    if (o.isTextureNode) {
+      if (o.value) scan(o.value, depth + 1);
+      if (o.referenceNode) scan(o.referenceNode, depth + 1);
+      return;
+    }
+    if (depth > 20 || !(o.isNode || o.isMaterial || Array.isArray(v))) return;
+    if (o.isNode && o.value && typeof o.value === 'object' && (o.value as { isTexture?: boolean }).isTexture) {
+      scan(o.value, depth + 1);
+    }
+    for (const k of Object.keys(v)) {
+      if (k === 'parent' || k === 'children' || k.startsWith('_')) continue;
+      scan((v as Record<string, unknown>)[k], depth + 1);
+    }
+  };
+  scene.traverseVisible((o) => {
+    const own = (o as THREE.Mesh).material;
+    for (const m of Array.isArray(own) ? own : own ? [own] : []) {
+      if (seenMat.has(m)) continue;
+      seenMat.add(m);
+      const at = m as unknown as Record<string, unknown>;
+      for (const [key] of PICTURES) {
+        const t = at[key] as THREE.Texture | null | undefined;
+        if (t?.isTexture && isUploadable(t)) found.add(t);
+      }
+      for (const t of registeredPrewarmTextures(m)) {
+        if (t.isTexture && isUploadable(t)) found.add(t);
+      }
+      for (const k of Object.keys(at)) {
+        const v = at[k];
+        if (v && typeof v === 'object' && (v as { isNode?: boolean }).isNode) scan(v, 0);
       }
     }
   });
@@ -334,6 +407,8 @@ export interface GamePipelineOptions {
   toneMapNode?: (hdr: PostNode) => PostNode;
   /** Triangular-PDF 8-bit dithering against dark-sky banding on every tier (default true). */
   skyDither?: boolean;
+  /** Optional HDR headroom transport in alpha (`docs/roadmap/hdr-on-screen.md`). Absent = exact SDR chain. */
+  hdr?: HdrPipelineOptions;
   /**
    * Energy bloom with a soft threshold and an additive composite (`EnergyBloomNode` 'threshold' mode): `bloomStrength`
    * is then the composite's gain as is, and {@link GamePipeline.setBloomThreshold} sets the threshold (uniforms).
@@ -375,6 +450,12 @@ export interface GamePipelineOptions {
    * asynchronously behind a short "Applying graphics settings…" state instead of freezing live frames at ~1 fps.
    */
   asyncApply?: boolean;
+  /**
+   * Leave frames out while the graphics are this many ms behind, and wait for them between the steps of `prewarm`
+   * (`gpuLag.ts`: Safari ends its graphics process at 3000). WebGPU only. Default: 400 on an iPhone or iPad, elsewhere 0
+   * (never).
+   */
+  holdBehindMs?: number;
   /** Called when an async settings-change prewarm starts, progresses, or finishes. */
   onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
   /** Extra renderer construction options. */
@@ -382,10 +463,10 @@ export interface GamePipelineOptions {
 }
 
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
-export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'waterline' | 'waterKind' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'hdr' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'waterline' | 'waterKind' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** The pictures of a waiting world go to the GPU so many bytes a turn, while another is played. */
-const PICTURE_BYTES_AT_ONCE = 1024 * 1024;
+const PICTURE_BYTES_AT_ONCE = 256 * 1024;
 /** One turn of {@link GamePipeline.retireSlowly}, ms. */
 const RETIRE_SLICE_MS = 2;
 /** For a renderer that holds one world only. */
@@ -398,6 +479,18 @@ interface OnRenderer {
   live: GamePipeline | null;
   /** The GPU went before there was a pipeline to tell. */
   early: string | null;
+}
+
+/**
+ * What the governor calls, for every world of a renderer. Made here and not where the first pipeline is, since the
+ * governor goes on to every {@link GamePipeline.fork}: it would hold that first world for as long as the page is open.
+ */
+function resizeOf(shared: OnRenderer, told: GpuBudgetGovernorOptions['onChange']): NonNullable<GpuBudgetGovernorOptions['onChange']> {
+  return (budget, level, reason) => {
+    // The world on screen by then, which may be a fork.
+    shared.live?.dueResize();
+    told?.(budget, level, reason);
+  };
 }
 
 export class GamePipeline {
@@ -437,20 +530,55 @@ export class GamePipeline {
   private time = 0;
   private dirty = true;
   private readonly dirtyReasons: string[] = [];
-  private resizeRebuildAt = 0;
   /**
    * The governor asked for another resolution. It decides after a frame is drawn, and resizing a canvas wipes it: done
    * there, the player saw an empty frame. So the next frame resizes, just before it draws.
    */
   private resizeDue = false;
+  /** @internal The governor chose another scale. */
+  dueResize(): void {
+    this.resizeDue = true;
+  }
   private phoneFraction = 1;
 
   /** Temporary scale after the phone DPR cap, independent of saved presets and UI dimensions. */
+  private readonly hdrLiftUniform = uniform(0);
+  private readonly hdrKUniform = uniform(0);
+  private readonly hdrExposureUniform = uniform(1);
+  private readonly hdrSplitUniform = uniform(0);
+  private readonly hdrSplitXUniform = uniform(0.5);
+  private readonly hdrLimiter = new HdrAreaLimiter();
+  private hdrOpts: HdrPipelineOptions | null = null;
+  private hdrPeakRange: HdrPeakRange = { day: HDR_PEAK_DAY_DEFAULT, night: HDR_PEAK_NIGHT_DEFAULT };
+  private hdrSupport: { possible: boolean; reason: string } = { possible: false, reason: 'disabled' };
+  private hdrStrength = 0;
+  private hdrPeakNow = 1;
+
+  /** Shared HDR lift factor (`0` in SDR, `0..1` when HDR is active) for sun disc / headlight / lighthouse cores. */
+  get hdrLift() { return this.hdrLiftUniform; }
+
+  /** Current HDR capability and active state (`possible`, `on`, `strength`, `peak`). */
+  get hdr(): HdrState {
+    return {
+      possible: this.hdrSupport.possible,
+      on: this.hdrSupport.possible && this.hdrStrength > 0,
+      strength: this.hdrStrength,
+      peak: this.hdrPeakNow,
+      reason: this.hdrSupport.reason,
+    };
+  }
+
   setPhoneResolution(fraction: number): void {
     if (!Number.isFinite(fraction) || fraction < 0.5 || fraction > 1) throw new RangeError('Invalid phone resolution fraction');
     if (fraction === this.phoneFraction) return;
     this.phoneFraction = fraction;
     if (this._tier === 'phone' && this.sizeW && this.sizeH) this.resize(this.sizeW, this.sizeH);
+  }
+
+  /** Update the phone DPR scale without triggering a resize (used right before handover's single resize). */
+  syncPhoneResolution(fraction: number): void {
+    if (!Number.isFinite(fraction) || fraction < 0.5 || fraction > 1) throw new RangeError('Invalid phone resolution fraction');
+    this.phoneFraction = fraction;
   }
 
   private sizeW = 0;
@@ -461,6 +589,8 @@ export class GamePipeline {
   private readonly onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
   private applying = false;
   private inPrewarm = false;
+  private readonly lag: GpuLag | null;
+  private readonly holdBehindMs: number;
   /** True only during synchronous internal prewarm/apply render calls; never held across an `await`. */
   private inInternalRender = false;
   /** An internal frame that draws only what play would ({@link rehearse}). */
@@ -525,7 +655,9 @@ export class GamePipeline {
     const holder: OnRenderer = { live: null, early: null };
     const urlParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     installSingleBranchBuilds();
+    installFastNodeBuild();
     if ((opts.stableShaders ?? true) && urlParams?.get('stableShaders') !== '0') installStableShaderCode();
+    if (urlParams?.get('leanWgsl') !== '0') installLeanWgsl();
     const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
     const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
     const info = await createGpuRenderer({
@@ -600,9 +732,20 @@ export class GamePipeline {
     };
   }
 
+  /** Detach viewport resize handling when handing the canvas to a forked world before retiring this one. */
+  deactivate(): void {
+    this.unbindResize();
+    this.unbindResize = () => {};
+    if (this.shared.live === this) this.shared.live = null;
+  }
+
   /** Put a forked world on screen: from the next {@link render}, the canvas is this pipeline's. */
   activate(): void {
     if (!this.waiting || this.disposed) return;
+    if (this.shared.live && this.shared.live !== this) {
+      this.phoneFraction = this.shared.live.phoneFraction;
+      this.shared.live.deactivate();
+    }
     this.waiting = false;
     dropSpareCanvas(this.renderer);
     this.slot?.adopt();
@@ -707,6 +850,8 @@ export class GamePipeline {
     // Whichever world drew the frame that failed, the game on screen is the one that has to know.
     if (this.waiting && this.shared.live) this.shared.live.fail(message, report);
     if (this.failedWhy) return;
+    // How long the graphics had been behind by then: it tells a browser that gave up on them from one short of memory.
+    if (this.lag) message = `${message || 'GPU lost'} · the oldest work had waited ${Math.round(this.lag.atTheEnd)} ms`;
     this.failedWhy = message || 'GPU lost';
     if (report) this.onFatal(message);
     try {
@@ -735,6 +880,9 @@ export class GamePipeline {
     this.info = info;
     this.renderer = info.renderer;
     this.shared = shared;
+    const askedHold = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('holdBehind');
+    this.holdBehindMs = from ? from.holdBehindMs : askedHold !== null ? Number(askedHold) || 0 : opts.holdBehindMs ?? (detectDevice().isIOS ? 400 : 0);
+    this.lag = this.holdBehindMs > 0 ? gpuLagOf(info.renderer) : null;
     if (from) {
       // The renderer's own instruments are on it already: this world only reads them.
       this.sharedPipelines = from.sharedPipelines;
@@ -745,6 +893,8 @@ export class GamePipeline {
       this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.open(info.renderer) : null;
     } else {
       this.sharedPipelines = sharePipelines(info.renderer);
+      // `?keepShaders=0`: they go with the last object drawn with them, as three has it.
+      if (typeof location === 'undefined' || new URLSearchParams(location.search).get('keepShaders') !== '0') keepPipelines(info.renderer);
       // `?buildPieces=0`: a waiting world's shaders built each in one go; `=check`: in pieces, and compared with that.
       const pieces = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('buildPieces') : null;
       this.pieces = pieces === '0' ? null : new BuildPieces(info.renderer, pieces === 'check' ? checkPieces(info.renderer) : undefined);
@@ -769,17 +919,26 @@ export class GamePipeline {
     if (from) this.governor = from.governor;
     else {
       const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+      if (urlP?.get('record') === '1') {
+        const rec = new PerfRecorder({
+          probe: this.perf,
+          backend: info.backendName,
+          tier: this._tier,
+          memoryStats: () => {
+            const mem = (info.renderer as unknown as { info?: { memory?: { geometries?: number; textures?: number } } }).info?.memory;
+            return mem ? { geometries: mem.geometries, textures: mem.textures } : null;
+          },
+        });
+        attachRecordButton(rec);
+      }
       const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
       const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
+      const heard = resizeOf(shared, opts.governor?.onChange);
       this.governor = new GpuBudgetGovernor({
         ...opts.governor,
         enabled: opts.governor?.enabled ?? urlGov,
         targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
-        onChange: (budget, level, reason) => {
-          // The world on screen by then, which may be a fork.
-          (shared.live ?? this).resizeDue = true;
-          opts.governor?.onChange?.(budget, level, reason);
-        },
+        onChange: heard,
       });
     }
     // `?fresneldev`: expose only the live pipeline (a forked background world takes it over in `activate()`).
@@ -795,7 +954,27 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, waterline: opts.waterline ?? null, waterKind: opts.waterKind ?? null, spareMover: (o) => this.instanceCuller.spare(o), skyDither: opts.skyDither !== false };
+    this.hdrOpts = opts.hdr ?? null;
+    if (opts.hdr) {
+      this.hdrPeakRange = opts.hdr.peak ?? { day: HDR_PEAK_DAY_DEFAULT, night: HDR_PEAK_NIGHT_DEFAULT };
+      this.hdrSupport = probeHdrSupport(this.renderer, { force: opts.hdr.force });
+      this.hdrSplitUniform.value = opts.hdr.split ? 1 : 0;
+      if (typeof opts.hdr.exposure === 'number') this.hdrExposureUniform.value = opts.hdr.exposure;
+    }
+    const hdrPost = opts.hdr && (this.hdrSupport.possible || opts.hdr.view || opts.hdr.split)
+      ? {
+          exposureNoFlash: opts.hdr.exposure && typeof opts.hdr.exposure !== 'number' && typeof opts.hdr.exposure !== 'function'
+            ? opts.hdr.exposure
+            : this.hdrExposureUniform,
+          uK: this.hdrKUniform,
+          start: opts.hdr.start,
+          top: opts.hdr.top,
+          view: opts.hdr.view,
+          uSplit: this.hdrSplitUniform,
+          uSplitX: this.hdrSplitXUniform,
+        }
+      : null;
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, waterline: opts.waterline ?? null, waterKind: opts.waterKind ?? null, spareMover: (o) => this.instanceCuller.spare(o), skyDither: opts.skyDither !== false, hdr: hdrPost };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
@@ -942,6 +1121,34 @@ export class GamePipeline {
 
   setExposure(v: number): void {
     this.set('exposure', v);
+  }
+
+  /**
+   * Update HDR output strength (`0` = byte-for-byte SDR, `0.5` = Soft, `1` = Full) without recompiling pipelines.
+   * Safe when HDR is unsupported: stays Off cleanly.
+   */
+  setHdr(strength: number, opts?: { night?: number; reducedMotion?: boolean; areaMean?: number; dt?: number; exposureNoFlash?: number; splitX?: number }): void {
+    const s = Math.max(0, Math.min(1, Number.isFinite(strength) ? strength : 0));
+    if (opts?.exposureNoFlash !== undefined) this.hdrExposureUniform.value = opts.exposureNoFlash;
+    if (opts?.splitX !== undefined) this.hdrSplitXUniform.value = Math.max(0, Math.min(1, opts.splitX));
+    if (!this.hdrOpts || !this.hdrSupport.possible) {
+      this.hdrStrength = 0;
+      this.hdrPeakNow = 1;
+      this.hdrKUniform.value = 0;
+      this.hdrLiftUniform.value = 0;
+      return;
+    }
+    const prevOn = this.hdrStrength > 0;
+    this.hdrStrength = s;
+    const nextOn = s > 0;
+    if (prevOn !== nextOn) {
+      configureHdrCanvas(this.renderer, nextOn);
+    }
+    const areaScale = opts?.areaMean !== undefined ? this.hdrLimiter.step(opts.areaMean, opts.dt ?? 0.016) : this.hdrLimiter.scale;
+    const peak = resolveHdrPeak(s, opts?.night ?? 0, Boolean(opts?.reducedMotion), this.hdrPeakRange);
+    this.hdrPeakNow = peak;
+    this.hdrKUniform.value = nextOn ? hdrPeakK(peak) * areaScale : 0;
+    this.hdrLiftUniform.value = nextOn ? s * areaScale : 0;
   }
 
   /** Bloom on/off by strength (energy-conserving bloom has no separate gain; 0 disables it). */
@@ -1148,9 +1355,8 @@ export class GamePipeline {
   /**
    * Resize the canvas/drawing buffer (automatic on window/visual-viewport changes). A no-op when neither the size nor
    * the device pixel ratio changed: iOS fires `window` and `visualViewport` resizes for one change and during toolbar
-   * animations. The post graph adapts to the drawing-buffer size by itself (every pass sizes its targets per frame),
-   * so a resize never rebuilds it — except for temporal chains (TAA / TAAU), whose history is rebuilt once the size
-   * has been stable for 250 ms (a rotation fires several resizes: one rebuild, not one per event).
+   * animations. Every pass — including temporal TAA (`TRAANode`) and `TaauNode` — resizes its own targets from the
+   * drawing buffer and resets history on dimension changes, so a resize never tears down or rebuilds the post chain.
    */
   resize(w = typeof window !== 'undefined' ? window.innerWidth : this.renderer.domElement.width, h = typeof window !== 'undefined' ? window.innerHeight : this.renderer.domElement.height): void {
     // A world still getting ready takes the canvas as it is; it measures it when it goes on screen.
@@ -1176,7 +1382,9 @@ export class GamePipeline {
     this.camera.aspect = vw / vh;
     this.camera.updateProjectionMatrix();
     this.perf.noteResize(Math.floor(vw * pr), Math.floor(vh * pr));
-    if (this.post && (taau || s.aa === 'TAA')) this.resizeRebuildAt = performanceNow() + 250;
+    // Reset temporal upsampler history immediately so the very next frame renders crisp at the new dimensions.
+    const nodes = this.post?.nodes as { taau?: { reset?(): void } | null } | undefined;
+    nodes?.taau?.reset?.();
   }
 
   /**
@@ -1294,23 +1502,36 @@ export class GamePipeline {
         }
         const restore = this.forcePrewarmState(!!opts.includeHidden);
         let maps: THREE.Texture[];
-        try { maps = drawnPictures(this.scene); } finally { restore(); }
+        try { maps = prewarmTextures(this.scene); } finally { restore(); }
         let since = performanceNow(), bytes = 0;
+        const paced = !!opts.pace && !this.alone;
         for (const map of maps) {
           if (this.disposed) break;
+          const nextBytes = bytesOfPicture(map as { image?: unknown });
+          if (paced && bytes > 0 && bytes + nextBytes > PICTURE_BYTES_AT_ONCE) {
+            await yieldNow('its pictures, to the GPU');
+            since = performanceNow();
+            bytes = 0;
+          }
           // (In this world: noted as the other's too, they would stay on the GPU when this one is dropped.)
+          const tu = performanceNow();
           try { this.inWorld(() => this.renderer.initTexture?.(map)); } catch { /* It goes up when it is first drawn. */ }
-          bytes += bytesOfPicture(map as { image?: unknown });
-          if (performanceNow() - since < sliceMs && (!opts.pace || this.alone || bytes < PICTURE_BYTES_AT_ONCE)) continue;
+          const took = performanceNow() - tu;
+          bytes += nextBytes;
+          if (performanceNow() - since < sliceMs && (!paced || (bytes < PICTURE_BYTES_AT_ONCE && took < 3))) continue;
           await yieldNow('its pictures, to the GPU');
+          if (!opts.pace) await this.graphicsCaughtUp();
           since = performanceNow();
           bytes = 0;
         }
         if (opts.pace) await yieldNow('its pictures, to the GPU');
-        // Nobody draws a waiting world in between: shown once for all its slices, and its world matrices updated once.
-        const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
+        else await this.graphicsCaughtUp();
+        // Nobody draws during `prewarm` (`inPrewarm` guards `render()`), so with one batch show everything once
+        // across all slices and update world matrices once instead of re-traversing the scene on every slice.
+        const shown = (opts.pace && this.waiting) || batches === 1 ? this.forcePrewarmState(!!opts.includeHidden) : null;
         const { matrixWorldAutoUpdate } = this.scene;
         const promises: Promise<unknown>[] = [];
+        const pending = new Set<Promise<unknown>>();
         let counted = 0;
         let finished = 0;
         try {
@@ -1334,15 +1555,39 @@ export class GamePipeline {
                 restore?.();
               }
               buildMs += performanceNow() - tb;
-              for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
+              for (; counted < promises.length; counted++) {
+                const tracked = Promise.resolve(promises[counted]).then(
+                  () => { finished++; pending.delete(tracked); },
+                  () => { finished++; pending.delete(tracked); },
+                );
+                pending.add(tracked);
+              }
               // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
               await yieldNow(`shaders: ${this.longestBuild}`);
               recorded += this.recorded.done;
-              if (opts.pace && !done) opts.onProgress?.(recorded, recorded + this.recorded.left, 'build');
+              // (One batch: how far it is comes from its slices, or a loading bar would stand still until the end.)
+              if ((opts.pace || batches === 1) && !done) opts.onProgress?.(recorded, recorded + this.recorded.left, 'build');
               // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
-              while (opts.pace && !this.alone && counted - finished > PACED_COMPILES && !this.disposed) {
+              // On a cold loading screen (`!opts.pace`), wake immediately on `Promise.race` instead of polling a 4 ms timer clamp.
+              while ((opts.pace || this.lag) && !this.alone && pending.size > PACED_COMPILES && !this.disposed) {
                 this.links.check(1);
-                await yieldNow('shaders: checking on them');
+                if (opts.pace) {
+                  await yieldNow('shaders: checking on them');
+                } else {
+                  let timedOut = false;
+                  let timer: ReturnType<typeof setTimeout> | undefined;
+                  await Promise.race([
+                    ...pending,
+                    new Promise<void>((r) => {
+                      timer = setTimeout(() => {
+                        timedOut = true;
+                        r();
+                      }, 1000);
+                    }),
+                  ]);
+                  clearTimeout(timer);
+                  if (timedOut) break;
+                }
               }
             }
             opts.onProgress?.(b + 1, batches, 'build');
@@ -1366,12 +1611,15 @@ export class GamePipeline {
         compileWaitMs = performanceNow() - tw;
       }
       const td = performanceNow();
-      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2);
+      // Where the graphics must not fall behind, the first draws of everything come a share at a time: `batch` of them more.
+      const shares = this.lag && !opts.pace ? 4 : 1;
+      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2) + shares - 1;
       for (let i = 0; i < frames && !this.disposed; i++) {
         if (opts.pace) await yieldNow();
+        else await this.graphicsCaughtUp();
         if (this.disposed) break;
         // Force, render and restore within one task: the game's own frames may run between prewarm frames.
-        const restore = this.forcePrewarmState(!!opts.includeHidden);
+        const restore = this.forcePrewarmState(!!opts.includeHidden, i < shares - 1 ? { batch: i, batches: shares } : undefined);
         setPostPrewarming(true);
         try {
           this.advanceNodeFrame();
@@ -1717,6 +1965,7 @@ export class GamePipeline {
       this.longestBuild = current.name;
     };
     const more = (): boolean => performanceNow() < deadline;
+    const remaining = (): number => deadline - performanceNow();
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
       if (skipped || (completed > 0 && performanceNow() > deadline)) {
         skipped = true;
@@ -1731,7 +1980,7 @@ export class GamePipeline {
       try {
         ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
         ro.group = group;
-        if (pieces && !pieces.build(ro, more)) {
+        if (pieces && !pieces.build(ro, more, remaining)) {
           skipped = true;
           recorded.left++;
           return;
@@ -1743,6 +1992,11 @@ export class GamePipeline {
         }
         this._nodes.updateBefore(ro);
         if (skipped) return;
+        if (pieces && completed > 0 && performanceNow() > deadline) {
+          skipped = true;
+          recorded.left++;
+          return;
+        }
         // What it reads goes up to the GPU here.
         spend();
         current = { name: `${name}: its pictures and buffers`, ms: 0 };
@@ -1888,6 +2142,7 @@ export class GamePipeline {
     // While an async settings-change prewarm (or explicit prewarm) is running, hold the last clean frame on screen
     // instead of synchronously stalling the main thread on uncompiled pipelines.
     if ((this.applying || this.inPrewarm) && !this.inInternalRender) return;
+    if (this.lag && !this.inInternalRender && this.lag.tooMuch(this.holdBehindMs)) return;
     if (this.dirty && this.post && this.hasPrewarmed && this.asyncApply && !this.inPrewarm && !this.inInternalRender) {
       void this.startAsyncApply();
       return;
@@ -1909,6 +2164,7 @@ export class GamePipeline {
       this.lastDraws = d1 >= d0 ? d1 - d0 : d1;
       this.lastTriangles = t1 >= t0 ? t1 - t0 : t1;
       if (!this.waiting) this.perf.renderEnd();
+      if (!this.inInternalRender) this.lag?.frame();
       // The first game frames after a prewarm are still loading (see `prewarm`'s `settleFrames`): warm after them.
       if (this.warmSettleFrames > 0 && --this.warmSettleFrames === 0) this.perf.markWarm();
       if (this.clearHoldAfterNextRender) {
@@ -1916,6 +2172,16 @@ export class GamePipeline {
         this.removeHoldFrame();
       }
     }
+  }
+
+  /** Wait until the graphics are done with what they were sent, where that is watched ({@link GamePipelineOptions.holdBehindMs}). */
+  async graphicsCaughtUp(): Promise<void> {
+    await this.lag?.caughtUp();
+  }
+
+  /** The longest the graphics were behind since this was last asked, ms; null where that isn't watched. */
+  takeGraphicsWait(): number | null {
+    return this.lag && Math.round(this.lag.takeMost());
   }
 
   private lastDraws = 0;
@@ -1927,10 +2193,6 @@ export class GamePipeline {
     if (this.resizeDue && !this.inInternalRender) {
       this.resizeDue = false;
       this.resize(this.sizeW || undefined, this.sizeH || undefined);
-    }
-    if (this.resizeRebuildAt > 0 && performanceNow() >= this.resizeRebuildAt) {
-      this.resizeRebuildAt = 0;
-      this.markDirty('resize');
     }
     if (this.dirty || !this.post) {
       const t0 = performanceNow();

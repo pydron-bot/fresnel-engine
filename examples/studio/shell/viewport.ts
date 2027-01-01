@@ -1,3 +1,5 @@
+import { WorldMarks } from '../decals/display';
+import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
 import { watch } from '../guards/play';
 import { weather } from './weather';
@@ -8,6 +10,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { flatPatch, groundAt } from '../../../src/experimental/landscape';
 import { tileAt, tileKey, tileSize } from '../../../src/experimental/worldTiles';
 import { WorldRuntime } from '../../../src/experimental/worldRuntime';
+import { pictureReady, picturesPending } from '../../../tools/editor/finishMaps';
 import { aimAt } from '../../../tools/editor/sceneTools';
 import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
@@ -118,6 +121,10 @@ export async function viewport(
   const invalidate = () => {
     dirty = true;
   };
+  const reportMarks = (message: string) => log(message, undefined, 'error');
+  const editMarks = new WorldMarks(invalidate, reportMarks);
+  const playMarks = new WorldMarks(invalidate, reportMarks);
+  pictureReady.addEventListener('change', invalidate);
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
@@ -183,7 +190,7 @@ export async function viewport(
     if (selection.visible) selection.box.expandByScalar(0.06);
     invalidate();
   }
-  function focus(opening = false) {
+  function focus(opening = false, detail = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
     if (opening && 'tiles' in doc && doc.sea === true) {
@@ -199,7 +206,7 @@ export async function viewport(
       }
       box.getCenter(center);
       const diagonal = box.getSize(new T.Vector3()).length();
-      r = Math.max(6, diagonal * 1.55);
+      r = detail ? Math.max(0.8, diagonal * 1.14) : Math.max(6, diagonal * 1.55);
       const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
       if (aspect > 0 && aspect < 1) {
         const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * aspect);
@@ -214,12 +221,15 @@ export async function viewport(
   }
   let guards: ReturnType<typeof watch>;
   let behaviors: ReturnType<typeof playBehaviors>;
+  let trip:ReturnType<typeof journey>|undefined;
+  let switching=false;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
     editWeather?.dispose();
+    models.setEvening(data.evening === true);
     editWeather = weather(scene, data);
     doc = data;
     selected = ids;
@@ -233,6 +243,7 @@ export async function viewport(
       const [x, z] = first ? [first.x, first.z] : tileAt(...doc.spawn);
       for (const t of doc.tiles) if (Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) <= 2) view.show(t);
     } else view.show({ x: 0, z: 0, terrain: doc.terrain ?? flatPatch(), nodes: doc.nodes });
+    editMarks.show(scene, view.root, data.marks, 'tiles' in data && !!data.storm);
     view.root.traverse((o) => {
       if (o.userData.node) objects.set(o.userData.node, o);
     });
@@ -262,6 +273,8 @@ export async function viewport(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      if (activeScene !== scene && fires && !paused && e.isPrimary && e.button === 0)
+        fires.hit(aimAt(ray, canvas, activeCamera, e));
       if (activeScene !== scene || brushing || e.button !== 0) return;
       if (!e.isPrimary) {
         cancel();
@@ -363,9 +376,11 @@ export async function viewport(
     controller?: Direction,
     runBehaviors=false,
     waitForWalk = false,
+    route:Route={},
+    nextStage?: Layout,
   ) {
     // Published games have no edit graph. Start directly from the shipped document.
-    if (game) {
+    if (game && !nextStage) {
       doc = game;
       selected.clear();
     }
@@ -379,7 +394,11 @@ export async function viewport(
     test = false;
     acc = 0;
     last = performance.now();
-    const copy = structuredClone(doc);
+    const copy = structuredClone(nextStage??doc);
+    if(runBehaviors&&!nextStage && nodes(copy).some(n=>n.behavior?.program.graph))
+      trip=journey(route,copy);
+    const effects = nodes(copy).filter(n => n.effect);
+    const loadFire = effects.length ? (await import('../effects/fire')).playEffects : undefined;
     const stand=trees=plant?.(nodes(copy),models,'tiles' in copy&&copy.storm===true,(text)=>log(text,undefined,'warning'));
     if (stand) {
       growing = document.createElement('div');
@@ -391,6 +410,7 @@ export async function viewport(
     }
     const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
+    models.setEvening(copy.evening === true);
     if ('tiles' in copy) {
       activeScene = sky();
       weatherTime = 0;
@@ -409,8 +429,14 @@ export async function viewport(
       const tiles = new Map(copy.tiles.map((t) => [tileKey(t.x, t.z), t]));
       walk = new WorldRuntime(copy, async (k) => tiles.get(k)!, {
         // Keep all physics nodes, but submit static trees once through the grove.
-        onMount: (t) => world.show(stand?{...t,nodes:t.nodes.filter(n=>!stand.ids.has(n.id))}:t),
-        onUnmount: (t) => world.hide(tileKey(t.x, t.z)),
+        onMount: (t) => {
+          world.show(stand ? { ...t, nodes: t.nodes.filter(n => !stand.ids.has(n.id)) } : t);
+          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks, !!copy.storm);
+        },
+        onUnmount: (t) => {
+          world.hide(tileKey(t.x, t.z));
+          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks, !!copy.storm);
+        },
         onError: (k, e) => log('Tile ' + k + ' · ' + String(e), undefined, 'error'),
       });
     } else {
@@ -420,6 +446,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       begin = { ...play.sim.player };
       activeScene = play.scene;
+      playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
       guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
       if(stand)for(const id of stand.ids){
@@ -428,8 +455,28 @@ export async function viewport(
       }
       if (runBehaviors)
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
-          (message, id, level) => log(message, id, level, 'behavior'));
+          (message, id, level) => log(message, id, level, 'behavior'),trip && {
+            ...trip,travel(change){
+              if(switching||!trip)return;
+              const stage=trip.next(change),before=behaviors;
+              switching=true;
+              // Release the current physics step before disposing its objects.
+              queueMicrotask(()=>{
+                if(!before||before!==behaviors)return;
+                stop(true);
+                canvas.dataset.logicStage=stage.name;
+                log('Entered '+stage.name);
+                void start(score,update,game,undefined,true,false,route,stage.layout)
+                  .catch(e=>log(String(e),undefined,'error'));
+              });
+            }
+          });
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
+    }
+    if (loadFire) {
+      fires = loadFire(activeScene, effects,
+        id => play?.object(id) ?? mounted?.instances.get(id) ?? worldView?.object(id),
+        text => log(text, undefined, 'warning'));
     }
     if (driver) {
       body = play?.object(driver.id) ?? mounted!.instances.get(driver.id)!;
@@ -492,7 +539,16 @@ export async function viewport(
     );
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
-  function stop() {
+  function stop(transition=false) {
+    switching=false;
+    if(!transition){
+      trip?.close();trip=undefined;
+      delete canvas.dataset.logicStage;
+    }
+    fires?.dispose();
+    fires = undefined;
+    delete canvas.dataset.campfires;
+    delete canvas.dataset.effects;
     trees?.dispose();
     trees=undefined;
     planting=false;
@@ -515,6 +571,7 @@ export async function viewport(
     walk?.dispose();
     playWeather?.dispose();
     playWeather = undefined;
+    playMarks.dispose();
     worldView?.dispose();
     if (activeScene !== scene) activeScene.clear();
     play = undefined;
@@ -575,9 +632,10 @@ export async function viewport(
     actors?.step(keys);
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
+  let fires: ReturnType<typeof import('../effects/fire').playEffects> | undefined;
   let windTime=0;
   function render(time: number) {
-    if(planting)return;
+    if(planting || (activeScene === scene && picturesPending()))return;
     const windDt=Math.max(0,Math.min(.06,(time-windTime)/1000));
     windTime=time;
     const resized = width !== canvas.clientWidth || height !== canvas.clientHeight;
@@ -667,14 +725,40 @@ export async function viewport(
     if (activeScene === scene) editWeather?.update(activeCamera, 0);
     else playWeather?.update(activeCamera, weatherTime);
     trees?.update(activeCamera,paused?0:windDt);
+    if (fires && !paused) {
+      const runtime = walk ?? play?.sim;
+      const player = drive?.state ?? actors?.body ?? runtime?.player ?? activeCamera.position;
+      const count = fires.update(renderer, activeCamera, windDt, player, drive ? undefined : runtime?.collision, runtime?.radius);
+      canvas.dataset.effects = canvas.dataset.campfires = String(count);
+    }
+    const count = activeScene === scene ? editMarks.visibleCount : playMarks.visibleCount;
+    if (count && canvas.dataset.decals !== String(count)) canvas.dataset.decals = String(count);
+    if (!count && canvas.dataset.decals) delete canvas.dataset.decals;
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
   return {
-    drawPatrol, endPatrol,
+    drawPatrol, endPatrol, invalidate,
     surface: {
+      renderer,
       canvas,
       camera,
+      // Snapshot the actual edit lighting, including evening and storm changes.
+      compareLight() {
+        const sky = scene.background, fog = scene.fog;
+        const lights = scene.children.filter((o): o is T.Light => o instanceof T.Light)
+          .map((l) => [l, l.intensity] as const);
+        return (mode: 'Scene' | 'Noon' | 'Night') => {
+          const reset = mode === 'Scene', dark = mode === 'Night';
+          scene.background = reset ? sky : new T.Color(dark ? '#121c34' : '#b4d5e7');
+          scene.fog = reset ? fog : null;
+          for (const [l, value] of lights) {
+            const sun = l instanceof T.DirectionalLight;
+            l.intensity = reset ? value : dark ? (sun ? 0.08 : 0.18) : (sun ? 2.4 : 1.65);
+          }
+          invalidate();
+        };
+      },
       items: () => view.surfaceItems().filter(({node}) => !(node as Item).visualOf),
       terrain: () => view.terrainMeshes(),
       show: highlight,
@@ -715,9 +799,12 @@ export async function viewport(
       void renderer.setAnimationLoop(null);
       listeners.abort();
       resize.disconnect();
+      pictureReady.removeEventListener('change', invalidate);
       controls.dispose();
       stop();
       clearPoses();
+      editMarks.dispose();
+      playMarks.dispose();
       view.dispose();
       endPatrol();
       route.geometry.dispose();

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { texture, uniform } from 'three/tsl';
 import { buildCloudSystem, VolumetricCloudsNode } from '../src/webgpu/sky/clouds';
+import { buildPost, setPostPrewarming } from '../src/webgpu/post/post';
 
 // Drive the real node's frame lifecycle. Capture the uniforms as the renderer sees them during the
 // resolve, before render() marks the next frame valid. GPU image checks run separately in Cloud Lab.
@@ -124,5 +125,54 @@ describe('VolumetricCloudsNode temporal resolve', () => {
     expect(v.frame()).toBe(false);
     expect(v.frame()).toBe(true);
     expect(v.node.historyRestarts).toBe(restarts + 1);
+  });
+
+  it('resets cloud temporal history after prewarm frames so record frames never poison live play', () => {
+    const scene = new THREE.Scene();
+    const clouds = buildCloudSystem(scene);
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 60000);
+    const size = new THREE.Vector2(960, 540);
+    let target: THREE.RenderTarget | null = null;
+    const renderer = {
+      toneMapping: 0, toneMappingExposure: 1, outputColorSpace: 'srgb', autoClear: true,
+      getDrawingBufferSize: (out: THREE.Vector2) => out.copy(size),
+      getRenderTarget: () => target, setRenderTarget: (next: THREE.RenderTarget | null) => { target = next; },
+      getOutputRenderTarget: () => null, setOutputRenderTarget: () => {},
+      getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+      getRenderObjectFunction: () => null, setRenderObjectFunction: () => {},
+      getPixelRatio: () => 1, setPixelRatio: () => {}, getMRT: () => null, setMRT: () => {},
+      getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor: () => {},
+      getClearDepth: () => 1, getClearStencil: () => 0,
+      getViewport: (out: THREE.Vector4) => out, setViewport: () => {},
+      getScissor: (out: THREE.Vector4) => out, setScissor: () => {},
+      getScissorTest: () => false, setScissorTest: () => {},
+      getSize: (out: THREE.Vector2) => out.copy(size), setSize: () => {},
+      clear: () => {}, render: () => {},
+      xr: { enabled: false, isPresenting: false }, shadowMap: { enabled: false },
+      backend: { isWebGPUBackend: true },
+    };
+    const world = { groundHeight: () => 0, waterLevel: () => -10 } as never;
+    const post = buildPost(world, renderer as never, scene, camera, { view: 'final', clouds: 'volumetric' } as never, [], null, clouds);
+    const cn = post.nodes.clouds as unknown as { uValid: { value: number }; frameIdx: number; render: (r: unknown) => void };
+    const origPipelineRender = post.pipeline.render;
+    post.pipeline.render = (() => {
+      // Simulate non-depthZero updateBefore path too (harmless if depthZero already called render()).
+      cn.render(renderer);
+    }) as typeof post.pipeline.render;
+    try {
+      setPostPrewarming(true);
+      post.render();
+      expect(cn.uValid.value).toBe(0);
+      expect(cn.frameIdx).toBe(0);
+      setPostPrewarming(false);
+      post.render();
+      expect(cn.uValid.value).toBe(1);
+      expect(cn.frameIdx).toBeGreaterThan(0);
+    } finally {
+      setPostPrewarming(false);
+      post.pipeline.render = origPipelineRender;
+      post.dispose();
+      clouds.dispose();
+    }
   });
 });

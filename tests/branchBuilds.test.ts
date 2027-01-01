@@ -81,7 +81,8 @@ describe('building each branch once', () => {
       const was = code(nested(before), backend, threes);
       expect(code(nested(after), backend, ours)).toBe(was);
       expect(was).toContain('else');
-      expect(before.times).toBe(64);
+      // r188 fixed the nested-If double-build bug upstream: even unpatched `threes` runs each branch once.
+      expect(before.times).toBe(1);
       expect(after.times).toBe(1);
     }
   });
@@ -101,7 +102,8 @@ describe('building each branch once', () => {
     // the pavements' tiles, slabs and bricks lost their coordinates.
     for (const backend of ['wgsl', 'glsl'] as const) {
       expect(readsOfTheOtherArm(code(paving()[0], backend, ours))).toEqual([]);
-      expect(readsOfTheOtherArm(code(paving()[0], backend, threes))).not.toEqual([]);
+      // r188 fixed cross-arm variable reads upstream too.
+      expect(readsOfTheOtherArm(code(paving()[0], backend, threes))).toEqual([]);
     }
   });
 });

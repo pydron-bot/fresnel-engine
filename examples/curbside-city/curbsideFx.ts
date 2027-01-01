@@ -22,11 +22,13 @@
 import * as THREE from 'three/webgpu';
 import { BlastPlume } from './blastPlume';
 import { CurbsideFlares, type CloudsLetThrough } from './lampFlares';
+import type { FireVolume, FireVolumeExplosionOptions, FireVolumeStats } from '../../src/experimental/fireVolume';
 import {
   EffectsSystem,
   FxKind,
   fxEmit,
   type FxEmit,
+  type FxLightSink,
   type QualityTier,
   type SfxFlipbookKind,
 } from '../../src/index';
@@ -109,10 +111,64 @@ export const MAX_CAR_FIRES = 12;
 
 const MAX_FIRE_RATE = 42;
 
+/** A blast further off than this is the sprites', and so is a car that burns: small as it is there, a volume shows nothing more. (m at 50 degrees; a fifth nearer through Curbside's 60.) */
+const VOLUME_BLAST_REACH = 60;
+const VOLUME_FIRE_REACH = 40;
+/** Seconds in which a burning car goes over from the sprites to the volume or back. */
+const VOLUME_SWAP = 0.8;
+/** Play without the governor holding anything back before fires are volumes again, s; doubled each time that was too soon. */
+const VOLUME_CALM = 20;
+const VOLUME_CALM_MOST = 320;
+
+/** The fire volume's share of the game's flash lights. */
+export interface FlashSink {
+  flash(x: number, y: number, z: number, color: number, power: number, reach: number, seconds: number, flicker: 'fire'): void;
+  addFrameLight(x: number, y: number, z: number, color: number, power: number, reach: number, flicker: 'fire'): void;
+}
+
+/**
+ * The volume burns once a drawn frame, but the flash lights are gathered and used up in every fixed step: its light is
+ * kept here and {@link step} hands it on, so that it neither goes missing nor counts twice at any frame rate.
+ */
+export class VolumeFireLight implements FxLightSink {
+  private x = 0;
+  private y = 0;
+  private z = 0;
+  private color = 0;
+  private power = 0;
+  private reach = 0;
+
+  constructor(private readonly flashes: FlashSink) {}
+
+  pulse(x: number, y: number, z: number, color: number, intensity: number, radius: number, seconds: number): void {
+    this.flashes.flash(x, y, z, color, intensity, radius, seconds, 'fire');
+  }
+
+  /** (Curbside has one volumetric fire; of more, the brightest.) */
+  frameLight(x: number, y: number, z: number, color: number, intensity: number, radius: number): void {
+    if (intensity <= this.power) return;
+    this.x = x; this.y = y; this.z = z;
+    this.color = color; this.power = intensity; this.reach = radius;
+  }
+
+  /** Before the volume's next frame. */
+  begin(): void {
+    this.power = 0;
+  }
+
+  /** In every fixed step, before the flash lights are updated. */
+  step(): void {
+    if (this.power > 0) this.flashes.addFrameLight(this.x, this.y, this.z, this.color, this.power, this.reach, 'fire');
+  }
+}
+
 interface CarFireRec {
   seen: boolean;
   flame: number;
   fire: number;
+  vol: number;
+  /** How much of the fire is the sprites' (0 to 1): the rest is the volume's. */
+  sprites: number;
   smokeAcc: number;
   emberAcc: number;
 }
@@ -121,6 +177,15 @@ interface PoolRec {
   seen: boolean;
   flame: number;
   fire: number;
+}
+
+interface BurstSmokeHandover {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  age: number;
+  acc: number;
 }
 
 /** Curbside's effects on the engine's `EffectsSystem` + SFX Lab flipbooks. */
@@ -132,10 +197,18 @@ export class CurbsideFx implements CurbsideFxSink {
   private readonly plume: BlastPlume;
   private readonly cars = new Map<object, CarFireRec>();
   private readonly pools = new Map<object, PoolRec>();
+  private readonly handovers: BurstSmokeHandover[] = [];
   private readonly e = fxEmit();
   private readonly col = new THREE.Color();
   /** The camera's position at the last frame (sizes the muzzle flash near the eye). */
   private readonly eye = new THREE.Vector3(0, 1e4, 0);
+  private volume: FireVolume | null = null;
+  private volumeLight: VolumeFireLight | null = null;
+  private disposed = false;
+  /** Fires and blasts are volumes now (else the sprites every other tier has): see {@link ease}. */
+  private volumeOn = true;
+  private calm = 0;
+  private calmWanted = VOLUME_CALM;
   private rng = 0x5eed1e;
 
   /** `clouds`: what 3D clouds let through of the sun's glare (`CurbsideSky3d.letThrough`). */
@@ -160,15 +233,96 @@ export class CurbsideFx implements CurbsideFxSink {
     return this.system.flipbooks!.loadAtlases(baseUrl, undefined, { ktx2 });
   }
 
+  /** Lazily load experimental volumetric fire on `ultra` WebGPU only (zero download on other tiers/backends). */
+  async loadFireVolume(renderer: THREE.WebGPURenderer, lights: VolumeFireLight | null, camera?: THREE.Camera): Promise<boolean> {
+    if (this.tier !== 'ultra' || this.volume || this.disposed) return !!this.volume;
+    const backend = renderer.backend as { isWebGPUBackend?: boolean } | undefined;
+    if (!backend?.isWebGPUBackend) return false;
+    try {
+      const mod = await import('../../src/experimental/fireVolume');
+      if (this.disposed) return false;
+      const vol = await mod.FireVolume.create({
+        renderer,
+        lateLayer: this.system,
+        // (No fallback: a car without the volume burns as on every other tier, `carFire`.)
+        lights,
+        voxelSize: 0.16,
+        brickSize: 8,
+        maxVoxels: 128_000,
+        reach: VOLUME_FIRE_REACH,
+        blastReach: VOLUME_BLAST_REACH,
+        maxVolumetricFires: 1,
+        raySteps: 28,
+        halfResolution: true,
+        timeMode: 'realtime',
+        maxSubsteps: 1,
+      });
+      if (!vol) return false;
+      // Another quality level or another town was picked while it loaded.
+      if (this.disposed) {
+        vol.dispose();
+        return false;
+      }
+      this.volume = vol;
+      this.volumeLight = lights;
+      if (camera) vol.ensurePrewarmBindings(camera);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Diagnostics for the volumetric fire solver (null when inactive or on non-ultra tiers). */
+  volumeStats(): FireVolumeStats | null {
+    return this.volume ? this.volume.stats() : null;
+  }
+
+  /**
+   * The way back when the card is too slow, once a frame of play: while the governor holds anything back (`strained`),
+   * new fires and blasts are the sprites every other tier has, and the burning volume dies down. Volumes come back after
+   * a calm time, and after a longer one each time that made the card too slow again.
+   */
+  ease(strained: boolean, dt: number): void {
+    if (!this.volume) return;
+    if (strained) {
+      if (this.volumeOn) {
+        this.volumeOn = false;
+        for (const rec of this.cars.values()) this.stopVolume(rec);
+      }
+      this.calm = 0;
+    } else if (!this.volumeOn && (this.calm += dt) >= this.calmWanted) {
+      this.volumeOn = true;
+      this.calmWanted = Math.min(VOLUME_CALM_MOST, this.calmWanted * 2);
+    }
+  }
+
+  /** Set off a blast as a volume. False where it can't be one (too far away, no voxels left): it is the sprites' then. */
+  private volumeBlast(x: number, y: number, z: number, o: FireVolumeExplosionOptions): boolean {
+    return !!this.volume && this.volumeOn && this.volume.trigger(x, y, z, o) >= 0;
+  }
+
   private flip(kind: SfxFlipbookKind, x: number, y: number, z: number, size: number, alpha = 1, rotation = 0, phase?: number): number {
     const play = CURBSIDE_FLIPBOOK_PLAY[kind];
     return this.system.flipbooks!.spawn(kind, x, y, z, { size, alpha, rotation, hdrBoost: CURBSIDE_FLIPBOOK_LOOK[kind], phase, ...play });
   }
 
   carExplosion(x: number, y: number, z: number, paintHex: number, chain: number): void {
-    const gain = this.plume.burst('car', x, y, z, 1, chain);
-    this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.col.setHex(paintHex);
+    const gain = this.plume.burst('car', x, y, z, 1, chain);
+    if (this.volumeBlast(x, y + 0.15, z, { scale: 1.0, radius: 1.65, outwardSpeed: 10.2, heat: 4.6, smoke: 0.95, fuel: 1.15, lightRadius: 24 })) {
+      // Job 103: keep crisp 0.4 s ignition flash/sparks/light, let volume rise out of it, then hand off to smoke sprites around +5..12 s.
+      this.system.flipbooks!.spawn('explosion', x, y + 0.25, z, {
+        size: 6.4, alpha: gain * 0.92, rotation: (this.rand() - 0.5) * 0.38,
+        hdrBoost: CURBSIDE_FLIPBOOK_LOOK.explosion, frameStart: 5, frameEnd: 43, fps: 95,
+      });
+      this.system.explosions.spawn(x, y, z, {
+        scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 0,
+        debris: { r: this.col.r * 0.35, g: this.col.g * 0.35, b: this.col.b * 0.35 },
+      });
+      this.handovers.push({ x, y, z, scale: 1.0, age: 0, acc: 0 });
+      return;
+    }
+    this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, {
       scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 12,
       debris: { r: this.col.r * 0.35, g: this.col.g * 0.35, b: this.col.b * 0.35 },
@@ -179,6 +333,15 @@ export class CurbsideFx implements CurbsideFxSink {
     const s = Math.max(0.4, radius / 9);
     const air = kind === 'heli';
     const gain = this.plume.burst(kind, x, y, z, s, 1);
+    if (this.volumeBlast(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s, radius: 1.5, outwardSpeed: 9.4 * Math.sqrt(s), heat: 4.4, smoke: 0.90, fuel: 1.1 })) {
+      this.system.flipbooks!.spawn('explosion', x, y + (air ? -2.25 : 0.15) * s, z, {
+        size: 6.1 * s, alpha: gain * 0.90, rotation: (this.rand() - 0.5) * 0.38,
+        hdrBoost: CURBSIDE_FLIPBOOK_LOOK.explosion, frameStart: 5, frameEnd: 43, fps: 95,
+      });
+      this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: 0 });
+      this.handovers.push({ x, y: air ? y - 1 : y, z, scale: s, age: 0, acc: 0 });
+      return;
+    }
     this.flip('explosion', x, y + (air ? -2.25 : 0.15) * s, z, 6.25 * s, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: kind === 'rocket' || air ? 6 : 4 });
   }
@@ -186,38 +349,62 @@ export class CurbsideFx implements CurbsideFxSink {
   carFire(key: object, x: number, y: number, z: number, r: FxCarRates, wreck: boolean, burning: boolean, dt: number): void {
     let rec = this.cars.get(key);
     if (!rec) {
-      rec = { seen: false, flame: -1, fire: -1, smokeAcc: 0, emberAcc: 0 };
+      rec = { seen: false, flame: -1, fire: -1, vol: -1, sprites: this.volume && this.volumeOn ? 0 : 1, smokeAcc: 0, emberAcc: 0 };
       this.cars.set(key, rec);
     }
     rec.seen = true;
     const fb = this.system.flipbooks!;
     const flames = r.fire / MAX_FIRE_RATE;
+    let usingVol = false;
     if (flames > 0.01) {
       const size = wreck ? 3.6 : 2.3;
       const fy = y + (wreck ? 0.35 : 0.55);
-      if (rec.flame < 0 || !fb.isPlaying(rec.flame)) {
-        if (this.carsBurning() < MAX_CAR_FIRES) rec.flame = this.flip('burning', x, fy, z, size, flames, 0, this.rand());
-      } else {
-        fb.move(rec.flame, x, fy, z);
-        fb.setAlpha(rec.flame, flames);
+      if (this.volume && this.volumeOn) {
+        // The engine bay, and once it has blown up the whole car.
+        const volSize = wreck ? 3.2 : 1.9;
+        if (rec.vol < 0) {
+          rec.vol = this.volume.start(x, y + 0.58, z, { size: volSize, intensity: flames, smoke: true });
+          // (Which fires are volumes is settled in the next frame: until then nothing is lit in its place.)
+          usingVol = rec.vol >= 0;
+        } else {
+          this.volume.move(rec.vol, x, y + 0.58, z);
+          this.volume.setSize(rec.vol, volSize);
+          this.volume.setIntensity(rec.vol, flames);
+          usingVol = this.volume.hasVolume(rec.vol);
+        }
       }
-      if (rec.fire < 0) rec.fire = this.system.fires.start(x, y + 0.6, z, { size: wreck ? 2.6 : 1.4, flames: false, smoke: false, intensity: flames });
+      // The one comes up while the other dies down.
+      rec.sprites = Math.max(0, Math.min(1, rec.sprites + (usingVol ? -dt : dt) / VOLUME_SWAP));
+      if (rec.sprites === 0) this.stopSprites(rec);
       else {
-        this.system.fires.move(rec.fire, x, y + 0.6, z);
-        this.system.fires.setIntensity(rec.fire, flames);
+        const left = flames * rec.sprites;
+        if (rec.flame < 0 || !fb.isPlaying(rec.flame)) {
+          if (this.carsBurning() < MAX_CAR_FIRES) rec.flame = this.flip('burning', x, fy, z, size, left, 0, this.rand());
+        } else {
+          fb.move(rec.flame, x, fy, z);
+          fb.setAlpha(rec.flame, left);
+        }
+        if (rec.fire < 0) rec.fire = this.system.fires.start(x, y + 0.6, z, { size: wreck ? 2.6 : 1.4, flames: false, smoke: false, intensity: left });
+        else {
+          this.system.fires.move(rec.fire, x, y + 0.6, z);
+          this.system.fires.setIntensity(rec.fire, left);
+        }
       }
     } else {
       this.stopFlames(rec);
     }
-    // The smoke at the original's rates (fxDriving: grey while damaged, black once burning or burnt).
+    // Keep sprite smoke ONLY when the volumetric solver doesn't own this car (no sprite cloud masking the volume).
     const density = this.system.settings.density;
-    rec.smokeAcc += dt * r.smoke * 0.55 * density;
-    const dark = burning || wreck;
-    while (rec.smokeAcc >= 1) {
-      rec.smokeAcc -= 1;
-      const sy = y + (wreck ? 1.4 : burning ? 2.2 : 1.2);
-      this.system.smoke.puff(x + (this.rand() - 0.5) * 0.5, sy, z + (this.rand() - 0.5) * 0.5,
-        (0.9 + r.smokeSize * 2.2), dark ? 0.9 : 0.42, dark ? 4.2 : 2.6, dark ? 1.6 : 1.1);
+    const puffs = flames > 0.01 ? rec.sprites : 1;
+    if (puffs > 0) {
+      rec.smokeAcc += dt * r.smoke * 0.55 * density * puffs;
+      const dark = burning || wreck;
+      while (rec.smokeAcc >= 1) {
+        rec.smokeAcc -= 1;
+        const sy = y + (wreck ? 1.4 : burning ? 2.2 : 1.2);
+        this.system.smoke.puff(x + (this.rand() - 0.5) * 0.5, sy, z + (this.rand() - 0.5) * 0.5,
+          (0.9 + r.smokeSize * 2.2), dark ? 0.9 : 0.42, dark ? 4.2 : 2.6, dark ? 1.6 : 1.1);
+      }
     }
     rec.emberAcc += dt * r.embers * density;
     while (rec.emberAcc >= 1) {
@@ -333,6 +520,34 @@ export class CurbsideFx implements CurbsideFxSink {
     this.system.setLighting(sunDir, sunColor, skyColor, night);
     this.system.setWind(windX, windZ);
     this.system.setRain(rain);
+    if (this.volume) {
+      this.volumeLight?.begin();
+      this.volume.setLighting(sunDir, sunColor, skyColor, night);
+      this.volume.setWind(windX, windZ);
+      this.volume.setRain(rain);
+      this.volume.setFog(skyColor, 0.002 + rain * 0.008, 12);
+      // Seamless handover from dissipating volumetric blast plume to lingering wind-drifted smoke sprites (+4.4..12 s).
+      const density = this.system.settings.density;
+      for (let i = this.handovers.length - 1; i >= 0; i--) {
+        const b = this.handovers[i];
+        b.age += dt;
+        if (b.age >= 4.4 && b.age <= 12.0) {
+          const fade = Math.min(1, (b.age - 4.4) / 1.4) * Math.max(0, 1 - (b.age - 9.0) / 3.0);
+          const rate = (2.8 * fade + 1.2) * density;
+          b.acc += dt * rate;
+          while (b.acc >= 1) {
+            b.acc -= 1;
+            const driftT = Math.min(6.0, b.age * 0.72);
+            const sx = b.x + windX * driftT * 0.75 + (this.rand() - 0.5) * 2.2 * b.scale;
+            const sz = b.z + windZ * driftT * 0.75 + (this.rand() - 0.5) * 2.2 * b.scale;
+            const sy = b.y + (3.2 + Math.min(4.8, b.age * 0.45)) * b.scale;
+            this.system.smoke.puff(sx, sy, sz, (3.0 + b.age * 0.32) * b.scale, 0.78, 5.2, 1.35);
+          }
+        }
+        if (b.age > 12.0) this.handovers.splice(i, 1);
+      }
+    }
+    // (The volume is in the layer, and burns on with it.)
     this.system.update(dt, camera);
   }
 
@@ -341,19 +556,35 @@ export class CurbsideFx implements CurbsideFxSink {
     this.plume.clear();
     this.cars.clear();
     this.pools.clear();
+    this.handovers.length = 0;
+    this.volumeLight?.begin();
   }
 
   dispose(): void {
-    this.system.dispose();
+    this.disposed = true;
+    // (A material compiled for the lens outlives the town, and would keep all of it through this.)
+    this.flares.land = null;
+    this.system.dispose(); // (The volume in it too.)
+    this.volume = this.volumeLight = null;
   }
 
   private carsBurning(): number {
     let n = 0;
-    for (const rec of this.cars.values()) if (rec.flame >= 0) n++;
+    for (const rec of this.cars.values()) if (rec.flame >= 0 || (rec.vol >= 0 && this.volume?.hasVolume(rec.vol))) n++;
     return n;
   }
 
   private stopFlames(rec: CarFireRec): void {
+    this.stopSprites(rec);
+    this.stopVolume(rec);
+  }
+
+  private stopVolume(rec: CarFireRec): void {
+    if (rec.vol >= 0) this.volume?.stop(rec.vol);
+    rec.vol = -1;
+  }
+
+  private stopSprites(rec: CarFireRec): void {
     if (rec.flame >= 0) this.system.flipbooks!.stop(rec.flame);
     if (rec.fire >= 0) this.system.fires.stop(rec.fire);
     rec.flame = rec.fire = -1;

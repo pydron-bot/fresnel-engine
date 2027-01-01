@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: from the street to space (`fresnel-engine/experimental`). One planet, one camera, no cut: from a beach up
  * through the clouds until the whole ball hangs in the dark, and down again anywhere.
@@ -12,7 +13,7 @@ import { createLab } from '../shell';
 import { PLACES, type Stop } from './places';
 import { makeControls } from './controls';
 
-const load = startLoading('planet', [STAGE.renderer, STAGE.scene, STAGE.shaders]), query = new URLSearchParams(location.search);
+const load = startLoading('planet', [STAGE.renderer, STAGE.scene, STAGE.shaders], { recovers: true }), query = new URLSearchParams(location.search);
 await load.step('renderer');
 const tier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low';
 async function rendererFor(): Promise<{ renderer: THREE.WebGPURenderer; name: string; webgpu: boolean }> {
@@ -285,7 +286,7 @@ function look(dt: number): void {
   frameOf.ground = journey.ground;
   frameOf.dt = dt;
 }
-let last = performance.now(), fps = 60, told = 0;
+let last = measuring ? 0 : performance.now(), fps = 60, told = 0;
 function loop(now: number): void {
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
@@ -326,7 +327,8 @@ const recovery = restoreView('planet', document.body, async (old) => {
   return renderer;
 });
 recovery.watch(renderer);
-await renderer.setAnimationLoop(loop);
+if (measuring) meter({ renderer })!(loop);
+else await renderer.setAnimationLoop(loop);
 await load.done();
 waited = 0;
 

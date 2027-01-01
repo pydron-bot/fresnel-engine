@@ -9,7 +9,7 @@ import type { CurbsidePlace } from './types';
 /** Hot paint and deep shade by day; at night the neon's own colours, not the street lamps'. */
 export const PALMERA_GRADE: Readonly<AgxGradeTuning> = {
   ...CURBSIDE_GRADE_TUNING,
-  contrast: 1.14, saturation: 1.17, darkSaturation: 1.3, pinkMids: 0.1, violetShadows: 0.9, roseHighlights: 0.35,
+  contrast: CURBSIDE_GRADE_TUNING.contrast + 0.01, saturation: 1.17, darkSaturation: 1.3, pinkMids: 0.1, violetShadows: 0.9, roseHighlights: 0.35,
 };
 /** A white sun at noon, a violet hour with a coral edge, and nights lit from the street up. */
 export const PALMERA_SKY_KEYS: readonly SkyKey[] = CURBSIDE_SKY_KEYS.map((k) => {

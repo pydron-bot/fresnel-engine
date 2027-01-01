@@ -120,11 +120,206 @@ export interface AtmosphereSystem {
   dispose(): void;
 }
 
-export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): AtmosphereSystem {
+/** A sky to work out beside the game. `transMie`: the haze its table of the air was made for (kept through small changes of `mieScale`). */
+interface SkyJob { space: RayleighSpace; mieScale: number; transMie: number; sunX: number; sunY: number; sunZ: number }
+interface SkyMade { out: Uint16Array; hr: number; hg: number; hb: number; zr: number; zg: number; zb: number }
+
+/**
+ * One worker for every sky of the page. It must not know the skies: a running worker and all that its `onmessage`
+ * reaches are never collected, and a sky reaches its whole scene, so a world left without `dispose()` would stay in
+ * memory for good. A sky is held by its unanswered job alone.
+ */
+let skyWorker: Worker | null | undefined;
+let skyJobId = 0;
+const skyJobs = new Map<number, (made: SkyMade | null) => void>();
+
+/** Hands the job to the worker; false where there is none. `done` gets null if the worker failed. */
+function askSkyWorker(job: SkyJob, done: (made: SkyMade | null) => void): boolean {
+  const w = getSkyWorker();
+  if (!w) return false;
+  const id = ++skyJobId;
+  skyJobs.set(id, done);
+  w.postMessage({ id, ...job });
+  return true;
+}
+
+function getSkyWorker(): Worker | null {
+  if (skyWorker !== undefined) return skyWorker;
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return (skyWorker = null);
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([skyWorkerSource()], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = (e: MessageEvent<SkyMade & { id: number }>) => {
+      const done = skyJobs.get(e.data.id);
+      skyJobs.delete(e.data.id);
+      done?.(e.data);
+    };
+    w.onerror = () => {
+      w.terminate();
+      skyWorker = null;
+      const left = [...skyJobs.values()];
+      skyJobs.clear();
+      for (const done of left) done(null);
+    };
+    return (skyWorker = w);
+  } catch {
+    return (skyWorker = null);
+  }
+}
+
+const skyWorkerSource = (): string => `
+const R_PLANET = ${R_PLANET};
+const R_ATMO = ${R_ATMO};
+const H_RAYLEIGH = ${H_RAYLEIGH};
+const H_MIE = ${H_MIE};
+const TRANS_W = ${TRANS_W};
+const TRANS_H = ${TRANS_H};
+const SKY_W = ${SKY_W};
+const SKY_H = ${SKY_H};
+const BETA_R_REC709 = ${JSON.stringify(BETA_R_REC709)};
+const BETA_R_LMS = ${JSON.stringify(BETA_R_LMS)};
+const BETA_OZONE = ${JSON.stringify(BETA_OZONE)};
+const f32 = new Float32Array(1);
+const u32 = new Uint32Array(f32.buffer);
+function toHalf(val) {
+  if (val <= 0) return 0;
+  f32[0] = val > 65504 ? 65504 : val;
+  const x = u32[0];
+  const sign = (x >> 16) & 0x8000;
+  let exp = ((x >> 23) & 0xff) - 127 + 15;
+  let mant = x & 0x7fffff;
+  if (exp <= 0) {
+    if (exp < -10) return sign;
+    mant = (mant | 0x800000) >> (1 - exp);
+    return sign | ((mant + 0x1000) >> 13);
+  }
+  if (exp >= 31) return sign | 0x7bff;
+  return sign | ((exp << 10) + ((mant + 0x1000) >> 13));
+}
+function raySphere(r, mu, radius) {
+  const disc = r * r * (mu * mu - 1) + radius * radius;
+  return disc <= 0 ? 0 : Math.max(0, -r * mu + Math.sqrt(disc));
+}
+function ozone(hKm) { return Math.max(0, 1 - Math.abs(hKm - 25) / 15); }
+const transBuf = new Float32Array(TRANS_W * TRANS_H * 3);
+let madeOf = '';
+const air = new Float64Array(16 * 13);
+const tSun = [1, 1, 1];
+function sampleTrans(altKm, mu) {
+  const u = Math.max(0, Math.min(1, (mu + 0.25) / 1.25)) * (TRANS_W - 1);
+  const v = Math.max(0, Math.min(1, altKm / (R_ATMO - R_PLANET))) * (TRANS_H - 1);
+  const x0 = Math.min(TRANS_W - 2, Math.floor(u)), fx = u - x0;
+  const y0 = Math.min(TRANS_H - 2, Math.floor(v)), fy = v - y0;
+  const i00 = (y0 * TRANS_W + x0) * 3, i10 = i00 + 3, i01 = i00 + TRANS_W * 3, i11 = i01 + 3;
+  for (let c = 0; c < 3; c++) {
+    tSun[c] = (transBuf[i00 + c] * (1 - fx) + transBuf[i10 + c] * fx) * (1 - fy) + (transBuf[i01 + c] * (1 - fx) + transBuf[i11 + c] * fx) * fy;
+  }
+}
+function bakeTrans(space, mieScale) {
+  const betaR = space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
+  const betaM = 0.0044 * mieScale;
+  const steps = 20;
+  for (let j = 0; j < TRANS_H; j++) {
+    const r = R_PLANET + (j / (TRANS_H - 1)) * (R_ATMO - R_PLANET);
+    for (let i = 0; i < TRANS_W; i++) {
+      const mu = -0.25 + (i / (TRANS_W - 1)) * 1.25;
+      const ds = raySphere(r, mu, R_ATMO) / steps;
+      let odR = 0, odM = 0, odO = 0;
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.5) * ds;
+        const alt = Math.max(0, Math.sqrt(r * r + t * t + 2 * r * t * mu) - R_PLANET);
+        odR += Math.exp(-alt / H_RAYLEIGH) * ds;
+        odM += Math.exp(-alt / H_MIE) * ds;
+        odO += ozone(alt) * ds;
+      }
+      const idx = (j * TRANS_W + i) * 3;
+      transBuf[idx] = Math.exp(-(betaR[0] * odR + betaM * 1.11 * odM + BETA_OZONE[0] * odO));
+      transBuf[idx + 1] = Math.exp(-(betaR[1] * odR + betaM * 1.11 * odM + BETA_OZONE[1] * odO));
+      transBuf[idx + 2] = Math.exp(-(betaR[2] * odR + betaM * 1.11 * odM + BETA_OZONE[2] * odO));
+    }
+  }
+}
+self.onmessage = function (e) {
+  const m = e.data;
+  const air0 = m.space + ' ' + m.transMie;
+  if (air0 !== madeOf) { madeOf = air0; bakeTrans(m.space, m.transMie); }
+  const betaR = m.space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
+  const betaMs = 0.003996 * m.mieScale, betaMe = 0.004440 * m.mieScale;
+  const sunAz = Math.atan2(m.sunZ, m.sunX), sunEl = m.sunY;
+  const sunHoriz = Math.sqrt(Math.max(0, 1 - sunEl * sunEl));
+  const camR = R_PLANET + 0.25, steps = 16, g = 0.78, g2 = g * g, sunPower = 18;
+  const cosAz = Math.cos(sunAz), sinAz = Math.sin(sunAz);
+  const msFactor = 0.24 * (0.25 + 0.75 * Math.max(0, sunEl + 0.15));
+  const tw = Math.max(0, Math.min(1, (0.1 - sunEl) / 0.2));
+  const out = new Uint16Array(SKY_W * SKY_H * 4);
+  const hRow = Math.floor(SKY_H * 0.56) * SKY_W, zRow = (SKY_H - 2) * SKY_W;
+  let hr = 0, hg = 0, hb = 0, zr = 0, zg = 0, zb = 0;
+  for (let j = 0; j < SKY_H; j++) {
+    const v = (j + 0.5) / SKY_H;
+    const l = v < 0.5 ? -Math.pow(1 - 2 * v, 2) : Math.pow(2 * v - 1, 2);
+    const elev = l * (Math.PI * 0.5), cosEl = Math.cos(elev), sinEl = Math.sin(elev);
+    const ds = Math.min(raySphere(camR, sinEl, R_ATMO), sinEl < -0.02 ? 26 : 1200) / steps;
+    for (let s = 0; s < steps; s++) {
+      const t = (s + 0.35) * ds;
+      const rk = Math.sqrt(camR * camR + t * t + 2 * camR * t * sinEl);
+      const alt = Math.max(0, rk - R_PLANET);
+      const dR = Math.exp(-alt / H_RAYLEIGH), dM = Math.exp(-alt / H_MIE), dO = ozone(alt);
+      const o = s * 13;
+      air[o] = t; air[o + 1] = rk; air[o + 2] = alt; air[o + 3] = betaMs * dM;
+      for (let c = 0; c < 3; c++) {
+        const sig = betaR[c] * dR, ext = sig + betaMe * dM + BETA_OZONE[c] * dO;
+        air[o + 4 + c] = sig; air[o + 7 + c] = Math.max(ext, 1e-6); air[o + 10 + c] = Math.exp(-ext * ds);
+      }
+    }
+    for (let i = 0; i < SKY_W; i++) {
+      const az = ((i + 0.5) / SKY_W) * Math.PI * 2 - Math.PI;
+      const dx = Math.cos(az) * cosEl, dy = sinEl, dz = Math.sin(az) * cosEl;
+      const cosTheta = dx * cosAz * sunHoriz + dy * sunEl + dz * sinAz * sunHoriz;
+      const phaseR = (3 / (16 * Math.PI)) * (1 + cosTheta * cosTheta);
+      const phaseM = (1 / (4 * Math.PI)) * ((1 - g2) / Math.pow(Math.max(0.02, 1 + g2 - 2 * g * cosTheta), 1.5));
+      let lumR = 0, lumG = 0, lumB = 0, trR = 1, trG = 1, trB = 1;
+      for (let o = 0; o < steps * 13; o += 13) {
+        const t = air[o], rk = air[o + 1], alt = air[o + 2], sigMs = air[o + 3];
+        const muS = ((t * dx) * cosAz * sunHoriz + (camR + t * dy) * sunEl + (t * dz) * sinAz * sunHoriz) / rk;
+        const earthShadow = muS > -0.14 ? Math.max(0, Math.min(1, (muS + 0.14) / 0.16)) : 0;
+        sampleTrans(alt, muS);
+        const msW0 = (0.35 + 0.65 * tSun[0]) * (1 - tw) + tSun[0] * (0.2 + 0.8 * earthShadow) * tw;
+        const msW1 = (0.35 + 0.65 * tSun[1]) * (1 - tw) + tSun[1] * (0.2 + 0.8 * earthShadow) * tw;
+        const msW2 = (0.35 + 0.65 * tSun[2]) * (1 - tw) + tSun[2] * (0.2 + 0.8 * earthShadow) * tw;
+        const s0 = (air[o + 4] * phaseR + sigMs * phaseM) * tSun[0] * earthShadow + (air[o + 4] + sigMs) * msFactor * msW0;
+        const s1 = (air[o + 5] * phaseR + sigMs * phaseM) * tSun[1] * earthShadow + (air[o + 5] + sigMs) * msFactor * msW1;
+        const s2 = (air[o + 6] * phaseR + sigMs * phaseM) * tSun[2] * earthShadow + (air[o + 6] + sigMs) * msFactor * msW2;
+        const st0 = air[o + 10], st1 = air[o + 11], st2 = air[o + 12];
+        lumR += trR * (s0 - s0 * st0) / air[o + 7];
+        lumG += trG * (s1 - s1 * st1) / air[o + 8];
+        lumB += trB * (s2 - s2 * st2) / air[o + 9];
+        trR *= st0; trG *= st1; trB *= st2;
+      }
+      const nightBase = Math.max(0, Math.min(1, (-sunEl - 0.04) / 0.18));
+      const rOut = Math.min(60, Math.max(0, lumR * sunPower + nightBase * (0.008 + 0.012 * Math.max(0, 1 - Math.abs(sinEl)))));
+      const gOut = Math.min(60, Math.max(0, lumG * sunPower + nightBase * (0.014 + 0.018 * Math.max(0, 1 - Math.abs(sinEl)))));
+      const bOut = Math.min(60, Math.max(0, lumB * sunPower + nightBase * (0.032 + 0.036 * Math.max(0, 1 - Math.abs(sinEl)))));
+      const o = (j * SKY_W + i) * 4;
+      out[o] = toHalf(rOut); out[o + 1] = toHalf(gOut); out[o + 2] = toHalf(bOut); out[o + 3] = 0x3c00;
+      if ((i & 7) === 0) {
+        if (j * SKY_W === hRow) { hr += rOut; hg += gOut; hb += bOut; }
+        if (j * SKY_W === zRow) { zr += rOut; zg += gOut; zb += bOut; }
+      }
+    }
+  }
+  const nS = SKY_W / 8;
+  self.postMessage({ id: m.id, out, hr: hr / nS, hg: hg / nS, hb: hb / nS, zr: zr / nS, zg: zg / nS, zb: zb / nS }, [out.buffer]);
+};`;
+
+export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number, opts?: { skyExtras?: boolean }): AtmosphereSystem {
   // ---- CPU-baked Transmittance LUT (Float32 working buffer for instant Sky-View lookups, ~1 ms on change)
   const transBuf = new Float32Array(TRANS_W * TRANS_H * 3);
   const skyData = new Uint16Array(SKY_W * SKY_H * 4);
   const skyViewTex = new THREE.DataTexture(skyData, SKY_W, SKY_H, THREE.RGBAFormat, THREE.HalfFloatType);
+  skyViewTex.userData.keepCpuData = true;
   skyViewTex.wrapS = THREE.RepeatWrapping;
   skyViewTex.wrapT = THREE.ClampToEdgeWrapping;
   skyViewTex.minFilter = skyViewTex.magFilter = THREE.LinearFilter;
@@ -135,6 +330,32 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   let lastMieScale = -1;
   let lastSunY = -99;
   let lastSunAz = -99;
+  let disposed = false;
+  let inFlight = false;
+  let pendingJob: SkyJob | null = null;
+  /** The haze the table of the air in use is for, and what this sky's own {@link transBuf} was made of. */
+  let transMie = 1;
+  let transMadeOf = '';
+
+  function askForSky(job: SkyJob): boolean {
+    return (inFlight = askSkyWorker(job, (made) => {
+      inFlight = false;
+      if (disposed) return;
+      if (!made) {
+        // The worker failed: worked out here in the next update.
+        pendingJob = null;
+        lastSunY = -99;
+        return;
+      }
+      skyData.set(made.out);
+      horizonColor.setRGB(made.hr, made.hg, made.hb);
+      zenithColor.setRGB(made.zr, made.zg, made.zb);
+      skyViewTex.needsUpdate = true;
+      const next = pendingJob;
+      pendingJob = null;
+      if (next) askForSky(next);
+    }));
+  }
 
   const hazeOf = (rain: number, snow: number, aerosol = 1): number => (1.0 + rain * 1.45 + snow * 0.85) * Math.max(0.2, aerosol);
 
@@ -143,6 +364,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
     const betaR = space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
     const betaM = 0.0044 * mieScale;
     const steps = 20;
+    transMadeOf = to === TRANS_H ? `${space} ${mieScale}` : '';
     for (let j = from; j < to; j++) {
       const h = (j / (TRANS_H - 1)) * (R_ATMO - R_PLANET);
       const r = R_PLANET + h;
@@ -324,7 +546,8 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   const uRainbow = uniform(0.0);
 
   const nightSky = buildNightSky(skyViewTex, noDepthLayer);
-  scene.add(nightSky.stars, nightSky.planets, nightSky.comets, nightSky.meteors);
+  scene.add(nightSky.stars, nightSky.planets);
+  if (opts?.skyExtras !== false) scene.add(nightSky.comets, nightSky.meteors);
   const fallbackMoon = new THREE.Vector3();
   const fallbackCelestial: number[] = new Array(9);
   const fallbackNight: NightSkyUpdate = {
@@ -460,19 +683,25 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
       uSnow.value = weather.snow;
       uRainbow.value = weather.rainbow * (1 - night) * (1 - opts.underwater);
 
-      // ---- E1: Re-bake Hillaire Transmittance & Sky-View LUTs only when parameters move
+      // ---- E1: Re-bake Hillaire Transmittance & Sky-View LUTs only when parameters move.
+      // First bake runs synchronously so frame 0 is never blank; subsequent updates run in a Worker.
       const mieScale = hazeOf(weather.rain, weather.snow, opts.aerosol);
+      const isInitial = lastSpace === '';
       const needTrans = rayleighSpace !== lastSpace || Math.abs(mieScale - lastMieScale) > 0.08;
-      if (needTrans) {
+      const sunAz = Math.atan2(sunDir.z, sunDir.x);
+      const needSky = needTrans || Math.abs(sunDir.y - lastSunY) > 0.004 || Math.abs(sunAz - lastSunAz) > 0.015;
+      if (needSky) {
         lastSpace = rayleighSpace;
         lastMieScale = mieScale;
-        bakeTransmittance(rayleighSpace, mieScale);
-      }
-      const sunAz = Math.atan2(sunDir.z, sunDir.x);
-      if (needTrans || Math.abs(sunDir.y - lastSunY) > 0.004 || Math.abs(sunAz - lastSunAz) > 0.015) {
         lastSunY = sunDir.y;
         lastSunAz = sunAz;
-        bakeSkyView(sunDir, rayleighSpace, mieScale);
+        if (needTrans) transMie = mieScale;
+        const job: SkyJob = { space: rayleighSpace, mieScale, transMie, sunX: sunDir.x, sunY: sunDir.y, sunZ: sunDir.z };
+        if (inFlight) pendingJob = job;
+        else if (isInitial || !askForSky(job)) {
+          if (transMadeOf !== `${rayleighSpace} ${transMie}`) bakeTransmittance(rayleighSpace, transMie);
+          bakeSkyView(sunDir, rayleighSpace, mieScale);
+        }
       }
 
       skyMesh.visible = mode === 'physical (Hillaire)';
@@ -524,11 +753,13 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
         yield 'the sky: its colours';
       }
       lastSpace = rayleighSpace;
-      lastMieScale = haze;
+      lastMieScale = transMie = haze;
       lastSunY = sun.y;
       lastSunAz = Math.atan2(sun.z, sun.x);
     },
     dispose() {
+      disposed = true;
+      pendingJob = null;
       skyGeo.dispose();
       skyMat.dispose();
       nightSky.stars.removeFromParent();

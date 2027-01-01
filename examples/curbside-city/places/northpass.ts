@@ -8,7 +8,7 @@ import type { CurbsidePlace } from './types';
 /** Clear mountain air: a mile of it, blue in the shade and amber where the sun gets in. */
 export const NORTHPASS_GRADE: Readonly<AgxGradeTuning> = {
   ...CURBSIDE_GRADE_TUNING,
-  contrast: 1.12, saturation: 1.12, darkSaturation: 1.1, pinkMids: 0.08, violetShadows: 0.55, roseHighlights: 0.3,
+  contrast: CURBSIDE_GRADE_TUNING.contrast - 0.01, saturation: 1.12, darkSaturation: 1.1, pinkMids: 0.08, violetShadows: 0.55, roseHighlights: 0.3,
 };
 export const NORTHPASS_SKY_KEYS: readonly SkyKey[] = CURBSIDE_SKY_KEYS.map((k) => {
   // Fog in the shared keys ends at 340 m, a city's view. Here the far wall of the valley is a mile off.

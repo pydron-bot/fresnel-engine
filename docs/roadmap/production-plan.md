@@ -180,7 +180,7 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), [vehicles made from rules](#vehicles-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
 | Characters | [Livelier people](#livelier-people): skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
 | Soft things | [Flags, awnings, ropes and tarps](#soft-things) that hang, swing and tear loose. |
-| Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
+| Effects and cameras | [Effects and their designer](#an-effects-system-and-its-designer), cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
 
 ### 3D sound
@@ -310,6 +310,68 @@ It grows out of the night drive, which needs at least 15 vehicles from motorcycl
 7. **Studio.** Handles on the vehicle itself, locks, dice, undo in one step, by mouse and by touch, wear and dirt, and a test drive from the designer. Every design is ours: no real makes, badges or copies of one model.
 
 **Done when** 12 vehicles of at least six kinds are made in Studio in ten minutes, each drives in a Curbside town, and a street of 20 different ones stays within 165 draws and 310,000 triangles on the phone tier with nothing compiled in play. First comes one sedan, seen beside the night drive's own. If it looks worse, stop and write down why.
+
+### Rooms made from rules
+
+Chosen by the owner on December 28, 2026, as the first of three: rooms, towns, animals. Buildings from rules are shells, with drawn rooms behind their windows. Here the door opens.
+
+1. **The floor plan.** Same way as the shell: numbers and a seed in, plain arrays out, no scene. The rules know the footprint, the floors, where the windows, doors and stairs are, and divide each floor: entrance, hallway, stairs, then rooms by use, each with a door to the hallway, outside rooms at the windows. No room without a way in, no wall across a window. The same seed gives the same plan everywhere.
+2. **What it is for.** A diner has a counter, booths, a kitchen and restrooms; a motel room a bed, a bath and a television; a walk-up flats of one to three rooms; a shop shelves, a till and a storeroom; a house a kitchen, living room, bedrooms and a bath. Wealth, wear, year and how tidy it is are settings.
+3. **Furniture from rules.** A shared set of things (below), placed by what they need: a bed's head to a wall, chairs at a table, a sink where the pipes go up, a clear way of 0.8 m from the door to everything. Lamps are real lights where the tier allows.
+4. **No seam.** The room behind the glass from the street and the one you walk into are the same room: same plan, same colors, same lamp on. The real one is built when somebody comes near the door and goes again behind them; on a phone one building at a time.
+5. **Ready to use.** Collision, places to sit, sleep and hide, doors that open, a map for people who walk in it, rooms and openings for sound and baked light, and what holds what for collapses.
+6. **Studio.** Drag a wall, swap a room's use, roll the dice for one room or the whole floor, lock what you like, walk in.
+
+**The things in them.** About 60 to begin with, by rule and not one model each: tables, chairs, booths, beds, shelves, cupboards, counters, sinks, stoves, refrigerators, baths, lamps, televisions, curtains, rugs, pictures, plants, boxes, goods, bottles, plates, books, signs. Width, height, style, material from the shelf, wear and a seed. Each with collision, weight, what it is made of (for its sound), and three distances; the many small ones share draws. No real brands.
+
+**Budget as a start:** a furnished flat within 45 draws and 60,000 triangles on the phone tier, nothing compiled when a door opens, no frame over 25 ms while a room is made.
+
+**Done when** somebody walks from a street into a diner, a motel room, a flat on the third floor and a shop without a wait or a jump, 200 seeds of each have every room reachable, and the owner can't tell the rooms were not placed by hand. First step: the diner and one motel room, seen in pictures.
+
+### Whole towns made from rules
+
+Chosen by the owner on December 28, 2026, the second of three. It joins what is there: roads and crossings, buildings, trees, vehicles, people, and Curbside's town maker.
+
+1. **From the land.** Given a piece of ground with its hills, water and the highway that passes, plus size, year, wealth and climate, it lays the main road, then side streets that follow the land, then blocks and lots. Streets keep to a slope a car can climb, cross water at a bridge, and all connect.
+2. **Parts of town.** A main street with shops that touch, homes around it, a school, a church, a park, a gas station at the way in, industry down by the tracks or the water, farms at the edge. Each lot gets a building that fits it, facing its street, with its drive, fence and yard.
+3. **Life.** Crossings with the right signs and signals, parked cars, lamps, places for people to be by the hour, street names and shop names, all made up.
+4. **Yours afterwards.** The result is an ordinary Studio town: every road, lot and house can be moved, swapped or locked, and the dice change the rest. It saves as the file Curbside's town maker already plays.
+5. **As big as the drive needs.** Built tile by tile from the seed, so that a town of the night drive appears down the road without a load.
+
+**Done when** ten seeds each of a village, a small town and a city district are ones the owner would drive through, every address can be reached by car, a town of 200 buildings is laid out in under 5 s on a phone, and it stays within Curbside's budget there. First step: one small town at an exit of the night drive, streets and lots seen from above, before any building stands.
+
+### Animals made from rules
+
+Chosen by the owner on December 28, 2026, the third of three. One system for a dog, a deer, a horse, a cat, a cow, a crow, and animals nobody has seen.
+
+1. **The body.** Numbers and a seed: size, length and thickness of trunk, neck, legs, tail and head, how the feet stand (paw, hoof, claw), ears, horns, build, age. Out come one closed skin, its bones, weights, collision and mass. Two legs, four, six; wings later.
+2. **How it walks follows from the body.** Steps are placed on the real ground, not played back: walk, trot, gallop chosen by speed and leg length as real animals do (the ratio of speed to leg length, after Alexander), the back bends, the head stays steady. Turning, stopping, sitting, lying down, eating, looking.
+3. **The coat.** Colors, patches, stripes and spots by rule, short hair as a texture, [the engine's fur](../../examples/features/fur/) close by; feathers as cards.
+4. **A mind of small needs.** Hungry, tired, curious, afraid: graze, follow, flee, rest; herds from the flocks we have; dogs come when called. A deer at the edge of the headlights stops, looks, and runs.
+5. **Light by design.** 40 animals in view on a phone within 20 draws and 60,000 triangles, 0.5 ms for their steps.
+
+No animal is hurt for show: a car that comes too near makes them leap away.
+
+**Done when** dog, deer, horse and cow each walk, trot and run over uneven ground with no foot sliding more than 2 cm, a slider turns one into the other and it still walks, and the owner recognizes each by its shadow alone. First step: a deer and a dog, side views and steps, before any coat.
+
+### An effects system and its designer
+
+Chosen by the owner on December 28, 2026. Today there are `ParticleSystem` (soft puffs and glows, hundreds, on the processor) and `EffectsSystem` (fire, smoke and explosions, fixed recipes). What is missing is the general one: any look, any motion, large numbers, and a place to make them.
+
+1. **An effect is data.** One file: emitters, each with how many, where from (point, line, disc, sphere, box, the surface of a mesh, a path), how long, and a stack of behaviors. Same file in a game, in Studio and on the command line. The same seed gives the same start.
+2. **The look.** Built-in shapes, your own picture, a flipbook with blending between its pictures, a small mesh, a ribbon behind each one. Facing the camera, the way it flies, or lying flat. Lit by sun, sky and nearby lamps, or glowing. Soft where it meets a wall, with refraction on strong machines.
+3. **Curves over a life**, for size, color, opacity, speed, spin and light, with a range to choose from by chance.
+4. **Behaviors.** Gravity, drag, wind (the world's own), turbulence without clumping, swirl, pull and push, following a path, limits, bouncing off the ground and the picture's depth, dying in water, leaving decals, setting off another effect at birth, on a hit or at the end. Fields can be shared by several effects.
+5. **On the graphics chip.** Simulated in compute with WebGPU, drawn indirectly, sorted where it must be; nothing read back. One shader per kind of look, numbers in buffers: a new effect compiles nothing in play. Without compute (WebGL 2, and phones if it is quicker) the same file runs on the processor with fewer.
+6. **Ordered by importance.** Budgets per quality tier and per screen, far effects slower and thinner, off-screen ones asleep but in the right state when seen again. An effect says what it costs.
+7. **It fits what is there.** Drawn in the late layer, after smoothing and before bloom; sounds and lights hang on the same time line. Fire and explosions move over only when they look at least as good and cost no more. `ParticleSystem` keeps working.
+8. **Studio: the effects designer.** Start from one of the ready effects or from nothing. The effect plays all the time, in a scene to choose: day, night, rain, on a car. Curves to drag with a finger, colors along a bar, behaviors as cards that go on, off and into another order, dice for one number or all, undo in one step, cost always in view. Save it, put it on any object, start it from a rule or a story.
+
+**Twelve to begin with:** campfire, sparks from a grinder, waterfall mist, fireflies, dust in a sunbeam, falling leaves, confetti, fireworks, steam from a grate, a portal, a healing spell, a swarm of drones that forms a word. Each made with the public format only, no private code.
+
+**Budget as a start:** phone 4,000 particles in at most 6 draws and 1 ms; High 100,000 in 1.5 ms; Ultra 500,000 in 3 ms on a strong laptop card; nothing compiled and nothing allocated in play.
+
+**Done when** all twelve look like a game one would pay for, somebody who has never seen it makes a good campfire on a phone in five minutes, and the same file looks the same in Studio and in Curbside. First step: the format, the compute and processor versions side by side, and four effects: campfire, waterfall mist, fireworks, portal.
 
 ### A measured body for physical characters
 

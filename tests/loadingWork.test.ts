@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { float, vec4 } from 'three/tsl';
 import { sharePipelines } from '../src/webgpu/core/sharedPipelines';
-import { installShadowCuts, NO_CUT, setShadowCut } from '../src/webgpu/core/shadowCut';
+import { installShadowCuts, isWholeShadowColor, NO_CUT, setShadowCut } from '../src/webgpu/core/shadowCut';
 import { bakeMoonTexture } from '../src/webgpu/sky/nightSky';
 
 function fakeDevice() {
@@ -94,10 +95,65 @@ describe('setShadowCut', () => {
     expect(colourOf({ ...whole, colorNode: null as unknown as string }, NO_CUT)).toBeNull();
   });
 
-  it('leaves a material alone whose alpha shapes its shadow, or that never asked', () => {
-    expect(nodesFor((m) => { m.alphaTest = 0.5; })[0]).toBe(whole);
-    expect(nodesFor((m) => { m.transparent = true; })[0]).toBe(whole);
-    expect(nodesFor(() => {}, false)[0]).toBe(whole);
+  it('leaves a material alone whose alpha shapes its shadow, or whose own colour could cut holes and that never asked', () => {
+    for (const asked of [true, false]) {
+      expect(nodesFor((m) => { m.alphaTest = 0.5; }, asked)[0]).toBe(whole);
+      expect(nodesFor((m) => { m.transparent = true; }, asked)[0]).toBe(whole);
+      expect(nodesFor((m) => { m.alphaHash = true; }, asked)[0]).toBe(whole);
+    }
+    expect(nodesFor((m) => { m.colorNode = vec4(1, 1, 1, 1); }, false)[0]).toBe(whole);
+    expect(nodesFor((m) => { m.opacityNode = float(1); }, false)[0]).toBe(whole);
+    expect(nodesFor((m) => { m.fragmentNode = vec4(1, 1, 1, 1); }, false)[0]).toBe(whole);
+    expect(nodesFor((m) => { m.alphaMap = new THREE.Texture(); }, false)[0]).toBe(whole);
+  });
+
+  it('a plain opaque material casts whole without being asked, picture or not', () => {
+    const [plain] = nodesFor(() => {}, false), [pictured] = nodesFor((m) => { m.map = new THREE.Texture(); }, false);
+    expect(isWholeShadowColor(plain.colorNode)).toBe(true);
+    expect(isWholeShadowColor(pictured.colorNode)).toBe(true);
+  });
+
+  it('shares one wrapped shadow colorNode across opaque materials reusing the same maskShadowNode', () => {
+    const mask = float(1).greaterThan(0);
+    const matA = new THREE.MeshStandardNodeMaterial();
+    const matB = new THREE.MeshStandardNodeMaterial();
+    matA.maskShadowNode = mask;
+    matB.maskShadowNode = mask;
+    const renderer = { _getShadowNodes: (_m: THREE.Material) => ({ ...whole, colorNode: vec4(0, 0, 0, 1) }) };
+    installShadowCuts(renderer as unknown as THREE.WebGPURenderer);
+    const cA = renderer._getShadowNodes(matA).colorNode;
+    const cB = renderer._getShadowNodes(matB).colorNode;
+    expect(cA).toBe(cB);
+    expect(isWholeShadowColor(cA)).toBe(false);
+  });
+
+  it('normalizes shadow-pass RenderObject buildKey across orthographic and perspective cameras', () => {
+    class FakeRO {
+      initialCacheKey = 0;
+      constructor(public material: any, public context: any, public renderer: any) {
+        this.initialCacheKey = this.getCacheKey();
+      }
+      getCacheKey() {
+        return this.context.buildKey;
+      }
+    }
+    const objects = {
+      createRenderObject: (m: any, ctx: any, r: any) => new FakeRO(m, ctx, r),
+    };
+    installShadowCuts({ _objects: objects } as unknown as THREE.WebGPURenderer);
+    const mat = { isShadowPassMaterial: true, depthNode: null };
+    const r = { logarithmicDepthBuffer: false };
+    const orthoCtx = { buildKey: '0:undefined:undefined:true:false-default-orthographic' };
+    const perspCtx = { buildKey: '0:undefined:undefined:true:false-default-perspective' };
+    const roOrtho = objects.createRenderObject(mat, orthoCtx, r);
+    const roPersp = objects.createRenderObject(mat, perspCtx, r);
+    expect(roOrtho.initialCacheKey).toBe('0:undefined:undefined:true:false-default-shadow');
+    expect(roPersp.initialCacheKey).toBe(roOrtho.initialCacheKey);
+    expect(orthoCtx.buildKey).toBe('0:undefined:undefined:true:false-default-orthographic');
+    expect(perspCtx.buildKey).toBe('0:undefined:undefined:true:false-default-perspective');
+    // Lit materials keep their camera-type suffix.
+    const litRO = objects.createRenderObject({ isShadowPassMaterial: false }, orthoCtx, r);
+    expect(litRO.initialCacheKey).toBe('0:undefined:undefined:true:false-default-orthographic');
   });
 });
 

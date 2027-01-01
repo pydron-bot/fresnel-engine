@@ -94,8 +94,12 @@ describe('Storm Rescue, by ear', () => {
     for (const s of surf(far.audio)) expect(s.gain).toBeLessThan(0.002);
   });
 
-  it('the horn is at the lighthouse, a gull where it flies, thunder where it struck, the Nordlys on her way', () => {
+  it('the horn is at the lighthouse, a gull where it flies, thunder where it struck, the Nordlys on her way', ({ onTestFinished }) => {
     const f = frame({ x: 300, z: -122, rain: 0.5, gulls: 1, crier: () => ({ x: 260, z: -122 }), ship: { x: 300 + 190, z: -122 + 60 } }), { audio, sound, run } = game(f);
+    // An unseeded 9.5 s gap can leave only one two-note cry in 12 s.
+    // Fix the schedule after audio setup, with four notes per cry at 3 s and 9 s.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    onTestFinished(() => random.mockRestore());
     const pans = (from: number, test: (n: FakeNode) => boolean) => audio.started.slice(from).filter(({ node }) => test(node)).map(({ node }) => pan(node, audio.currentTime + 0.01));
     const hz = (node: FakeNode): number => (node.kind === 'oscillator' ? (node.frequency as FakeParam).events[0]?.value ?? (node.frequency as FakeParam).value : 0);
     run(0.1);

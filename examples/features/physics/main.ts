@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: the common physics interface (`PhysicsWorld`). One yard with stacks, joints, slopes and platforms for
  * a walking character, floating things, a sensor gate and casts, run by the built-in solver or by Rapier, which is
@@ -265,7 +266,7 @@ function casts(t: number): void {
 }
 
 const feet = new THREE.Vector3();
-let frames = 0, fps = 60, last = performance.now(), told = 0;
+let frames = 0, fps = 60, last = measuring ? 0 : performance.now(), told = 0;
 function update(dt: number): void {
   walk();
   const t0 = performance.now(), n = world.step(dt * speed);
@@ -291,7 +292,7 @@ function update(dt: number): void {
   view(dt, feet);
 }
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
   last = now;
   fps += (1 / dt - fps) * 0.05;
@@ -322,11 +323,13 @@ bindViewportResize(canvas, (w, h) => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 });
-last = performance.now();
-requestAnimationFrame(frame);
+last = measuring ? 0 : performance.now();
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, solver, note, passed, inside, tick: world.tick, ...world.stats() }),
+  get world() { return world; },
   lab, go, walker: () => yard.walker.position.toArray(), look: (y: number, p: number, d: number) => { yaw = y; pitch = p; far = seen = d; },
 };

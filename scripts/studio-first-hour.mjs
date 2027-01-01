@@ -25,6 +25,10 @@ async function audit(phone) {
     viewport: phone ? { width: 360, height: 740 } : { width: 1280, height: 820 },
   });
   const errors = [];
+  page.on('requestfailed', (r) => console.log('Request failed', r.failure()?.errorText, r.url().slice(0, 180)));
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log('Browser error', m.text().slice(0, 240));
+  });
   page.on('pageerror', (e) => {
     console.log(e.message);
     errors.push(e.message);
@@ -72,7 +76,7 @@ async function audit(phone) {
     if (key === 'drive') await shot('home');
     await act('#project-new');
     await page.getByLabel('Name', { exact: true }).fill(name);
-    await page.getByLabel('Template', { exact: true }).selectOption(key);
+    await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption(key);
     if (key === 'drive') await shot('create');
     await act(btn('Create'));
     await btn('Edit in Studio').waitFor();

@@ -1,5 +1,7 @@
 import {
   hudLayout,
+  hudRows,
+  hudPages,
   hudText,
   validateHud,
   type HudDocument,
@@ -19,6 +21,7 @@ export interface HudOptions {
   frame?: HudFrame;
   longest?: boolean;
   gamepad?: boolean;
+  onPick?: (widget: HudWidget, index: number, label: string) => void;
   onPage?: (page: HudPage) => void;
   onAction?: (widget: HudWidget, state: Readonly<HudState>) => void;
   /** Render selectable widgets instead of running their actions. */
@@ -45,10 +48,90 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
     locale = options.locale ?? navigator.language;
   const state: HudState = Object.assign(Object.create(null), options.state);
   const controls: HTMLElement[] = [];
+  const history: { page: HudPage; opener: string }[] = [];
+  const pages = new Set(hudPages(doc).map(([id]) => id));
+  const styleFont = {
+    body: font,
+    title: '750 22px/1.15 system-ui,sans-serif',
+    caption: '500 13px/1.25 system-ui,sans-serif',
+    number: '700 18px/1.15 ui-monospace,monospace',
+  };
+  function highlight(el: HTMLElement) {
+    el.onfocus = () => {
+      el.style.outline = '3px solid white';
+      el.style.outlineOffset = '-4px';
+      const parent = el.parentElement;
+      if (parent?.dataset.list) {
+        const top = el.offsetTop - parent.scrollTop;
+        if (top < 0) parent.scrollTop = el.offsetTop;
+        else if (top + el.offsetHeight > parent.clientHeight)
+          parent.scrollTop += top + el.offsetHeight - parent.clientHeight;
+      }
+    };
+    el.onblur = () => {
+      el.style.outline = '';
+      el.style.outlineOffset = '';
+    };
+  }
+  const listValues = new WeakMap<HTMLElement, HudState[string] | undefined>();
+  // Preserve focus and scroll when a live counter changes alongside a list.
+  function refreshList(w: HudWidget, el: HTMLElement) {
+    const value = w.binding ? state[w.binding] : undefined;
+    if (listValues.has(el) && listValues.get(el) === value) return;
+    listValues.set(el, value);
+    const rows = hudRows(w, state);
+    const prior = el.querySelectorAll<HTMLElement>('[data-row]');
+    if (prior.length === rows.length && rows.every((r, i) => prior[i].textContent === r)) return;
+    const focused = Array.from(prior).findIndex((b) => b === document.activeElement);
+    const top = el.scrollTop;
+    for (const b of prior) b.remove();
+    function mark(b: HTMLElement, on: boolean) {
+      b.setAttribute('aria-pressed', String(on));
+      b.style.background = on ? '#205052' : '#142d41';
+      b.style.borderColor = on ? w.color : '#45617a';
+    }
+    rows.forEach((text, index) => {
+      const b = document.createElement(options.design ? 'div' : 'button');
+      b.dataset.row = String(index);
+      b.dir = 'auto';
+      b.style.cssText =
+        'box-sizing:border-box;display:block;flex:none;width:100%;min-height:44px;border-radius:7px;background:#142d41;border:1px solid #45617a;padding:8px 12px;font:inherit;text-align:inherit;color:inherit;overflow-wrap:anywhere;cursor:pointer;touch-action:pan-y';
+      b.textContent = text;
+      if (!options.design) {
+        (b as HTMLButtonElement).type = 'button';
+        highlight(b);
+        mark(b, state[w.id + '.index'] === index && state[w.id + '.label'] === text);
+        b.onclick = () => {
+          const previous = el.querySelector<HTMLElement>('[aria-pressed=true]');
+          if (previous) mark(previous, false);
+          mark(b, true);
+          state[w.id + '.index'] = index;
+          state[w.id + '.label'] = text;
+          refresh();
+          options.onPick?.(w, index, text);
+          options.onAction?.(w, state);
+        };
+      } else b.style.pointerEvents = 'none';
+      el.append(b);
+    });
+    el.scrollTop = top;
+    if (!options.design) {
+      controls.splice(0, controls.length, ...root.querySelectorAll('button'));
+      if (focused >= 0)
+        (el.querySelectorAll('button')[Math.min(focused, rows.length - 1)] ?? controls[0])?.focus({
+          preventScroll: true,
+        });
+    }
+  }
   const cleanup: Array<() => void> = [];
-  const bindings = new Map<string, { widget: HudWidget; el: HTMLElement; caption: HTMLElement; bar?: HTMLElement }>();
+  const bindings = new Map<
+    string,
+    { widget: HudWidget; el: HTMLElement; caption: HTMLElement; bar?: HTMLElement }
+  >();
   function refresh() {
     for (const { widget: w, el, caption, bar } of bindings.values()) {
+      if (context) context.font = styleFont[w.style ?? 'body'];
+      if (w.type === 'list') refreshList(w, el);
       const { label, lang } = hudText(w, locale, state, measure);
       if (caption.textContent !== label) {
         caption.textContent = label;
@@ -81,7 +164,16 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
       state[w.binding] = !state[w.binding];
       refresh();
     }
-    if (w.action === 'open' || w.action === 'back') show(w.action === 'open' ? 'menu' : 'hud', true);
+    if (w.action === 'open') {
+      const next = w.target ?? 'menu';
+      if (next !== page) {
+        const existing = history.findIndex((entry) => entry.page === next);
+        if (existing >= 0) history.splice(existing);
+        else history.push({ page, opener: w.id });
+        render(next, true);
+      }
+    }
+    if (w.action === 'back') back();
     options.onAction?.(w, state);
   }
   function frame(): HudFrame {
@@ -99,7 +191,7 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
     };
   }
   function place() {
-    for (const a of hudLayout(doc, page, frame()).items) {
+    for (const a of hudLayout(doc, page, frame(), !options.design).items) {
       const el = bindings.get(a.widget.id)!.el;
       Object.assign(el.style, {
         left: a.left + 'px',
@@ -116,11 +208,20 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
     controls.length = 0;
   }
   function show(next: HudPage, focus = false) {
+    history.length = 0;
+    render(next, focus);
+  }
+  function back() {
+    const prior = history.pop();
+    render(prior?.page ?? 'hud', true, prior?.opener);
+  }
+  function render(next: HudPage, focus = false, opener?: string) {
+    if (!pages.has(next)) throw Error('Unknown HUD screen ' + next);
     clear();
     page = next;
     root.dataset.page = page;
-    root.style.background = page === 'menu' ? '#081422bd' : 'transparent';
-    root.style.pointerEvents = page === 'menu' ? 'auto' : 'none';
+    root.style.background = page !== 'hud' ? '#081422bd' : 'transparent';
+    root.style.pointerEvents = page !== 'hud' ? 'auto' : 'none';
     for (const w of doc.widgets) {
       if (w.page !== page) continue;
       const action = w.type === 'button';
@@ -130,8 +231,12 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
         'position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;overflow:hidden;justify-content:center;align-items:center;text-align:center;padding:4px 10px;min-width:0;min-height:0;border-radius:10px;color:#f5f9ff;box-shadow:0 3px 8px #02091033;font:' +
         font +
         ';background:#0b1a2cec;border:1px solid #56728780;';
+      el.style.font = styleFont[w.style ?? 'body'];
+      el.style.textAlign = w.align ?? 'center';
+      el.style.alignItems = w.align === 'start' ? 'flex-start' : w.align === 'end' ? 'flex-end' : 'center';
       const caption = document.createElement('span');
-      caption.style.cssText = 'overflow-wrap:anywhere;max-width:100%;min-height:0;overflow:hidden;pointer-events:none';
+      caption.style.cssText =
+        'overflow-wrap:anywhere;max-width:100%;min-height:0;overflow:hidden;pointer-events:none';
       caption.dir = 'auto';
       el.append(caption);
       if (action && w.action === 'toggle') {
@@ -155,24 +260,32 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
           borderColor: w.color,
           background: '#122538',
         });
-        el.onfocus = () => {
-          el.style.outline = '3px solid white';
-          el.style.outlineOffset = '-4px';
-        };
-        el.onblur = () => {
-          el.style.outline = '';
-          el.style.outlineOffset = '';
-        };
+        highlight(el);
         if (!options.design) {
           controls.push(el);
           cleanup.push(onTap(el, () => activate(w), { hud: page === 'hud' }));
         }
+      } else if (w.type === 'list') {
+        el.dataset.list = w.id;
+        el.setAttribute('role', 'group');
+        Object.assign(el.style, {
+          padding: '0',
+          border: 'none',
+          color: w.color,
+          pointerEvents: 'auto',
+          justifyContent: 'flex-start',
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+          touchAction: 'pan-y',
+        });
+        caption.hidden = true;
       } else if (w.type === 'meter') {
         el.setAttribute('role', 'progressbar');
         el.setAttribute('aria-valuemin', '0');
         el.setAttribute('aria-valuemax', String(w.max ?? 100));
         const rail = document.createElement('div');
-        rail.style.cssText = 'width:100%;background:#42546a;height:6px;flex:none;border-radius:4px;overflow:hidden';
+        rail.style.cssText =
+          'width:100%;background:#42546a;height:6px;flex:none;border-radius:4px;overflow:hidden';
         bar = document.createElement('div');
         bar.style.cssText = 'height:100%;transform-origin:left;background:' + w.color;
         if (motion && w.animation !== 'none') bar.style.transition = 'transform 180ms ease-out';
@@ -190,29 +303,39 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
           { duration: 220, easing: 'ease-out' },
         );
     }
-    if (page === 'menu' && !options.design &&
-        !doc.widgets.some((w) => w.page === 'menu' && w.type === 'button' && w.action === 'back')) {
+    if (
+      page !== 'hud' &&
+      !options.design &&
+      !doc.widgets.some((w) => w.page === page && w.type === 'button' && w.action === 'back')
+    ) {
       const back = document.createElement('button');
       back.type = 'button';
       back.textContent = 'Back';
       back.style.cssText =
-        'position:absolute;z-index:1;top:calc(env(safe-area-inset-top) + 8px);right:calc(env(safe-area-inset-right) + 8px);min-width:64px;min-height:44px;color:white;background:#102236;border:1px solid #89a4c1;border-radius:10px;font:' + font;
+        'position:absolute;z-index:1;top:calc(env(safe-area-inset-top) + 8px);right:calc(env(safe-area-inset-right) + 8px);min-width:64px;min-height:44px;color:white;background:#102236;border:1px solid #89a4c1;border-radius:10px;font:' +
+        font;
       root.append(back);
       controls.push(back);
-      cleanup.push(onTap(back, () => navigate('back')), () => back.remove());
+      cleanup.push(
+        onTap(back, () => navigate('back')),
+        () => back.remove(),
+      );
     }
     place();
     refresh();
     options.onPage?.(page);
-    if (focus) controls[0]?.focus({ preventScroll: true });
+    if (focus)
+      (controls.find((el) => opener && el.dataset.widget === opener) ?? controls[0])?.focus({
+        preventScroll: true,
+      });
   }
   function navigate(cmd: NavCommand) {
     if (options.design) return;
     if (cmd === 'back') {
-      if (page === 'menu') {
-        const back = doc.widgets.find((w) => w.page === page && w.type === 'button' && w.action === 'back');
-        if (back) activate(back);
-        else show('hud', true);
+      if (page !== 'hud') {
+        const exit = doc.widgets.find((w) => w.page === page && w.type === 'button' && w.action === 'back');
+        if (exit) activate(exit);
+        else back();
       }
       return;
     }

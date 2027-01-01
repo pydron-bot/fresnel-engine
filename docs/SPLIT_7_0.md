@@ -172,7 +172,7 @@ These modules contain hardcoded Render Lab plaza/lake coordinates, exhibit plint
 
 ## 6. User Migration Guide Outline (`6.x` → `7.0`)
 
-1. **Install / Upgrade:** `npm install fresnel-engine@^7.0.0 three@^0.186.0` (note `three` is peer-only).
+1. **Install / Upgrade:** `npm install fresnel-engine@^7.0.0 three@^0.188.0` (note `three` is peer-only).
 2. **Import Path Mapping Table:**
    - Core rendering/loop/ECS/input/audio/collision → stays `import { ... } from 'fresnel-engine'` (and `'fresnel-engine/webgpu'`).
    - Cities, roads, sidewalks, traffic, wildlife, destruction, radar → `import { ... } from 'fresnel-engine/urban'`.

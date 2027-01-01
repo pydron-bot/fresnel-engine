@@ -246,13 +246,92 @@ function saturation(drive: number): Float32Array<ArrayBuffer> {
 
 const HALLS = new WeakMap<BaseAudioContext, Map<number, AudioBuffer>>();
 const AIRS = new WeakMap<BaseAudioContext, AudioBuffer>();
+const HALL_PENDING = new WeakMap<BaseAudioContext, Map<number, Promise<AudioBuffer>>>();
+const AIR_PENDING = new WeakMap<BaseAudioContext, Promise<AudioBuffer>>();
 
-function hall(c: BaseAudioContext, secs: number): AudioBuffer {
-  secs = Math.round(secs * 10) / 10;
-  let cache = HALLS.get(c);
-  if (!cache) HALLS.set(c, (cache = new Map()));
-  const have = cache.get(secs);
-  if (have) return have;
+let bufWorker: Worker | null | undefined;
+let bufSeq = 0;
+const bufWaiters = new Map<number, { resolve: (ch: [Float32Array, Float32Array]) => void; reject: (err: unknown) => void }>();
+
+const BUF_WORKER_SRC = `
+function mkRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+self.onmessage = function (e) {
+  const m = e.data;
+  const rng = m.seed ? mkRng(m.seed) : Math.random;
+  const n = m.n;
+  const c0 = new Float32Array(n);
+  const c1 = new Float32Array(n);
+  const chans = [c0, c1];
+  if (m.kind === 'hall') {
+    const rate = m.rate;
+    for (let ch = 0; ch < 2; ch++) {
+      const d = chans[ch];
+      let y = 0;
+      for (let i = 0; i < n; i++) {
+        const u = i / n;
+        const a = 0.85 * (1 - u) + 0.04;
+        y += a * ((rng() * 2 - 1) - y);
+        d[i] = y * Math.min(1, i / (rate * 0.03)) * Math.pow(1 - u, 2.2) * Math.exp(-u * 2.5);
+      }
+    }
+  } else {
+    for (let ch = 0; ch < 2; ch++) {
+      const d = chans[ch];
+      for (let i = 0; i < n; i++) d[i] = rng() * 2 - 1;
+    }
+  }
+  self.postMessage({ id: m.id, c0, c1 }, [c0.buffer, c1.buffer]);
+};
+`;
+
+function getBufWorker(): Worker | null {
+  if (bufWorker !== undefined) return bufWorker;
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return (bufWorker = null);
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([BUF_WORKER_SRC], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = (e: MessageEvent<{ id: number; c0: Float32Array; c1: Float32Array }>) => {
+      const waiter = bufWaiters.get(e.data.id);
+      if (!waiter) return;
+      bufWaiters.delete(e.data.id);
+      waiter.resolve([e.data.c0, e.data.c1]);
+    };
+    w.onerror = (err) => {
+      for (const [, waiter] of bufWaiters) waiter.reject(err);
+      bufWaiters.clear();
+      w.terminate();
+      bufWorker = null;
+    };
+    return (bufWorker = w);
+  } catch {
+    return (bufWorker = null);
+  }
+}
+
+function isOfflineAudio(c: BaseAudioContext): boolean {
+  return 'startRendering' in c;
+}
+
+function makeStereoFromChannels(c: BaseAudioContext, rate: number, ch0: Float32Array, ch1: Float32Array): AudioBuffer {
+  const b = c.createBuffer(2, ch0.length, rate);
+  b.getChannelData(0).set(ch0);
+  b.getChannelData(1).set(ch1);
+  return b;
+}
+
+function buildHallSync(c: BaseAudioContext, secs: number): AudioBuffer {
   const rate = c.sampleRate, n = Math.floor(rate * secs);
   const b = c.createBuffer(2, n, rate);
   for (let ch = 0; ch < 2; ch++) {
@@ -265,8 +344,99 @@ function hall(c: BaseAudioContext, secs: number): AudioBuffer {
       d[i] = y * Math.min(1, i / (rate * 0.03)) * Math.pow(1 - u, 2.2) * Math.exp(-u * 2.5);
     }
   }
-  cache.set(secs, b);
   return b;
+}
+
+function buildAirSync(c: BaseAudioContext): AudioBuffer {
+  const n = Math.floor(c.sampleRate * 11);
+  const b = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    for (let i = 0; i < n; i++) d[i] = random() * 2 - 1;
+  }
+  return b;
+}
+
+function requestBufInWorker(kind: 'hall' | 'air', rate: number, n: number, seed: number): Promise<[Float32Array, Float32Array]> | null {
+  const w = getBufWorker();
+  if (!w) return null;
+  const id = ++bufSeq;
+  return new Promise((resolve, reject) => {
+    bufWaiters.set(id, { resolve, reject });
+    try {
+      w.postMessage({ id, kind, rate, n, seed });
+    } catch (err) {
+      bufWaiters.delete(id);
+      reject(err);
+    }
+  });
+}
+
+function hall(c: BaseAudioContext, secs: number, onReady?: (buf: AudioBuffer) => void, seed = 0): AudioBuffer | null {
+  secs = Math.round(secs * 10) / 10;
+  let cache = HALLS.get(c);
+  if (!cache) HALLS.set(c, (cache = new Map()));
+  const have = cache.get(secs);
+  if (have) return have;
+  if (!onReady || isOfflineAudio(c)) {
+    const b = buildHallSync(c, secs);
+    cache.set(secs, b);
+    return b;
+  }
+  let pend = HALL_PENDING.get(c);
+  if (!pend) HALL_PENDING.set(c, (pend = new Map()));
+  let job = pend.get(secs);
+  if (!job) {
+    const rate = c.sampleRate, n = Math.floor(rate * secs);
+    const req = requestBufInWorker('hall', rate, n, seed);
+    if (!req) {
+      const b = buildHallSync(c, secs);
+      cache.set(secs, b);
+      return b;
+    }
+    job = req.then(
+      ([c0, c1]) => makeStereoFromChannels(c, rate, c0, c1),
+      () => buildHallSync(c, secs),
+    ).then((b) => {
+      cache!.set(secs, b);
+      pend!.delete(secs);
+      return b;
+    });
+    pend.set(secs, job);
+  }
+  void job.then(onReady);
+  return null;
+}
+
+function airBuffer(c: BaseAudioContext, onReady: (buf: AudioBuffer) => void, seed = 0): AudioBuffer | null {
+  const have = AIRS.get(c);
+  if (have) return have;
+  if (isOfflineAudio(c)) {
+    const b = buildAirSync(c);
+    AIRS.set(c, b);
+    return b;
+  }
+  let job = AIR_PENDING.get(c);
+  if (!job) {
+    const rate = c.sampleRate, n = Math.floor(rate * 11);
+    const req = requestBufInWorker('air', rate, n, seed);
+    if (!req) {
+      const b = buildAirSync(c);
+      AIRS.set(c, b);
+      return b;
+    }
+    job = req.then(
+      ([c0, c1]) => makeStereoFromChannels(c, rate, c0, c1),
+      () => buildAirSync(c),
+    ).then((b) => {
+      AIRS.set(c, b);
+      AIR_PENDING.delete(c);
+      return b;
+    });
+    AIR_PENDING.set(c, job);
+  }
+  void job.then(onReady);
+  return null;
 }
 
 /**
@@ -448,7 +618,14 @@ export class ProceduralMusicEngine {
     this.wet = c.createGain();
     if (!opts.dry) {
       const hallNode = c.createConvolver();
-      hallNode.buffer = hall(c, clamp(fin(mood().room, 6.5), 0.4, opts.lite ? 1.6 : 12));
+      const hallSeed = this.rngs ? ((Math.round(fin(mood().seed, 1)) * 7919) >>> 0) || 1 : 0;
+      const ready = hall(
+        c,
+        clamp(fin(mood().room, 6.5), 0.4, opts.lite ? 1.6 : 12),
+        (b) => { if (!this.stopped) hallNode.buffer = b; },
+        hallSeed,
+      );
+      if (ready) hallNode.buffer = ready;
       verb.connect(hallNode).connect(this.wet).connect(lvl);
       this.nodes.push(hallNode);
     }
@@ -1904,39 +2081,35 @@ export class ProceduralMusicEngine {
 
   private air(): void {
     const c = this.c;
-    let b = AIRS.get(c);
-    if (!b) {
-      const n = Math.floor(c.sampleRate * 11);
-      b = c.createBuffer(2, n, c.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = b.getChannelData(ch);
-        for (let i = 0; i < n; i++) d[i] = random() * 2 - 1;
-      }
-      AIRS.set(c, b);
-    }
-    const src = c.createBufferSource();
-    src.buffer = b;
-    src.loop = true;
-    const drift = slowOscillator(c), dd = c.createGain();
-    drift.frequency.value = 0.013;
-    dd.gain.value = 0.06;
-    drift.connect(dd).connect(src.playbackRate);
-    const bp = slowFilter(c);
-    bp.type = 'bandpass';
-    bp.frequency.value = 3800;
-    bp.Q.value = 0.7;
-    const lfo = slowOscillator(c), depth = c.createGain();
-    lfo.frequency.value = 0.021;
-    depth.gain.value = 1200;
-    lfo.connect(depth).connect(bp.frequency);
-    const g = c.createGain();
-    g.gain.value = 0.5;
-    const swell = slowOscillator(c), sd = c.createGain();
-    swell.frequency.value = 0.033;
-    sd.gain.value = 0.33;
-    swell.connect(sd).connect(g.gain);
-    src.connect(bp).connect(g).connect(this.airGain);
-    for (const s of [src, lfo, swell, drift]) s.start();
-    this.nodes.push(src, bp, lfo, depth, g, swell, sd, drift, dd);
+    const attach = (b: AudioBuffer): void => {
+      if (this.stopped) return;
+      const src = c.createBufferSource();
+      src.buffer = b;
+      src.loop = true;
+      const drift = slowOscillator(c), dd = c.createGain();
+      drift.frequency.value = 0.013;
+      dd.gain.value = 0.06;
+      drift.connect(dd).connect(src.playbackRate);
+      const bp = slowFilter(c);
+      bp.type = 'bandpass';
+      bp.frequency.value = 3800;
+      bp.Q.value = 0.7;
+      const lfo = slowOscillator(c), depth = c.createGain();
+      lfo.frequency.value = 0.021;
+      depth.gain.value = 1200;
+      lfo.connect(depth).connect(bp.frequency);
+      const g = c.createGain();
+      g.gain.value = 0.5;
+      const swell = slowOscillator(c), sd = c.createGain();
+      swell.frequency.value = 0.033;
+      sd.gain.value = 0.33;
+      swell.connect(sd).connect(g.gain);
+      src.connect(bp).connect(g).connect(this.airGain);
+      for (const s of [src, lfo, swell, drift]) s.start();
+      this.nodes.push(src, bp, lfo, depth, g, swell, sd, drift, dd);
+    };
+    const airSeed = this.rngs ? (((Math.round(fin(this.mood().seed, 1)) * 7919) + 131071) >>> 0) || 2 : 0;
+    const have = airBuffer(c, attach, airSeed);
+    if (have) attach(have);
   }
 }

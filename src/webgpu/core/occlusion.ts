@@ -425,16 +425,16 @@ class Pool {
 
     // ---- kernels --------------------------------------------------------------------------------------------------
     // Each kernel binds at most 8 storage buffers (WebGPU's guaranteed minimum).
-    const srcM = storage(this.srcMat, 'vec4', cap * 4).toReadOnly();
-    const prevM = storage(prev, 'vec4', cap * 4);
-    const lastV = storage(lastVis, 'uint', cap);
-    const argsA = storage(this.args, 'uint', slots.length * ARGS).toAtomic();
-    const argsR = storage(this.args, 'uint', slots.length * ARGS).toReadOnly();
-    const vs = storage(visSlot, 'uint', cap * 2);
-    const vsR = storage(visSlot, 'uint', cap * 2).toReadOnly();
-    const ghostIdx = storage(ghostIdxAttr, 'uint', cap);
-    const metaR = storage(this.meta, 'vec4', slots.length * META).toReadOnly();
-    const iboxR = this.ibox ? storage(this.ibox, 'vec4', cap * 2).toReadOnly() : null;
+    const srcM = storage(this.srcMat, 'vec4').toReadOnly();
+    const prevM = storage(prev, 'vec4');
+    const lastV = storage(lastVis, 'uint');
+    const argsA = storage(this.args, 'uint').toAtomic();
+    const argsR = storage(this.args, 'uint').toReadOnly();
+    const vs = storage(visSlot, 'uint');
+    const vsR = storage(visSlot, 'uint').toReadOnly();
+    const ghostIdx = storage(ghostIdxAttr, 'uint');
+    const metaR = storage(this.meta, 'vec4').toReadOnly();
+    const iboxR = this.ibox ? storage(this.ibox, 'vec4').toReadOnly() : null;
     const CAP = uint(cap);
 
     /** Slot `s`'s batch, its index in it, and the batch's meta rows. */
@@ -517,11 +517,11 @@ class Pool {
     for (const gr of this.groups) {
       const gc = gr.cap;
       const jobs: Job[] = [
-        { src: srcM, out: storage(gr.outMat, 'vec4', gc * 4), size: 4, local: false },
-        { src: storage(prev, 'vec4', cap * 4).toReadOnly(), out: storage(gr.outPrev, 'vec4', gc * 4), size: 4, local: false },
-        ...gr.extras.map((e) => ({ src: storage(gr.srcExtras.get(e.name)!, 'float', gc * e.size).toReadOnly(), out: storage(gr.outExtras.get(e.name)!, 'float', gc * e.size), size: e.size, local: true })),
+        { src: srcM, out: storage(gr.outMat, 'vec4'), size: 4, local: false },
+        { src: storage(prev, 'vec4').toReadOnly(), out: storage(gr.outPrev, 'vec4'), size: 4, local: false },
+        ...gr.extras.map((e) => ({ src: storage(gr.srcExtras.get(e.name)!, 'float').toReadOnly(), out: storage(gr.outExtras.get(e.name)!, 'float'), size: e.size, local: true })),
       ];
-      if (gr.outColor && gr.srcColor) jobs.push({ src: storage(gr.srcColor, 'float', gc * 3).toReadOnly(), out: storage(gr.outColor, 'vec4', gc), size: 3, color: true, local: true });
+      if (gr.outColor && gr.srcColor) jobs.push({ src: storage(gr.srcColor, 'float').toReadOnly(), out: storage(gr.outColor, 'vec4'), size: 3, color: true, local: true });
       const base = uint(gr.base);
       for (let j0 = 0; j0 < jobs.length; j0 += 3) {
         const part = jobs.slice(j0, j0 + 3);
@@ -549,7 +549,7 @@ class Pool {
     const gathers = this.groups.flatMap((gr) => gr.gathers);
     this.preNodes = [decidePre, ...gathers];
 
-    const outG = storage(ghostOut, 'vec4', cap * 4);
+    const outG = storage(ghostOut, 'vec4');
     this.ghostGather = Fn(() => {
       const j = instanceIndex;
       If(j.lessThan(CAP), () => {

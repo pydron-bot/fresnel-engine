@@ -4,7 +4,7 @@
  *  - Includes gravity, heightfield ground bounce with restitution & sliding friction, `CollisionWorld` wall rebound,
  *    angular velocity integration, radial explosion bursts (`spawnExplosion`), and smooth shrink-out on expiry.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { CollisionWorld, ResolveResult } from '../physics/collision';
 
 /** Minimal random source (`Math.random`-compatible); pass a `SeededRandom` for reproducible bursts. */
@@ -89,7 +89,7 @@ export class DebrisSystem {
     }));
 
     const geo = new THREE.DodecahedronGeometry(0.5, 0);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.24 });
+    const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.78, metalness: 0.24 });
     this.mesh = new THREE.InstancedMesh(geo, mat, this.maxChunks);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;

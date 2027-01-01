@@ -298,7 +298,7 @@ describe('street furniture in one draw', () => {
       if (!has) return void gpu.set(a, all.slice());
       for (const { start, count } of a.updateRanges) {
         has.set(all.subarray(start, start + count), start);
-        sent += count * 4;
+        sent += count * a.array.BYTES_PER_ELEMENT;
       }
       a.clearUpdateRanges();
     };

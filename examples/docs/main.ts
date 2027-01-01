@@ -2,6 +2,7 @@
 // reading offline.
 import { offlineStatus } from '../learn/offline';
 import './docs.css';
+import { attach } from './try/start';
 
 type Page = [name: string, title: string, section: string, text: string, headings: [id: string, title: string, text: string][]];
 type Hit = { href: string; title: string; under: string; text?: string; score: number };
@@ -469,3 +470,50 @@ document.addEventListener('click', async (event) => {
   else toast(reference ? 'You are offline. Open the API reference once online first.' : 'You are offline. This link needs a connection.');
 });
 if ('serviceWorker' in navigator && isSecureContext) void offlineStatus(one('#network')).catch(() => {});
+
+// Keep one scene at a time. Reading never starts an engine or requests an adapter.
+// Studio exercises run only on request, including at phone widths.
+const exercise = document.querySelector<HTMLElement>('[data-exercise]');
+if (exercise) attach(exercise);
+
+let stopScene: (() => void) | undefined;
+for (const link of document.querySelectorAll<HTMLAnchorElement>('article a[data-scene]')) {
+  if (link.origin !== location.origin) continue;
+  const button = document.createElement('button');
+  const title = one('b', link).textContent ?? 'Live example';
+  const box = document.createElement('div');
+  box.className = 'inline-scene';
+  const label = (open: boolean) => {
+    button.textContent = open ? 'Stop scene' : exercise ? 'Run full scene' : 'Run on this page';
+    button.setAttribute('aria-label', button.textContent + ' · ' + title);
+    button.setAttribute('aria-expanded', String(open));
+  };
+  label(false);
+  button.onclick = () => {
+    const close = !!box.querySelector('iframe');
+    stopScene?.();
+    if (close) return;
+    if (!navigator.onLine) {
+      toast('Reconnect to run this scene.');
+      return;
+    }
+    const frame = document.createElement('iframe');
+    frame.title = title;
+    frame.allowFullscreen = true;
+    frame.src = link.href;
+    box.append(frame);
+    label(true);
+    stopScene = () => {
+      frame.remove();
+      label(false);
+      stopScene = undefined;
+    };
+    box.scrollIntoView({ block: 'nearest' });
+  };
+  box.append(button);
+  link.after(box);
+}
+phone.addEventListener('change', () => {
+  if (phone.matches) stopScene?.();
+});
+window.addEventListener('pagehide', () => stopScene?.());

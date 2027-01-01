@@ -18,7 +18,31 @@ import { makeNightLitMaterial, SODIUM_TINT } from '../light/nightShader';
 import { uExposure } from '../light/units';
 
 /** Exit IDs that receive full Studio lots (`exits/`). */
-export const INTEGRATED_EXITS = ['242-wb', '240-wb', '84-wb'] as const;
+export const INTEGRATED_EXITS = [
+  '247-wb',
+  '242-wb',
+  '240-wb',
+  '239-wb',
+  '225-wb',
+  '208-wb',
+  '159-wb',
+  '130-wb',
+  '100-wb',
+  '84-wb',
+] as const;
+
+const EXIT_LABELS: Readonly<Record<string, string>> = {
+  '247': 'Union · US 50 Services',
+  '242': 'St. Clair West Services',
+  '240': 'St. Clair Services',
+  '239': 'St. Clair · MO 30 Services',
+  '225': 'Sullivan Services',
+  '208': 'Cuba · MO 19 Services',
+  '159': 'Waynesville Truck Stop',
+  '130': 'Lebanon · MO 32 Services',
+  '100': 'Marshfield Truck Stop',
+  '84': "Glimmerjack's Travel Center",
+};
 
 export interface FlattenPad {
   readonly exitId: string;
@@ -32,6 +56,8 @@ export interface FlattenPad {
   readonly hz: number;
   readonly fade: number;
   readonly exitS: number;
+  /** Clear roadside trees/props without flat-flattening sloped town terrain. */
+  readonly noFlatten?: boolean;
 }
 
 interface ActivePlace {
@@ -127,15 +153,44 @@ function buildApronAndBarricades(
     }
   }
 
-  // Batched Type III closed side-road barricades (`3 draws` total instead of 24!).
+  // Batched Type III closed side-road barricades + Job 243 reflective exit-ramp delineator posts
+  // and warm amber gore beacons along every drivable ramp curve (0 extra draws/materials/compiles!).
   const [, cz, , hd] = place.lot.boundary;
   const backZ = cz - hd + 1.8;
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const lampGeo = new THREE.SphereGeometry(0.09, 6, 4);
   const xs = [-18, -10, -2, 6];
-  const yellowIM = new THREE.InstancedMesh(unitBox, yellowMat, xs.length * 2);
-  const blackIM = new THREE.InstancedMesh(unitBox, blackMat, xs.length * 3);
-  const flashIM = new THREE.InstancedMesh(lampGeo, flashMat, xs.length);
+  // Gather ramp shoulder post transforms (both edges every ~18 m along each open ramp!).
+  const rampPostMats: { pos: [number, number, number]; q: THREE.Quaternion }[] = [];
+  const rampCapMats: { pos: [number, number, number]; q: THREE.Quaternion }[] = [];
+  const rampLampMats: [number, number, number][] = [];
+  if (exit) {
+    for (const rId of exit.ramps) {
+      const ramp = service.getRamp(rId);
+      if (!ramp) continue;
+      const steps = Math.max(4, Math.min(18, Math.floor(ramp.length / 18)));
+      for (let i = 0; i <= steps; i++) {
+        const sR = (i / steps) * ramp.length;
+        const f = service.sample({ way: ramp.id, s: sR, offset: 0 });
+        const yawR = Math.atan2(f.forward[0], f.forward[2]);
+        const qR = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawR);
+        const ly = f.position[1] - place.origin[1];
+        for (const side of [-1, 1]) {
+          const px = f.position[0] - place.origin[0] + f.right[0] * (side * 4.65);
+          const pz = f.position[2] - place.origin[2] + f.right[2] * (side * 4.65);
+          rampPostMats.push({ pos: [px, ly + 0.56, pz], q: qR });
+          rampCapMats.push({ pos: [px, ly + 0.92, pz], q: qR });
+          // Glowing amber beacon at gore entry, midpoint & lot apron so drivers spot open exits from far away!
+          if (i === 0 || i === Math.floor(steps * 0.5) || i === steps) {
+            rampLampMats.push([px, ly + 1.14, pz]);
+          }
+        }
+      }
+    }
+  }
+  const yellowIM = new THREE.InstancedMesh(unitBox, yellowMat, xs.length * 2 + rampCapMats.length);
+  const blackIM = new THREE.InstancedMesh(unitBox, blackMat, xs.length * 3 + rampPostMats.length);
+  const flashIM = new THREE.InstancedMesh(lampGeo, flashMat, xs.length + rampLampMats.length);
   const tmp = new THREE.Object3D();
   const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), place.lot.yaw);
   let yi = 0, bi = 0, fi = 0;
@@ -160,6 +215,18 @@ function buildApronAndBarricades(
       tmp.position.set(p[0], p[1], p[2]); tmp.quaternion.copy(qYaw); tmp.scale.set(1, 1, 1); tmp.updateMatrix();
       flashIM.setMatrixAt(fi++, tmp.matrix);
     }
+  }
+  for (const rp of rampPostMats) {
+    tmp.position.set(rp.pos[0], rp.pos[1], rp.pos[2]); tmp.quaternion.copy(rp.q); tmp.scale.set(0.10, 1.12, 0.10); tmp.updateMatrix();
+    blackIM.setMatrixAt(bi++, tmp.matrix);
+  }
+  for (const rc of rampCapMats) {
+    tmp.position.set(rc.pos[0], rc.pos[1], rc.pos[2]); tmp.quaternion.copy(rc.q); tmp.scale.set(0.16, 0.30, 0.08); tmp.updateMatrix();
+    yellowIM.setMatrixAt(yi++, tmp.matrix);
+  }
+  for (const rl of rampLampMats) {
+    tmp.position.set(rl[0], rl[1], rl[2]); tmp.quaternion.identity(); tmp.scale.set(1.35, 1.35, 1.35); tmp.updateMatrix();
+    flashIM.setMatrixAt(fi++, tmp.matrix);
   }
   yellowIM.instanceMatrix.needsUpdate = true;
   blackIM.instanceMatrix.needsUpdate = true;
@@ -257,7 +324,7 @@ export class PlaceHost {
         const place = this.active.get(pad.exitId)?.place;
         if (!place) continue;
         const num = pad.exitId.split('-')[0];
-        const label = num === '84' ? "Glimmerjack's Travel Center" : num === '242' ? 'St. Clair West Services' : 'St. Clair Services';
+        const label = EXIT_LABELS[num] ?? `Exit ${num} Services`;
         return { exitId: pad.exitId, place, number: num, label };
       }
     }

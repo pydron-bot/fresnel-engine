@@ -25,11 +25,26 @@ export interface FeatureInfo {
   snippet: string;
   docs?: { label: string; href: string }[];
   keywords: string[];
+  /** Opens by its address, but isn't in the catalog yet. */
+  unlisted?: true;
 }
 
 const GH = 'https://github.com/pydron-bot/fresnel-engine/blob/main/';
 
 export const FEATURES: FeatureInfo[] = [
+  {
+    slug: 'street-minds', title: 'A street that thinks', area: 'Physics & Characters', layer: 'kit:urban',
+    icon: '◎', tint: 'linear-gradient(125deg,#175753,#a24f2a)',
+    summary: 'Walk a market street. Drop a crate, watch who notices first and see what each person decides.',
+    about: ['Try the horn behind somebody. They hear it before turning. A quiet car only catches eyes facing its way.',
+      'Each walker has a sight cone, a temperament and a sequence of tasks. Rain sends people looking for cover a few at a time.'],
+    cost: [['People', '24 walkers and a visitor'], ['Rendering', 'Batched character models']],
+    snippet: `const bus = new ShockEventBus(78, { honk: { propagationSpeed: 5 } });
+bus.rebuildIndex(people);
+bus.emit('honk', x, z);
+for (const r of bus.tick(dt)) react(r);`,
+    keywords: ['street', 'pedestrian', 'crowd', 'AI', 'attention', 'people'],
+  },
   {
     slug: 'clustered-lighting',
     title: 'Clustered local lighting',
@@ -94,6 +109,67 @@ fx.update(dt, camera);`,
       { label: 'SFX Lab flipbooks and volumetric comparison', href: '../../vfx-sfxlab/index.html' },
     ],
     keywords: ['explosion', 'fire', 'smoke', 'particles', 'heat haze', 'wreck', 'late layer'],
+  },
+  {
+    slug: 'fire-volume',
+    title: 'Volumetric fire (experimental)',
+    summary: 'Sparse-voxel WebGPU fluid fire, self-shadowing smoke and explosions, composited in the late layer with FireFx fallback.',
+    area: 'VFX',
+    layer: 'core',
+    icon: '🔥',
+    tint: 'linear-gradient(135deg,#9a3412,#1c1917)',
+    about: [
+      '<code>FireVolume</code> runs a sparse-voxel GPU fluid solver and ray-marched blackbody flame/smoke adapted from threejs-fire-pro (MIT), lazily imported from <code>fresnel-engine/experimental</code>.',
+      'Only the nearest active fires share the global voxel budget; overflow fires, WebGL 2, and lower tiers transparently stay on <code>FireFx</code> particles.',
+      'Includes an automatic <code>f32</code> pressure fallback for GPUs without <code>shader-f16</code> (such as Pascal) and screen-space bounding-rect culling on the half-resolution depth-slice pass.',
+    ],
+    cost: [
+      ['Target tier', 'Ultra WebGPU only (stock trial exceeded ~3 ms at 1080p on Quadro P1000)'],
+      ['Budget', '384,000 fine voxels across up to 3 volumetric fires; overflow uses FireFx'],
+      ['Features', 'LateLayer zero-ghosting, scene depth, fog, time of day, FxLightSink, rain/wind'],
+    ],
+    snippet: `const { FireVolume } = await import('fresnel-engine/experimental');
+const vol = await FireVolume.create({
+  renderer: pipeline.renderer,
+  lateLayer: effects,
+  fallback: effects.fires,
+  lights: fxLights,
+});
+const h = vol?.start(x, y, z, { size: 1.9 }) ?? effects.fires.start(x, y, z);
+vol?.trigger(x, y, z, { scale: 1 });`,
+    docs: [
+      { label: 'Volumetric fire guide', href: GH + 'docs/roadmap/fire-volume.md' },
+      { label: 'Step 1 Quadro P1000 trial', href: GH + 'docs/benchmarks/j66_trial_fire_pro.md' },
+    ],
+    keywords: ['fire', 'volume', 'fluid', 'smoke', 'explosion', 'webgpu', 'experimental', 'fire-pro'],
+  },
+  {
+    slug: 'burning',
+    title: 'Burning sheet (experimental)',
+    summary: 'Scale-free heat, roasted brown scorch, matte black char, broken ember threads, curling scraps, fire-flipbook edge flames, and weak firelight on WebGPU & WebGL 2.',
+    area: 'VFX',
+    layer: 'experimental',
+    icon: '🔥',
+    tint: 'linear-gradient(135deg,#c2410c,#18181b)',
+    about: [
+      '<code>BurningSheet</code> simulates heat, fuel, solid char, scorch, yellow-to-brown staining, distance-to-hole cracking, and coarse upward plume heating off the main thread in a Web Worker.',
+      'Physical dimensions are completely free (letter 0.28 m, poster 0.91 m, flag 2.0 m) across paper, cloth, and dry leaf presets.',
+      'Places the engine’s 8×8 premultiplied fire flipbooks (<code>sfxlab/burning-128|256.webp</code>) along active burning blocks with weak local firelight so unburnt top paper stays paper-coloured.',
+    ],
+    cost: [
+      ['Grid', '76×96 phone / 128×166 high (worker core, transferable buffers)'],
+      ['Target tier', 'Phone & desktop WebGPU / WebGL 2 (0 downloads in unrelated games)'],
+      ['Attribution', 'Algorithmic inspiration: nk412/burn (MIT, ASSETS_CREDITS.md)'],
+    ],
+    snippet: `// Inside the repository for now, not in the package yet.
+const { BurningSheet } = await import('../../../src/experimental/burning');
+const sheet = new BurningSheet({ preset: 'paper', size: 'letter', texture });
+sheet.ignite(0.5, 0.08);
+sheet.update(dt);`,
+    docs: [
+      { label: 'Burning sheet report', href: GH + 'docs/roadmap/burning.md' },
+    ],
+    keywords: ['burning', 'paper', 'cloth', 'leaf', 'fire', 'char', 'curl', 'smoke', 'webgpu', 'webgl'],
   },
   {
     slug: 'colour-grade',
@@ -326,6 +402,53 @@ wind.triggerGust(x, z);`,
     keywords: ['grass', 'trees', 'forest', 'impostor', 'octahedral', 'wind', 'gust', 'lod', 'season', 'instancing', 'foliage'],
   },
   {
+    slug: 'roadmap',
+    title: 'Roadmap lab',
+    summary: 'Break a wall and watch the scout walk through the opening.',
+    area: 'Physics & Characters', layer: 'experimental', icon: '🧱', tint: 'linear-gradient(140deg,#31495c,#78452c)',
+    about: ['The wall updates the collision world and the route when its support breaks.'],
+    cost: [['Blocks', '15'], ['Fragment limit', '24']],
+    snippet: `const wall = new BreakablePanel(world, pieces, undefined, { debris, shardsPerPiece: 8 });`,
+    keywords: ['breakable', 'wall', 'route', 'roadmap'],
+  },
+  {
+    slug: 'furnishings',
+    title: 'Diner and motel furniture',
+    summary: 'Compare three variations on a booth, bed or lamp, then see them in a complete room.',
+    area: 'Weather & World', layer: 'experimental', icon: '🪑', tint: 'linear-gradient(140deg,#593722,#253d4a)',
+    about: ['The same furniture recipes build individual pieces and furnish whole rooms.'],
+    cost: [['Designs', '30'], ['Variations shown', '3 per item']],
+    snippet: `const booth = buildFurnishing({ kind: 'booth', seed: 17, lod: 'close' });`,
+    keywords: ['motel', 'furniture', 'booth', 'diner'],
+  },
+  {
+    slug: 'rooms',
+    title: 'Rooms from rules',
+    summary: 'Start with a floor plan, then walk into a diner or motel room. Roll a new layout and check the view from the window.',
+    area: 'Weather & World', layer: 'experimental', icon: '🛎️', tint: 'linear-gradient(145deg,#163934,#bf6740)',
+    about: [
+      'The plan and the walk use the same walls, doors and furniture. Clear spaces in front of the furniture let you reach each seat and fixture.',
+    ],
+    cost: [['Furniture designs', '30 in the collection'], ['Diner footprint', '18 × 8 m']],
+    snippet: `const room = floorPlan('diner', 17);
+console.log(room.windows.length, room.items.length);`,
+    keywords: ['interior', 'walk', 'furniture', 'diner', 'booths', 'motel', 'floor plan', 'buildings'],
+  },
+  {
+    slug: 'towns',
+    title: 'A town at Exit 195',
+    summary: 'See how a town grows uphill from a highway ramp. Compare three layouts from above, then look around Main Street at eye level.',
+    area: 'Weather & World', layer: 'experimental', icon: '🛣️', tint: 'linear-gradient(145deg,#163b45,#779958)',
+    about: [
+      'The road and survey come from Night Drive and USGS terrain. The town is fictional. Lots face a street and the buildings share one mesh.',
+    ],
+    cost: [['Seed 17', '49 buildings'], ['Street grade limit', '7.5%']],
+    snippet: `const town = townBlocks(survey(exitLand(service)), 17);
+console.log(town.streets.length, town.lots.length);`,
+    docs: [{ label: 'The Exit 195 study', href: GH + 'docs/roadmap/exit195.md' }],
+    keywords: ['streets', 'night drive', 'town', 'terrain', 'lots', 'roads', 'buildings', 'diner', 'motel'],
+  },
+  {
     slug: 'buildings',
     title: 'Buildings from rules',
     summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbor town at dusk, then roll another one.',
@@ -435,6 +558,35 @@ ash.dispose();`,
     keywords:['forest','oak','pine','branch','seed','grove','LOD','season'],
   },
   {
+    slug: 'dense-scenery',
+    unlisted: true,
+    title: 'Dense scenery & GPU meshlets',
+    summary: 'Three CC0 Poly Haven photogrammetry rock/cliff scans (5.11M tris) driven by three.js r188 MeshletDrawingPipeline vs fair normal-mapped reduced twins.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🪨',
+    tint: 'linear-gradient(135deg,#4f4b44,#2d4866)',
+    about: [
+      'Uses <code>three.js r188</code> native <code>MeshletDrawingPipeline</code> (64-triangle meshlets, hierarchical DAG option, and HZB occlusion culling) on WebGPU desktops.',
+      'Instanced across a winding canyon from three CC0 Poly Haven 1k scans (<code>10.71 MB</code>, loaded only on this page): <code>namaqualand_cliff_01</code>, <code>namaqualand_boulders_01</code>, and <code>rock_face_01</code>.',
+      'Fair <b>Regular baseline</b> renders the exact same three scans simplified via <code>meshopt_simplifier.simplifyWithAttributes</code> (<code>~403k</code> tris) with their baked albedo, OpenGL normal, and ARM maps.',
+    ],
+    cost: [
+      ['Desktop (WebGPU)', 'GPU-driven cluster culling + LOD (`pipeline.info.triangles`, `lodThreshold`)'],
+      ['Shadow maps', 'Cluster LOD selected by shadow texel error (no r186 geometry-swap bug)'],
+      ['Phone / WebGL 2', 'Reduced geometry fallback via StandardDrawingPipeline'],
+    ],
+    snippet: `import { MeshletDrawingPipeline } from 'three/addons/pipelines/MeshletDrawingPipeline.js';
+renderer.drawingPipeline = new MeshletDrawingPipeline({
+  lodThreshold: 1.0,
+  lodTransition: 0.14,
+  occlusionCulling: true,
+  dag: true,
+});`,
+    docs: [{ label: 'Dense geometry report', href: GH + 'docs/roadmap/dense-geometry.md' }],
+    keywords: ['meshlet', 'cluster', 'nanite', 'dense', 'lod', 'hzb', 'occlusion', 'dag', 'r188'],
+  },
+  {
     slug: 'hyper-foliage',
     title: 'Biomes: trees, palms, grass & LOD',
     summary: 'RDR2-inspired matte botanical suite: oak/maple/birch/spruce, ponderosa pines, weathered snags, coconut & fan palms, sagebrush, monstera, agave, mossy boulders, grass & 8×8 impostors.',
@@ -468,6 +620,32 @@ forest.update(camera, {
 });`,
     docs: [{ label: 'WebGPU modules (foliage)', href: GH + 'docs/WEBGPU_MODULES.md' }],
     keywords: ['hyper', 'trees', 'grass', 'shrub', 'hedge', 'flowers', 'clover', 'oak', 'birch', 'spruce', 'maple', 'lod', 'impostor', 'sss', 'budget', 'curbside', 'foliage'],
+  },
+  {
+    slug: 'world-roads',
+    title: 'A road between two towns',
+    summary: 'Drive five kilometers from one of Curbside’s towns into another, through traffic, with no loading screen and no fog bank.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🛣️',
+    tint: 'linear-gradient(145deg,#33576b,#b8a05c)',
+    about: [
+      'The road is one smooth line. A hundred meters of it at a time are written into buffers that are there from the start, finer the nearer they are. So nothing is allocated while you drive.',
+      'The next town is begun early enough for your speed and built in small pieces between the frames. The one behind you is let go of. Halfway, where neither can be seen, the scene changes over to the next town’s numbers, and nothing jumps.',
+      '<b>W</b> and <b>S</b> go faster and slower, <b>A</b> and <b>D</b> steer, <b>T</b> turns you round.',
+    ],
+    cost: [
+      ['Draws', 'One for each piece of road, about 20, and two for each kind of vehicle in sight'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const line = new RoadLine(points, { from: [1, 0], to: [1, 0] });
+const places = new RoadPlaces(towns, { sight: 900 }, build, letGo);
+// every frame
+const { x, y, z } = line.at(s, 0, spot);
+if (places.update(x, y, z, speed)) moveEverything(places.shift);
+ribbon.update(s, way, speed);`,
+    docs: [{ label: 'How it works, and what Curbside would need', href: GH + 'docs/roadmap/world-roads.md' }],
+    keywords: ['road', 'highway', 'streaming', 'town', 'loading', 'travel', 'curbside', 'traffic', 'floating origin'],
   },
   {
     slug: 'terrain',
@@ -845,6 +1023,40 @@ view.update(dt, camera, renderer.domElement.height);`,
     keywords: ['rope', 'cable', 'line', 'mooring', 'power line', 'string lights', 'tow', 'wire', 'physics', 'harbour'],
   },
   {
+    slug: 'cloth',
+    title: 'Cloth',
+    summary: 'Flags, washing, awnings, sails and a tarpaulin that wave in the wind, lean on what they touch, and can be taken hold of. All in one draw.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⛵',
+    tint: 'linear-gradient(135deg,#b5342c,#f0e9da)',
+    about: [
+      'Each cloth is a net of points with weight, held at some of them. The wind presses on what stands across it, and eddies run along it. So a flag flaps, a sail fills and washing swings, all by the same rules.',
+      'The <b>truck</b> takes the air along with it as it comes by. Its tarpaulin lies on the load and beats between its hooks.',
+      '<b>Take hold</b> of any cloth with a finger or the mouse, and let go again.',
+    ],
+    cost: [
+      ['Draws', '1 for all the cloths together, 1 more in the shadow map'],
+      ['Processor', 'Out of sight, far away or in still air a cloth costs nothing'],
+      ['Quadro P1000, 720p', '0.3 ms on the processor for 6 cloths of 12 × 8 points, 3 ms for 20 of 24 × 16'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const cloths = new ClothSim({ capacity: 6 });
+const flag = cloths.add({
+  kind: 'flag', size: [3, 1.9], pins: 'left',
+  place: (u, v) => [0.1 + u * 3, 8 - v * 1.9, 0],
+});
+cloths.addBody({ kind: 'post', from: [0, 0, 0], to: [0, 8, 0], radius: 0.05 });
+const view = new ClothView(cloths);
+scene.add(view.mesh);
+// every frame
+cloths.setWind(6, 2);
+cloths.update(dt);
+view.update(dt, camera);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/cloth.md' }],
+    keywords: ['cloth', 'flag', 'sail', 'awning', 'tarp', 'tarpaulin', 'washing', 'fabric', 'wind', 'soft'],
+  },
+  {
     slug: 'flocks',
     title: 'Flocks',
     summary: 'Up to a hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',
@@ -954,6 +1166,64 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
     keywords: ['fur', 'hair', 'strands', 'shells', 'fox', 'animal', 'brush', 'groom', 'wet', 'wind', 'kajiya', 'marschner', 'coat'],
   },
   {
+    slug: 'room-sound',
+    title: 'Rooms you can hear',
+    summary: 'Bounce a ball, then take it from a garage into a tunnel, a forest and a small room. Compare an open door with a solid wall.',
+    area: 'Sound', layer: 'experimental', icon: '🏓', tint: 'linear-gradient(135deg,#183243,#694735)',
+    about: ['Tap a place to hear its echo. Switch the room off for the dry sound. Try the same bounce with headphones and a phone speaker.',
+      'Twenty rays find nearby materials and open sky. The early reflections and decay follow the listener. This trial uses box-shaped walls.'],
+    cost: [['Acoustics','20 rays per sample'],['Output','Stereo or phone speaker']],
+    snippet: `const walls = roomSound.buildDemoAcousticWorld();
+const room = new roomSound.RoomSoundEngine(context);
+room.update(roomSound.estimateRoomAcoustics([-12, 1.6, 0], [-10, 0.5, 0], walls));
+room.playBallBounce();`,
+    docs: [{ label: 'Sound guide', href: GH + 'docs/roadmap/sound-complete.md' }],
+    keywords: ['audio','rooms','echo','reverb','rays','wall','door','tunnel'],
+  },
+  {
+    slug: 'material-sound',
+    title: 'The sound of materials',
+    summary: 'Tap glass, drop a steel drum and break a tile. Cut a plank in half and listen to the change in pitch.',
+    area: 'Sound', layer: 'experimental', icon: '🥁', tint: 'linear-gradient(135deg,#153c45,#80502c)',
+    about: ['Choose an action, then touch anything on the bench. Switch between the measured material and a single plain thud.',
+      'This trial uses twelve recipes from the material shelf. Size, shape and contact position change the ringing modes.'],
+    cost: [['Materials','12 recipes, 3 sizes'],['Simultaneous sounds','24 maximum']],
+    snippet: `const objects = new materialSound.MaterialSoundEngine(context);
+objects.trigger({recipeId: 'glass_clear', size: 'small', kind: 'hit'});`,
+    docs: [{ label: 'Sound guide', href: GH + 'docs/roadmap/sound-complete.md' }],
+    keywords: ['audio','materials','tap','roll','scrape','glass','metal','wood'],
+  },
+  {
+    slug: 'living-sound',
+    title: 'A place that lives by ear',
+    summary: 'A pond through a night and a morning, 24 hours in two minutes: birds, crickets, frogs, wind in each kind of tree, rain by what it falls on. All of it made in code. Run, and they fall silent.',
+    area: 'Sound',
+    layer: 'experimental',
+    icon: '🐸',
+    tint: 'linear-gradient(135deg,#14283a,#4c6a3a)',
+    about: [
+      'What you hear follows from what is there and what hour it is. Birds wake one after the other from 48 minutes before sunrise; crickets chirp by the warmth, 177 times a minute at 20 °C; a frog answers the one next to it.',
+      'Gusts travel, so one tree speaks after the other. Pine needles sing higher the faster the wind; leaves rustle; dry grass hisses. A drop on water rings by the size of the bubble it takes under.',
+      'Everything has its place in a <a href="../sound-space/index.html">SoundSpace</a>. No recordings are loaded.',
+    ],
+    cost: [
+      ['Sounds', 'made in code, nothing to download'],
+      ['Voices', '12 calls at once, 6 on a phone'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const living = new LivingSound(space); // a SoundSpace
+living.place.add('treeFrog', 9, 0.4, 5);
+living.addFoliage('pine', -26, -6, 9);
+living.addRoof('tin', 14, 24, 3);
+await living.prepare(); // while loading
+// each frame
+Object.assign(living.state, { hour, warmth, wind, rain });
+living.step(dt);
+space.frame(dt);`,
+    docs: [{ label: 'Guide: a place that lives by ear', href: GH + 'docs/GUIDE.md' }],
+    keywords: ['sound', 'audio', 'ambience', 'birds', 'crickets', 'frogs', 'rain', 'wind', 'nature', 'night', 'dawn'],
+  },
+  {
     slug: 'sound-space',
     title: '3D sound',
     summary: 'Sounds come from where they are: a side, a distance, a height, muffled behind walls, falling in pitch as they pass.',
@@ -986,6 +1256,78 @@ kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
 kit.space?.room(0.2 * kit.space.enclosed);`,
     docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],
     keywords: ['sound', 'audio', '3d', 'spatial', 'panning', 'doppler', 'occlusion', 'walls', 'echo', 'reverb', 'hrtf', 'headphones', 'voices', 'siren'],
+  },
+  {
+    slug: 'listening-mix',
+    title: 'A mix that listens',
+    summary: 'A street with a hundred sounds in which what matters stays clear, ears that ring after a blast, and a ring on the screen that shows from where a sound comes.',
+    area: 'Sound',
+    layer: 'experimental',
+    icon: '👂',
+    tint: 'linear-gradient(135deg,#6a3d22,#2a4a66)',
+    about: [
+      'Tap once so that the browser lets sound play, then listen: within a minute a phone rings, a parcel ticks, glass breaks on a roof, a drone comes over, a car comes from behind and a key beeps. Turn <b>the mix that listens</b> off and try again.',
+      'Every sound says how loud it really is, in decibels. The ear has a window on that. A blast is not made louder than a speaker can play: everything else steps back, a moment before it.',
+      '<b>Blast close by</b>: the world goes dull and the ears ring, for some seconds. The ringing can be turned off on its own.',
+      'Three switches for what it comes out of. A phone cannot play low notes, so it gets their overtones, from which the ear makes them up again.',
+    ],
+    cost: [
+      ['Weighing a hundred sounds', 'see the counter in the bar; 25 times a second'],
+      ['Voices', '26, on a phone 14; the others cost nothing but their place in the list'],
+      ['Backends', 'Web Audio, no graphics involved but the ring, a canvas'],
+    ],
+    snippet: `const ears = new Ears(context, context.destination);
+const space = new SoundSpace(context, ears.input, { voices: 12, loops: 12 });
+const mix = new ListeningMix(space, { voices: 10 });
+mix.onLoud = (level, at) => ears.hit(level, at);
+const phone = mix.add({ buffer: bell, x: 6, z: 4, loud: 60, loop: true });
+phone.matters = 0.9;
+// every frame:
+mix.step(dt);
+ears.step(dt);
+space.frame(dt);`,
+    keywords: ['sound', 'audio', 'mix', 'loudness', 'decibel', 'ears', 'ringing', 'blast', 'phone', 'headphones', 'priority', 'voices'],
+  },
+  {
+    slug: 'sound-studio',
+    title: 'Sound studio',
+    summary: 'A desk for every sound of a game: groups, an equalizer to pull with a finger, compressors, a gate, a limiter that looks ahead, rooms, echoes and dirt, meters, and snapshots that change it all softly.',
+    area: 'Sound',
+    layer: 'core',
+    icon: '🎚️',
+    tint: 'linear-gradient(135deg,#1d3a5f,#5b2a6e)',
+    about: [
+      'Tap once so that the browser lets sound play. A small band, a car and rain, all made in code, play over and over. Tap a strip at the bottom, then pull the points of its equalizer. The wheel makes a bell narrower or wider.',
+      'Turn <b>As mixed</b> off to hear it all as it came: the bass and the keys in each other\'s way, hiss between the strokes, and the car on top of the music. On, the music steps back while the car pulls away.',
+      'Go <b>in a tunnel</b>, <b>under water</b>, into <b>slow motion</b> or put the band <b>on the phone</b>: each is the same desk with a few things changed, and the way there is soft.',
+      'Whatever is off isn\'t in the chain, and costs nothing. Whatever comes, goes or changes places does so in a crossfade, so nothing clicks.',
+      'Games made with <code>Mixer</code> before sound as they did, to the last bit.',
+    ],
+    cost: [
+      ['Equalizer, 4 bands', '0.4 % of one core'],
+      ['Compressor', '0.6 %; 1.0 % when it looks ahead or listens to another sound'],
+      ['Gate · limiter', '1.5 % · 1.7 %, or 0.8 % when it only minds the samples'],
+      ['Three bands · reverb · echo', '2.4 % · 3.5 % · 0.6 %'],
+      ['Other effects', '0.2 % (width) to 3.1 % (phaser)'],
+      ['Measured', 'on a server (an i5-8500T), not on a phone: <code>measureSoundCost</code> tells for yours'],
+      ['Backends', 'Web Audio, no graphics involved'],
+    ],
+    snippet: `const mixer = new Mixer(context, context.destination, {
+  channels: { score: { into: 'music' }, radio: { into: 'music' }, engine: 1, rain: 0.6 },
+  groups: { music: 0.8 },
+});
+mixer.rackOf('engine').add(new Equalizer(context, [
+  { kind: 'low cut', hz: 45, slope: 24 },
+  { kind: 'bell', hz: 320, gain: -5, follow: { above: -24 } },
+]));
+// The music makes room for the engine.
+mixer.rackOf('music').add(new Compressor(context, { side: mixer.tap('engine') }));
+mixer.rack.add(new Limiter(context, { ceiling: -1 }));
+// The whole desk as data, and other desks to go to softly.
+const desk = new SoundDesk(mixer, {}, { tunnel: { strips: { engine: { rack: SOUND_CHAINS.tunnel } } } });
+desk.go('tunnel', 0.8); // and desk.step(dt) every frame`,
+    docs: [{ label: 'Guide: A desk for sound', href: GH + 'docs/GUIDE.md#a-desk-for-sound' }],
+    keywords: ['sound', 'audio', 'mixer', 'equalizer', 'eq', 'compressor', 'limiter', 'gate', 'expander', 'sidechain', 'ducking', 'loudness', 'lufs', 'meter', 'spectrum', 'studio', 'mastering'],
   },
   {
     slug: 'animation',
@@ -1150,6 +1492,521 @@ meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, c
 const sim = new StrandHairSim(scalpRoots, { cut: 'long', guideCount: 128, segments: 8 });
 const hair = new StrandHairMesh(sim, 'strands', 'auburn');`,
     keywords: ['hair', 'strands', 'marschner', 'fur', 'physics', 'wet', 'wind', 'measured body'],
+    slug: 'materials',
+    title: 'Materials shelf',
+    summary: 'Forty-four procedural PBR materials across eight families — metal, stone, wood, fabric, plastic, glass, paint and living tissue — in true meters with one shared shader per family.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🧱',
+    tint: 'linear-gradient(135deg,#4f3b2b,#2c545c)',
+    about: [
+      'Every material comes from a compact, Three.js-free recipe (<code>MATERIAL_RECIPES</code>) in <code>src/experimental/materialsShelf/</code>. Patterns sample world space at their true repeat size in meters (<code>tileMeters</code>) so a brick wall or ceramic tile matches reality on any object.',
+      'All recipes in a family share one TSL shader graph (at most eight programs total across all forty-four materials). Distance-faded micro-bump normals and Kaplanyan curvature specular anti-aliasing eliminate shimmer when the camera moves.',
+      'Every material exposes live <b>Wear</b>, <b>Dust</b>, <b>Wetness</b> and <b>Frost</b> layer uniforms, plus a per-channel <code>sssMm</code> subsurface mean-free-path setting in millimeters.',
+    ],
+    cost: [
+      ['Shaders', 'at most 8 family programs for all 44 materials'],
+      ['Textures', '0 downloaded maps (pure procedural world-space TSL)'],
+      ['Layers', 'live uniform updates (wear, dust, wetness, frost); zero recompiles'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { createShelfMaterial, HERO_TWELVE_IDS } from 'fresnel-engine/experimental';
+
+const brick = createShelfMaterial('brick', { wetness: 0.25, dust: 0.1 });
+wall.material = brick.material;
+// Live layer change — zero shader recompile:
+brick.setLayers({ frost: 0.6 });`,
+    keywords: ['materials', 'pbr', 'metal', 'stone', 'wood', 'fabric', 'velvet', 'glass', 'paint', 'sss', 'wear', 'dust', 'wetness', 'frost', 'procedural'],
+  },
+  {
+    slug: 'subsurface',
+    title: 'Light under the surface (SSS)',
+    summary: 'See how light travels through skin, wax and jade. Change the scattering distance in millimeters.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🕯️',
+    tint: 'linear-gradient(135deg,#6e2820,#1c4d40)',
+    about: [
+      'Extends Render Lab’s bust-bound <code>SssMode</code> into a reusable property (<code>attachSubsurface</code>) driven by mean free path in millimeters per RGB channel (e.g. human skin <code>[12, 4, 2.2]</code>, candle wax <code>[16, 10.5, 4.5]</code>, imperial jade <code>[3, 11, 6.2]</code>).',
+      'Every tier uses a shared 128×64 lookup table. Baked thickness lets light shine through thin surfaces without an extra render pass.',
+      'Shown here on a sculpted 5-finger articulated sedan driver’s hand gripping a steering wheel rim (backlit by warm oncoming light), alongside skin, wax, jade, milk, orange peel and a waxy leaf.',
+    ],
+    cost: [
+      ['All tiers', '1 shared 128×64 LUT read per SSS pixel, 0 extra render passes'],
+      ['Thickness', 'baked once into vertex attribute aThickness (0 extra raycasts per frame)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { attachSubsurface, bakeVertexThickness } from 'fresnel-engine/experimental';
+
+bakeVertexThickness(handGeo);
+const sss = attachSubsurface(skinMat, { mfpMm: [12, 4, 2.2], mode: 'lut', hasThicknessAttr: true });`,
+    keywords: ['sss', 'subsurface', 'burley', 'skin', 'wax', 'jade', 'hand', 'thickness', 'lut', 'translucency'],
+  },
+  {
+    slug: 'vehicles',
+    title: 'Vehicles from rules',
+    summary: 'All 18 unbadged vehicle classes generated from physical measures (metres) and a seed with zero Three.js or DOM dependencies.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🚗',
+    tint: 'linear-gradient(135deg,#25364a,#7a3d2b)',
+    about: [
+      'A pure TypeScript generator (<code>src/experimental/vehicles/</code>) takes physical measures in metres — length, width, height, wheelbase, hood ratio, glass ratio, wheel radius, ground clearance, lamp scale, and seed — and outputs plain typed arrays for <code>body</code>, translucent <code>glass</code>, and a 1-draw <code>combined</code> buffer.',
+      'Every class includes sculpted multi-station lofts, open wheel arches with alloy/steel spoked wheels and brake calipers, a plain visible interior (dashboard, steering wheel, seats, headrests), door shutlines, mirrors, and distinct 50 m night lamp signatures.',
+      'Returns ready-to-drive metadata alongside the geometry: mass, axles, collision box, seats, driver eye, aligned door hinges, mirrors, glass bounds, and wheel-clearance verification. Switch live between <b>Realistic</b> and <b>Curbside</b> painted palettes or <b>Near</b> / <b>Far</b> LODs.',
+    ],
+    cost: [
+      ['Dependencies', 'Zero Three.js, zero DOM (safe in Node, Web Workers, Studio)'],
+      ['Classes', '18 unbadged presets (4 hero + 14 highway traffic classes)'],
+      ['Near LOD', '~3.5k–11k triangles depending on vehicle class'],
+      ['Far LOD', '~600–1,900 triangles from the exact same measures'],
+      ['Runtime draws', '1 draw per class (combined) or 2 draws (body + translucent glass)'],
+    ],
+    snippet: `import { buildVehicle, rollVehicleMeasures } from 'fresnel-engine/experimental';
+
+const measures = rollVehicleMeasures('suv', 4242, 'realistic');
+const vehicle = buildVehicle('suv', { ...measures, length: 5.2 }, { look: 'curbside', lod: 'near' });
+// vehicle.body, vehicle.glass, vehicle.combined, vehicle.lamps, vehicle.metadata`,
+    keywords: ['vehicles', 'procedural', 'rules', 'cars', 'trucks', 'semi', 'traffic', 'lod', 'curbside'],
+  },
+  {
+    slug: 'animals',
+    title: 'Animals from rules',
+    summary: 'Dogs, a horse, a cow, a cat and a deer made from rules. They walk, trot and gallop, and keep their feet on uneven ground.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🦌',
+    tint: 'linear-gradient(135deg,#3e4d2b,#6e5034)',
+    about: [
+      'A pure TypeScript quadruped generator (<code>src/experimental/animals/</code>) sculpts <code>deer</code>, <code>shepherd</code>, <code>retriever</code>, <code>small_dog</code>, <code>horse</code>, <code>cow</code> and <code>cat</code> from one shared parameter set and smooth-min SDF skin, with zero external models.',
+      'Eyes and nose ray-project outward onto the outer skull and muzzle surface on both full and low detail meshes so nothing gets buried at distance. <code>AnimalWalker</code> selects stand, walk, trot and run gaits by Froude number and locks feet cleanly to sloped ground.',
+      'Switch between <b>Clay</b>, <b>Silhouette</b> and <b>Coat</b>, line up all seven species, or inspect the roadside deer trial at night.',
+    ],
+    cost: [
+      ['Full detail', '5,208 verts / 10,388 tris (deer, 76 cells)'],
+      ['Low detail', '2,006 verts / 3,992 tris (44 cells)'],
+      ['Runtime', 'one continuous skinned body mesh + projected eyes/nose'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { animals } from 'fresnel-engine/experimental';
+
+const skin = animals.buildAnimalMesh(animals.DEER_PARAMS, { detail: 'full' });
+const walker = new animals.AnimalWalker(animals.DEER_PARAMS, { speed: 1.4 });
+// walker.step(dt, groundHeightAt) -> pose & locked foot targets`,
+    keywords: ['animals', 'quadruped', 'deer', 'dog', 'horse', 'cow', 'cat', 'sdf', 'gait', 'fur', 'procedural'],
+  },
+  {
+    slug: 'effects-system',
+    title: 'Twelve effects',
+    summary: 'A campfire, a waterfall, steam, a portal and eight more, each from one small file. Switch between them without a pause.',
+    area: 'VFX',
+    layer: 'experimental',
+    icon: '✨',
+    tint: 'linear-gradient(135deg,#3c1f5c,#b84a1e)',
+    about: [
+      '<code>src/experimental/effects/</code> defines a compact, validated <code>EffectFile</code> JSON schema shared with Studio. The same effect plays through WebGPU compute (<code>gpuRunner.ts</code>) or the bounded CPU runner (<code>cpuRunner.ts</code>) on Phone and WebGL 2.',
+      'Ships twelve ready-to-use presets: <b>Campfire</b>, <b>Waterfall mist</b>, <b>Fireworks</b>, <b>Portal</b>, <b>Confetti</b>, <b>Drone word</b>, <b>Falling leaves</b>, <b>Fireflies</b>, <b>Grate steam</b>, <b>Grinder sparks</b>, <b>Healing spell</b> and <b>Sunbeam dust</b>.',
+      'Switch between the 4-up grid, GPU vs CPU parity view, FireFx side-by-side comparison, or the 100k stress benchmark.',
+    ],
+    cost: [
+      ['Format', 'validated JSON EffectFile (shared with Studio feat/together-3)'],
+      ['Runners', 'WebGPU compute (High/Ultra) and CPU fallback (Phone/WebGL 2)'],
+      ['Switching', '0 shader/pipeline compiles when swapping EffectFile presets'],
+      ['Presets', '12 complete procedural effects'],
+    ],
+    snippet: `import { effects } from 'fresnel-engine/experimental';
+
+const handle = await effects.createEffectRuntime(renderer, scene, effects.CAMPFIRE_EFFECT, {
+  tier: 'high',
+  runner: 'gpu',
+});
+handle.update(dt, camera);`,
+    docs: [{ label: 'Effects format specification', href: GH + 'docs/roadmap/effects-format.md' }],
+    keywords: ['effects', 'particles', 'compute', 'campfire', 'waterfall', 'fireworks', 'portal', 'confetti', 'fireflies', 'steam', 'sparks', 'preset'],
+  },
+  {
+    slug: 'rewind',
+    title: 'Take hold of time',
+    summary: 'Two cars crash. Hold time, go back up to a minute, turn round the moment, and play on from anywhere: brake this time.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⏪',
+    tint: 'linear-gradient(135deg,#8f2d1c,#d99a5b)',
+    about: [
+      'The world of physics is kept at every one of its 60 steps a second: whole twice a second, and in between only what is different. A minute stays within 60 MB.',
+      '<b>Drag the bar</b> to any moment, also between two steps. <b>Play on</b> from there, and what came after hasn\'t happened: hold <b>Brake</b>, and the cars miss each other.',
+      'It goes back to the bit. Leave the brake alone, and the same crash happens again, down to the last brick.',
+      'Sparks, glass, dust and dents aren\'t kept at all. They are drawn from how long ago the blow was, so they run backward too.',
+    ],
+    cost: [
+      ['Memory', '60 MB at most, or as much as you say; what sleeps costs almost nothing'],
+      ['Processor', '0.2 to 1 ms a step to keep 150 bodies (on a small PC; not measured on a phone)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const time = new Rewind(world, { seconds: 60, parts: [{ save: () => [health], load: ([h]) => { health = h; } }] });
+// every frame, in place of world.step(dt):
+time.update(dt);
+
+time.hold();
+time.show(time.last - 3); // three seconds back, also between two steps
+time.go();                // and on from there
+time.rate = 0.1;          // slowly`,
+    docs: [{ label: 'How it works, what it costs, and its limits', href: GH + 'docs/roadmap/rewind.md' }],
+    keywords: ['rewind', 'replay', 'time', 'pause', 'slow motion', 'photo mode', 'kill cam', 'undo', 'crash', 'snapshot'],
+  },
+  {
+    slug: 'storm',
+    title: 'Supercell storm',
+    summary: 'One seeded wind field drives a prairie farmstead, grass, trees, a flag, and a volumetric EF3 tornado that tears the barn down.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🌪️',
+    tint: 'linear-gradient(145deg,#253237,#6c7c77)',
+    about: [
+      'A single seeded <code>WindField</code> couples the volumetric funnel, prairie grass, <code>hyperTrees</code>, cloth flag, and structural barn collapse so every system bends to the same gusts.',
+    ],
+    cost: [
+      ['Phone', '130 draws · 27.5k triangles'],
+      ['High', '178 draws calm · 385 draws mid-collapse'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { storm } from 'fresnel-engine/experimental';
+const field = new storm.WindField({ seed: 17 });`,
+    keywords: ['storm', 'tornado', 'wind', 'collapse', 'barn', 'grass', 'trees', 'weather'],
+  },
+  {
+    slug: 'evening-street',
+    title: 'Evening street',
+    summary: 'A quiet city block at dusk: old brick, a wet street that mirrors the windows, a bar behind real glass, and a doorway that opens onto the sea.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🏮',
+    tint: 'linear-gradient(145deg,#2a3b5c,#c29064)',
+    about: [
+      'A walkable evening block lit by a lingering twilight sky, with warm streetlamps and storefront glow as accents.',
+      'Combines weathered masonry with lime mortar, parallax brick pilasters, real wet-road reflections, refracting pub glass, a street mirror, and a coastal doorway view.',
+    ],
+    cost: [
+      ['Backends', 'WebGPU and WebGL 2'],
+      ['Reflections', 'Scaled planar road reflection on both desktop and phone'],
+    ],
+    snippet: `import { weathering, deepSurfaces, portals, glass } from 'fresnel-engine/experimental';`,
+    keywords: ['evening', 'street', 'dusk', 'brick', 'mortar', 'wet', 'reflection', 'mirror', 'portal', 'glass', 'weathering'],
+  },
+  {
+    slug: 'drawings',
+    title: 'Drawings come alive',
+    summary: 'Hand-drawn strokes turn into plump, wobbling crayon friends with a welded ink edge, keeping every crooked ear and whisker.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🖍️',
+    tint: 'linear-gradient(145deg,#f3cf9c,#d97b5d)',
+    about: [
+      'Cleans raw finger or mouse strokes, recognizes lines, circles, zigzags, and closed free shapes, and keeps inner face strokes like eyes and whiskers.',
+      'Pre-allocates fixed vertex/index buffers, one shared atlas canvas, and two compiled TSL materials so nothing compiles during play.',
+    ],
+    cost: [
+      ['Phone budget', 'At most 4 bodies and 6,000 triangles combined (fill + ink)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { drawings } from 'fresnel-engine/experimental';
+const pool = new drawings.LivingDrawingPool({ tier: 'phone' });
+pool.spawnPreset(drawings.CROOKED_CAT_DRAWING);`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/living-drawings.md' }],
+    keywords: ['drawing', 'sketch', 'crayon', 'inflate', 'stroke', 'ink', 'cat', 'hand-drawn'],
+  },
+  {
+    slug: 'paper',
+    title: 'Paper that folds',
+    summary: 'Data-driven crease patterns with two distinct sides, persistent folds, wind flutter, and instanced drawing in one draw call.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⛵',
+    tint: 'linear-gradient(145deg,#ead9be,#6f8fae)',
+    about: [
+      'Everyday folded paper shapes — boat, crane, pleated fan, and pop-up doorway — defined with fold lines as data and persistent creases that stay after unfolding.',
+      'Renders dozens of sheets per pattern in a single InstancedMesh draw call using two-sided TSL shading (`frontFacing`) and zero compiles during play.',
+    ],
+    cost: [
+      ['Draws', '1 instanced draw per pattern (up to 32 sheets on phone, 128 on high)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { paper } from 'fresnel-engine/experimental';
+const boats = new paper.InstancedPaperField({ pattern: 'boat', tier: 'phone' });`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/paper.md' }],
+    keywords: ['paper', 'fold', 'origami', 'boat', 'crane', 'fan', 'popup', 'crease', 'instanced'],
+  },
+  {
+    slug: 'dream-passage',
+    title: 'Falling asleep without a cut',
+    summary: 'Two worlds blended through a dripping wet-ink edge expanding from any 3D spot, with the second world pre-prepared and scissored to save phone GPU cost.',
+    area: 'Post & Grade',
+    layer: 'experimental',
+    icon: '🌙',
+    tint: 'linear-gradient(145deg,#3f3138,#1b2e52)',
+    about: [
+      'Transitions continuously between two live 3D worlds (such as a warm bedroom and Moon Pond) with zero black frames and zero runtime shader compiles.',
+      'Computes a tight screen-space scissor rectangle around the spreading ink edge so phones only shade the second world inside the visible region.',
+    ],
+    cost: [
+      ['Phone RT scale', '0.72× scaled targets with scissored World B draw'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { dreamPassage } from 'fresnel-engine/experimental';
+const passage = new dreamPassage.DreamPassage({ worldA, worldB, tier: 'phone', origin: [0, 0.5, 0] });
+await passage.prepare(renderer, camera);`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/dream-passage.md' }],
+    keywords: ['transition', 'dream', 'sleep', 'portal', 'ink', 'scissor', 'two worlds', 'crossfade'],
+  },
+  {
+    slug: 'live-light',
+    title: 'Everything that glows lights the world',
+    summary: 'Any glowing surface (neon, screen, fire, windows, headlights, tube lamps) lights the night street or room live with soft shadows — Radiance Cascades vs GPU sampled lights.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '💡',
+    tint: 'linear-gradient(135deg,#1d243b,#7a2658)',
+    about: [
+      'Gathers diffuse bounce and soft occluder shadows directly from glowing emissive surfaces instead of a manual point-light list, with nothing baked.',
+      'Compares <b>GPU Cascades</b> against <b>Sampled Lights (RIS)</b> and <b>Off (direct)</b> on a Night Street, Rest Stop, and Night Room built with real buildings, vehicles, and trees.',
+      'Click <b>Shoot Out Lamp</b> to verify decay clears immediately. Phone tier falls back to direct/clustered light only.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.5 ms median (~60 fps, WebGPU, P1000)'],
+      ['Phone (844×390)', '16.2 ms median (direct fallback, 0 ms GI)'],
+      ['Baked maps', 'None — dynamic fire, headlights & shot lamps'],
+      ['Status', 'Trial (`src/experimental/liveLight`)'],
+    ],
+    snippet: `import { createGpuRadianceCascades, createLiveLightUniforms, makeLiveLitMaterial } from 'fresnel-engine/experimental';
+
+const pack = createLiveLightUniforms();
+const mat = makeLiveLitMaterial(pack, { color: 0xbab6b0, roughness: 0.88 });`,
+    keywords: ['gi', 'emissive', 'radiance cascades', 'restir', 'neon', 'dynamic lighting', 'soft shadows'],
+  },
+  {
+    slug: 'many-shadows',
+    title: 'A shadow for every light',
+    summary: '50 shadowed street lamps and moving car headlights backed by a cached paged shadow atlas — static tiles cost 0 redraws when traffic freezes.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🌒',
+    tint: 'linear-gradient(135deg,#0f172a,#334155)',
+    about: [
+      'Packs up to 64 local shadowed lights into a single paged HalfFloat atlas with PCSS contact-hardening shadows.',
+      'Toggle <b>Shadows: On/Off</b> for before and after, or <b>Traffic: Freeze</b> to see static lamp tiles drop to 0 redraws per frame.',
+      'Phone tier keeps the 4 highest-priority local shadowed lights inside a 512 px atlas.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.5 ms median (50 shadowed lights, 1.60 ms CPU)'],
+      ['Phone (844×390)', '17.3 ms median (4 shadowed lights, 0.80 ms CPU)'],
+      ['Static tiles', '0 redraws per frame once cached'],
+      ['Status', 'Trial (`src/experimental/manyShadows`)'],
+    ],
+    snippet: `import { createManyShadowsSystem } from 'fresnel-engine/experimental';
+
+const shadows = createManyShadowsSystem('high');
+shadows.update(lights, movers);`,
+    keywords: ['shadows', 'atlas', 'paged', 'pcss', 'headlights', 'street lamps', 'cached'],
+  },
+  {
+    slug: 'portals',
+    title: 'Windows to elsewhere',
+    summary: 'Screen-size-budgeted live doorway between two worlds, 4 round-robin CCTV security screens, and 3 true planar car mirrors.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🪞',
+    tint: 'linear-gradient(135deg,#0f2942,#0e7490)',
+    about: [
+      'Schedules every live mirror, CCTV feed, and walkable doorway under a strict per-frame draw budget (3/frame on High, 1/frame on Phone).',
+      'Toggle <b>After: Live / Before: Static</b> to compare frozen frames against round-robin live updates, or step straight through the snowy-pass↔beach doorway.',
+      'Surroundings use real engine spruce geometry, a roadside guardhouse, curved vehicles, and swaying palms.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (3/f cap, door 384 px)'],
+      ['Phone (844×390)', '16.6 ms median (1/f cap, door 192 px)'],
+      ['Active views', '1 doorway + 4 CCTV + 3 planar car mirrors'],
+      ['Status', 'Trial (`src/experimental/portals`)'],
+    ],
+    snippet: `import { PortalSystem } from 'fresnel-engine/experimental';
+
+const portals = new PortalSystem('high');
+portals.renderAll(renderer, entries, Math.max(width, height), true);`,
+    keywords: ['portals', 'mirrors', 'cctv', 'rearview', 'doorway', 'budget', 'render target'],
+  },
+  {
+    slug: 'glass',
+    title: 'Glass, ice and crystal',
+    summary: 'Physical Beer-Lambert green edges, rainbow prism dispersion, staggered double-pane dividers, stained-glass caustics, and parallax glacial ice.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🥂',
+    tint: 'linear-gradient(135deg,#0f3443,#34a0a4)',
+    about: [
+      'Three scenes: a backlit brick-and-oak <b>Bar Shelf</b>, a Gothic <b>Stained Glass</b> window casting colored floor caustics, and a <b>Frozen Lake</b> with deep internal fractures.',
+      'Toggle <b>After: Optical / Before: Plain</b> and sweep sun angle or thickness to inspect colored Beer-Lambert attenuation and dispersion live.',
+      'Works on both WebGPU and WebGL 2 at 60 fps on desktop and phone sizes.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.6 ms median (WebGPU, P1000)'],
+      ['Scenes', 'Bar Shelf · Stained Glass · Frozen Lake'],
+      ['Status', 'Trial (`src/experimental/glass`)'],
+    ],
+    snippet: `import { createOpticalGlassUniforms, makeOpticalGlassMaterial } from 'fresnel-engine/experimental';
+
+const u = createOpticalGlassUniforms();
+const glassMat = makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.85 });`,
+    keywords: ['glass', 'ice', 'crystal', 'refraction', 'dispersion', 'caustics', 'stained glass', 'beer-lambert'],
+  },
+  {
+    slug: 'deep-surfaces',
+    title: 'Surfaces with real depth',
+    summary: 'Brick, cobbles, bark, roof tiles, gravel, and carved stone rendered with parallax occlusion, grazing self-shadow, and silhouette clipping at 0 extra triangles.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🧱',
+    tint: 'linear-gradient(135deg,#432818,#99582a)',
+    about: [
+      'Swaps 6 procedural height/albedo/normal packs onto a 12-triangle brick wall, 2-triangle cobble street, and oak trunk topped with real hyper foliage.',
+      'Compare <b>Flat (Before)</b>, <b>Phone</b> (normal + AO), and <b>High POM</b> (10-step parallax + grazing self-shadow + silhouette clip).',
+      'Adds a corner curb, lamp post, parked coupe, and town backdrop with zero extra geometry added to the relief surfaces.',
+    ],
+    cost: [
+      ['High (1280×720)', '17.0 ms median (10-step POM + SH, P1000)'],
+      ['Phone (844×390)', '16.6 ms median (normal + AO fallback)'],
+      ['Added triangles', '0 extra triangles on relief meshes'],
+      ['Status', 'Trial (`src/experimental/deepSurfaces`)'],
+    ],
+    snippet: `import { createDeepSurfaceTextures, createDeepSurfaceUniforms, makeDeepSurfaceMaterial } from 'fresnel-engine/experimental';
+
+const pack = createDeepSurfaceTextures('brick', 256);
+const mat = makeDeepSurfaceMaterial(pack, createDeepSurfaceUniforms('pom', 0.085));`,
+    keywords: ['parallax', 'pom', 'bump', 'brick', 'cobbles', 'bark', 'relief', 'self-shadow'],
+  },
+  {
+    slug: 'weathering',
+    title: 'Time leaves marks',
+    summary: 'Continuously age a brick house, curved sedan, timber fence, and steel truss bridge from 0 to 80 years across Temperate, Coastal, Arid, and Industrial climates.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🌧️',
+    tint: 'linear-gradient(135deg,#2e3b30,#7f5539)',
+    about: [
+      'Drives window-sill rain streaks, shady north moss, chimney soot, sun-faded paint, rusty bolts, and dust wash in real time without swapping textures.',
+      'Jump between <b>0 yr (New)</b> and <b>20 / 50 / 80 yr</b> or switch climates for instant before-and-after inspection.',
+      'Surrounded by real engine oak and spruce trees flanking a stone-lined creek.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.3 ms median (WebGPU, P1000)'],
+      ['Climates', 'Temperate · Coastal · Arid · Industrial'],
+      ['Status', 'Trial (`src/experimental/weathering`)'],
+    ],
+    snippet: `import { createWeatheringUniforms, makeWeatheredMaterial } from 'fresnel-engine/experimental';
+
+const wx = createWeatheringUniforms();
+const mat = makeWeatheredMaterial(wx, { recipeId: 'concrete', color: 0x9b9a94 });`,
+    keywords: ['weathering', 'aging', 'rust', 'moss', 'soot', 'rain streaks', 'fade', 'dust'],
+  },
+  {
+    slug: 'film-camera',
+    title: 'A camera with a hand behind it',
+    summary: 'Plays the same live highway car chase three ways: Plain, 35mm Film (director cuts, rack focus, eye adaptation, tungsten 500), and News Helicopter.',
+    area: 'Post & Grade',
+    layer: 'experimental',
+    icon: '🎬',
+    tint: 'linear-gradient(135deg,#1c1917,#78350f)',
+    about: [
+      'Switches the exact same live chase seamlessly between <b>Plain (Before)</b>, <b>Film 35mm</b> (crane, drone, handheld, tunnel eye adaptation, 2.39:1 letterbox), and <b>News Heli</b> (telephoto chopper, reticle, live ticker).',
+      'Directly reuses <code>kelvinWhiteBalanceGain</code> and <code>applyColourSpaceAndWb</code> from <code>src/webgpu/post/cameraOptics.ts</code>.',
+      'Lit evening skyline towers and widened lamp gantries frame an unobstructed pursuit corridor.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.6 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.9 ms median (WebGPU, P1000)'],
+      ['Stocks', 'Neutral · Tungsten 500 · Bleach Bypass · ENG'],
+      ['Status', 'Trial (`src/experimental/filmCamera`)'],
+    ],
+    snippet: `import { pickChaseDirectorShot, sampleCameraRig, adaptExposure } from 'fresnel-engine/experimental';
+
+const cut = pickChaseDirectorShot(t, nearOvertake, inTunnel);
+const pose = sampleCameraRig(cut.rig, t, targetPos, policePos, cut.focusTarget, breath);`,
+    keywords: ['camera', 'film', '35mm', 'director', 'rack focus', 'eye adaptation', 'helicopter', 'letterbox'],
+  },
+  {
+    slug: 'rt-trial',
+    title: 'Ray tracing trial (street block)',
+    summary: 'Experimental dual-BVH compute reflection + 4-tap soft shadow trial (WebGPU Ultra only). Verdict: not worth Curbside Ultra today; kept for hardware ray-query comparison.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🪞',
+    tint: 'linear-gradient(135deg,#0f2347,#3b1256)',
+    about: [
+      'A street block built with coarse stand-ins: buildings, neon signs and a behind-camera neon gantry arch live in a static stackless SAH BVH built once via <code>buildTriangleBvh</code>; moving cars live in a small dynamic BVH renewed every frame into pre-allocated GPU buffers.',
+      'Only pixels where screen-space reflections miss or fade near the screen edge trace a single deterministic ray at half resolution, paired with one 4-tap stratified cone RT soft shadow. Non-Ultra tiers and WebGL 2 never download the ray-tracer module.',
+      'Switch between <code>painted</code>, <code>ssr</code>, <code>ssr+rt</code>, and <code>split</code> (L Today | R RT). <b>Verdict for Curbside Ultra:</b> software compute BVH adds 2.31 ms GPU + 1.1 ms CPU rebuild on 1,368 box tris vs 0.42 ms today — not worth shipping on Ultra today.',
+    ],
+    cost: [
+      ['Guard', 'WebGPU + Ultra only (lazy import, 0 B on other tiers / WebGL 2)'],
+      ['Quadro P1000 (720p)', 'ssr+smap 0.42 ms · rt+shadow 2.31 ms (+1.70 ms shadow)'],
+      ['Dynamic BVH', '1.1–1.2 ms/frame CPU rebuild · 5.61 MiB VRAM'],
+      ['Status', 'Trial (`src/experimental/rtTrial`)'],
+    ],
+    snippet: `const rt = await StreetBvhRt.create(renderer, staticTris, halfW, halfH, 2048);
+rt.updateDynamic(dynamicCarTris); // every frame, pre-allocated GPU buffers
+rt.dispatch(renderer, gPosTex, gNormTex, sceneColTex, depthTex, camera, 'ssr+rt', t, w, h);`,
+    docs: [{ label: 'Job 274 — Ray tracing verdict & timings', href: GH + 'docs/roadmap/rt-page.md' }],
+    keywords: ['ray tracing', 'bvh', 'ssr', 'reflections', 'soft shadow', 'webgpu', 'ultra', 'compute'],
+  },
+  {
+    slug: 'decals',
+    title: 'Placed lit decals',
+    summary: 'Persistent surface-wrapping oil stains, grime drips, curb paint, posters and tags clipped to corners and curbs, lit like the wall.',
+    area: 'VFX',
+    layer: 'experimental',
+    icon: '🏷️',
+    tint: 'linear-gradient(135deg,#3b4552,#a86f38)',
+    about: [
+      'Clips each decal once against target static meshes via a 6-plane OBB Sutherland–Hodgman clipper and merges all stamps sharing an atlas into a single lit PBR draw call.',
+      'Lives beside the ephemeral <code>DecalSystem</code> (<code>src/vfx/decals.ts</code>): receives sun, lamps, shadows, fog and wetness, skips moving cars unless tagged, and supports plain v1 JSON shared with Studio.',
+    ],
+    cost: [
+      ['Draws', '1 per atlas (200 placed decals in a single draw)'],
+      ['Budget', 'Mesh-cut static geometry, 0 depth copies, WebGPU and WebGL 2'],
+    ],
+    snippet: `import { placedDecals } from 'fresnel-engine/experimental';
+const set = new placedDecals.PlacedDecalSet(atlas, { albedo, normal, roughness });
+set.loadJSON(jsonDoc, [streetGroup]);
+scene.add(set.mesh);`,
+    docs: [{ label: 'JSON schema & design', href: GH + 'docs/roadmap/decals.md' }],
+    keywords: ['decals', 'graffiti', 'oil', 'stains', 'posters', 'curb', 'pbr', 'clip', 'studio'],
+  },
+  {
+    slug: 'game-feel',
+    title: 'Game feel: nine quiet tricks',
+    summary: 'A sunlit wooden courtyard you can walk, jump and swing through, toggling each classic trick on and off to feel the difference.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🎯',
+    tint: 'linear-gradient(135deg,#2a484f,#b37a3a)',
+    about: [
+      'A 3–5 minute playable course exercising every helper in <code>src/experimental/gameFeel</code>: silent first lessons, coyote time (0.10 s) and jump buffer (0.12 s), frame-rate-independent hit pause, camera trauma shake, announced guard attacks, backpack LED gauges (with a plain-numbers option), fair-chance chest odds beside plain 25% rolls, leading floor lines and lanterns, and a 20 s lost-player glow.',
+      'Press <b>T</b> for 0.25× slow motion around the gap and dummy. Reduced motion turns hit pause and camera shake off automatically.',
+    ],
+    cost: [
+      ['Logic', 'Zero downloads, zero allocations per step'],
+      ['Sound', 'Procedural wood/metal modal hits (MaterialSoundEngine, zero voices)'],
+      ['Controls', 'Keyboard, touch thumbstick & buttons, and gamepad'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { gameFeel } from 'fresnel-engine/experimental';
+const jump = new gameFeel.JumpHelp({ coyote: 0.1, buffer: 0.12 });
+const pause = new gameFeel.HitPause({ shortest: 0.03, longest: 0.08 });
+const guard = new gameFeel.Telegraph({ warning: 0.5, strike: 0.12, recover: 0.5 });
+const chest = new gameFeel.FairChance(0.25, { atMost: 6 });
+if (jump.update(dt, grounded, jumpPressed)) vel.y = 7.4;`,
+    docs: [{ label: 'Game feel plan', href: GH + 'docs/roadmap/game-feel.md' }],
+    keywords: ['game feel', 'coyote', 'buffer', 'hitstop', 'telegraph', 'pity', 'fair chance', 'diegetic', 'accessibility'],
   },
 ];
 

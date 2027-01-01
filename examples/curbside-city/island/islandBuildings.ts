@@ -600,7 +600,7 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
         const flatGlow = gGlass.mul(lit).mul(lamp).mul(night).mul(port ? 0.42 : 0.9).mul(float(1).sub(curtain.mul(0.6))).mul(mix(1, step(0.5, fract(v.div(0.06))).mul(0.45).add(0.55), blind))
           .add(glass.mul(port ? vec3(0.34, 0.21, 0.12) : vec3(0.9, 0.95, 1)).mul(night.mul(0.85).add(0.15)).mul(0.5).mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)));
         If(anyGlass.greaterThan(0.01).and(uRoomsOn.greaterThan(0.5)), () => {
-          const shopLit = glass.mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)).mul(night.mul(0.85).add(0.15));
+          const shopLit = glass.mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)).mul(night.mul(0.58).add(0.42));
           // (Dark in a power cut: the room shows in the surface colour too, not only in what glows.)
           const rmLit = max(gGlass.mul(lit).mul(night), shopLit).mul(powerAt(I.world.xz)).toVar();
           const ray = normalize(I.world.sub(cameraPosition)).toVar();
@@ -625,8 +625,8 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
           // By day the glass mirrors the sky, the more the flatter it is looked at; at night lamps and flickering TVs carry through.
           const day = float(1).sub(night).toVar();
           const slant = float(1).sub(rz).toVar();
-          const skyMix = mix(float(0.3), 0.94, slant.mul(slant)).mul(day).toVar();
-          const inside = rm.radiance.mul(mix(float(2.3), 1.7, day));
+          const skyMix = mix(select(glass.greaterThan(0.5), float(0.10), float(0.3)), select(glass.greaterThan(0.5), float(0.58), float(0.94)), slant.mul(slant)).mul(day).toVar();
+          const inside = rm.radiance.mul(mix(float(2.3), select(glass.greaterThan(0.5), float(2.2), float(1.7)), day));
           c.assign(mix(c, mix(inside, paneC, skyMix), anyGlass.mul(float(1).sub(blind.mul(0.85)))));
           glowOut.addAssign(rm.radiance.mul(anyGlass).mul(night.mul(port ? 0.72 : 1.25).add(glass.mul(mix(float(0.22), 0.1, day)))).mul(float(1).sub(blind.mul(0.55))));
           glowOut.addAssign(flatGlow.mul(skyMix));
@@ -751,6 +751,8 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
   const I = boxInputs();
   const extra = attribute('aExtra', 'vec4') as N;
   const neon = extra.yzw;
+  // A name's shape, and how many the sheet has: uniforms, so that every town's signs are one shader.
+  const sheet: N = uniform(new THREE.Vector2(ATLAS_W / rowHeight(rows), rows));
   const row = extra.x;
   const night = worldLight.night;
   const signText = TSL.Fn(() => {
@@ -759,10 +761,10 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
       const u = I.local.x.add(0.5);
       const v = float(0.5).sub(I.local.z);
       // The name keeps its shape: what is left of the board, beside it or above and below, is bare.
-      const wider = I.size.x.div(I.size.z).div(ATLAS_W / rowHeight(rows));
+      const wider = I.size.x.div(I.size.z).div(sheet.x);
       const uv = vec2(u.sub(0.5).mul(max(wider, 1)).add(0.5), v.sub(0.5).div(min(wider, 1)).add(0.5));
       const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1));
-      const a = texture(atlas, vec2(uv.x, sheetV(row, uv.y, rows))).a;
+      const a = texture(atlas, vec2(uv.x, sheetV(row, uv.y, sheet.y))).a;
       t.assign(select(inside, a, float(0)));
       const border = float(1).sub(step(0.12, min(min(u, float(1).sub(u)).mul(I.size.x), min(v, float(1).sub(v)).mul(I.size.z))));
       t.assign(max(t, border.mul(0.85)));
@@ -790,7 +792,22 @@ export function* islandBuildingSteps(map: Pick<CityMapFile, 'lots' | 'piers'> & 
   const root = new THREE.Group();
   root.name = 'island-buildings';
   const plan = planIslandBuildings(map, country);
-  const { gables, signs } = plan;
+  const { gables } = plan;
+  const signs: SignBox[] = [...plan.signs];
+  // False-front mountain shops (`KIND.front`) hide the roof sign from street level: mount a matching
+  // painted fascia signboard on the front face (zero extra draw calls; leaves `planIslandBuildings` untouched).
+  if (country) {
+    const signIndex = new Map(SIGNS.map((s, i) => [s.name, i]));
+    for (const l of map.lots) {
+      if (l.kind !== 'shop' || !l.sign || l.style) continue;
+      const row = signIndex.get(l.sign) ?? -1;
+      if (row < 0) continue;
+      const fx = Math.sin(l.rot), fz = Math.cos(l.rot);
+      const sw = Math.min(l.w * 0.88, 3.8 + SIGNS[row].name.length * 0.48);
+      const v = l.d / 2 + 0.01;
+      signs.push({ x: l.x + fx * v, y: l.h + 0.55, z: l.z + fz * v, rot: l.rot, tilt: Math.PI / 2, w: sw, h: 0.1, d: 1.05, kind: 0, seed: l.seed, wall: '#1d1f26', roof: '#1d1f26', row, neon: SIGNS[row].colour });
+    }
+  }
   // Under a pyramid the flat roof's own units would only stick out of its foot, and out of the board on it.
   const boxes = placeFor(map.id).buildings.pitched === 'all' ? plan.boxes.filter((b) => b.kind !== KIND.unit && b.kind !== KIND.skylight) : plan.boxes;
   yield 'houses';

@@ -34,7 +34,16 @@ let cachedCarPbr: { paint: PbrTextureSet; tire: PbrTextureSet; trim: PbrTextureS
 function getCarPbr(): { paint: PbrTextureSet; tire: PbrTextureSet; trim: PbrTextureSet } {
   if (!cachedCarPbr) {
     const dt = createCarDetailPbrMaps(128);
-    cachedCarPbr = { paint: dt.paint, tire: dt.tire, trim: createUrbanMetalPbrMaps(128) };
+    const keep = (set: PbrTextureSet) => {
+      set.map.userData.keepCpuData = true;
+      set.roughnessMap.userData.keepCpuData = true;
+      set.bumpMap.userData.keepCpuData = true;
+    };
+    const trim = createUrbanMetalPbrMaps(128);
+    keep(dt.paint);
+    keep(dt.tire);
+    keep(trim);
+    cachedCarPbr = { paint: dt.paint, tire: dt.tire, trim };
   }
   return cachedCarPbr;
 }

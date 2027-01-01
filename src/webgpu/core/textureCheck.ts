@@ -7,7 +7,7 @@
  * and say nothing), and what was read is nothing at all or the check before, which says nothing about the texture.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, Loop, int, ivec2, screenCoordinate, texture, uniform, vec4 } from 'three/tsl';
+import { Fn, Loop, cubeTexture, float, int, ivec2, screenCoordinate, texture, uniform, vec3, vec4 } from 'three/tsl';
 
 // biome-ignore lint: TSL nodes are untyped here
 type N = any;
@@ -38,9 +38,11 @@ class TextureCheck {
     type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false,
   });
   private readonly source: N = texture(new THREE.Texture());
+  private readonly cubeSource: N = cubeTexture(new THREE.CubeTexture());
   private readonly size: N = uniform(new THREE.Vector2(SIDE, SIDE));
   private readonly mark: N = uniform(0);
   private readonly quad: THREE.QuadMesh;
+  private readonly cubeQuad: THREE.QuadMesh;
   private state = undefined as unknown as THREE.RendererUtils.RendererState;
 
   constructor(private readonly renderer: THREE.WebGPURenderer) {
@@ -63,17 +65,52 @@ class TextureCheck {
       return vec4(sum.rgb.div(block.x.mul(block.y).toFloat()), this.mark);
     })();
     this.quad = new THREE.QuadMesh(material);
+
+    // r187+ PMREMs are native `CubeTexture`s: `textureLoad` does not accept `texture_cube<f32>`, so sample all 6 faces
+    // across mip 0 using `cubeTexture(...).sample(dir).level(0)`. NaN/Inf propagates identically through linear filtering.
+    const cubeMat = new THREE.NodeMaterial();
+    cubeMat.name = 'cube texture check';
+    cubeMat.depthTest = cubeMat.depthWrite = false;
+    cubeMat.blending = THREE.NoBlending;
+    cubeMat.fragmentNode = (Fn as N)(() => {
+      const faceSize = this.size.x.max(1.0);
+      const block = ivec2(this.size.div(SIDE).ceil()).toVar();
+      const from = ivec2((screenCoordinate as N).xy.floor().mul(this.size).div(SIDE)).toVar();
+      const sum = vec4(0).toVar();
+      (Loop as N)({ start: int(0), end: block.y, type: 'int', name: 'y' }, ({ y }: N) => {
+        (Loop as N)({ start: int(0), end: block.x, type: 'int', name: 'x' }, ({ x }: N) => {
+          const u = float(from.x.add(x)).add(0.5).div(faceSize).mul(2.0).sub(1.0);
+          const v = float(from.y.add(y)).add(0.5).div(faceSize).mul(2.0).sub(1.0);
+          sum.addAssign(this.cubeSource.sample(vec3(1.0, v, u.negate())).level(0));
+          sum.addAssign(this.cubeSource.sample(vec3(-1.0, v, u)).level(0));
+          sum.addAssign(this.cubeSource.sample(vec3(u, 1.0, v.negate())).level(0));
+          sum.addAssign(this.cubeSource.sample(vec3(u, -1.0, v)).level(0));
+          sum.addAssign(this.cubeSource.sample(vec3(u, v, 1.0)).level(0));
+          sum.addAssign(this.cubeSource.sample(vec3(u.negate(), v, -1.0)).level(0));
+        });
+      });
+      return vec4(sum.rgb.div(block.x.mul(block.y).toFloat().mul(6.0)), this.mark);
+    })();
+    this.cubeQuad = new THREE.QuadMesh(cubeMat);
   }
 
   async read(of: THREE.Texture, fits?: (r: number, g: number) => boolean): Promise<Verdict> {
-    const image = of.image as { width: number; height: number };
-    this.source.value = of;
-    this.size.value.set(image.width, image.height);
+    const isCube = (of as { isCubeTexture?: boolean }).isCubeTexture === true;
+    const rawImg = of.image as { width?: number; height?: number } | Array<{ width?: number; height?: number }> | undefined;
+    const w = isCube
+      ? (of.mipmaps?.[0] as { width?: number } | undefined)?.width
+        ?? (Array.isArray(rawImg) ? rawImg[0]?.width : rawImg?.width)
+        ?? SIDE
+      : (rawImg as { width: number }).width;
+    const h = isCube ? w : (rawImg as { height: number }).height;
+    if (isCube) this.cubeSource.value = of;
+    else this.source.value = of;
+    this.size.value.set(Math.max(1, w), Math.max(1, h));
     const mark = (this.mark.value = (this.mark.value % MARKS) + 1);
     this.state = THREE.RendererUtils.resetRendererState(this.renderer, this.state);
     try {
       this.renderer.setRenderTarget(this.target);
-      this.quad.render(this.renderer);
+      (isCube ? this.cubeQuad : this.quad).render(this.renderer);
     } finally {
       THREE.RendererUtils.restoreRendererState(this.renderer, this.state);
     }

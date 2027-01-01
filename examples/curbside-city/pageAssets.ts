@@ -132,8 +132,9 @@ export function mapKtx2(pipeline: GamePipeline, transcoderPath: string): KTX2Loa
   return l;
 }
 
-/** The map `pipeline` draws has its textures, or is going: let go of its KTX2 loader's transcoder workers. */
+/** The map `pipeline` draws has its textures, or is going: let go of its KTX2 loader's transcoder workers and raw download buffers (HTTP/SW cache holds them on disk). */
 export function endMapAssets(pipeline: GamePipeline): void {
   ktx2.get(pipeline)?.dispose();
   ktx2.delete(pipeline);
+  kept.clear();
 }

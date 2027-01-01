@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: flocks (`fresnel-engine/experimental`). Starlings over a reed lake at dusk with a falcon after them, and a
  * shoal of sardines with a shark. Drag to call them or to frighten them.
@@ -14,7 +15,7 @@ import { buildReef } from './reef';
 
 const params = new URLSearchParams(location.search), still = params.get('still') === '1', calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let lost = false;
-const load = startLoading('flocks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+const load = startLoading('flocks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm], { recovers: true });
 await load.step('renderer');
 const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, trackTimestamp: params.get('timers') === '1', onFatal: load.fail, onLost: gone });
 const renderer = info.renderer, tier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low', canvas = renderer.domElement;
@@ -161,7 +162,7 @@ function update(dt: number): void {
   view(dt);
 }
 
-let last = performance.now(), fps = 60, told = 0, frames = 0, ms = 0;
+let last = measuring ? 0 : performance.now(), fps = 60, told = 0, frames = 0, ms = 0;
 function draw(): void {
   renderer.info.reset();
   renderer.render(place === 'lake' ? lake.scene : reef.scene, camera);
@@ -169,7 +170,7 @@ function draw(): void {
 }
 function frame(now: number): void {
   if (still || lost) return;
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), t0 = performance.now();
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
   last = now;
@@ -212,8 +213,9 @@ bindViewportResize(canvas, (w, h) => {
 });
 renderer.setSize(innerWidth, innerHeight, false);
 view(10);
-last = performance.now();
-requestAnimationFrame(frame);
+last = measuring ? 0 : performance.now();
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

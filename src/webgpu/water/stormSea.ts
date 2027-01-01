@@ -82,6 +82,11 @@ export interface StormSeaOptions {
   softShore?: boolean;
   /** Scale on close-up micro-wave ripple facets and sun glitter readability from low viewpoints (default `1`). */
   facetScale?: number;
+  /**
+   * Optional pre-baked coast texture buffers (from a sliced loader) matching `coastResolution`, avoiding a second
+   * synchronous `n × n` pass + `toHalfFloat` conversion in the constructor.
+   */
+  prebakedCoast?: { res: number; coast: Float32Array; half: Uint16Array };
 }
 
 export interface StormSeaMeshOptions {
@@ -244,6 +249,7 @@ function* foamSteps(): Steps<THREE.DataTexture> {
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 4;
+  t.userData.keepCpuData = true;
   t.needsUpdate = true;
   // (Another sea may have needed it meanwhile.)
   return (foamTexture ??= t);
@@ -286,6 +292,7 @@ function* rippleSteps(): Steps<THREE.DataTexture> {
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
+  t.userData.keepCpuData = true;
   t.needsUpdate = true;
   return (rippleTexture ??= t);
 }
@@ -324,7 +331,6 @@ export class StormSea {
   private _targetWindAngle = 30;
   /** How fast the three above are reached, 1/s; 0: they are. */
   private _easeRate = 0;
-  private readonly surfScale: number;
   private readonly softShore: boolean;
   private readonly facetScale: number;
   private readonly clipLand: boolean;
@@ -339,6 +345,9 @@ export class StormSea {
   private proExt: StormSeaProExtension | null = null;
 
   private readonly uTime = uniform(0);
+  /** How wide the land's picture is and how wide its surf: uniforms, so that the seas of two towns are one shader. */
+  private readonly uCoastSize = uniform(1400);
+  private readonly uSurf = uniform(1);
   private readonly uState = uniform(0);
   private readonly uWaveScale = uniform(1);
   private readonly uLevelOffset = uniform(0);
@@ -404,7 +413,7 @@ export class StormSea {
     this.steepness = THREE.MathUtils.clamp(opts.steepness ?? 0.72, 0, 1);
     this._waveScale = Math.max(0, opts.waveScale ?? 1);
     this.uWaveScale.value = this._waveScale;
-    this.surfScale = Math.max(0, opts.surfScale ?? 1);
+    this.uSurf.value = Math.max(0, opts.surfScale ?? 1);
     this.softShore = opts.softShore === true;
     this.facetScale = Math.max(0.1, opts.facetScale ?? 1);
     this.clipLand = opts.clipLand === true;
@@ -419,27 +428,33 @@ export class StormSea {
       const k = TAU / Math.max(0.5, w.length);
       return { k, omega: Math.sqrt(G * k), angle: w.angle, lx: Math.cos(off), lz: Math.sin(off), dx: Math.cos(a), dz: Math.sin(a), length: w.length, calm: w.calm, storm: w.storm };
     });
-    this.coastSize = opts.coastSize ?? 1400;
+    this.coastSize = this.uCoastSize.value = opts.coastSize ?? 1400;
     this.res = opts.coastResolution ?? 256;
     const n = this.res;
-    this.coast = new Float32Array(n * n * 2);
-    const half = new Uint16Array(n * n * 4);
-    const cell = this.coastSize / n;
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const x = (i + 0.5) * cell - this.coastSize / 2;
-        const z = (j + 0.5) * cell - this.coastSize / 2;
-        const depth = opts.depthAt ? THREE.MathUtils.clamp(opts.depthAt(x, z), -8, MAX_DEPTH) : MAX_DEPTH;
-        const shelter = opts.shelterAt ? THREE.MathUtils.clamp(opts.shelterAt(x, z), 0, 1) : 1;
-        const collar = opts.collarAt ? THREE.MathUtils.clamp(opts.collarAt(x, z), 0, 1) : 0;
-        const deck = opts.deckMaskAt ? THREE.MathUtils.clamp(opts.deckMaskAt(x, z), 0, 1) : 1;
-        const o = j * n + i;
-        this.coast[o * 2] = depth;
-        this.coast[o * 2 + 1] = shelter;
-        half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
-        half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
-        half[o * 4 + 2] = THREE.DataUtils.toHalfFloat(collar);
-        half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(deck);
+    let half: Uint16Array;
+    if (opts.prebakedCoast && opts.prebakedCoast.res === n && opts.prebakedCoast.coast.length === n * n * 2 && opts.prebakedCoast.half.length === n * n * 4) {
+      this.coast = opts.prebakedCoast.coast;
+      half = opts.prebakedCoast.half;
+    } else {
+      this.coast = new Float32Array(n * n * 2);
+      half = new Uint16Array(n * n * 4);
+      const cell = this.coastSize / n;
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const x = (i + 0.5) * cell - this.coastSize / 2;
+          const z = (j + 0.5) * cell - this.coastSize / 2;
+          const depth = opts.depthAt ? THREE.MathUtils.clamp(opts.depthAt(x, z), -8, MAX_DEPTH) : MAX_DEPTH;
+          const shelter = opts.shelterAt ? THREE.MathUtils.clamp(opts.shelterAt(x, z), 0, 1) : 1;
+          const collar = opts.collarAt ? THREE.MathUtils.clamp(opts.collarAt(x, z), 0, 1) : 0;
+          const deck = opts.deckMaskAt ? THREE.MathUtils.clamp(opts.deckMaskAt(x, z), 0, 1) : 1;
+          const o = j * n + i;
+          this.coast[o * 2] = depth;
+          this.coast[o * 2 + 1] = shelter;
+          half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
+          half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
+          half[o * 4 + 2] = THREE.DataUtils.toHalfFloat(collar);
+          half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(deck);
+        }
       }
     }
     // Half floats filter linearly everywhere; 32-bit ones need an optional feature on both backends.
@@ -539,34 +554,50 @@ export class StormSea {
 
   private readonly cs = { depth: 0, shelter: 1 };
   private readonly disp = { x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, jac: 1 };
+  private waveAmps = new Float32Array(0);
+  private lastAmpState = -1;
+  private lastAmpScale = -1;
+  private lastAmpSwell = -1;
 
-  /** Wave height above the mean of wave `i`, before the coast damps it. */
-  private amplitude(i: number): number {
-    const w = this.waves[i];
-    return (w.calm + (w.storm - w.calm) * this._state + (i < 2 ? this.swell * (i === 0 ? 0.65 : 0.35) : 0)) * this._waveScale;
+  private syncWaveAmps(): void {
+    if (this.waveAmps.length !== this.waves.length) this.waveAmps = new Float32Array(this.waves.length);
+    if (this.lastAmpState === this._state && this.lastAmpScale === this._waveScale && this.lastAmpSwell === this.swell) return;
+    this.lastAmpState = this._state;
+    this.lastAmpScale = this._waveScale;
+    this.lastAmpSwell = this.swell;
+    for (let i = 0; i < this.waves.length; i++) {
+      const w = this.waves[i];
+      this.waveAmps[i] = (w.calm + (w.storm - w.calm) * this._state + (i < 2 ? this.swell * (i === 0 ? 0.65 : 0.35) : 0)) * this._waveScale;
+    }
   }
 
-  private displace(x: number, z: number, t: number, damp: number): void {
+  private displace(x: number, z: number, t: number, damp: number, needNormals: boolean): void {
     const d = this.disp;
     d.x = d.y = d.z = d.nx = d.nz = 0;
     d.ny = 1;
     d.jac = 1;
-    x += this.uWindShift.value.x;
-    z += this.uWindShift.value.y;
-    for (let i = 0; i < this.waves.length; i++) {
-      const w = this.waves[i];
-      const a = this.amplitude(i) * damp;
-      const th = w.k * (w.dx * x + w.dz * z) - w.omega * t;
+    const waves = this.waves;
+    const amps = this.waveAmps;
+    const sx = x + this.uWindShift.value.x;
+    const sz = z + this.uWindShift.value.y;
+    const steep = this.steepness;
+    for (let i = 0; i < waves.length; i++) {
+      const a = amps[i] * damp;
+      if (a < 1e-4) continue;
+      const w = waves[i];
+      const th = w.k * (w.dx * sx + w.dz * sz) - w.omega * t;
       const s = Math.sin(th), c = Math.cos(th);
-      const q = this.steepness * a;
+      const q = steep * a;
       d.x += q * w.dx * c;
       d.z += q * w.dz * c;
       d.y += a * s;
-      const ka = w.k * a;
-      d.nx -= w.dx * ka * c;
-      d.nz -= w.dz * ka * c;
-      d.ny -= this.steepness * ka * s;
-      d.jac -= this.steepness * ka * s;
+      if (needNormals) {
+        const ka = w.k * a;
+        d.nx -= w.dx * ka * c;
+        d.nz -= w.dz * ka * c;
+        d.ny -= steep * ka * s;
+        d.jac -= steep * ka * s;
+      }
     }
   }
 
@@ -577,14 +608,22 @@ export class StormSea {
   /** The surface at world `(x, z)`: what the mesh shows there, crest pinching included. */
   sample(x: number, z: number, out: SeaSample = { height: 0, normal: new THREE.Vector3(), foam: 0 }, time = this.time): SeaSample {
     const damp = this.damping(x, z);
-    // The grid point that ends up over (x, z): two steps settle to centimetres at storm steepness.
+    if (damp < 1e-4 || this._waveScale < 1e-4) {
+      out.height = this.level;
+      out.normal.set(0, 1, 0);
+      out.foam = 0;
+      return out;
+    }
+    this.syncWaveAmps();
+    // Skip the second horizontal Gerstner refinement step in calm/sheltered water (<1 cm drift).
+    const iters = damp < 0.25 ? 1 : 2;
     let gx = x, gz = z;
-    for (let i = 0; i < 2; i++) {
-      this.displace(gx, gz, time, damp);
+    for (let i = 0; i < iters; i++) {
+      this.displace(gx, gz, time, damp, false);
       gx = x - this.disp.x;
       gz = z - this.disp.z;
     }
-    this.displace(gx, gz, time, damp);
+    this.displace(gx, gz, time, damp, true);
     const d = this.disp;
     out.height = this.level + d.y;
     out.normal.set(d.nx, Math.max(0.05, d.ny), d.nz).normalize();
@@ -592,9 +631,19 @@ export class StormSea {
     return out;
   }
 
-  private readonly hs: SeaSample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
   heightAt(x: number, z: number, time = this.time): number {
-    return this.sample(x, z, this.hs, time).height;
+    const damp = this.damping(x, z);
+    if (damp < 1e-4 || this._waveScale < 1e-4) return this.level;
+    this.syncWaveAmps();
+    const iters = damp < 0.25 ? 1 : 2;
+    let gx = x, gz = z;
+    for (let i = 0; i < iters; i++) {
+      this.displace(gx, gz, time, damp, false);
+      gx = x - this.disp.x;
+      gz = z - this.disp.z;
+    }
+    this.displace(gx, gz, time, damp, false);
+    return this.level + this.disp.y;
   }
 
   /** Advance the clock and centre the grid on the camera. Call once a frame, before rendering. */
@@ -785,7 +834,7 @@ export class StormSea {
     });
     const coastTex = texture(this.coastTexture, vec2(0));
     const coastOf = (p: N): N => {
-      const at: N = p.div(this.coastSize).add(0.5);
+      const at: N = p.div(this.uCoastSize).add(0.5);
       const inside: N = smoothstep(0.5, 0.485, max(at.x.sub(0.5).abs(), at.y.sub(0.5).abs()));
       return { at, inside };
     };
@@ -843,6 +892,7 @@ export class StormSea {
     }
     if (this.clipLand) {
       material.side = THREE.DoubleSide;
+      material.forceSinglePass = true;
       const landDrop: N = smoothstep(this.softShore ? -0.65 : -0.2, this.softShore ? -2.0 : -1.2, vDepth).mul(-4.0);
       material.positionNode = positionGeometry.add(offset).add(vec3(0, landDrop, 0));
     } else {
@@ -953,21 +1003,21 @@ export class StormSea {
         amount.addAssign(smoothstep(0.5, 0.86, streak.b).mul(smoothstep(this.softShore ? 0.28 : 0.4, 1, uState)).mul(open).mul(this.softShore ? 0.68 : 0.42));
       }
       // Shoreline swash & rock/stack collar: clinging white foam right at the waterline plus rolling shoreward breakers.
-      const surfD: number = this.surfScale;
+      const surfD: N = this.uSurf;
       const surge: N = this.uStormSurge;
       const effDepth: N = depth.add(surge.mul(open.mul(0.7).add(0.3))).toVar();
       const wavePhase: N = fract(effDepth.mul(0.24).add(uTime.mul(0.26)).add(lace.b.mul(0.62)));
-      const breakerLip: N = smoothstep(pro ? 0.62 : 0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(2.4 + 4.4 * surfD, 0.5 + 0.3 * surfD, effDepth));
+      const breakerLip: N = smoothstep(pro ? 0.62 : 0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(surfD.mul(4.4).add(2.4), surfD.mul(0.3).add(0.5), effDepth));
       const wash: N = sin(effDepth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
       if (pro) {
         // Little of its own at the shore, where `pro` draws the breakers; the rocks keep a torn collar.
-        const collar: N = smoothstep(0.35 + 1.15 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.55));
-        const surf: N = collar.mul(0.95).add(breakerLip.mul(this.softShore ? mix(float(0.68), float(1.22), uState) : float(0.88))).mul(mix(float(0.72), float(1.28), uState)).mul(open.mul(0.68).add(0.32)).mul((0.25 + 0.75 * surfD) * 0.14);
+        const collar: N = smoothstep(surfD.mul(1.15).add(0.35), 0.05, effDepth).mul(wash.mul(0.55).add(0.55));
+        const surf: N = collar.mul(0.95).add(breakerLip.mul(this.softShore ? mix(float(0.68), float(1.22), uState) : float(0.88))).mul(mix(float(0.72), float(1.28), uState)).mul(open.mul(0.68).add(0.32)).mul(surfD.mul(0.75).add(0.25).mul(0.14));
         amount.addAssign(this.softShore ? min(surf, float(0.65)) : surf);
         amount.addAssign(pileCollar.mul(mix(float(0.78), float(1.32), uState)).mul(wash.mul(0.50).add(0.50)).mul(lace.r.mul(0.75).add(0.35)));
       } else {
-        const collar: N = smoothstep(0.45 + 1.55 * surfD, 0.05, effDepth).mul(wash.mul(0.55).add(0.75));
-        const surf: N = collar.mul(1.12).add(breakerLip.mul(this.softShore ? mix(float(0.72), float(1.55), uState) : float(0.88))).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul(0.25 + 0.75 * surfD);
+        const collar: N = smoothstep(surfD.mul(1.55).add(0.45), 0.05, effDepth).mul(wash.mul(0.55).add(0.75));
+        const surf: N = collar.mul(1.12).add(breakerLip.mul(this.softShore ? mix(float(0.72), float(1.55), uState) : float(0.88))).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32)).mul(surfD.mul(0.75).add(0.25));
         // Keep beach wash below solid opaque white so two-scale froth tears it into thin draining veins on phones and desktop.
         amount.addAssign(this.softShore ? min(surf, float(0.92)) : surf);
         // Piling/rock collar foam read from coast.b so pilings foam cleanly without raising the sandy seabed under deep piers.

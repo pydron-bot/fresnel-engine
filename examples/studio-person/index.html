@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Studio · Character study</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2eae0;
+      color: #263c37;
+      font: 15px/1.4 system-ui;
+    }
+    main {
+      max-width: 720px;
+      margin: auto;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      touch-action: none;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      padding: 8px;
+    }
+    select,
+    button {
+      background: #fcf9f4;
+      border: 1px solid #c6b9a7;
+      padding: 0 10px;
+      border-radius: 10px;
+      min-height: 44px;
+      font: inherit;
+      color: inherit;
+    }
+    button[aria-pressed='true'] {
+      background: #214a40;
+      color: #fff;
+    }
+    output {
+      display: block;
+      text-align: center;
+      padding: 4px 12px;
+    }
+  </style>
+  <main>
+    <canvas aria-label="Character portrait"></canvas>
+    <nav aria-label="Character controls">
+      <select aria-label="Person" id="person">
+        <option value="">Chestnut · 31</option>
+        <option value="sienna">Sienna · 40</option>
+        <option value="petrol">Petrol · 60</option>
+        <option value="cornflower">Cornflower · 23</option>
+        <option value="brick">Brick · 46</option>
+        <option value="sage">Sage · 71</option>
+        <option value="indigo">Indigo · 26</option>
+      </select>
+      <select aria-label="Quality" id="tier">
+        <option>High</option>
+        <option>Phone</option>
+      </select>
+      <select aria-label="View" id="view">
+        <option>Front</option>
+        <option>Three quarter</option>
+        <option>Side</option>
+        <option>Waist</option>
+        <option>50 cm</option>
+        <option>Full body · 2 m</option>
+        <option>5 m</option>
+        <option>15 m</option>
+        <option>40 m</option>
+      </select>
+      <select aria-label="Light" id="rig">
+        <option>Studio</option>
+        <option>Sun</option>
+        <option>Street lamp</option>
+        <option>Evening</option>
+        <option>Headlights</option>
+      </select>
+      <select id="motion" aria-label="Motion" hidden>
+        <option>Idle</option>
+        <option>Walk</option>
+        <option>Run</option>
+        <option>Turn</option>
+        <option>Rest</option>
+      </select>
+      <select id="outfit" aria-label="Clothes">
+        <option value="default">Day clothes</option>
+        <option value="wool">Wool Coat + Twill</option>
+        <option value="jersey">Ribbed Knit + Indigo</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:6px;min-height:44px;padding:0 6px;font-size:14px">
+        Wind <input id="wind" type="range" min="0" max="100" value="0" style="width:92px" aria-label="Wind strength" />
+      </label>
+      <button id="smile" aria-pressed="false">Smile</button>
+      <button id="bare" aria-pressed="false">Skin only</button>
+      <button id="live" aria-pressed="false">Animate</button>
+    </nav>
+    <output></output>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</html>

@@ -649,27 +649,27 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
       parts.push(tagBotanicalPart(tGeo, 0, H, crownCenterY, crownRad, 0, { vary: 0.10 }));
       tGeo.dispose();
 
-      // Conical dense whorls of arched bough cards with bent outward conifer normals
-      const whorls = lodIdx === 0 ? 12 : lodIdx === 1 ? 8 : 5;
+      // Conical dense whorls of arched bough cards + angled drooping skirts (ZERO flat shelf gaps!)
+      const whorls = lodIdx === 0 ? 15 : lodIdx === 1 ? 11 : 9;
       for (let w = 0; w < whorls; w++) {
         const frac = w / (whorls - 1);
-        const y = 2.0 + frac * (H - 2.7);
-        const maxR = Math.pow(1 - frac, 0.72) * 3.85 + 0.80;
+        const y = 1.85 + frac * (H - 2.65);
+        const maxR = Math.pow(1 - frac, 0.72) * 3.75 + 0.72;
         const perWhorl = lodIdx === 0
-          ? Math.max(4, Math.round(7 - frac * 2.8))
+          ? Math.max(5, Math.round(8 - frac * 3.0))
           : lodIdx === 1
-            ? Math.max(3, Math.round(5 - frac * 1.8))
-            : Math.max(3, Math.round(4 - frac * 1.2));
+            ? Math.max(4, Math.round(6 - frac * 2.0))
+            : Math.max(3, Math.round(5 - frac * 1.4));
         const baseYaw = w * 1.37;
         for (let k = 0; k < perWhorl; k++) {
-          const yaw = baseYaw + (k / perWhorl) * Math.PI * 2 + (rng() - 0.5) * 0.28;
-          const len = maxR * (0.86 + rng() * 0.26);
-          const elev = -0.18 + frac * 0.36;
+          const yaw = baseYaw + (k / perWhorl) * Math.PI * 2 + (rng() - 0.5) * 0.30;
+          const len = maxR * (0.86 + rng() * 0.28);
+          const elev = -0.34 + frac * 0.52;
           const dir = new THREE.Vector3(Math.cos(yaw) * Math.cos(elev), Math.sin(elev), Math.sin(yaw) * Math.cos(elev));
           const org = new THREE.Vector3(0, y, 0);
-          const droop = (0.78 - frac * 0.48) * (0.8 + rng() * 0.3);
+          const droop = (0.86 - frac * 0.44) * (0.8 + rng() * 0.3);
 
-          const g = buildCuppedCard(len * (lodIdx === 2 ? 1.05 : 0.88), len * 1.12, droop, -0.24, lodIdx, false);
+          const g = buildCuppedCard(len * (lodIdx === 2 ? 1.12 : 0.96), len * 1.16, droop, -0.26, lodIdx, false);
           const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
           g.applyQuaternion(q);
           g.translate(org.x, org.y + 0.08, org.z);
@@ -677,7 +677,7 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
             tagBotanicalPart(g, 1, H, crownCenterY, crownRad, 2, {
               lobeCenter: new THREE.Vector3(0, y + 0.35, 0),
               lobeRad: maxR * 1.15,
-              lobeAoBias: frac * 0.16 - 0.16,
+              lobeAoBias: frac * 0.16 - 0.08,
               normalBlend: 0.72,
               vary: 0.14,
               species: 'spruce',
@@ -685,16 +685,17 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
           );
           g.dispose();
 
-          if (lodIdx === 0 && w % 2 === 0 && k % 2 === 0) {
-            const gSkirt = buildCuppedCard(len * 0.64, len * 0.94, droop * 0.65, 0.20, 1, false);
-            const rq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (rng() < 0.5 ? 1 : -1) * 0.68);
+          // Angled vertical drooping skirt boughs break flat horizontal shelves across LOD0 AND LOD1!
+          if ((lodIdx === 0 && k % 2 === 0) || (lodIdx === 1 && w % 2 === 0 && k % 2 === 0)) {
+            const gSkirt = buildCuppedCard(len * 0.72, len * 1.02, droop * 0.68, 0.24, 1, false);
+            const rq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (rng() < 0.5 ? 1 : -1) * 0.82);
             gSkirt.applyQuaternion(q.clone().multiply(rq));
-            gSkirt.translate(org.x, org.y + 0.04, org.z);
+            gSkirt.translate(org.x, org.y + 0.02, org.z);
             parts.push(
               tagBotanicalPart(gSkirt, 1, H, crownCenterY, crownRad, 3, {
-                lobeCenter: new THREE.Vector3(0, y + 0.25, 0),
+                lobeCenter: new THREE.Vector3(0, y + 0.22, 0),
                 lobeRad: maxR,
-                lobeAoBias: -0.14,
+                lobeAoBias: -0.06,
                 normalBlend: 0.74,
                 vary: 0.16,
                 species: 'spruce',
@@ -1207,6 +1208,157 @@ function buildFernClumpGeo(): THREE.BufferGeometry {
   return merged;
 }
 
+export interface StandaloneHyperTreeMaterialOptions {
+  /** Unit world direction toward the sun / key light (updated live via returned uniforms). */
+  sunDir?: THREE.Vector3;
+  sunColor?: THREE.ColorRepresentation;
+  /** Optional vertex wind bend offset uniform `(dx, dy, dz)` weighted by `hFrac²`. */
+  bend?: N;
+  /** `0..1` autumn tint (`maple`/`oak`/`birch`). */
+  autumn?: number;
+  /** `0..1` wet darkening. */
+  wetness?: number;
+  /** Backlit chlorophyll transmission strength (default `0.95`). */
+  sssStrength?: number;
+  /** Alpha cutout threshold for foliage cards (default `0.38`). */
+  alphaCut?: number;
+  /** Minimum AO floor so shaded undersides never crush pure black (default `0.48`). */
+  aoFloor?: number;
+}
+
+export interface StandaloneHyperTreeMaterialHandle {
+  readonly material: THREE.MeshLambertNodeMaterial;
+  readonly uSunDir: { value: THREE.Vector3 };
+  readonly uSunCol: { value: THREE.Color };
+  readonly uAutumn: { value: number };
+  readonly uWetness: { value: number };
+  readonly uSssStrength: { value: number };
+  dispose(): void;
+}
+
+/**
+ * Canonical standalone material for `buildHyperSpeciesGeometry(species)` meshes.
+ * ALWAYS binds `texLib.foliageAtlas` (matching `remapUvToQuad` UVs!), performs crisp `Discard`
+ * cutout, applies bent-lobe normal shading with vein/bark relief, lifts underside AO so canopies
+ * never turn black underneath, and adds directional backlit chlorophyll SSS (matching `buildHyperForest`).
+ */
+export function createHyperTreeMaterial(
+  species: HyperSpecies,
+  texLib: HyperTextureLibrary,
+  opts: StandaloneHyperTreeMaterialOptions = {},
+): StandaloneHyperTreeMaterialHandle {
+  const deciduous = species !== 'spruce';
+  const barkAlb = texture(texLib.bark[species].albedo);
+  const barkNrm = texture(texLib.bark[species].normal);
+  const leafAlb = texture(texLib.foliageAtlas.albedo);
+  const leafNrm = texture(texLib.foliageAtlas.normal);
+  const leafDat = texture(texLib.foliageAtlas.data);
+
+  const uSunDir = uniform((opts.sunDir ?? new THREE.Vector3(0.45, 0.55, 0.65)).clone().normalize());
+  const uSunCol = uniform(new THREE.Color(opts.sunColor ?? 0xfff0d4));
+  const uAutumn = uniform(opts.autumn ?? 0);
+  const uWetness = uniform(opts.wetness ?? 0);
+  const uSssStrength = uniform(opts.sssStrength ?? 0.95);
+  const alphaCut = opts.alphaCut ?? 0.38;
+  const aoFloor = opts.aoFloor ?? 0.48;
+
+  const aFol = attribute<'vec4'>('aFoliage', 'vec4');
+  const mat = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.name = `hyper-standalone:${species}`;
+
+  const isLeaf = aFol.x.greaterThan(0.5);
+  const camDist = length(cameraPosition.sub(positionWorld));
+  const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.2);
+  const u = uv();
+  const bRgb = barkAlb.sample(u).level(mip).rgb;
+  const lSmp = leafAlb.sample(u).level(mip);
+  mat.maskNode = mat.maskShadowNode = isLeaf.and(lSmp.a.lessThan(alphaCut)).not();
+
+  if (opts.bend) {
+    const bendU = opts.bend;
+    fx(mat).add({
+      id: `hyper-standalone-wind:${species}`,
+      slots: {
+        position: (p) => Fn(() => {
+          const flex = aFol.y.mul(aFol.y).mul(float(0.65).add(aFol.z.mul(0.5)));
+          return p.add(bendU.mul(flex));
+        })(),
+      },
+    });
+  }
+
+  fx(mat).add({
+    id: `hyper-standalone-shade:${species}`,
+    slots: {
+      color: (prev) => Fn(() => {
+
+        const luma = clamp(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11)).mul(1.65), 0.18, 1.04);
+        const autCol = species === 'maple'
+          ? vec3(0.66, 0.19, 0.05)
+          : species === 'birch'
+            ? vec3(0.82, 0.60, 0.13)
+            : species === 'oak'
+              ? vec3(0.56, 0.30, 0.09)
+              : vec3(0.76, 0.82, 0.72);
+        const sage = mix(lSmp.rgb, vec3(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11))).mul(vec3(0.92, 0.98, 0.80)), float(0.24));
+        const wetLeaf = mix(float(1.0), float(0.74), uWetness);
+        const summerCol = prev.rgb.mul(sage).mul(1.22).mul(wetLeaf);
+        const autumnCol = prev.rgb.mul(autCol).mul(luma).mul(0.96).mul(wetLeaf);
+        const leafCol = mix(summerCol, autumnCol, deciduous ? uAutumn : float(0));
+        const barkMul = species === 'birch' ? float(1.04) : float(1.38);
+        const woodCol = prev.rgb.mul(bRgb).mul(mix(float(1.0), float(0.68), uWetness)).mul(barkMul);
+        return vec4(select(isLeaf, leafCol, woodCol), 1);
+      })(),
+      normal: () => Fn(() => {
+        const isLeaf = aFol.x.greaterThan(0.5);
+        const camDist = length(cameraPosition.sub(positionWorld));
+        const nFade = float(1.0).sub(smoothstep(18.0, 56.0, camDist));
+        const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.2);
+        const u = uv();
+        const bN = barkNrm.sample(u).level(mip).xy.mul(2.0).sub(1.0);
+        const lN = leafNrm.sample(u).level(mip).xy.mul(2.0).sub(1.0);
+        const nXY = select(isLeaf, lN.mul(0.72), bN.mul(1.0)).mul(nFade);
+        const Nw = normalWorldGeometry;
+        const upRef = select(abs(Nw.y).greaterThan(0.92), vec3(1, 0, 0), vec3(0, 1, 0));
+        const T = normalize(cross(upRef, Nw));
+        const B = cross(Nw, T);
+        const pertW = normalize(Nw.add(T.mul(nXY.x)).add(B.mul(nXY.y)));
+        return normalize(cameraViewMatrix.mul(vec4(pertW, 0)).xyz);
+      })(),
+      ao: (prev) => prev.mul(mix(float(aoFloor), float(1.0), clamp(aFol.w, 0.0, 1.0))),
+      emissive: (prev) => Fn(() => {
+        const thick = leafDat.sample(uv()).level(float(1.0)).r;
+        const sunUp = smoothstep(-0.08, 0.22, uSunDir.y);
+        const V = normalize(cameraPosition.sub(positionWorld));
+        // Directional backlit chlorophyll transmission + subtle diffuse underside bounce (no black slabs!).
+        const fwdScatter = pow(max(dot(V, uSunDir.negate()), 0.0), 3.6);
+        const wrapLight = clamp(dot(normalWorldGeometry, uSunDir).mul(-0.45).add(0.45), 0.0, 1.0).mul(0.28);
+        const rim = pow(clamp(float(1.0).sub(abs(dot(normalWorldGeometry, V))), 0.0, 1.0), 2.5).mul(0.16);
+        const mask = aFol.x.mul(thick.mul(0.65).add(0.35)).mul(mix(float(0.50), float(1.0), aFol.w));
+        const glowTint = species === 'maple'
+          ? mix(vec3(0.24, 0.44, 0.08), vec3(0.72, 0.18, 0.03), uAutumn)
+          : species === 'birch'
+            ? mix(vec3(0.26, 0.46, 0.09), vec3(0.74, 0.52, 0.08), uAutumn)
+            : species === 'oak'
+              ? mix(vec3(0.20, 0.38, 0.07), vec3(0.58, 0.24, 0.05), uAutumn)
+              : vec3(0.14, 0.32, 0.08);
+        const sssAdd = clamp(glowTint.mul(uSunCol).mul(fwdScatter.add(wrapLight).add(rim)).mul(mask).mul(sunUp).mul(uSssStrength).mul(0.42), 0.0, 0.38);
+        return prev.add(sssAdd);
+      })(),
+    },
+  });
+
+  return {
+    material: mat,
+    uSunDir,
+    uSunCol,
+    uAutumn,
+    uWetness,
+    uSssStrength,
+    dispose() { mat.dispose(); },
+  };
+}
+
 export function buildHyperForest(
   spots: HyperTreeSpot[],
   fernSpots: { x: number; y: number; z: number; scale: number; rotY: number }[],
@@ -1287,6 +1439,24 @@ export function buildHyperForest(
     });
     mat.name = `hyper:${sg.species}:LOD${lodIdx}`;
 
+    const isLeaf = aFol.x.greaterThan(0.5);
+    const camDist = length(cameraPosition.sub(positionWorld));
+    const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.5);
+    const u = uv();
+    const bRgb = barkAlb.sample(u).level(mip).rgb;
+    const lSmp = leafAlb.sample(u).level(mip);
+
+    const thr = select(uCrossFadeMode.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
+    const fade = aMeta.x;
+    const fadeAbs = abs(fade);
+    const dropLod = select(fade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
+
+    const leafCut = sg.deciduous
+      ? isLeaf.and(uLeafPresence.lessThan(0.05).or(lSmp.a.lessThan(mix(float(0.95), float(0.40), uLeafPresence))))
+      : isLeaf.and(lSmp.a.lessThan(0.38));
+    // r188 omits opaque colour nodes in the shadow pass. Keep the same seasonal and LOD holes.
+    mat.maskNode = mat.maskShadowNode = dropLod.or(leafCut).not();
+
     fx(mat).add({
       id: 'hyper-tree-wind',
       slots: {
@@ -1318,22 +1488,6 @@ export function buildHyperForest(
       id: 'hyper-tree-shading',
       slots: {
         color: (prev) => Fn(() => {
-          const isLeaf = aFol.x.greaterThan(0.5);
-          const camDist = length(cameraPosition.sub(positionWorld));
-          const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.5);
-          const u = uv();
-          const bRgb = barkAlb.sample(u).level(mip).rgb;
-          const lSmp = leafAlb.sample(u).level(mip);
-
-          const thr = select(uCrossFadeMode.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
-          const fade = aMeta.x;
-          const fadeAbs = abs(fade);
-          const dropLod = select(fade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
-
-          const leafCut = sg.deciduous
-            ? isLeaf.and(uLeafPresence.lessThan(0.05).or(lSmp.a.lessThan(mix(float(0.95), float(0.40), uLeafPresence))))
-            : isLeaf.and(lSmp.a.lessThan(0.38));
-          Discard(dropLod.or(leafCut));
 
           // Photographic RDR2 desaturated sage-olive greens & earthy autumn tones (NO cartoon saturation!)
           const luma = clamp(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11)).mul(1.65), 0.16, 1.04);

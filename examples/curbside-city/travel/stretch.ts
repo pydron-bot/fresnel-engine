@@ -213,6 +213,14 @@ export function stepBack(d: number): number {
   return d <= STEP_BACK_AT ? STEP : 0;
 }
 
+/**
+ * The step back is taken a frame after it was called for, at `from`. Whoever has been put elsewhere since (a place picked
+ * on the map, a job, a respawn) is no longer out there, and stays where they were put.
+ */
+export function stillOut(from: { x: number; z: number }, now: { x: number; z: number }): boolean {
+  return Math.hypot(now.x - from.x, now.z - from.z) < STEP / 2;
+}
+
 const spot = { d: 0, lateral: 0, ox: 0, oz: 0 };
 /**
  * Is (x, z) on a road out, less than `within` m in from its cut or past it? Animals keep off it there and no event

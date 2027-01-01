@@ -318,8 +318,10 @@ export class CurbsideFlourishes {
     const { leaves } = placeFor(opts.mapId).air;
     const litterCount = (isPhone ? 36 : isLow ? 56 : 96) * (leaves && !isPhone ? 2 : 1);
     this.litterHalfSpan = isPhone ? 18 : 26;
-    const litterGeo = leaves ? leafShape() : new THREE.PlaneGeometry(0.24, 0.16);
-    const litterMat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.82, side: THREE.DoubleSide });
+    const oneSided = leaves ? leafShape() : new THREE.PlaneGeometry(0.24, 0.16);
+    // On a phone a piece has a back of its own: one-sided materials share a pipeline, and it still turns over in the wind.
+    const litterGeo = isPhone ? withBack(oneSided) : oneSided;
+    const litterMat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.82, side: isPhone ? THREE.FrontSide : THREE.DoubleSide });
     this.litterMesh = new THREE.InstancedMesh(litterGeo, litterMat, litterCount);
     this.litterMesh.frustumCulled = false;
     this.litterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -379,6 +381,7 @@ export class CurbsideFlourishes {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
     // Round, with a soft edge: a bare square looks like a square star against the night sky. Gone before one drifts across the lens.
     moteMat.opacityNode = materialOpacity.mul(smoothstep(0.2, 0.5, uv().sub(0.5).length()).oneMinus()).mul(smoothstep(float(0.8), 2.4, positionView.z.negate()));
@@ -386,16 +389,18 @@ export class CurbsideFlourishes {
     this.motesMesh.frustumCulled = false;
     this.motesMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.motesMesh.name = 'flourish:motes';
-    for (let i = 0; i < moteCount; i++) {
-      this.motes.push({
-        x: ((i * 23.1) % 34) - 17,
-        y: 0.8 + ((i * 0.9) % 5.5),
-        z: ((i * 41.3) % 34) - 17,
-        phase: i * 2.39996,
-        speed: 0.5 + (i % 5) * 0.22,
-      });
+    if (!isPhone) {
+      for (let i = 0; i < moteCount; i++) {
+        this.motes.push({
+          x: ((i * 23.1) % 34) - 17,
+          y: 0.8 + ((i * 0.9) % 5.5),
+          z: ((i * 41.3) % 34) - 17,
+          phase: i * 2.39996,
+          speed: 0.5 + (i % 5) * 0.22,
+        });
+      }
+      this.group.add(this.motesMesh);
     }
-    this.group.add(this.motesMesh);
     this.disposables.push(moteGeo, moteMat);
 
     // ---- 8. Screen-space rain lens droplets overlay (DOM/CSS, 0 GPU draws)
@@ -432,14 +437,21 @@ export class CurbsideFlourishes {
       }
     }
     this.pedShadowTex = new THREE.DataTexture(texData, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.pedShadowTex.userData.keepCpuData = true;
+    this.pedShadowTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.pedShadowTex.magFilter = THREE.LinearFilter;
+    this.pedShadowTex.generateMipmaps = true;
     this.pedShadowTex.needsUpdate = true;
     const psGeo = new THREE.PlaneGeometry(1.15, 1.15);
     psGeo.rotateX(-Math.PI / 2);
-    const psMat = new THREE.MeshBasicNodeMaterial({
+    const psMat = new THREE.MeshBasicMaterial({
       map: this.pedShadowTex,
       transparent: true,
       depthWrite: false,
+      fog: false,
       opacity: 0.68,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
     });
     const maxPedShadows = isPhone ? 48 : 112;
     this.pedShadowMesh = new THREE.InstancedMesh(psGeo, psMat, maxPedShadows);
@@ -657,7 +669,7 @@ export class CurbsideFlourishes {
     const golden = Math.max(0, 1 - Math.abs(opts.sunDir.y - 0.22) * 3.5);
     const moteVis = Math.max(golden * 0.45, opts.night * 0.34) * (1 - opts.rain * 0.8);
     moteMat.opacity = moteVis;
-    this.motesMesh.visible = moteVis > 0.04;
+    this.motesMesh.visible = this.motes.length > 0 && moteVis > 0.04;
     if (this.motesMesh.visible) {
       moteMat.color.setHex(opts.night > 0.45 ? 0xffe49c : 0xfff0c8);
       for (let i = 0; i < this.motes.length; i++) {
@@ -714,4 +726,22 @@ export class CurbsideFlourishes {
     for (const d of this.disposables) d.dispose();
     this.group.removeFromParent();
   }
+}
+
+/** The flat `front` with a back: its triangles once more, the other way round and lit from the other side. */
+export function withBack(front: THREE.BufferGeometry): THREE.BufferGeometry {
+  const flat = front.index ? front.toNonIndexed() : front, out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(flat.attributes) as [string, THREE.BufferAttribute][]) {
+    const n = a.itemSize, half = a.count * n, both = new Float32Array(half * 2), sign = name === 'normal' ? -1 : 1;
+    both.set(a.array.subarray(0, half) as Float32Array);
+    for (let v = 0; v < a.count; v++) {
+      // The corners of each triangle in reverse.
+      const from = v - (v % 3) + (2 - (v % 3));
+      for (let k = 0; k < n; k++) both[half + v * n + k] = a.array[from * n + k] * sign;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(both, n, a.normalized));
+  }
+  if (flat !== front) flat.dispose();
+  front.dispose();
+  return out;
 }

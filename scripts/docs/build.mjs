@@ -62,8 +62,9 @@ export function readPages(site = readSite(), read = (path) => readFileSync(path,
     const example = exampleOf(site, id);
     const { title, text, cost, picture: file, alt } = example;
     const { src, width, height } = picture(file);
+    const scene = example.feature || ['starter','frame-lab','courtyard','from-three'].includes(id) || id.startsWith('night-round');
     return (
-      `<a class="card" href="${escape(addressOf(example))}"><img src="${src}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">` +
+      `<a class="card" href="${escape(addressOf(example))}"${scene ? ' data-scene' : ''}><img src="${src}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">` +
       `<span><b>${escape(title)}</b><span>${escape(text)}</span>${cost ? `<small>${escape(cost)}</small>` : ''}<i>Open live</i></span></a>\n`
     );
   };
@@ -112,6 +113,9 @@ function article(page, { site, pages, exampleCard }) {
   const head =
     `<p class="meta"><span>${KINDS[page.kind]}</span>${badge ? `<span class="${page.status}" title="${meaning}">${badge}</span>` : ''}<span>Version ${version()}</span></p>\n` +
     (page.status === 'experimental' ? `<p class="standing">${meaning}</p>\n` : '') +
+    (page.exercise
+      ? `<section class="try" aria-label="Interactive example" data-exercise="${escape(page.exercise)}" hidden><button type="button" aria-expanded="false">Run on this page</button></section>\n`
+      : '') +
     (page.live?.length ? `<div class="cards">${page.live.map(exampleCard).join('')}</div>\n` : '') +
     (list ? `<details class="contents"><summary>On this page</summary><ul>${list}</ul></details>\n` : '');
   const names = [...page.imports].sort(([a], [b]) => a.localeCompare(b));

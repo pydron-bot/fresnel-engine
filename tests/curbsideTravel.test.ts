@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GameCameraRig } from '../src/core/camera';
 import { RoadGraph, TrafficSystem, WorldLift, type CityMapFile } from '../src/kits/urban/index';
@@ -27,8 +27,8 @@ import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { Midnight } from '../examples/curbside-city/travel/midnight';
-import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
+import { mostForTwo, roomFor, roomForTwo } from '../examples/curbside-city/travel/room';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, stillOut, wayOut } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -197,6 +197,13 @@ describe('the stretch between', () => {
     // The buoys alternate sides every 48 m.
     expect(STEP % 96).toBe(0);
     expect(STEP_BACK_AT + STEP).toBeLessThan(HAND_OVER_FROM);
+  });
+
+  it('leaves who was put elsewhere before the step back was taken', () => {
+    const from = { x: -865, z: 207 };
+    // The fastest car there is, and a slow frame.
+    expect(stillOut(from, { x: from.x - 90 * 0.25, z: from.z })).toBe(true);
+    expect(stillOut(from, { x: -488, z: 45 })).toBe(false);
   });
 
   it('gets the next place ready for someone going there, not for someone passing by', () => {
@@ -515,6 +522,18 @@ describe('what goes over', () => {
     expect(roomFor(300 * MB, null, true)).toBe(false);
     expect(roomFor(700 * MB, 8, false)).toBe(true);
     expect(mostForTwo(4, true)).toBeLessThan(mostForTwo(4, false));
+    // The device counts, not the picture: an iPhone on High once had a computer's room, and iOS closed the game.
+    const on = (tier: string, mb: number, isPhone: boolean, isIPad = false) => roomForTwo({ tier, renderer: { info: { memory: { total: mb * MB } } } } as never, { isPhone, isIPad });
+    const says = (gb: number | undefined) => vi.stubGlobal('navigator', { deviceMemory: gb });
+    says(8);
+    expect([on('phone', 150, true), on('high', 150, true), on('high', 400, true), on('ultra', 400, true)]).toEqual([true, true, false, false]);
+    // An iPhone doesn't say: one town at a time, however small. It closed the page twice on the second crossing.
+    says(undefined);
+    expect([on('phone', 150, true), on('phone', 20, true), on('high', 150, true)]).toEqual([false, false, false]);
+    // (A computer that doesn't say, on its lowest picture, has room.)
+    expect(on('low', 150, false)).toBe(true);
+    expect([on('medium', 400, false, true), on('medium', 700, false, true), on('high', 700, false)]).toEqual([true, false, true]);
+    vi.unstubAllGlobals();
   });
 });
 
@@ -655,6 +674,65 @@ describe('driving out of town and into the next', () => {
     t.to(-57, -70);
     expect(t.log.prepared).toContain('lowkey');
     expect(t.log.went.length).toBeGreaterThan(0);
+  });
+
+  it('stopping behind the bridge does not build the town they have just left; driving back to it does', () => {
+    for (const [world, list] of roads) for (const road of list) {
+      const me = { driving: true, x: 0, z: 0, heading: 0, speed: 0 }, begun: string[] = [];
+      const c = new Crossing({
+        world: world as never, roads: list, stores: { session: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, local: null },
+        mist: { set: () => {}, setNight: () => {}, card: () => {}, open: () => {}, patch: () => {}, colour: [1, 2, 3] } as unknown as CrossingMist,
+        name: (w: string) => w, player: (o: object) => Object.assign(o, me), carry: () => ({}), night: () => 0, playing: () => true, busy: () => false,
+        place: () => {}, takeCar: () => {}, restore: () => {}, leave: () => {}, notice: () => {},
+        road: { begun: () => null, prepare: (to: string) => void begun.push(to), rest: () => {}, forget: () => {}, state: () => 'preparing', go: () => true },
+      } as never);
+      const at = (d: number, out = false): void => {
+        const p = pointIn(road, d, 0);
+        Object.assign(me, { x: p.x, z: p.z, heading: p.heading + (out ? Math.PI : 0) });
+      };
+      // Where the town had its player before play came over to it: the jump from there is no driving back.
+      const inward = pointIn(road, COME_IN_AT, 0), way = [Math.sin(inward.heading), Math.cos(inward.heading)];
+      Object.assign(me, { x: inward.x + way[0] * 900, z: inward.z + way[1] * 900 });
+      for (let i = 0; i < 20; i++) c.update(1 / 30);
+      begun.length = 0;
+      at(COME_IN_AT);
+      c.goOn(road.to);
+      const end = Math.min(240, road.ds[road.ds.length - 1] - 30);
+      for (let d = COME_IN_AT; d < end; d += 1) {
+        at(d);
+        c.update(1 / 30);
+        if (Math.round(d) % 40 === 0) for (let i = 0; i < 60; i++) c.update(1 / 30);
+        // Spun round by the rail, sliding on; and across the road.
+        if (Math.round(d) % 50 === 0) for (let i = 0; i < 20; i++) {
+          at(d += 0.5, true);
+          c.update(1 / 30);
+        }
+        if (Math.round(d) % 70 === 0) for (const side of [1, 2, 3, 4, 3, 2, 1, 0, -1, -2, -3, -4, -3, -2, -1, 0]) {
+          const p = pointIn(road, d, side * 1.5);
+          Object.assign(me, { x: p.x, z: p.z, heading: p.heading + Math.PI / 2 });
+          c.update(1 / 30);
+        }
+      }
+      expect(begun.filter((to) => to === road.to), `${world} from ${road.to}`).toEqual([]);
+      for (let d = end; d > 60; d -= 1) {
+        at(d, true);
+        c.update(1 / 30);
+      }
+      expect(begun, `${world} back to ${road.to}`).toContain(road.to);
+      // Put on it with the nose out and left standing there, nobody drives anywhere; creeping back out they do.
+      for (const speed of [0, 2]) {
+        begun.length = 0;
+        at(COME_IN_AT);
+        c.goOn(road.to);
+        for (let i = 0; i < 20; i++) c.update(1 / 30);
+        for (let i = 0; i < 30 * 20; i++) {
+          at(end - (i / 30) * speed, true);
+          c.update(1 / 30);
+        }
+        if (speed) expect(begun, `${world} creeping back to ${road.to}`).toContain(road.to);
+        else expect(begun.filter((to) => to === road.to), `${world} standing before ${road.to}`).toEqual([]);
+      }
+    }
   });
 
   it('lets the next place go when they are far from every way out', () => {

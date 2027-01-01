@@ -4,6 +4,16 @@ Look up what you want to change in [Curbside](#curbside), the driving game, in [
 
 [Studio](../../examples/studio/home.html) runs in your browser and keeps your work there, on that device. **Export** saves a file you can take elsewhere. Nothing you do in Studio changes the published games: for that, a file has to go into the repository.
 
+## Try a change here
+
+These small examples run on this site and leave your project alone.
+
+- Combine [a timer and a gate](bell-gate.md), [blend two animations](blend-walk.md) or [time a line of speech](mouth-cues.md).
+- [Give a menu a way back](route-screen.md) and [translate a trip count](trip-count.md).
+- [Connect towns in one game](link-towns.md), [layer rust over paint](paint-rust.md) or [age a house](age-a-house.md).
+- [Stamp a poster or scatter marks in a world](place-decals.md).
+- [Find a stall in a recording](read-stalls.md).
+
 ## Curbside
 
 These are in [Curbside's map editor](../../examples/studio/curbside.html). You can test drive every change, export the town, and [put it in the game](../games/change-a-town.md).
@@ -91,6 +101,7 @@ Choose **New project** on Studio home, then **Edit in Studio**. The names in bol
 | A place with objects, lights and a car or a walker | **Test track**, **Park walk** or **Blank scene** |
 | A large world to shape, paint and plant | **Trail valley** or **Coastal island** |
 | A town with houses along its roads, to walk and drive through | **Worlds**: **New town**, **Harbour town** or **Dockside**. [Walk, drive and publish a town](../roadmap/studio-town-play.md). It is separate from Curbside's towns |
+| A car, motorcycle or truck | **New** → [Vehicle designer](../roadmap/studio-vehicles.md). Test drive it, save a model or export a GLB |
 | A house, a shop, a tower | **Building designer**. It saves a model you can place |
 | A tree, or a forest | [**Tree designer**](../roadmap/studio-trees.md) |
 | A HUD, a menu | [**HUD & menu**](../roadmap/studio-ui.md) |

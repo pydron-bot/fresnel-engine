@@ -18,6 +18,7 @@ import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
 import { libraryKind, type Catalog } from './catalog';
+import { logicKind } from '../logic/graph';
 import { behaviorKind, type BehaviorFile } from '../behavior/document';
 import { motionKind } from '../motion/document';
 import { modelSetupKind, type ModelSetup } from '../../../src/experimental/imports';
@@ -26,6 +27,7 @@ import { missionKind, checkRoute, type MissionFile } from '../mission/document';
 import type { Layout } from '../shell/document';
 import { entityLayout } from '../shell/entityLayout';
 import { studioTypes } from '../project/components';
+import { gameKind } from '../game/book';
 import { gameKinds } from '../project/gameKinds';
 import type { EditorDoc } from '../../tethered/src/editor/doc.ts';
 import { parseProjectRef } from '../../../src/experimental/projectManifest';
@@ -141,7 +143,7 @@ export function compare(a: Snapshot, b: Snapshot) {
   return list;
 }
 
-const kinds = new ProjectKinds().with(...gameKinds, hudKind, motionKind, behaviorKind, modelSetupKind, missionKind, storyKind, libraryKind);
+const kinds = new ProjectKinds().with(...gameKinds, hudKind, motionKind, logicKind, behaviorKind, modelSetupKind, missionKind, storyKind, gameKind, libraryKind);
 interface Problem {
   /** The document it is in, or null for the project itself. */
   doc: string | null;

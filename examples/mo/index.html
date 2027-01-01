@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23d94e3b'/></svg>" />
+  <meta name="robots" content="noindex" />
+  <title>Mơ: first fight, in gray shapes</title>
+  <style>
+    :root {
+      --bg: #1f2226;
+      --ink: #eef0f3;
+      --muted: #aeb4be;
+      --card: rgba(25, 28, 33, 0.9);
+      --border: rgba(255, 255, 255, 0.14);
+      --vermilion: #d94e3b;
+      --gold: #f4c44e;
+      --scale: 1;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: calc(14px * var(--scale));
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body.large-text { --scale: 1.24; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    /* Corner HUD */
+    .hud-tl {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      max-width: 240px;
+    }
+    .name-row { display: flex; align-items: baseline; gap: 10px; }
+    .hero-name { font-size: 1.45em; font-weight: 800; letter-spacing: 0.02em; }
+    .room-tag { font-size: 0.8em; color: var(--muted); }
+    .bar { width: 196px; height: 11px; background: rgba(0,0,0,0.48); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
+    .bar > i { display: block; height: 100%; background: var(--vermilion); transition: width 80ms linear; }
+    .bar.gift { height: 7px; }
+    .bar.gift > i { background: var(--gold); }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; font-size: 0.72em; color: var(--muted); }
+    .chip { background: rgba(25,28,33,0.72); border: 1px solid var(--border); padding: 2px 7px; border-radius: 99px; }
+    .chip.hot { border-color: var(--gold); color: var(--gold); }
+
+    .hud-tr {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    button.pill {
+      pointer-events: auto;
+      background: rgba(25,28,33,0.85);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      padding: 6px 11px;
+      font: inherit;
+      font-size: 0.78em;
+      cursor: pointer;
+    }
+    button.pill.on { border-color: var(--gold); color: var(--gold); }
+
+    .banner {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(25,28,33,0.76);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 99px;
+      font-size: 0.8em;
+      color: var(--ink);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .boss-bar {
+      position: fixed;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+    }
+    .boss-bar.show { display: flex; }
+    .boss-bar .bar { width: min(360px, 56vw); height: 10px; }
+    .boss-bar .bar > i { background: var(--gold); }
+
+    /* Touch controls (visible on touch devices or ?touch=1) */
+    #touchLayer { position: fixed; inset: 0; pointer-events: none; display: none; }
+    body.touch-on #touchLayer { display: block; }
+    #stickZone { position: fixed; left: 0; top: 56px; bottom: 0; width: 48%; pointer-events: auto; }
+    #stickBase {
+      position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px;
+      border-radius: 50%; border: 2px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.06); display: none; pointer-events: none;
+    }
+    #stickKnob {
+      position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+      border-radius: 50%; background: rgba(255,255,255,0.45);
+    }
+    .touch-btns {
+      position: fixed;
+      right: max(22px, env(safe-area-inset-right));
+      bottom: max(22px, env(safe-area-inset-bottom));
+      width: 196px;
+      height: 158px;
+      pointer-events: none;
+    }
+    .tbtn {
+      position: absolute;
+      pointer-events: auto;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.28);
+      background: rgba(25,28,33,0.72);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 0.78em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tbtn:active { background: rgba(244,196,78,0.28); border-color: var(--gold); }
+    #btnAttack { right: 12px; bottom: 8px; width: 76px; height: 76px; border-color: var(--vermilion); }
+    #btnDash   { right: 98px; bottom: 6px; width: 62px; height: 62px; }
+    #btnThrow  { right: 86px; bottom: 82px; width: 58px; height: 58px; }
+    #btnGift   { right: 8px; bottom: 94px; width: 56px; height: 56px; border-color: var(--gold); }
+
+    /* Modal cards (Gift, Door, Waking) */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(15, 17, 20, 0.76);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 20;
+    }
+    .overlay.show { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      max-width: 680px;
+      width: 100%;
+    }
+    .modal h2 { margin: 0 0 6px; font-size: 1.25em; }
+    .modal p { margin: 0 0 14px; color: var(--muted); font-size: 0.92em; line-height: 1.45; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .card {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      font: inherit;
+    }
+    .card:hover, .card:focus-visible { border-color: var(--gold); outline: none; }
+    .card .from { font-size: 0.72em; color: var(--gold); text-transform: uppercase; letter-spacing: 0.05em; }
+    .card .title { font-weight: 700; margin: 3px 0; }
+    .card .desc { font-size: 0.8em; color: var(--muted); }
+
+    /* Options & ?tune drawers */
+    .drawer {
+      position: fixed;
+      top: 52px;
+      right: 14px;
+      width: min(290px, 86vw);
+      max-height: calc(100vh - 76px);
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: none;
+      z-index: 25;
+      font-size: 0.82em;
+    }
+    .drawer.show { display: block; }
+    .drawer h3 { margin: 0 0 8px; font-size: 1em; display: flex; justify-content: space-between; align-items: center; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 7px 0; }
+    .row input[type=range] { width: 125px; accent-color: var(--gold); }
+    .hint { position: fixed; left: 14px; bottom: 10px; font-size: 0.72em; color: var(--muted); pointer-events: none; transition: opacity 150ms; }
+    body.touch-on .hint, body.boss-on .hint { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div class="hud-tl">
+    <div class="name-row">
+      <span class="hero-name" id="heroName">Mơ</span>
+      <span class="room-tag" id="roomTag">Room 1/5</span>
+    </div>
+    <div class="bar"><i id="hpFill" style="width:100%"></i></div>
+    <div class="bar gift"><i id="giftFill" style="width:35%"></i></div>
+    <div class="chips" id="chipRow"></div>
+  </div>
+
+  <div class="banner" id="banner">Water Puppet Stage</div>
+
+  <div class="hud-tr">
+    <button class="pill" id="btnWeapon" title="Switch weapon (Q)">Staff · Tre</button>
+    <button class="pill" id="btnOpts">Options</button>
+    <button class="pill" id="btnTune" style="display:none">Tune</button>
+  </div>
+
+  <div class="boss-bar" id="bossBar">
+    <div style="font-size:0.78em;color:var(--gold)" id="bossLabel">Con Nhà Người Ta</div>
+    <div class="bar"><i id="bossFill" style="width:100%"></i></div>
+  </div>
+
+  <div class="hint">WASD move · Mouse aim · LMB attack (hold charge) · RMB/E throw hat · Space dash · F gift · Q weapon</div>
+
+  <div id="touchLayer">
+    <div id="stickZone"></div>
+    <div id="stickBase"><div id="stickKnob"></div></div>
+    <div class="touch-btns">
+      <div class="tbtn" id="btnGift">GIFT</div>
+      <div class="tbtn" id="btnThrow">HAT</div>
+      <div class="tbtn" id="btnDash">DASH</div>
+      <div class="tbtn" id="btnAttack">HIT</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <h2 id="modalTitle"></h2>
+      <p id="modalBody"></p>
+      <div class="cards" id="modalCards"></div>
+    </div>
+  </div>
+
+  <div class="drawer" id="optsDrawer">
+    <h3>Options <button class="pill" id="closeOpts">Close</button></h3>
+    <label class="row"><span>Sleep well (less damage per loss)</span><input type="checkbox" id="optSleepWell" checked /></label>
+    <label class="row"><span>Larger text</span><input type="checkbox" id="optLargeText" /></label>
+    <label class="row"><span>Reduced shake</span><input type="checkbox" id="optReducedShake" /></label>
+    <label class="row"><span>One-handed aim (auto-aim)</span><input type="checkbox" id="optAutoAim" /></label>
+    <label class="row"><span>Mute sound</span><input type="checkbox" id="optMute" /></label>
+    <div class="row" style="margin-top:10px">
+      <span id="perfReadout" style="color:var(--muted);font-size:0.9em">—</span>
+      <button class="pill" id="btnNewNight">New night</button>
+    </div>
+  </div>
+
+  <div class="drawer" id="tuneDrawer">
+    <h3>Live Tuning (?tune) <button class="pill" id="resetTune">Reset</button></h3>
+    <div id="tuneRows"></div>
+  </div>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

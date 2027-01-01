@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature showcase: Liquids (`examples/features/liquids/main.ts`).
  *
@@ -284,10 +285,10 @@ function showStats(s: LiquidStats): void {
     `speed ${s.timeScale.toFixed(2)}× · objects ${s.floaters}`;
 }
 
-let lastT = performance.now(), lastHud = 0, raf = 0;
+let lastT = measuring ? 0 : performance.now(), lastHud = 0, raf = 0;
 function tick(now: number): void {
   // First of all, so that one bad frame does not end the page.
-  raf = requestAnimationFrame(tick);
+  if (!measuring) raf = requestAnimationFrame(tick);
   const seconds = Math.max(0, now - lastT) / 1000;
   lastT = now;
   if (!engine) return;
@@ -316,8 +317,9 @@ async function boot(): Promise<void> {
   if (drop === 'ball' || drop === 'duck' || drop === 'crate') dropObj(drop);
   else if (initMat === 'water') falling = [{ at: 3.5, kind: 'ball', x: 0.16, z: 0 }, { at: 4.3, kind: 'duck', x: -0.28, z: 0.14 }];
 
-  lastT = performance.now();
-  raf = requestAnimationFrame(tick);
+  lastT = measuring ? 0 : performance.now();
+  if (measuring) meter({ canvas, backend: () => engine?.getStats().backend === 'webgpu' ? 'WebGPU' : 'WebGL 2' })!(tick);
+  else raf = requestAnimationFrame(tick);
 }
 
 // Not when the page is only put aside: it would come back without its liquid.
@@ -340,6 +342,7 @@ Object.assign(window, {
       else if (engine) setMaterial(engine.materialId);
     },
     setCam: (yaw: number, pitch: number, dist: number) => { if (engine) Object.assign(engine, { camYaw: yaw, camPitch: pitch, camDist: dist }); },
+    measureHeight: async () => (engine instanceof WebGpuLiquids ? engine.measureHeight() : null),
   },
 });
 

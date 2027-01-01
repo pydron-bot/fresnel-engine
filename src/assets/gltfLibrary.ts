@@ -97,49 +97,53 @@ export class AssetLibrary {
     return this.animations.get(name) ?? [];
   }
 
-  /** Load a list of `<name>.glb` models from `baseUrl` in parallel. Returns names that succeeded. */
+  /** Load a list of `<name>.glb` models from `baseUrl` (in parallel by default, or one by one if `sequential`). Returns names that succeeded. */
   async loadManifest(
     baseUrl: string,
     names: readonly string[],
     cacheBust = '',
+    opts?: { sequential?: boolean },
   ): Promise<string[]> {
     const prefix = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     const suffix = cacheBust ? `.glb?v=${encodeURIComponent(cacheBust)}` : '.glb';
     const loaded: string[] = [];
 
-    await Promise.all(
-      names.map(async (name) => {
-        if (this.scenes.has(name)) {
-          loaded.push(name);
+    const loadOne = async (name: string): Promise<void> => {
+      if (this.scenes.has(name)) {
+        loaded.push(name);
+        return;
+      }
+      try {
+        const gltf = await this.loader.loadAsync(`${prefix}${name}${suffix}`);
+        if (this.disposed) {
+          // Library was torn down while this file was in flight: free it instead of caching it.
+          disposeObjectTree(gltf.scene, new Set());
           return;
         }
-        try {
-          const gltf = await this.loader.loadAsync(`${prefix}${name}${suffix}`);
-          if (this.disposed) {
-            // Library was torn down while this file was in flight: free it instead of caching it.
-            disposeObjectTree(gltf.scene, new Set());
-            return;
+        gltf.scene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          const mat = mesh.material as THREE.Material;
+          if (mat && (mat.transparent || /^(decal|banner|sign_face)/.test(mat.name))) {
+            mesh.castShadow = false;
           }
-          gltf.scene.traverse((obj) => {
-            const mesh = obj as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            const mat = mesh.material as THREE.Material;
-            if (mat && (mat.transparent || /^(decal|banner|sign_face)/.test(mat.name))) {
-              mesh.castShadow = false;
-            }
-          });
-          this.scenes.set(name, gltf.scene);
-          if (gltf.animations && gltf.animations.length > 0) {
-            this.animations.set(name, gltf.animations);
-          }
-          loaded.push(name);
-        } catch (err) {
-          console.warn(`[Fresnel AssetLibrary] failed to load ${name}.glb:`, err);
+        });
+        this.scenes.set(name, gltf.scene);
+        if (gltf.animations && gltf.animations.length > 0) {
+          this.animations.set(name, gltf.animations);
         }
-      }),
-    );
+        loaded.push(name);
+      } catch (err) {
+        console.warn(`[Fresnel AssetLibrary] failed to load ${name}.glb:`, err);
+      }
+    };
+    if (opts?.sequential) {
+      for (const name of names) await loadOne(name);
+    } else {
+      await Promise.all(names.map(loadOne));
+    }
     return loaded;
   }
 

@@ -8,6 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { CarPartMaterial } from '../../../src/assets/carShading';
 import { CAR_PART_KIND } from '../../../src/assets/vehicleGlb';
+import { openCabin, type Piece } from './carCabin';
 
 /** Squares the side is cut into, m, and how much of it is looked at. */
 const CELL = 0.06;
@@ -152,9 +153,10 @@ function lettering(from: THREE.BufferGeometry, t: number, y: number, z: number, 
 
 /**
  * Cut the squares of a door out of a car's side: the hole, then the leaf's outside and its lining. Into `old` when it
- * has room for them, else into a geometry of just that size.
+ * has room for them, else into a geometry of just that size. With `open` there is no hole drawn on the side: its pieces
+ * go in there, for a car that is really open.
  */
-export function cutDoor(from: THREE.BufferGeometry, d: DoorPlace, old: THREE.BufferGeometry | null = null): THREE.BufferGeometry {
+export function cutDoor(from: THREE.BufferGeometry, d: DoorPlace, old: THREE.BufferGeometry | null = null, open: Piece[] | null = null): THREE.BufferGeometry {
   const { out, tri } = new SideView(from, d.side), kind = from.getAttribute('aPartKind'), arch = archOf(from, d.side);
   const z0 = Math.round(d.rear / CELL + LONG / 2), z1 = Math.min(z0 + DOOR_LONG, Math.round(d.front / CELL + LONG / 2)), y0 = Math.round(d.bottom / CELL), y1 = Math.min(y0 + DOOR_TALL, Math.round(d.top / CELL)), belt = Math.round(d.belt / CELL);
   const has = (y: number, z: number): boolean => y >= y0 && y < y1 && z >= z0 && z < z1 && out[y * LONG + z] > d.out * 0.55 && out[y * LONG + z] < d.out + 0.05;
@@ -202,6 +204,18 @@ export function cutDoor(from: THREE.BufferGeometry, d: DoorPlace, old: THREE.Buf
     place[0] = arch.y + (h * arch.r) / far;
     place[1] = arch.z + (l * arch.r) / far;
   };
+  if (open) for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) {
+    if (at(y, z) < 0) continue;
+    const from = z;
+    while (at(y, z + 1) >= 0) z++;
+    const q: number[] = [];
+    for (const [cy, cz] of [[y, from], [y, z + 1], [y + 1, z + 1], [y + 1, from]]) {
+      put(cy, cz);
+      // A ledge that lies just along an edge goes with it.
+      q.push(place[0] + (cy > y ? 0.002 : -0.002), place[1]);
+    }
+    open.push(q);
+  }
   const count = (hole + leaf * 2) * 6, read = TAGS.map((k) => from.getAttribute(k));
   let g = old;
   if (!g || g.getAttribute('position').count < count) {
@@ -256,7 +270,7 @@ export function cutDoor(from: THREE.BufferGeometry, d: DoorPlace, old: THREE.Buf
       }
     }
   };
-  layer(OVER, 1, inside, false);
+  if (!open) layer(OVER, 1, inside, false);
   layer(OVER * 2, 1, null, true);
   layer(OVER * 2 - THICK, -1, () => LINING, true);
   g.setDrawRange(0, v);
@@ -274,9 +288,19 @@ export class CarDoor {
   private turned = 0;
   private of: THREE.BufferGeometry | null = null;
   private side: Side = 1;
+  /** The model really open there, for a door that has a cabin; the mesh that wears it now, and the model it had. */
+  private opened: THREE.BufferGeometry | null = null;
+  private wears: THREE.Mesh | null = null;
+  /** What is to be cut out of the car for it, and by which door, until that is done. */
+  private hole: Piece[] | null = null;
+  private at: DoorPlace | null = null;
+  private car: THREE.Mesh | null = null;
 
-  /** `cut`: a door that is cut out already, for the one place it has; without one it is cut again for every other car. */
-  constructor(private readonly none: THREE.Material, private readonly cut: THREE.BufferGeometry | null = null) {
+  /**
+   * `cut`: a door that is cut out already, for the one place it has; without one it is cut again for every other car.
+   * `cabin`: whether the car is really open there, with its cabin to be seen, while the door is.
+   */
+  constructor(private readonly none: THREE.Material, private readonly cut: THREE.BufferGeometry | null = null, private readonly cabin: (place: DoorPlace) => boolean = () => false) {
     this.mesh = new THREE.Mesh(cut ?? new THREE.BufferGeometry(), none);
     this.mesh.visible = false;
     this.mesh.name = 'car-door';
@@ -285,14 +309,36 @@ export class CarDoor {
   /** Cut a door out before somebody wants it. Do it while the game loads: the first ones take a browser far longer. */
   ready(car: THREE.BufferGeometry, place: DoorPlace): void {
     if (this.cut || (this.of === car && this.side === place.side)) return;
-    this.mesh.geometry = cutDoor(car, place, this.mesh.geometry.hasAttribute('position') ? this.mesh.geometry : null);
+    const hole: Piece[] | null = this.cabin(place) ? [] : null;
+    this.mesh.geometry = cutDoor(car, place, this.mesh.geometry.hasAttribute('position') ? this.mesh.geometry : null, hole);
+    this.shell();
+    this.opened?.dispose();
+    this.opened = null;
+    this.hole = hole;
+    this.at = place;
     this.of = car;
     this.side = place.side;
   }
 
+  /** The cabin, once there is a way in: in another frame than the door, for neither is done in no time. */
+  cabinReady(): void {
+    if (!this.hole || !this.of) return;
+    this.opened = openCabin(this.of, this.at!, this.hole);
+    known.set(this.opened, known.get(this.of)!);
+    this.hole = null;
+  }
+
+  /** The car as it is modelled again, unless it has become another one meanwhile. */
+  private shell(): void {
+    if (this.wears && this.wears.geometry === this.opened) this.wears.geometry = this.of!;
+    this.wears = null;
+  }
+
   /** Hang this door of a car, ready to open. */
   on(car: THREE.Mesh, place: DoorPlace): void {
+    this.shell();
     this.ready(car.geometry, place);
+    this.car = car;
     this.place = place;
     // The car's own look: its paint, dirt and light. What its wheels are turned by turns the door.
     const material = car.material, looks = car.onBeforeRender;
@@ -314,6 +360,10 @@ export class CarDoor {
   open(turn: number): void {
     this.turned = Math.max(0, turn);
     this.mesh.visible = this.place !== null && turn > 0.004;
+    if (this.mesh.visible) this.cabinReady();
+    if (!this.opened) return;
+    if (!this.mesh.visible) this.shell();
+    else if (this.car && this.car.geometry === this.of) (this.wears = this.car).geometry = this.opened;
   }
 
   /** How far it stands open, rad. */
@@ -322,6 +372,8 @@ export class CarDoor {
   /** Nobody uses it any more. */
   off(): void {
     this.turned = 0;
+    this.shell();
+    this.car = null;
     this.mesh.visible = false;
     this.mesh.removeFromParent();
     this.mesh.material = this.none;
@@ -331,6 +383,7 @@ export class CarDoor {
 
   dispose(): void {
     this.off();
+    this.opened?.dispose();
     this.mesh.geometry.dispose();
   }
 }

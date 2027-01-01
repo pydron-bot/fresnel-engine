@@ -8,6 +8,101 @@
 import * as THREE from 'three/webgpu';
 import { clamp, dot, float, floor, Fn, fract, If, length, max, mix, normalize, pow, reflect, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+// ---------------------------------------------------------------------------
+// Patchy road drying (single shared local wetness per place)
+// ---------------------------------------------------------------------------
+
+/**
+ * Drying thresholds for global wetness (0 dry .. 1 soaked):
+ *  - High threshold (`tire`: 0.82) dries **first** as global wetness falls and wets **last** as rain begins.
+ *  - Low threshold (`puddle`: 0.16) dries **last** and wets **first**.
+ * With half-width 0.14, every threshold sits inside `[0.14, 0.86]`, so `wet = 0` is strictly 0 and `wet = 1` is strictly 1.
+ */
+export const PATCHY_DRY_THRESHOLD = {
+  tire: 0.82,
+  openRoad: 0.62,
+  shade: 0.48,
+  gutter: 0.32,
+  puddle: 0.16,
+} as const;
+
+export const PATCHY_DRY_HALF_WIDTH = 0.14;
+
+export interface PatchyPlaceInput {
+  /** 0..1 wheel-track mask (1 in tire lines: dries first, wets last). */
+  tire?: number;
+  /** 0..1 shade mask (e.g. cloud / building / canopy shade: dries after open road). */
+  shade?: number;
+  /** 0..1 gutter mask (1 near kerb: dries after shade). */
+  gutter?: number;
+  /** 0..1 standing puddle mask (1 in pooled depression: dries last, wets first). */
+  puddle?: number;
+  /** 0..1 low-frequency patch noise (reuses caller's existing noise; zero extra fetches). */
+  noise?: number;
+}
+
+/** Pure CPU drying threshold for a point on a street (0.14..0.86). */
+export function evalDryingThresholdCpu(place: PatchyPlaceInput): number {
+  const { tire = 0, shade = 0, gutter = 0, puddle = 0, noise = 0.5 } = place;
+  const c01 = (v: number) => Math.min(1, Math.max(0, v));
+  let t: number = PATCHY_DRY_THRESHOLD.openRoad;
+  // Blend outward in drying priority order: open road -> tire (first), shade -> gutter -> puddle (last).
+  t = t + (PATCHY_DRY_THRESHOLD.tire - t) * c01(tire);
+  t = t + (PATCHY_DRY_THRESHOLD.shade - t) * c01(shade);
+  t = t + (PATCHY_DRY_THRESHOLD.gutter - t) * c01(gutter);
+  t = t + (PATCHY_DRY_THRESHOLD.puddle - t) * c01(puddle);
+  t += (c01(noise) - 0.5) * 0.08;
+  return Math.min(0.86, Math.max(0.14, t));
+}
+
+/**
+ * Single local wetness value (0..1) for a place on a drying/wetting road.
+ * Reverses identically when wetting (`globalWet` rising 0 -> 1) vs drying (1 -> 0).
+ */
+export function evalPatchyWetnessCpu(
+  globalWet: number,
+  place: PatchyPlaceInput,
+  halfWidth = PATCHY_DRY_HALF_WIDTH,
+): number {
+  const w = Math.min(1, Math.max(0, globalWet));
+  if (w <= 0) return 0;
+  if (w >= 1) return 1;
+  const thresh = evalDryingThresholdCpu(place);
+  return ss(thresh - halfWidth, thresh + halfWidth, w);
+}
+
+/**
+ * TSL twin of `evalPatchyWetnessCpu`. ALU-only: reuses caller's existing `noise` / `gutter` / `tire` / `shade` /
+ * `puddle` nodes with zero extra texture fetches. Feed the returned single scalar into darkening, roughness, normals,
+ * Fresnel sky sheen, lamp glints, and SSR so every surface response agrees.
+ */
+export function patchyWetnessNode(
+  globalWet: N,
+  place: { tire?: N; shade?: N; gutter?: N; puddle?: N; noise?: N } = {},
+  halfWidth = PATCHY_DRY_HALF_WIDTH,
+): N {
+  let thresh: N = float(PATCHY_DRY_THRESHOLD.openRoad);
+  if (place.tire) thresh = mix(thresh, float(PATCHY_DRY_THRESHOLD.tire), clamp(place.tire, 0.0, 1.0));
+  if (place.shade) thresh = mix(thresh, float(PATCHY_DRY_THRESHOLD.shade), clamp(place.shade, 0.0, 1.0));
+  if (place.gutter) thresh = mix(thresh, float(PATCHY_DRY_THRESHOLD.gutter), clamp(place.gutter, 0.0, 1.0));
+  if (place.puddle) thresh = mix(thresh, float(PATCHY_DRY_THRESHOLD.puddle), clamp(place.puddle, 0.0, 1.0));
+  if (place.noise) thresh = thresh.add(clamp(place.noise, 0.0, 1.0).sub(0.5).mul(0.08));
+  thresh = clamp(thresh, float(0.14), float(0.86));
+  return smoothstep(thresh.sub(halfWidth), thresh.add(halfWidth), clamp(globalWet, 0.0, 1.0));
+}
+
+export interface PuddlePatchyOptions {
+  /** Optional 0..1 tire-track node (dries first, wets last). */
+  tire?: N;
+  /** Optional 0..1 shade node (dries after open road). */
+  shade?: N;
+  /** Optional 0..1 runtime toggle (0 = uniform global wetness, 1 = patchy drying). */
+  enabled?: N;
+}
+
 export const TYRE_SPRAY_MIN_WETNESS = 0.15;
 export const TYRE_SPRAY_MIN_SPEED = 6;
 export const TYRE_SPRAY_TINT = [0.62, 0.67, 0.74] as const;
@@ -231,8 +326,67 @@ export function evalPuddleMaskNode(worldPosXZ: any, gutterNode: any, u: PuddleUn
 }
 
 /**
+ * Shared puddle mask AND local wetness node (`{ puddle, localWet }`) computed from a single fBm fetch so SSR
+ * reflectivity/roughness agrees identically with `puddleOverlayNode` during patchy drying and wetting.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function evalPuddleWetNode(
+  worldPosXZ: any,
+  gutterNode: any,
+  u: PuddleUniforms,
+  noise?: PuddleNoise,
+  patchy?: PuddlePatchyOptions | null,
+) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const hash2 = noise?.hash ?? ((p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const noise2 = (p: any) => {
+    const i = floor(p);
+    const f = fract(p);
+    const s = f.mul(f).mul(vec2(3.0).sub(f.mul(2.0)));
+    const a = hash2(i);
+    const b = hash2(i.add(vec2(1.0, 0.0)));
+    const c = hash2(i.add(vec2(0.0, 1.0)));
+    const d = hash2(i.add(vec2(1.0, 1.0)));
+    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fbm2 = noise?.fbm ?? ((p: any) =>
+    noise2(p).mul(0.6).add(noise2(p.mul(2.13).add(17.0)).mul(0.28)).add(noise2(p.mul(4.37).add(41.0)).mul(0.12)));
+  const field = fbm2(vec2(worldPosXZ).mul(0.35).add(20.0)).toVar();
+  const rawMask = smoothstep(
+    float(0.7).sub(u.uWetness.mul(0.12)),
+    float(0.84).sub(u.uWetness.mul(0.12)),
+    field,
+  ).mul(gutterNode).toVar();
+  const localWet = patchy
+    ? (patchy.enabled
+        ? mix(
+            u.uWetness,
+            patchyWetnessNode(u.uWetness, {
+              tire: patchy.tire,
+              shade: patchy.shade,
+              gutter: gutterNode,
+              puddle: rawMask,
+              noise: field,
+            }),
+            patchy.enabled,
+          )
+        : patchyWetnessNode(u.uWetness, {
+            tire: patchy.tire,
+            shade: patchy.shade,
+            gutter: gutterNode,
+            puddle: rawMask,
+            noise: field,
+          })
+      ).toVar()
+    : u.uWetness;
+  return { puddle: rawMask.mul(localWet), localWet };
+}
+
+/**
  * Reusable TSL puddle darkening + Lagarde rain ripples + Fresnel sky/lamp/sun specular node (the original's `pWet`).
- * Returns `{ color, emissive, puddle }` for composing into any road/sidewalk `MeshStandardNodeMaterial`.
+ * Returns `{ color, emissive, puddle, localWet }` for composing into any road/sidewalk `MeshStandardNodeMaterial`.
  * `noise`: the hash and fBm to read (pass the world's `ubHash` / `worldFbm` for the original's exact puddles; the
  * default is a self-contained sine-hash value noise of the same shape).
  */
@@ -246,6 +400,7 @@ export function puddleOverlayNode(
   noise?: PuddleNoise,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   skySample?: ((reflectDir: any) => any) | null,
+  patchy?: PuddlePatchyOptions | null,
 ) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const hash2 = noise?.hash ?? ((p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
@@ -264,9 +419,37 @@ export function puddleOverlayNode(
   const fbm2 = noise?.fbm ?? ((p: any) =>
     noise2(p).mul(0.6).add(noise2(p.mul(2.13).add(17.0)).mul(0.28)).add(noise2(p.mul(4.37).add(41.0)).mul(0.12)));
 
-  const puddle = evalPuddleMaskNode(worldPosXZ, gutterNode, u, noise).toVar();
+  const field = fbm2(vec2(worldPosXZ).mul(0.35).add(20.0)).toVar();
+  const rawMask = smoothstep(
+    float(0.7).sub(u.uWetness.mul(0.12)),
+    float(0.84).sub(u.uWetness.mul(0.12)),
+    field,
+  ).mul(gutterNode).toVar();
+  const localWet = patchy
+    ? (patchy.enabled
+        ? mix(
+            u.uWetness,
+            patchyWetnessNode(u.uWetness, {
+              tire: patchy.tire,
+              shade: patchy.shade,
+              gutter: gutterNode,
+              puddle: rawMask,
+              noise: field,
+            }),
+            patchy.enabled,
+          )
+        : patchyWetnessNode(u.uWetness, {
+            tire: patchy.tire,
+            shade: patchy.shade,
+            gutter: gutterNode,
+            puddle: rawMask,
+            noise: field,
+          })
+      ).toVar()
+    : u.uWetness;
+  const puddle = rawMask.mul(localWet).toVar();
 
-  const darkened = vec3(baseColor).mul(float(1.0).sub(u.uWetness.mul(0.35)).sub(puddle.mul(0.45)));
+  const darkened = vec3(baseColor).mul(float(1.0).sub(localWet.mul(0.35)).sub(puddle.mul(0.45)));
 
   const emissive = Fn(() => {
     const out = vec3(0).toVar();
@@ -302,5 +485,5 @@ export function puddleOverlayNode(
     return out;
   })();
 
-  return { color: darkened, emissive, puddle };
+  return { color: darkened, emissive, puddle, localWet };
 }

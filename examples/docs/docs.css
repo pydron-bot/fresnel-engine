@@ -1389,3 +1389,218 @@ mark {
     widows: 3;
   }
 }
+
+.inline-scene {
+  display: none;
+}
+@media screen and (min-width: 901px) {
+  .inline-scene {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 1em;
+  }
+  .inline-scene button {
+    justify-self: start;
+    color: var(--link);
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    padding: 0 16px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .inline-scene iframe {
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    width: 100%;
+    height: clamp(320px, 56vh, 600px);
+    background: #101923;
+  }
+}
+
+/* Studio exercises use the same controls on a phone or a wide page. */
+.try {
+  margin: 1rem 0;
+  color: var(--text);
+}
+.try button,
+.try select,
+.try input[type='text'] {
+  min-height: 46px;
+  max-width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--page);
+  padding: 0.44rem 0.8rem;
+  font: inherit;
+}
+.try button {
+  font-weight: 650;
+  margin: 0 0.45rem 0.35rem 0;
+  touch-action: manipulation;
+}
+.try > button:first-child,
+.try .actions button {
+  background: var(--link);
+  color: var(--page);
+  border-color: var(--link);
+}
+.try button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.try > div:not(:empty) {
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  margin-top: 0.45rem;
+  padding: clamp(0.65rem, 2vw, 1rem);
+  background: var(--panel);
+}
+.try .preview {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 7.75rem;
+  gap: 0.3rem;
+  border-radius: 9px;
+  padding: 0.75rem;
+  color: #f0fcff;
+  background: linear-gradient(130deg, #143a46, #162334);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.try .preview strong {
+  font-size: 1.45rem;
+}
+.try .preview label {
+  display: grid;
+  grid-template-columns: 3rem 1fr 3rem;
+  align-items: center;
+  width: 100%;
+  gap: 0.35rem;
+  font-size: 0.95rem;
+}
+.try meter {
+  width: 100%;
+  height: 1.5rem;
+}
+.try .sequence,
+.try .letters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-width: 0;
+}
+.try .sequence span,
+.try .letters span {
+  border: 1px solid #61808b;
+  border-radius: 7px;
+  padding: 0.2rem 0.55rem;
+}
+.try .sequence .current {
+  background: #8aefda;
+  color: #092c2c;
+  border-color: #8aefda;
+  font-weight: 700;
+}
+.try .letters b {
+  display: block;
+  font-size: 1.24rem;
+  color: #8aefda;
+}
+.try .house {
+  width: 8rem;
+}
+.try .house:before {
+  content: '';
+  display: block;
+  border-bottom: 1.75rem solid #eec595;
+  border-left: 4rem solid transparent;
+  border-right: 4rem solid transparent;
+}
+.try .house > div {
+  height: 3.5rem;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  position: relative;
+}
+.try .house > div:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--wear);
+  background: repeating-linear-gradient(105deg, transparent 0 8px, #30271f88 9px 12px);
+}
+.try .house span {
+  width: 1.25rem;
+  height: 1.6rem;
+  background: #16313a;
+  border: 2px solid #efdabb;
+}
+.try .house span:nth-child(2) {
+  align-self: end;
+  height: 2.4rem;
+}
+.try .intervals {
+  height: 6rem;
+  width: 100%;
+  display: flex;
+  align-items: end;
+  gap: 1px;
+}
+.try .intervals i {
+  background: #8aefda;
+  flex: 1;
+}
+.try .intervals .slow {
+  background: #ffd187;
+}
+.try output {
+  display: block;
+  margin: 0.55rem 0 0.8rem;
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.try .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+.try .fields label {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 1rem;
+}
+.try .fields label span {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+.try .fields label b {
+  color: var(--link);
+  font-variant-numeric: tabular-nums;
+}
+.try input,
+.try select {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  min-height: 44px;
+  accent-color: var(--link);
+}
+.try .actions:not(:empty) {
+  margin-top: 0.4rem;
+}
+@media print {
+  .try {
+    display: none;
+  }
+}
