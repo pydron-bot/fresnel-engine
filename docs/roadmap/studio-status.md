@@ -1,5 +1,9 @@
 # Studio work log
 
+## 400 B · feat/lathe-drawings-5 @ 7af9453ff
+
+[courier](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/courier/source) ready. drawings.py 0 wrong, inspected by eye. Level closed mouth. One advisory at the upper curls. Separate bag.png passes the worn check. Next is 413 A.
+
 ## 400 B · feat/lathe-drawings-5 @ 6b3537776
 
 [fisherman](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/fisherman/source) ready. drawings.py 0 wrong, inspected by eye. Bare hands, cream cable knit, full beard, boots clear in all views.
