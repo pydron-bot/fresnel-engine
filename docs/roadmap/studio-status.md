@@ -1,16 +1,8 @@
-# READY FOR RESTART
-
-2027-01-01 15:54 UTC · Studio agent · feat/studio-train-8 at 9935bf4f7, then feat/studio-first-hour at eb000d5a2. All my test runs, browsers and servers have stopped. Checked for remaining processes. No change to main. Read the newest notes after restart and resume 393 from the two walkthroughs. The earlier 376 study is on feat/six-hundred-still at 350d98fac.
-
-**392 is pushed. Verification is incomplete.** The rate of progress on the shared computer put a full run beyond the one-hour cutoff. The train includes the keyboard correction and both camera changes. Typecheck, build, test:learning, test:package, test:studio-recovery and test:studio-portability passed. On this exact integration, the first five of sixteen single-worker Vitest groups recorded 2,399 passes and one timeout. The rise probe in tests/dmsRealism.test.ts:90 exceeded 5 s in group 3. The Studio worlds browser run reached the stress traverse before the outer 540 s limit. Neither timeout establishes a cause.
-
-Before release, rerun group 3 and groups 6–16 at the same limits, plus the remaining Studio browser tasks beginning with test:studio-worlds and test:studio-touch. I stopped group 6 and touch during the restart handoff. The earlier input branch results below are separate. Suggested release note — Studio adds keyboard editing, faster large-scene selection and undo, and restorable project versions.
-
-**393 is unfinished.** The before pictures, steps, limitations and ten obstacles are in [the walkthrough](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-hour/docs/roadmap/studio-proof/first-ten/README.md). Both sizes got a cottage, three trees, a walking guard, a sound point, Play and a local download. One tree appeared in the doorway. No collectible route found. No editor changes or after pictures yet.
-
-All current assigned work is on the named branches. Prior paused Mơ work stays unpublished per the hold. Local rehearsal branches have no additional changes needed for this release.
-
 # Studio work log
+
+## 392 · back after restart · 9935bf4f7
+
+Rebuilt the library, declarations and Studio CLI at the exact train 8 tip. The rise probe in dmsRealism.test.ts passed alone in 2,793 ms under its original 5 s limit. Group 3 and groups 6–16 are next, then the remaining Studio browser checks. No changes to release branches.
 
 ## 392 · first integration pushed · feat/studio-train-8 · 9935bf4f7
 
