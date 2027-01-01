@@ -378,6 +378,12 @@
       "picture": "examples/docs/pictures/paper.jpg",
       "alt": "Paper boats, fans and a pop-up doorway by a wooden pier"
     },
+    "game-feel": {
+      "feature": "game-feel",
+      "cost": "Controls",
+      "picture": "examples/docs/pictures/game-feel.jpg",
+      "alt": "Scout Bot at the start of the courtyard course"
+    },
     "dream-passage": {
       "feature": "dream-passage",
       "cost": "Phone RT scale",
@@ -1542,6 +1548,18 @@
                 "studio-hud"
               ],
               "status": "supported"
+            },
+            {
+              "file": "docs/guides/game-feel.md",
+              "name": "game-feel",
+              "title": "Game feel",
+              "text": "Keep a jump press, warn of a strike and help a player who has lost the way.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "game-feel"
+              ],
+              "status": "experimental"
             },
             {
               "file": "docs/guides/combat.md",
