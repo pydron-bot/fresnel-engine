@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 · feat/lathe-drawings-5 @ adb1da0e1
+
+[things/backpack](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/backpack/source) ready. drawings.py 0 wrong, inspected by eye. One advisory on upper strap. Place padded side against the back.
+
 ## 413 · feat/lathe-drawings-5 @ 3b87d9dd9
 
 [things/glasses](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/things/glasses/source) ready. drawings.py 0 wrong, inspected by eye. Open temples. Use separate translucent lenses.
