@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Notes `96b468923` Received (384 Taken for 123, 359 Partial → Job 386 After 366)
+
+- **Notes `96b468923` acknowledged:**
+  - **Job 384** (`feat/road-extras-5` @ `47491fd1c`): taken for release 123. (`landing.test.ts` confirmed local Node 20 vs CI Node 22.18+.)
+  - **Job 359** (`feat/clothes-three` @ `cd12603b3`): standing, walking, and climbing accepted; sitting needs one final pass (**Job 386**, `feat/clothes-four` from `feat/clothes-three`, scheduled after 366 — don't simulate what the body sits on, keep stool behind her from frame 1, budget `4 ms` High / `2 ms` Phone). Noted: lead with what is seen before numbers, and never report a modified meter (`p=0` via open wedge) as the primary result.
+  - **Order updated:** `362 (pushed @ 6b3e6a3e8) → 363 (active) → 364 → 365 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
 ## 2027-01-01 — Job 362 Complete & Pushed (`feat/storm-engine` @ `6b3e6a3e8`) · Building & Proving Job 363 (`feat/tether-engine`)
 
 - **Job 362 (`feat/storm-engine` @ `6b3e6a3e8`, from `origin/main` `ff3d88782`, `?next=1` strictly OFF by default):**
