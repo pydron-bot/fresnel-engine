@@ -1,0 +1,11 @@
+{
+  "name": "backpack",
+  "place": "back",
+  "units": "m",
+  "size": {
+    "width": 0.28,
+    "height": 0.42,
+    "depth": 0.235
+  },
+  "material": "Olive waxed canvas, oiled leather, brass and cotton webbing"
+}
