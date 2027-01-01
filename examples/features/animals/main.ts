@@ -432,6 +432,46 @@ else makeStudioEnv();
 populateAnimals();
 positionCamera();
 
+// Use a small sample of the posed body and its extras (the antlers can be
+// higher than the body itself). Leave the intentional detail angles alone.
+function fitAnimal() {
+  camera.clearViewOffset();
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  if (measuring || q.has('still') || mode !== 'single' || angle.startsWith('head')) return;
+  const rig = activeRigs[0];
+  const body = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (const mesh of [rig.bodyMesh, ...rig.extras]) {
+    const count = mesh.geometry.attributes.position.count;
+    const step = Math.max(1, Math.floor(count / 480));
+    for (let i = 0; i < count; i += step) body.expandByPoint(mesh.getVertexPosition(i, v));
+  }
+  if (body.isEmpty()) return;
+  const header = document.getElementById('ui')!.getBoundingClientRect();
+  const portrait = innerWidth < 760 && innerHeight > innerWidth;
+  const left = portrait ? 0 : Math.min(innerWidth * 0.43, header.right + 10);
+  const top = portrait ? header.bottom + 10 : 0;
+  const bottom = portrait ? 66 : 0;
+  const freeWidth = Math.max(innerWidth * 0.45, innerWidth - left);
+  const freeHeight = Math.max(innerHeight * 0.35, innerHeight - top - bottom);
+  const forward = camera.position.clone().sub(controls.target).normalize();
+  const size = body.getSize(v);
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const reach = Math.hypot(size.x, size.z);
+  const fit = Math.max(reach / freeWidth, (size.y + Math.abs(forward.y) * reach) / freeHeight);
+  const distance = (fit * innerHeight * 0.58) / half + reach * 0.28;
+  body.getCenter(controls.target);
+  camera.position.copy(controls.target).addScaledVector(forward, distance);
+  camera.setViewOffset(innerWidth, innerHeight, -left / 2, (bottom - top) / 2, innerWidth, innerHeight);
+  controls.update();
+}
+window.addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  fitAnimal();
+  renderer.render(scene, camera);
+});
+
 // Hide HUD when capturing clean plates (`?still=1`)
 if (q.has('still')) {
   const ui = document.getElementById('ui');
@@ -463,9 +503,10 @@ function updateHud(): void {
   const el = document.getElementById('stats');
   if (!el) return;
   const info = renderer.info.render;
-  el.textContent = `${mode} · ${view} · ${tier} · ${activeRigs.length} animals · ${info.calls} draws · ${info.triangles.toLocaleString()} tris`;
+  el.textContent = `${mode} · ${view} · ${tier} · ${activeRigs.length} ${activeRigs.length === 1 ? 'animal' : 'animals'} · ${info.calls} draws · ${info.triangles.toLocaleString()} tris`;
 }
 
+fitAnimal();
 await renderer.compileAsync(scene, camera);
 // Warm one extra frame so fur bone lag & shadow map stabilize cleanly!
 for (const rig of activeRigs) rig.fur?.update(0.016, camera, renderer);

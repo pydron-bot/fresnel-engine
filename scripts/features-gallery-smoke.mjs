@@ -4,7 +4,9 @@ import { preview } from 'vite';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
-const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+import { resolve } from 'node:path';
+const build = resolve(process.argv.find((s) => s.startsWith('--build='))?.slice(8) ?? 'dist-demo');
+const server = await preview({ build: { outDir: build }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
@@ -21,16 +23,33 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0] + 'features/index.html');
   assert.deepEqual(requests, []);
+  const cards = page.locator('.fcard');
+  await cards.first().waitFor();
+  assert.ok(
+    await cards
+      .nth(1)
+      .locator('h2')
+      .evaluate((el) => el.getBoundingClientRect().bottom < innerHeight),
+  );
+  const extra = page.locator('.cat-more summary');
+  await extra.tap();
+  assert.equal(await page.locator('#trials a:visible').count(), 4);
+  await extra.tap();
+  const search = page.locator('.cat-filters input');
+  await search.fill('clustered local');
+  assert.ok(await cards.filter({ hasText: 'Clustered local lighting' }).first().isVisible());
+  await search.fill('');
+  assert.deepEqual(requests, []);
   await page.locator('summary', { hasText: 'Compare' }).tap();
   const entries = page.locator('.quality-gallery button');
   await entries.first().waitFor();
   assert.equal(requests.filter((url) => url.endsWith('.webp')).length, 0);
   const index = await page.evaluate(async () => (await fetch('../quality/index.json')).json());
-  const labs = readdirSync('dist-demo/features').filter((name) =>
-    existsSync('dist-demo/features/' + name + '/index.html'),
+  const labs = readdirSync(build + '/features').filter((name) =>
+    existsSync(build + '/features/' + name + '/index.html'),
   );
   for (const name of labs) {
-    const html = readFileSync('dist-demo/features/' + name + '/index.html', 'utf8');
+    const html = readFileSync(build + '/features/' + name + '/index.html', 'utf8');
     assert.equal(html.includes('name="quality-pictures"'), !!index[name], name + ' picture availability');
   }
   const count = await entries.count();
@@ -110,8 +129,7 @@ try {
       });
       assert.deepEqual(origins[0], origins[1]);
       assert.equal(origins[0][1], 'scale(4)');
-      if (process.env.ROADMAP_SHOTS)
-        await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/phone-detail.png' });
+      if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/phone-detail.png' });
       await zoom.tap();
       assert.equal(await zoom.innerText(), 'Zoom 1×');
     }

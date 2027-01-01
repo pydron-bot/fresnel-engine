@@ -16,6 +16,7 @@ import {
 } from '../../../src/experimental/furnishings';
 import { getMaterialRecipe } from '../../../src/experimental/materialsShelf/recipes';
 import { watchGraphics } from '../graphicsStopped';
+import { fitCanvas } from '../fitCanvas';
 
 const params = new URLSearchParams(location.search);
 let activeKind: FurnishingKind | 'rooms' = (FURNISHING_KINDS.includes(params.get('kind') as FurnishingKind)
@@ -25,10 +26,7 @@ const phoneMode = params.has('phone') ? params.get('phone') === '1' : Math.min(w
 const SEEDS = [11, 29, 53] as const;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phoneMode ? 1.5 : 2));
-// Keep the same landscape framing at every quality while capturing.
-const portrait = phoneMode && !measuring;
-renderer.setSize(portrait ? 390 : window.innerWidth, portrait ? 844 : window.innerHeight, !portrait);
+fitCanvas(renderer, phoneMode, measuring);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = !phoneMode;
@@ -41,16 +39,20 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2d2926);
 scene.fog = new THREE.Fog(0x2d2926, 16, 42);
 
-const camera = new THREE.PerspectiveCamera(34, (portrait ? 390 : window.innerWidth) / (portrait ? 844 : window.innerHeight), 0.1, 80);
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.1, 80);
+function fitRow() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.zoom = measuring ? 1 : Math.min(1, camera.aspect / 1.52);
+  camera.updateProjectionMatrix();
+}
+fitRow();
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.495;
 window.addEventListener('resize', () => {
-  if (phoneMode) return;
-  renderer.setSize(window.innerWidth, window.innerHeight, true);
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  fitCanvas(renderer, phoneMode, measuring);
+  fitRow();
 });
 
 // Warm gallery PMREM studio environment so every bevel, chrome rim & glass dome gleams!

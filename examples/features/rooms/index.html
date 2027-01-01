@@ -111,6 +111,12 @@
       [hidden] {
         display: none !important;
       }
+      header .quality-open {
+        position: static !important;
+        border-radius: 8px !important;
+        font: inherit !important;
+        padding: 0 8px !important;
+      }
       @media (max-width: 740px) {
         header,
         footer {
@@ -118,8 +124,8 @@
           padding: 6px 10px;
           gap: 5px;
         }
-        button {
-          padding: 0 8px;
+        header button {
+          padding: 0 6px;
         }
         b {
           display: none;
@@ -134,7 +140,7 @@
     </style>
   </head>
   <body>
-    <header>
+    <header class="lab-top">
       <b>FRESNEL &nbsp; / &nbsp; ROOM STUDY</b>
       <nav aria-label="Plan"><button id="diner">Diner</button><button id="motel">Motel</button></nav>
       <button id="next"></button><button id="walk">Walk in</button>

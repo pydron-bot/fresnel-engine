@@ -10,6 +10,12 @@
     #hud { position: fixed; top: 8px; left: 10px; right: 10px; font-size: 12px; opacity: 0.9; pointer-events: none; text-shadow: 0 1px 3px #000; display: flex; justify-content: space-between; }
     #bar { position: fixed; bottom: 10px; left: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
     #bar button { background: rgba(24,30,40,0.86); color: #e6ecf5; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+    .quality-open { top: max(58px, env(safe-area-inset-top)) !important; }
+    @media (max-width: 600px) {
+      #hud { flex-wrap: wrap; }
+      #bar { bottom: max(10px, env(safe-area-inset-bottom)); right: 10px; display: grid; grid-template-columns: repeat(2,1fr); }
+      #bar button { min-height: 44px; }
+    }
   </style>
 </head>
 <body>

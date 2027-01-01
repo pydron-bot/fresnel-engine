@@ -1,18 +1,13 @@
+@import './frame.css';
 /* Shared frame for every Fresnel Engine feature page (shell.ts) and the catalog (index.html). */
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #070a12; color: #e8eef8;
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
 body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
 .lab-bar { position: fixed; top: max(10px, env(safe-area-inset-top, 10px)); left: max(10px, env(safe-area-inset-left, 10px));
   right: 10px; z-index: 20; display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; pointer-events: none; }
 .lab-bar > * { pointer-events: auto; }
-.pill { background: rgba(10, 15, 24, 0.82); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16);
-  color: #eef4fc; border-radius: 999px; padding: 6px 11px; font: inherit; font-size: 12px; font-weight: 600;
-  cursor: pointer; text-decoration: none; white-space: nowrap; }
-.pill.on { background: #2674d8; border-color: #79beff; }
-.pill:hover { filter: brightness(1.15); }
-.lab-stats { cursor: default; font-variant-numeric: tabular-nums; font-weight: 500; color: #cfe0f4; flex: 0 1 auto; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; }
+.lab-stats { font-variant-numeric: tabular-nums; font-weight: 500; color: #cfe0f4; flex: 0 1 auto; min-width: 0;
+  cursor: pointer; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.lab-stats[aria-expanded=true] { white-space: normal; overflow-wrap: anywhere; border-radius: 10px; }
+.lab-stats:focus-visible { outline: 2px solid #7fd8ff; }
 .lab-tiers { display: inline-flex; gap: 4px; }
 .lab-tier-select { display: none; appearance: none; -webkit-appearance: none; padding-right: 22px;
   background-image: linear-gradient(45deg, transparent 50%, #cfe0f4 50%), linear-gradient(135deg, #cfe0f4 50%, transparent 50%);
@@ -25,9 +20,6 @@ body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 
 .lab-head { padding: 14px 16px 8px; }
 .lab-head h1 { font-size: 16px; color: #7fd8ff; line-height: 1.25; }
 .lab-badges { display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; }
-.badge { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.6px; padding: 2px 8px; border-radius: 999px;
-  background: rgba(255,255,255,0.09); color: #c9d8ea; }
-.badge.layer { background: rgba(246, 196, 120, 0.16); color: #f6c478; }
 .lab-summary { font-size: 12.5px; line-height: 1.5; color: #b7c6d8; }
 .lab-tabs { display: flex; gap: 4px; padding: 6px 12px 0; border-bottom: 1px solid rgba(255,255,255,0.1); }
 .lab-tabs button { background: none; border: none; color: #93a6bd; font: inherit; font-size: 12.5px; font-weight: 600;
@@ -80,6 +72,8 @@ body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 
   .lab-tier-select { display: inline-block; }
   .lab-stats { flex-basis: 100%; order: 99; font-size: 10.5px !important; padding: 2px 8px !important; font-weight: 500;
     background: rgba(10, 15, 24, 0.55) !important; border-color: transparent !important; }
+  .lab-stats::before { content: attr(data-subject) '  ·  '; color: #fff; font-weight: 750; }
+  .lab-stats[aria-expanded=true] { background: #0e1c2e !important; }
   .lab-panel { top: auto; left: 6px; right: 6px; width: auto; bottom: max(6px, env(safe-area-inset-bottom, 6px)); height: 40vh; }
   .lab-badges, .lab-summary { display: none; }
   .lab-head { padding: 9px 14px 2px; }
@@ -104,44 +98,14 @@ body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 
   .lab-body { padding: 8px 14px 12px; }
 }
 
-/* ---- catalog (features/index.html) */
-/* The lab pages lock html and body to the screen; the catalog scrolls, and the page's scrolling follows <html>,
-   so both have to be unlocked here (unlocking only body left the catalog stuck on phones and desktop). */
-html.catalog { height: auto; overflow: auto; }
-body.catalog { overflow: auto; height: auto; min-height: 100%;
-  background: radial-gradient(circle at 20% 8%, #17253a, #090e17 65%); padding: 32px 20px 60px; }
-.cat-wrap { max-width: 1080px; margin: 0 auto; }
-.cat-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
-#trials .cat-head { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:center; }
-#trials .cat-head a { display:grid; place-items:center; min-height:44px; min-width:64px; background:#10263b; border:1px solid #34536f; border-radius:8px; }
-#trials .cat-head a:is(:focus-visible,:hover) { border-color:#f6c478; }
-@media(max-width:540px){
-  #trials .cat-head { grid-template-columns:1fr 1fr; margin-bottom:16px; }
-  #trials strong { grid-column:1 / -1; }
-}
-.cat-head h1 { font-size: 28px; color: #7fd8ff; }
-.cat-head a { color: #9bd7ff; font-size: 13px; text-decoration: none; }
-.cat-sub { color: #a7bad0; font-size: 14.5px; line-height: 1.55; max-width: 760px; margin-bottom: 18px; }
-.cat-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; align-items: center; }
-.cat-filters input { background: #101b2a; color: #eef4fc; border: 1px solid rgba(255,255,255,0.18); border-radius: 999px;
-  padding: 6px 12px; font: inherit; font-size: 12.5px; min-width: 190px; margin-left: auto; }
-.cat-area { margin: 26px 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.9px; color: #f6c478; }
-.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-.fcard { display: flex; flex-direction: column; text-decoration: none; color: inherit; overflow: hidden;
-  background: rgba(16, 24, 38, 0.86); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px;
-  transition: transform .16s, border-color .16s; }
-.fcard:hover { transform: translateY(-3px); border-color: rgba(127,216,255,0.55); }
-.fcard .art { height: 92px; display: grid; place-items: center; font-size: 38px; }
-.fcard .txt { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-.fcard h2 { font-size: 16px; }
-.fcard p { font-size: 12.5px; line-height: 1.5; color: #b7c6d8; flex: 1; }
-.fcard .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-.cat-empty { color: #a7bad0; padding: 30px 0; }
-
 /* ---- before/after split (colour-grade) */
 .split-divider { position: fixed; top: 0; bottom: 0; left: 50%; width: 2px; background: rgba(255,255,255,0.75); pointer-events: none; z-index: 12; }
 .split-tag { position: fixed; top: 58px; z-index: 13; padding: 5px 12px; border-radius: 999px; background: rgba(8,12,22,0.8);
   border: 1px solid rgba(150,195,255,0.3); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; pointer-events: none; }
 .split-tag.left { left: 356px; }
 .split-tag.right { right: 14px; border-color: rgba(255,79,216,0.6); color: #ffd4f6; }
-@media (max-width: 720px) { .split-tag.left { left: 14px; } .split-tag { top: 96px; } }
+@media (max-width: 720px) {
+  .split-tag.left { left: 10px; }
+  .split-tag.right { right: 10px; }
+  .split-tag { top: 96px; max-width: calc(50% - 16px); text-align: center; padding: 5px 9px; font-size: 11px; }
+}

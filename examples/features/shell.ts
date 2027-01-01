@@ -115,7 +115,11 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
   back.href = '../index.html';
   back.title = 'All features';
   const backendEl = el('span', 'pill', '…');
-  const statsEl = el('span', 'pill lab-stats', `v${ENGINE_VERSION}`);
+  const statsEl = el('button', 'pill lab-stats', `v${ENGINE_VERSION}`);
+  statsEl.dataset.subject = info.title;
+  statsEl.title = 'Show or collapse performance details';
+  statsEl.setAttribute('aria-expanded', 'false');
+  statsEl.onclick = () => statsEl.setAttribute('aria-expanded', String(statsEl.getAttribute('aria-expanded') !== 'true'));
   const panelBtn = el('button', 'pill', '☰<span class="lab-long"> Panel</span>');
   panelBtn.title = 'Controls panel';
   bar.append(back, backendEl);

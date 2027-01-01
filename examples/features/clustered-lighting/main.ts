@@ -20,6 +20,16 @@ scene.background = new THREE.Color(0x05070e);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 220);
 camera.position.set(0, 3.6, 10.6);
 camera.lookAt(0, 2.2, 0);
+// The 6 m knot must fit inside the narrow side of a portrait screen
+// without backing the moving camera into the ring of columns.
+function frameKnot() {
+  if (measuring) return;
+  const halfWidth = Math.atan(0.395 * innerHeight / innerWidth);
+  camera.fov = Math.max(60, THREE.MathUtils.radToDeg(2 * halfWidth));
+  camera.updateProjectionMatrix();
+}
+frameKnot();
+window.addEventListener('resize', frameKnot);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   ...(measuring ? {renderer:{trackTimestamp:true}} : {}),

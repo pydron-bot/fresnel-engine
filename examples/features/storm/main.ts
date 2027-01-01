@@ -32,6 +32,7 @@ import { collapseFrame, type Member } from '../../../src/experimental/buildings/
 import { fallAt, rubbleFor } from '../../../src/experimental/buildings/rubble';
 import { WindField, type WindSample } from '../../../src/experimental/storm';
 import { watchGraphics } from '../graphicsStopped';
+import { fitCanvas } from '../fitCanvas';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -55,10 +56,8 @@ intSlider.value = String(intensity);
 seedInp.value = String(seed);
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, forceWebGL: params.get('backend') === 'webgl' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phoneMode ? 1.5 : 2));
-// Keep the same landscape framing at every quality while capturing.
-const portrait = phoneMode && !measuring;
-renderer.setSize(portrait ? 390 : window.innerWidth, portrait ? 844 : window.innerHeight, !portrait);
+const portrait = !measuring && innerHeight > innerWidth;
+fitCanvas(renderer, phoneMode, measuring);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = !phoneMode;
@@ -73,10 +72,17 @@ const fog = new THREE.FogExp2(0x4b5c58, 0.0085);
 scene.fog = fog;
 const camera = new THREE.PerspectiveCamera(
   portrait ? 56 : 44,
-  (portrait ? 390 : window.innerWidth) / (portrait ? 844 : window.innerHeight),
+  innerWidth / innerHeight,
   0.15,
   420,
 );
+function resizeStorm() {
+  fitCanvas(renderer, phoneMode, measuring);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = !measuring && camera.aspect < 1 ? 56 : 44;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizeStorm);
 if (portrait) camera.position.set(14.0, 7.2, 54.0);
 else camera.position.set(22.0, 5.8, 39.0);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -198,11 +204,24 @@ for (let i = 0; i < tPos.count; i++) {
 trackGeo.computeVertexNormals();
 scene.add(new THREE.Mesh(trackGeo, new THREE.MeshStandardMaterial({ map: makeGravelTex(), roughness: 0.96 })));
 
-// Use compact HUD on `?still=1` or narrow phones so the storm funnel & farmstead frame cleanly!
-if ((params.get('still') === '1' || phoneMode) && params.get('hud') !== '1') {
-  const hud = document.getElementById('panel');
-  if (hud) hud.style.display = 'none';
+// Keep the funnel clear at first, but let a phone visitor switch the wind.
+const panel = document.getElementById('panel')!;
+const controlsButton = document.getElementById('stormControls')!;
+const compact = matchMedia('(max-width: 560px), (max-height: 520px)');
+const still = params.get('still') === '1';
+const cleanShot = still || measuring;
+function setPanel(open: boolean) {
+  panel.hidden = !open;
+  controlsButton.setAttribute('aria-expanded', String(open));
+  controlsButton.textContent = open ? 'Close controls' : 'Storm controls';
 }
+function fitControls() {
+  controlsButton.hidden = cleanShot || !compact.matches;
+  setPanel(params.get('hud') === '1' || (cleanShot ? !phoneMode && !still : !compact.matches));
+}
+fitControls();
+compact.addEventListener('change', fitControls);
+controlsButton.onclick = () => setPanel(panel.hidden);
 
 // ---- Helper: procedural farmhouse clapboard, red barn board-and-batten, shingles & warm lit window textures ----
 function makeClapboardTex(): THREE.CanvasTexture {
@@ -780,9 +799,7 @@ document.getElementById('arrowsBtn')!.onclick = () => { showArrows = !showArrows
 document.getElementById('resetBoxBtn')!.onclick = () => { resetBox(); resetFarm(); };
 document.getElementById('phoneBtn')!.onclick = () => {
   phoneMode = !phoneMode;
-  renderer.setSize(phoneMode ? 390 : window.innerWidth, phoneMode ? 844 : window.innerHeight, !phoneMode);
-  camera.aspect = (phoneMode ? 390 : window.innerWidth) / (phoneMode ? 844 : window.innerHeight);
-  camera.updateProjectionMatrix();
+  resizeStorm();
   syncPresets();
 };
 syncPresets();

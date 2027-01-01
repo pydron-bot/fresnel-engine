@@ -46,7 +46,7 @@ for (const p of VEHICLE_PRESETS) {
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('backend') === 'webgl' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 await renderer.init();
@@ -458,16 +458,35 @@ sceneBtn.onclick = () => { nightMode = !nightMode; syncButtons(); rebuild(); fra
 glassBtn.onclick = () => { clearGlass = !clearGlass; syncButtons(); rebuild(); };
 lineupBtn.onclick = () => { lineupMode = !lineupMode; syncButtons(); rebuild(); frameCamera(); };
 
+// Orbit around the car in the visible part of the page. Moving the lens
+// instead of the orbit target keeps the same centre through a drag or turn.
+const vehiclePanel = document.getElementById('panel')!;
+function fitViewport() {
+  const w = innerWidth, h = innerHeight;
+  camera.aspect = w / h;
+  if (measuring) {
+    camera.updateProjectionMatrix();
+    return;
+  }
+  const box = vehiclePanel.getBoundingClientRect();
+  const below = matchMedia('(max-width: 640px)').matches;
+  const left = below ? 0 : box.right + 10;
+  const bottom = below ? box.top - 12 : h;
+  const top = Math.min(62, bottom * 0.3);
+  camera.zoom = Math.min(1, (w - left) / (h * 1.25), (bottom - top) / (h * 0.76));
+  camera.setViewOffset(w, h, -left / 2, (h - bottom - top) / 2, w, h);
+}
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(innerWidth, innerHeight, false);
+  fitViewport();
 });
+if (!measuring) new ResizeObserver(fitViewport).observe(vehiclePanel);
 
 syncButtons();
 renderSliders();
 rebuild();
 frameCamera();
+fitViewport();
 
 const tmpV = new THREE.Vector3();
 let frames = 0;

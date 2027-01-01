@@ -138,7 +138,15 @@ button:disabled {
   opacity: 0.55;
   cursor: default;
 }
+/* Keep Compare with the actions instead of covering the live numbers. */
+.actions.lab-top {
+  gap: 6px;
+}
+.actions.lab-top .quality-open {
+  position: static !important;
+}
 #hit {
+  min-width: 100px;
   background: var(--mint);
   color: #0f302d;
   border-color: var(--mint);

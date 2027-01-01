@@ -10,6 +10,34 @@ import { townPlayer } from './scripts/town-player.mjs';
 import { playerModule } from './scripts/studio-player.mjs';
 import { docsDev } from './scripts/docs/dev.mjs';
 
+// These labs supply their own panels instead of the common shell.
+const separateCompareButton = new Set([
+  'animals',
+  'buildings',
+  'deep-surfaces',
+  'drawings',
+  'dream-passage',
+  'effects-system',
+  'evening-street',
+  'film-camera',
+  'furnishings',
+  'glass',
+  'liquids',
+  'live-light',
+  'many-shadows',
+  'paper',
+  'material-sound',
+  'portals',
+  'room-sound',
+  'roadmap',
+  'rooms',
+  'rt-trial',
+  'storm',
+  'towns',
+  'vehicles',
+  'weathering',
+]);
+
 // Single version source for HTML badges (`%VITE_APP_VERSION%`) and `import.meta.env.VITE_APP_VERSION`.
 process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version;
 
@@ -21,12 +49,15 @@ export default defineConfig({
     transformIndexHtml: { order: 'pre', handler(html, ctx) {
       const lab = /\/features\/(?:([^/]+)\/)?index\.html$/.exec(ctx.filename);
       if (!lab) return html;
+      // Don't spend a request on /favicon.ico for labs without their own icon.
+      if (!/rel=["']icon["']/.test(html)) html = html.replace('<head>', '<head><link rel="icon" href="data:,">');
       // Inline availability alone. Opening a lab fetches no picture, report or index.
       const file = resolve(process.env.QUALITY_PREVIEW ?? 'examples/public/quality', 'index.json');
       const index: Index = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
       const pics = lab[1] ? hasPictures(index[lab[1]]) : Object.values(index).some(hasPictures);
       const measured = !lab[1] && Object.values(index).some(rows => columns(rows, 'whole page').length);
       return html.replace('<head>', '<head>' + (pics ? '<meta name="quality-pictures" content="yes">' : '') +
+        (separateCompareButton.has(lab[1]) ? '<meta name="quality-button" content="yes">' : '') +
         (measured ? '<meta name="quality-costs" content="yes">' : '') +
         (lab[1] ? '<script type="module" src="/features/compare/bootstrap.ts"></script>' : ''));
     } },

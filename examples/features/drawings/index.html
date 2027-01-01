@@ -40,9 +40,10 @@
         background: rgba(252, 247, 236, 0.9); color: #362824;
         border: 1px solid rgba(58, 42, 34, 0.16); box-shadow: 0 4px 12px rgba(42, 28, 22, 0.12);
       }
+      .quality-open { top: max(48px, env(safe-area-inset-top)) !important; }
       @media (max-width: 640px) {
         #draw-panel { width: 188px; }
-        #stats-pill { font-size: 10px; top: 8px; left: 8px; }
+        #stats-pill { font-size: 10px; top: 8px; left: 8px; max-width: calc(100% - 40px); }
       }
     </style>
   </head>

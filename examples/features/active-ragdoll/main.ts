@@ -1443,7 +1443,12 @@ quickCss.textContent = `
   .ar-quick-actions::-webkit-scrollbar { display: none; }
   .ar-quick-actions button { flex: 1 0 auto; padding: 7px 10px; font-size: 12px; }
   .ar-quick button.on { background: #2674d8; border-color: #79beff; }
-  body.ar-simple .lab-bar > button:not(.ar-simple-toggle):not([title="Follow the character again"]),
+  @media (max-width: 480px) {
+    .ar-quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ar-quick-actions button { padding: 7px 3px; min-height: 36px; }
+    body.ar-simple:has(.ar-quick.show) .fe-touch-root { bottom: 142px !important; }
+  }
+  body.ar-simple .lab-bar > button:not(.lab-stats):not(.ar-simple-toggle):not([title="Follow the character again"]),
   body.ar-simple .lab-bar > .lab-tiers,
   body.ar-simple .lab-bar > .lab-tier-select,
   body.ar-simple .lab-bar > select { display: none !important; }

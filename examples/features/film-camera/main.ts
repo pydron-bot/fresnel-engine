@@ -385,7 +385,10 @@ function tick(nowArg?: number): void {
   const pose = sampleCameraRig(activeRig, simT, [coupeX, 0, leadZ], [polX, 0, polZ], focusTarget, presentation === 'film' ? rf.breathFovDeltaDeg : 0);
 
   camera.position.set(...pose.position);
-  camera.fov = pose.fovDeg;
+  // Retain the chase rig and lens breathing, but allow both cars across a phone.
+  const lens = Math.tan(THREE.MathUtils.degToRad(pose.fovDeg / 2));
+  camera.fov = measuring || camera.aspect >= 0.74 ? pose.fovDeg
+    : THREE.MathUtils.radToDeg(2 * Math.atan(lens * 0.74 / camera.aspect));
   camera.updateProjectionMatrix();
   camera.lookAt(...pose.target);
   camera.rotateZ(pose.rollRad);
