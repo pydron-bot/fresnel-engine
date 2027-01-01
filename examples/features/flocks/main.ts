@@ -80,6 +80,11 @@ const style = document.createElement('style');
 style.textContent = `.flock-bar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:clamp(5px,1.6vw,8px);z-index:5}
 .flock-bar .pill{min-height:44px;justify-content:center;font-size:clamp(13px,3.6vw,15px);padding:0 clamp(9px,2.8vw,16px);white-space:nowrap}
 .flock-bar,body>canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media (max-width:460px) and (min-height:501px){
+  .flock-bar{width:min(340px,95vw);display:grid;grid-template-columns:1fr 1fr}
+  .flock-bar .pill{min-width:0;padding:0 4px;white-space:normal}
+  .flock-bar .pill[hidden] + .pill{grid-column:1 / -1}
+}
 @media (max-height:500px){.flock-bar{left:auto;right:calc(12px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));transform:none;flex-direction:column}}`;
 document.head.append(style);
 const button = (on: () => void): HTMLButtonElement => {
@@ -95,7 +100,7 @@ function tell(): void {
   huntButton.textContent = place === 'lake' ? 'Falcon' : 'Shark';
   dragButton.textContent = drag === 'follow' ? 'Drag: follow' : 'Drag: flee';
   roostButton.textContent = birds.settling ? 'Fly up' : 'Roost';
-  roostButton.style.display = place === 'lake' ? '' : 'none';
+  roostButton.hidden = place !== 'lake';
   placeButton.textContent = place === 'lake' ? 'Under water' : 'The lake';
 }
 
