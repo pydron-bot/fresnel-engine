@@ -12,6 +12,7 @@ import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { FOLIAGE_KINDS, type FoliageKindId, type FoliagePlant, type FoliageSeason } from '../../../src/webgpu/index';
 import { addWorldLight, snowSparkle, worldLight, type WorldLift } from '../../../src/kits/urban/index';
 import { snowSparkleOn } from './grassTsl';
+import { sharedShadersOn } from '../sharedShaders';
 import { TERRAIN_CELL } from './terrain';
 import { islandEnv, islandWake, srgb, ubCloudShade, ubGlint, ubHash, ubNoise, type N } from './ubTsl';
 
@@ -115,7 +116,7 @@ export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N
   const y = (cached?.y ?? lift.heightNode(w, true)).toVar(), up = (cached?.n ? cached.n.y : lift.normalNode(w, true).y).toVar();
   const far = cameraPosition.xz.sub(w).length().toVar();
   // The crowns from afar: clumps lit from above, dark between.
-  const woods = canopy.at(w).toVar();
+  const woods = canopy.at(w, sharedShadersOn()).toVar();
   const wooded = smoothstep(3, 8, woods.a).mul(smoothstep(treesTo.mul(0.72), treesTo.mul(1.02), far)).toVar();
   const steep = float(1).sub(smoothstep(0.7, 0.8, up.add(ubNoise(w.mul(0.12)).sub(0.5).mul(0.1)))).mul(float(1).sub(bed)).toVar();
   const above = smoothstep(150, 190, y.add(ubNoise(w.mul(0.02)).mul(36))).toVar();
@@ -227,7 +228,7 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
       If(found.lessThan(0.99), () => {
         const p = w.add(r.xz.mul(reach)).toVar();
         const h = y.add(up.mul(reach)).toVar();
-        const wood = canopy.at(p).toVar();
+        const wood = canopy.at(p, sharedShadersOn()).toVar();
         const crowns = wood.a.mul(ubNoise(p.mul(0.23)).mul(0.55).add(0.62)).toVar();
         const land = lift.heightNode(p, true).toVar();
         const hit = smoothstep(-0.4, float(0.6).add(reach.mul(0.02)), land.add(crowns).sub(h)).mul(float(1).sub(found)).toVar();

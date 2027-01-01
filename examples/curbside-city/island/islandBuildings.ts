@@ -17,6 +17,7 @@ import { addWorldLight, interiorRoom, powerAt, worldLight, type CityMapFile } fr
 import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import { islandEnv, sheetV, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
+import { sharedShadersOn } from '../sharedShaders';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, atan, attribute, cameraPosition, clamp, cross, dFdx, dFdy, dot, float, floor, fract, If, length, max, min, mix, normalWorldGeometry, normalize, positionWorld, select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } = TSL as any;
@@ -284,6 +285,8 @@ function snowed(c: N, world: N): N {
 function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-walls';
+  const shared = sharedShadersOn() && !port;
+  const uCountry = shared ? uniform(country ? 1 : 0) : null;
   const masonry = (TSL.property as N)('float', 'portMasonry');
   if (port) mat.userData.portMasonry = masonry;
   const I = boxInputs();
@@ -303,9 +306,11 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
     const out = vec3(0).toVar();
     const done = float(0).toVar();
     const winHash = (p: N) => ubHash(p.add(floor(seed.mul(997))));
-    const accent = (hsh: N): N => country
-      ? select(hsh.lessThan(0.22), vec3(0.5, 0.14, 0.1), select(hsh.lessThan(0.42), vec3(0.14, 0.26, 0.17), select(hsh.lessThan(0.58), vec3(0.13, 0.17, 0.28), select(hsh.lessThan(0.7), vec3(0.7, 0.52, 0.18), roofC.mul(0.85)))))
-      : select(hsh.lessThan(0.18), vec3(0.1, 0.42, 0.45), select(hsh.lessThan(0.34), vec3(0.14, 0.2, 0.36), select(hsh.lessThan(0.5), vec3(0.17, 0.33, 0.22), select(hsh.lessThan(0.64), vec3(0.85, 0.42, 0.35), select(hsh.lessThan(0.74), vec3(0.95, 0.78, 0.3), roofC.mul(0.85))))));
+    const accent = (hsh: N): N => {
+      const aCountry = select(hsh.lessThan(0.22), vec3(0.5, 0.14, 0.1), select(hsh.lessThan(0.42), vec3(0.14, 0.26, 0.17), select(hsh.lessThan(0.58), vec3(0.13, 0.17, 0.28), select(hsh.lessThan(0.7), vec3(0.7, 0.52, 0.18), roofC.mul(0.85)))));
+      const aTown = select(hsh.lessThan(0.18), vec3(0.1, 0.42, 0.45), select(hsh.lessThan(0.34), vec3(0.14, 0.2, 0.36), select(hsh.lessThan(0.5), vec3(0.17, 0.33, 0.22), select(hsh.lessThan(0.64), vec3(0.85, 0.42, 0.35), select(hsh.lessThan(0.74), vec3(0.95, 0.78, 0.3), roofC.mul(0.85))))));
+      return uCountry ? mix(aTown, aCountry, uCountry) : (country ? aCountry : aTown);
+    };
     glowOut.assign(vec3(0));
     if (port) masonry.assign(0);
 
@@ -425,8 +430,17 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
         If(kind.lessThan(0.5), () => {
           // House.
           const sid = fract(seed.mul(37)).toVar();
-          const isLog = country ? sid.lessThan(0.45) : float(0).greaterThan(1);
-          if (country) {
+          const isLog = uCountry ? sid.lessThan(0.45).and(uCountry.greaterThan(0.5)) : (country ? sid.lessThan(0.45) : float(0).greaterThan(1));
+          if (uCountry) {
+            If(uCountry.greaterThan(0.5), () => {
+              If(isLog, () => {
+                c.assign(logs(I.world.y, seed));
+              });
+              If(sid.greaterThanEqual(0.45).and(sid.lessThan(0.6)), () => {
+                sid.assign(0.7);
+              });
+            });
+          } else if (country) {
             If(isLog, () => {
               c.assign(logs(I.world.y, seed));
             });
@@ -451,7 +465,15 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
           c.mulAssign(float(1).sub(smoothstep(vSize.y.sub(0.7), vSize.y.sub(0.2), v).mul(0.18)));
           c.assign(mix(c, trim, max(step(half.sub(0.14), abs(u)), step(vSize.y.sub(0.2), v))));
           If(v.lessThan(0.45), () => {
-            if (country) {
+            if (uCountry) {
+              If(uCountry.greaterThan(0.5), () => {
+                const st = ubHash(floor(vec2(u.div(0.5).add(step(0.22, v).mul(0.5)), v.div(0.22))));
+                c.assign(vec3(0.5, 0.49, 0.46).mul(st.mul(0.35).add(0.75)).mul(float(1).sub(step(fract(v.div(0.22)), 0.12).mul(0.3))));
+              }).Else(() => {
+                const lat = max(step(fract(u.add(v).div(0.2)), 0.25), step(fract(u.sub(v).div(0.2)), 0.25));
+                c.assign(mix(vec3(0.07), trim.mul(0.8), max(lat, step(0.38, v))));
+              });
+            } else if (country) {
               const st = ubHash(floor(vec2(u.div(0.5).add(step(0.22, v).mul(0.5)), v.div(0.22))));
               c.assign(vec3(0.5, 0.49, 0.46).mul(st.mul(0.35).add(0.75)).mul(float(1).sub(step(fract(v.div(0.22)), 0.12).mul(0.3))));
             } else {
@@ -474,7 +496,14 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
           });
         }).ElseIf(kind.lessThan(1.5).or(kind.greaterThan(3.5).and(kind.lessThan(4.5))), () => {
           // Shop / boathouse.
-          if (country) {
+          if (uCountry) {
+            If(uCountry.greaterThan(0.5), () => {
+              const bb = abs(fract(u.div(0.5)).sub(0.5)).mul(0.5);
+              c.mulAssign(ubHash(vec2(floor(u.div(0.5)), 4)).mul(0.08).add(0.92).mul(float(1).add(step(bb, 0.03).mul(0.06)).sub(step(0.03, bb).mul(step(bb, 0.05)).mul(0.08))));
+            }).Else(() => {
+              c.mulAssign(ubNoise(vec2(u, v).mul(5)).mul(0.08).add(0.95));
+            });
+          } else if (country) {
             const bb = abs(fract(u.div(0.5)).sub(0.5)).mul(0.5);
             c.mulAssign(ubHash(vec2(floor(u.div(0.5)), 4)).mul(0.08).add(0.92).mul(float(1).add(step(bb, 0.03).mul(0.06)).sub(step(0.03, bb).mul(step(bb, 0.05)).mul(0.08))));
           } else c.mulAssign(ubNoise(vec2(u, v).mul(5)).mul(0.08).add(0.95));
@@ -639,7 +668,7 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
     // Approximate light reflected up from the street on low walls and soffits.
     const bounce = float(1).sub(smoothstep(0.3, 4.8, I.world.y)).mul(float(1).sub(night));
     const col = out.mul(ubCloudShade(I.world.xz)).add(vec3(0.055, 0.034, 0.016).mul(bounce));
-    return vec4(country ? snowed(col, I.world) : col, 1);
+    return vec4(uCountry ? mix(col, snowed(col, I.world), uCountry) : (country ? snowed(col, I.world) : col), 1);
   });
   mat.colorNode = facade();
   mat.emissiveNode = glowOut.mul(powerAt(I.world.xz));
@@ -653,6 +682,7 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
 function roofMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-roofs';
+  const uCountry = sharedShadersOn() ? uniform(country ? 1 : 0) : null;
   const I = boxInputs();
   mat.colorNode = TSL.Fn(() => {
     const hip = I.box.z;
@@ -666,7 +696,11 @@ function roofMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
     If(end.and(hip.lessThan(0.001)), () => {
       const zm = vLocal.z.mul(vSize.z);
       const c = wall.mul(0.95).mul(float(1).sub(smoothstep(0.82, 1, fract(I.world.y.div(0.2))).mul(0.1))).toVar();
-      if (country) {
+      if (uCountry) {
+        If(uCountry.greaterThan(0.5).and(fract(I.box.y.mul(37)).lessThan(0.45)), () => {
+          c.assign(logs(I.world.y, I.box.y));
+        });
+      } else if (country) {
         If(fract(I.box.y.mul(37)).lessThan(0.45), () => {
           c.assign(logs(I.world.y, I.box.y));
         });
@@ -708,7 +742,7 @@ function roofMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
       out.assign(c);
     });
     const col = out.mul(ubCloudShade(I.world.xz));
-    return vec4(country ? snowed(col, I.world) : col, 1);
+    return vec4(uCountry ? mix(col, snowed(col, I.world), uCountry) : (country ? snowed(col, I.world) : col), 1);
   })();
   mat.userData.prePassSkipColor = true;
   addWorldLight(mat, { sirens: true, blasts: true });

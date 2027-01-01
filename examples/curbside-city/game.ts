@@ -277,6 +277,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { prepareAurora } from './island/aurora';
 import { createCurbsideSky, hazeUnder, lightningFlashForTier, lowViewFar, skyGradeSteps } from './island/sky';
+import { sharedShadersOn } from './sharedShaders';
 import { CurbsideSky3d, isSky3dEligible, wantsRichPaintedClouds } from './sky3d';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
@@ -1243,6 +1244,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     cloud3d: sky3d.cloudSample,
     richClouds: wantsRichPaintedClouds(pipeline.isWebGPU, pipeline.tier, urlParams.get('richClouds')),
     hdrLift: hdrForce || pipeline.hdr.possible ? pipeline.hdrLift : undefined,
+    sharedSky: sharedShadersOn(),
   });
   host.whenLive(() => sky3d.activate(sky, islandSky));
   await rest('the sky dome');

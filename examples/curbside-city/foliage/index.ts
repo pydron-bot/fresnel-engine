@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { FOLIAGE_BUDGETS, FoliageField, PaintedFoliageTiles, buildWind, type FoliageBudget, type FoliagePlant, type FoliageStats, type WindField } from '../../../src/webgpu/index';
+import { sharedShadersOn } from '../sharedShaders';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import { addWorldLight } from '../../../src/kits/urban/index';
 import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
@@ -139,6 +140,7 @@ export class CurbsideFoliage {
       budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds,
       cover: cover && lush > 1 ? (x, z, side, density) => cover(x, z, side, density * lush) : cover, coverPerKind: Math.round(240 * lush),
       season: this.spec.season, wind: this.wind, dress: addWorldLight, name: MATERIAL, painted: PAINTED,
+      uniformAtlas: sharedShadersOn(),
     });
     field.tone(...(this.spec.tone ?? TONE));
     this.group.add(field.group);

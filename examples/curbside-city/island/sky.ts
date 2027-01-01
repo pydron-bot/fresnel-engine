@@ -27,7 +27,7 @@ import { worldLight } from '../../../src/kits/urban/index';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { skylineStrip } from '../coastalSky';
-import { createAurora } from './aurora';
+import { auroraLight, createAurora } from './aurora';
 import { starlight } from './stars';
 import { LOW_SUN, cloudColumn, islandEnv, seaHorizon, ubHash, ubNoise, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
@@ -245,7 +245,28 @@ export function createIslandSky(
   const lut = grade ? gradeInverseLut(grade.tuning) : null;
   const own = region ? placeFor(region).look.sky : null;
   const strip = !harbour && region && own?.skyline ? skylineStrip(region) : null;
+  const sharedSky = !!extras?.sharedSky;
+  const makeEmpty = (name: string) => {
+    const t = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    t.name = name;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  };
+  const dummyStripTex = sharedSky && !strip ? makeEmpty('sky-empty-strip') : null;
+  const stripTex = strip ?? dummyStripTex;
   const aurora = own?.show === 'aurora' ? createAurora() : null;
+  const dummyAuroraTex = sharedSky && !aurora ? makeEmpty('sky-empty-aurora') : null;
+  const uAuroraWeights = sharedSky && !aurora ? uniform(new THREE.Vector4()) : null;
+  const uAuroraDrift = sharedSky && !aurora ? uniform(new THREE.Vector4()) : null;
+  const uDarkOn = sharedSky ? uniform(own?.dark ? 1 : 0) : null;
+  const uAuroraOn = sharedSky ? uniform(aurora ? 1 : 0) : null;
+  const uNightDim = sharedSky ? uniform(own?.night ?? 1) : null;
+  const uRidgesOn = sharedSky ? uniform(own?.ridges ? 1 : 0) : null;
+  const uAlpineOn = sharedSky ? uniform(own?.ridges === 'alpine' ? 1 : 0) : null;
+  const uSkylineOn = sharedSky ? uniform(strip ? 1 : 0) : null;
+  const uChimneysOn = sharedSky ? uniform(own?.skyline?.chimneys ? 1 : 0) : null;
   let auroraGlow = 0;
   const uRaw = uniform(0);
   const uCloud3dOn = uniform(0);
@@ -294,7 +315,7 @@ export function createIslandSky(
     // out the stars stand out.
     If(night.greaterThan(0), () => {
       c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)).mul(mix(float(2.2), float(1), worldLight.cityGlow)));
-      if (own?.dark) {
+      const darkBlock = () => {
         const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
         // The Milky Way over the valley, thick with small stars and split by its dark lane; bright ones all over.
         const across = dot(d, normalize(vec3(0.62, 0.42, -0.66))).toVar();
@@ -309,8 +330,16 @@ export function createIslandSky(
         const lit = step(float(0.972).sub(way.mul(0.12)), roll).mul(smoothstep(0.19, 0.05, off)).mul(ubHash(id.add(63)).mul(0.9).add(0.35));
         const twinkle = sin(time.mul(1.7).add(roll.mul(900))).mul(0.2).add(0.8);
         c.addAssign(mix(vec3(0.72, 0.84, 1), vec3(1, 0.86, 0.68), ubHash(id.add(85))).mul(lit).mul(twinkle).mul(smoothstep(0, 0.2, up)).mul(night).mul(0.95));
-      }
-      if (aurora) c.addAssign(aurora.light(d, up));
+      };
+      if (uDarkOn) {
+        If(uDarkOn.greaterThan(0.5), darkBlock);
+      } else if (own?.dark) darkBlock();
+      if (uAuroraOn) {
+        If(uAuroraOn.greaterThan(0.5), () => {
+          if (aurora) c.addAssign(aurora.light(d, up, true));
+          else if (dummyAuroraTex && uAuroraWeights && uAuroraDrift) c.addAssign(auroraLight(dummyAuroraTex, uAuroraWeights, uAuroraDrift, d, up, true));
+        });
+      } else if (aurora) c.addAssign(aurora.light(d, up));
     });
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
     if (extras?.sharedSky) {
@@ -359,7 +388,8 @@ export function createIslandSky(
       const puff = cloudColumn(TSL.cameraPosition.xz, d).toVar();
       const density = smoothstep(profile.x, profile.x.add(0.23), puff).toVar();
       const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
-      if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
+      if (uDarkOn) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w)).mul(uDarkOn)));
+      else if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
       const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
       // It is the city that lights them from below.
       cloudCol.mulAssign(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow), night));
@@ -397,7 +427,8 @@ export function createIslandSky(
         const richAlpha = clamp(coverR.mul(smoothstep(0.02, 0.14, d.y)).add(cir), 0, 0.96).toVar();
         const richCol = mix(litR, mix(vec3(0.95, 0.92, 0.90), vec3(0.95, 0.62, 0.42), low).mul(float(1).sub(night.mul(0.8))), cir.mul(float(1).sub(coverR)));
         c.assign(mix(c, richCol, richAlpha));
-        if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
+        if (uNightDim) c.mulAssign(mix(float(1), mix(uNightDim, 1, uRaw), night));
+      else if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
         if (harbour) c.assign(harbourSky(d, richAlpha, c, harbour));
         else {
           const lump = mix(float(0.5), bodyR, smoothstep(0, 0.18, d.y)).toVar();
@@ -408,7 +439,8 @@ export function createIslandSky(
       }
       // At night thicker, or the stars behind shine through.
       c.assign(mix(c, cloudCol, cloud.mul(night.mul(.07).add(.9))));
-      if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
+      if (uNightDim) c.mulAssign(mix(float(1), mix(uNightDim, 1, uRaw), night));
+      else if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
       if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
       else {
         const lump = mix(float(0.5), puff, smoothstep(0, 0.18, d.y)).toVar();
@@ -424,7 +456,8 @@ export function createIslandSky(
       // (The lightning lights them as it strikes: it is not in the panorama.)
       const lit = vec3(...FLASH_LIGHT).mul(uFlash).mul(float(1).sub(clear)).mul(0.95);
       c.assign(c.mul(clear).add(seen.rgb.mul(rise)).add(lit));
-      if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
+      if (uNightDim) c.mulAssign(mix(float(1), mix(uNightDim, 1, uRaw), night));
+      else if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
       if (harbour) c.assign(harbourSky(d, float(1).sub(clear), c, harbour));
       // The storm on its way still stands on the horizon it comes from: a dark bank, its top as ragged as the painted one's.
       else If(uStorm.z.greaterThan(0.001), () => {
@@ -438,7 +471,24 @@ export function createIslandSky(
     // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
     // (After Hours has a night sky of its own.)
     if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(worldLight.cityGlow).mul(uClarity.mul(0.5).add(0.5)));
-    if (own?.ridges) {
+    if (uRidgesOn && uAlpineOn) {
+      If(uRidgesOn.greaterThan(0.5), () => {
+        const az = normalize(d.xz).toVar();
+        const profile = (a: number, b: number) => sin(dot(az, vec2(a, b)));
+        const peaks = profile(9, 5).mul(0.034).add(profile(23, -31).mul(0.023))
+          .add(profile(-65, 44).abs().mul(0.012)).add(profile(132, 97).mul(0.005));
+        const ridge = peaks.add(0.097).mul(mix(float(1), float(1.65), uAlpineOn)).toVar();
+        const hills = profile(18, -6).mul(0.017).add(profile(59, 74).mul(0.005))
+          .add(profile(283, 320).mul(0.003)).add(mix(float(0.051), float(0.079), uAlpineOn));
+        const near = smoothstep(-0.002, 0.002, hills.sub(up)).toVar();
+        const far = smoothstep(-0.002, 0.002, ridge.sub(up));
+        const shade = mix(vec3(0.48, 0.61, 0.77), vec3(0.22, 0.46, 0.48), near).toVar();
+        const snow = smoothstep(0.138, 0.19, up.add(profile(-25, 47).mul(0.015))).mul(uAlpineOn);
+        shade.assign(mix(shade, vec3(1.21, 1.08, 1.04), snow));
+        const mask = max(near, far).mul(smoothstep(0.002, 0.032, up)).mul(max(uClarity, night.mul(smoothstep(0.08, 0.35, uClarity))));
+        c.assign(mix(c, uHorizon.mul(shade), mask));
+      });
+    } else if (own?.ridges) {
       // Two distant ridgelines on the existing sky dome. Project on the unit
       // circle to close the azimuth seam, then fade to the exact waterline fog.
       const alpine = own.ridges === 'alpine';
@@ -462,7 +512,25 @@ export function createIslandSky(
     // At the horizon and below it: what the sea's far edge fades into.
     const haze = mix(uAway, uToward, toward.mul(toward)).toVar();
     c.assign(mix(harbour ? uHorizon : haze, c, smoothstep(-0.02, 0.01, d.y)));
-    if (strip) {
+    if (stripTex && uSkylineOn && uChimneysOn) {
+      If(uSkylineOn.greaterThan(0.5), () => {
+        const angle = (TSL.atan as N)(d.x, d.z).mul(1 / (2*Math.PI)).add(.5).toVar();
+        const skyline = (TSL.texture as N)(stripTex, vec2(angle, .5)).level(0).toVar();
+        const tall = skyline.rg.mul(SKYLINE_RISE).toVar();
+        const stands = smoothstep(.02, .07, skyline.rg);
+        const near = smoothstep(-.002, .002, tall.y.sub(up)).mul(stands.y).toVar();
+        const far = smoothstep(-.002, .002, tall.x.sub(up)).mul(stands.x);
+        const perspective = mix(vec3(.65,.73,.84).mul(mix(1, .7, night)), vec3(.31,.43,.54).mul(mix(1, .5, night)), near);
+        const mask = max(near, far).mul(uClarity).toVar();
+        const foot = exp(up.mul(-34)).mul(mix(.55, .3, night));
+        c.assign(mix(c, mix(uHorizon.mul(perspective), haze, foot), mask));
+        If(night.mul(mask).greaterThan(.02), () => {
+          c.addAssign(skylineWindows(angle, up, near).mul(night).mul(mask).mul(smoothstep(.0, .006, max(tall.x, tall.y).sub(up).sub(.003))));
+        });
+        const beacon = float(1).sub(smoothstep(.001,.005,up.sub(tall.y).abs()));
+        c.addAssign(vec3(1,.09,.025).mul(skyline.b).mul(beacon).mul(night).mul(uClarity).mul(uChimneysOn));
+      });
+    } else if (strip) {
       // The town across the water: down to where the sea begins, paler toward its foot, lit windows at night.
       const angle = (TSL.atan as N)(d.x, d.z).mul(1 / (2*Math.PI)).add(.5).toVar();
       const skyline = (TSL.texture as N)(strip, vec2(angle, .5)).toVar();
@@ -565,6 +633,8 @@ export function createIslandSky(
       mat.dispose();
       lut?.dispose();
       strip?.dispose();
+      dummyStripTex?.dispose();
+      dummyAuroraTex?.dispose();
       aurora?.dispose();
     },
   };

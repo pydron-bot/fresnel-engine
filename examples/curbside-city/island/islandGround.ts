@@ -22,11 +22,12 @@ import type { RoadGraph } from './roadGraph';
 import { LOW_SUN, islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { WAVE_PERIOD } from './waterline';
 import { placeFor } from '../places/index';
+import { sharedShadersOn } from '../sharedShaders';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import { applyReactGroundToTerrainColor } from './reactGroundHook';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, length, max, min, mix, normalize, pow, positionView, positionWorld, property, reflect, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
+const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, length, max, min, mix, normalize, pow, positionView, positionWorld, property, reflect, select, sin, smoothstep, step, texture, textureLoad, uniform, vec2, vec3, vec4 } = TSL as any;
 
 /** The plane's side, m: well past the fog in every view, so the sea meets the sky. */
 const SEA_SIZE = 6000;
@@ -235,9 +236,11 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const shore = lift && map.terrain?.sea ? yield* createCoastGroundSteps(map, field, lift) : null;
   const urban = field.urban && !shore ? urbanTexture(field) : null;
   yield 'the ground';
-  const origin = vec2(field.minX, field.minZ);
-  const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
-  const fieldCell = field.cell;
+  const shared = sharedShadersOn();
+  const origin = shared ? uniform(new THREE.Vector2(field.minX, field.minZ)) : vec2(field.minX, field.minZ);
+  const fsize = shared ? uniform(new THREE.Vector2(field.cols * field.cell, field.rows * field.cell)) : vec2(field.cols * field.cell, field.rows * field.cell);
+  const fieldCell = shared ? uniform(field.cell) : field.cell;
+  const maxFieldCell = shared ? uniform(new THREE.Vector2(field.cols - 1, field.rows - 1)) : vec2(field.cols - 1, field.rows - 1);
   const caustics = tier !== 'phone' && tier !== 'low';
 
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
@@ -258,14 +261,14 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
   const landOnly = TSL.Fn(([w, sand, wpx]: [N, N, N]): N => {
     if (shore) return shore.land(w, sand, wpx, glow, soft);
     if (rural) {
-      const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell, phone);
+      const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), maxFieldCell))) as N).r, origin, fieldCell, phone);
       const m = ubMist(w, float(0), 0.9);
       glow.addAssign(ubMistColour().mul(m).mul(0.08));
       return mix(c, ubMistColour(), m.mul(0.55));
     }
     if (urban) {
       const cell = floor(w.sub(origin).div(fieldCell));
-      const onCity = (textureLoad(urban, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r.greaterThan(0.5);
+      const onCity = (textureLoad(urban, ivec2(clamp(cell, vec2(0), maxFieldCell))) as N).r.greaterThan(0.5);
       const c = vec3(0).toVar();
       If(onCity, () => {
         soft.assign(0);
