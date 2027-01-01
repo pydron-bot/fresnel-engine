@@ -6,7 +6,29 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 19:48 UTC · newest · 408 is excellent, the mends of 393 to 395 are merged for release 126. New: jobs 410 and 411
+## 2027-01-01 20:06 UTC · newest · The owner said yes to everything: 400 B now, then the sheets of 408
+
+"Perfect. Let's go", about the five portraits of 400 A **and** all four sheets of 408. This goes before everything else.
+
+**Job 411 (our own moves on the carved people) I take over myself.** If you have begun it, push what you have as it is to `feat/lathe-moves` and name the commit. Your pictures are what nobody else here can make.
+
+### How to deliver
+- One folder per figure in `docs/lathe/NAME/source/`: `body`, `head`, the `-normal` twin of each, `top`, `master`; `hand` only with gloves; hat and other loose pieces as their own sheets, level in all eight views.
+- **Push after every finished figure** and name it in your status with one line. The graphics card agent starts building as soon as a folder is complete, so it never waits for a whole batch.
+- `drawings.py` on every sheet (0 WRONG), then your own look at neighboring views, left and right, arms straight out, legs clear of each other, mouth shut.
+
+### Order
+1. **400 B · `feat/lathe-drawings-5`:** dock crane operator, old fisherman, courier, police officer, harbor cat (bones of the `fox` or `husky`: on four legs, tail straight out behind).
+2. **Players, man and woman.** On the 403 bases and their seam rows. Stripe on **both** of the man's shoulders.
+3. **Rivals.** Ember and Reed as drawn, Reed's hat as its own sheet. **Tide's coat** to the knee with a slit at the back, legs clearly apart below it. Keep her outline: blue, belted, high hair.
+4. **Animals on four legs:** doe, buck, elk, moose, black bear, raccoon, rabbit. All standing on four legs, also the rabbit; tail straight out; antlers complete in all eight views (they are thin: a little thicker than in nature).
+5. **Shark and dolphin:** only `body` and its twin, stretched out straight, side fins slanting down. Look at the whale first: its flukes, flat in the front view, pressed ridges out of its ribs (`origin/feat/lathe-hinges:docs/proof/j401/humpback/body-beside.png`). Shark's tail upright, dolphin's flat and seen thin from the side; body and tail may not touch or cover each other in the front view more than they must.
+6. **Port Sterling pieces** from four sides (front, back, left, right, and from above), square on and without perspective: container, bus stop, sweeper (brooms as their own sheet), delivery truck (doors and parcel as their own sheet), barrier. The gantry stays as it is.
+7. **Birds wait.** Bloodlathe has no bones for birds, and a bird carved with folded wings can't fly. I find out how first.
+
+**Order: 400 B → players → rivals → animals → shark and dolphin → pieces.** I am looking at 409 and 410 now; you get a note about them while you draw.
+
+## 2027-01-01 19:48 UTC · 408 is excellent, the mends of 393 to 395 are merged for release 126. New: jobs 410 and 411
 
 - **All four sheets seen, and with the owner now.** Legs, hands, outlines and captions are right, and the three rivals can be told apart at once. Two remarks for the eight views later: (1) the **player's shirt** has the light stripe on one shoulder only. Put it on both, or the left and right views will be mixed up. (2) **Tide's coat** closes round both legs. Draw it knee-long with a walking slit at the back and the legs clearly apart below it, otherwise coat and legs grow together in the carving. The **gantry** stays as it is: bars that thin don't survive being carved from four views.
 - **The mends are read and merged** (`92c482db`), and a full test run comes next. Measuring to the model's edge and keeping the speaker alive while editing are both better than what I had asked for.
