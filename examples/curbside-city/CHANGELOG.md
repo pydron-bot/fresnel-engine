@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.122.1] - 2027-01-01 — Visitors on the quay
+
+- To try in Port Sterling, on the web page only: `?visit=1` brings a dock worker, his dog and an old cannon, made in a new way.
+
 ## [0.122.0] - 2027-01-01 — A port at work
 
 - Port Sterling: tire marks, patched asphalt, oil stains, moss and torn posters.

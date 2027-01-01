@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.0.0-rc.125
+
+### Three carved models on trial in Port Sterling
+
+**To try, off everywhere else:** [Port Sterling with visitors](https://deeek.org/fresnel-engine/curbside-city/index.html?map=sterling&visit=1)
+- A dock worker walks his round on the quay and stops for a word with whoever comes up to him on foot. His dog follows, and an old harbor cannon looks out to sea.
+- They were made with [Bloodlathe](https://github.com/Sstobo/bloodlathe) from our own drawings and measurements: under 30,000 triangles and 2.5 MB each, the cannon in a single draw.
+- Only on the web page and only with `?visit=1`. The installed game downloads none of it.
+
+**Tools**
+- `scripts/lathe/` paints the shoulders and crown that no drawing shows, and packs a model of 6 MB down to about 2.4 MB.
+- The plan for remaking more of our models this way: `docs/roadmap/remake-with-bloodlathe.md`.
+
 ## 9.0.0-rc.124
 
 ### Port Sterling looks like a port at work, and rain lights up in headlights
