@@ -406,6 +406,13 @@
       "text": "Connect a mask, check the reflections and export the material.",
       "picture": "examples/docs/pictures/edit-graph.jpg",
       "alt": "The door with gold and black checks in the shader editor"
+    },
+    "balance-lab": {
+      "path": "examples/tethered/lab.html",
+      "title": "Balance Lab",
+      "text": "Compare bot matches over the same seeds.",
+      "picture": "examples/docs/pictures/tether-pair.jpg",
+      "alt": "TETHER comparing two Pulse Carbine settings on Rift Crossing"
     }
   },
   "logs": [
@@ -2145,6 +2152,39 @@
         {
           "title": "TETHER",
           "pages": [
+            {
+              "file": "docs/games/tether-match.md",
+              "name": "tether-match",
+              "title": "How TETHER runs a match",
+              "text": "Follow one input from the player to the simulation, picture and room.",
+              "kind": "explanation",
+              "reader": "games",
+              "live": [
+                "tether"
+              ]
+            },
+            {
+              "file": "docs/games/tether-tuning.md",
+              "name": "tether-tuning",
+              "title": "Compare two Pulse Carbine settings",
+              "text": "Use Balance Lab to change one delay and read the result over the same seeds.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "balance-lab"
+              ]
+            },
+            {
+              "file": "docs/games/tether-systems.md",
+              "name": "tether-systems",
+              "title": "Vehicles, roles and music in TETHER",
+              "text": "Find the rules for a hull, a loadout and the four scores.",
+              "kind": "explanation",
+              "reader": "games",
+              "live": [
+                "tether"
+              ]
+            },
             {
               "file": "docs/roadmap/tether-quick.md",
               "name": "tether-rooms",

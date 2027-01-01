@@ -66,6 +66,8 @@ Use **My maps** to try a road and drive it a moment later. Use Studio for a town
 
 ## TETHER
 
+[Follow one match](../games/tether-match.md), [compare weapon settings](../games/tether-tuning.md) or [find the rules for vehicles, roles and music](../games/tether-systems.md).
+
 These are in [TETHER's map designer](../../examples/tethered/editor.html). You can play the arena, watch bots play it, keep it in your browser, and [send it to a friend](../games/make-an-arena.md).
 
 | To change | In the map designer |
