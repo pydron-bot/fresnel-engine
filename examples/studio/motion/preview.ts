@@ -1,3 +1,4 @@
+import { orbitKeys } from '../viewKeys';
 import {
   Color,
   DirectionalLight,
@@ -59,6 +60,7 @@ export function preview(root: HTMLElement) {
   mount.append(canvas);
   canvas.setAttribute('aria-label', 'Animated character. Drag to orbit, pinch to zoom.');
   const controls = new OrbitControls(camera, canvas);
+  orbitKeys(canvas, controls);
   controls.target.set(0, 0.87, 0);
   controls.minDistance = 1;
   controls.maxDistance = 8;
@@ -275,7 +277,7 @@ export function preview(root: HTMLElement) {
         actor!.step(0);
       };
       seek(0);
-      running(true);
+      running(!matchMedia('(prefers-reduced-motion: reduce)').matches);
     },
     dispose() {
       closed = true;

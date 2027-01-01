@@ -29,7 +29,7 @@ export async function designFire(
  <div class="fxHead"><select aria-label="Starting effect"></select><button data-undo>Undo</button><button data-roll>Roll dice</button><button data-exit>Cancel</button></div>
  <div class="fxStage"><canvas aria-label="Live effect"></canvas>
  <div class="fxWeather" role="group" aria-label="Preview conditions">
- <button data-sky="day">Day</button><button data-sky="night" aria-pressed="true">Night</button><button data-sky="rain">Rain</button>
+ <button data-pause disabled>Pause</button><button data-sky="day">Day</button><button data-sky="night" aria-pressed="true">Night</button><button data-sky="rain">Rain</button>
  </div><output data-cost>Lighting…</output></div>
  <div class="fxTools">
  <label class="fxRow">Emitter<select aria-label="Emitter"></select></label>
@@ -300,6 +300,17 @@ export async function designFire(
     sync();
     live = await preview(get<HTMLCanvasElement>('canvas'), history.file);
     draw();
+    const pause = get<HTMLButtonElement>('[data-pause]');
+    const refreshPause = () => {
+      pause.textContent = live?.paused ? 'Play' : 'Pause';
+      pause.setAttribute('aria-label', pause.textContent + ' effect preview');
+    };
+    refreshPause();
+    pause.disabled = false;
+    pause.onclick = () => {
+      if (live) live.paused = !live.paused;
+      refreshPause();
+    };
     const sky = modal.querySelectorAll<HTMLButtonElement>('[data-sky]');
     for (const b of sky)
       b.onclick = () => {

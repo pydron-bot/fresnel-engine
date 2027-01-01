@@ -1,3 +1,4 @@
+import { viewKeys } from '../viewKeys';
 import * as T from 'three/webgpu';
 import { studio } from '../designerRenderer';
 import { wheelPose, type GeneratedVehicle } from '../../../src/experimental/vehicles';
@@ -86,6 +87,15 @@ export async function showroom(
   const handles = ['length', 'height', 'wheelRadius'] as const;
   const knobs = handles.map((axis) => {
     const b = host.querySelector<HTMLButtonElement>('[data-handle="' + axis + '"]')!;
+    b.setAttribute('aria-description', 'Use arrows to adjust. Hold Shift for a finer step.');
+    b.onkeydown = (e) => {
+      if (track || !model || e.ctrlKey || e.metaKey || e.altKey) return;
+      const sign = ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowDown'].includes(e.key) ? -1 : 0;
+      if (!sign) return;
+      e.preventDefault();
+      drag(axis, sign * (e.shiftKey ? .002 : .02), false, false);
+      drag(axis, 0, true, false);
+    };
     b.onpointerdown = (e) => {
       b.setPointerCapture(e.pointerId);
       const x = e.clientX,
@@ -214,6 +224,13 @@ export async function showroom(
   const observer = new ResizeObserver(resize);
   observer.observe(host);
   resize();
+  canvas.setAttribute('aria-label', 'Vehicle preview');
+  viewKeys(canvas, (x, y, z) => {
+    angle -= x * Math.PI / 24;
+    rise = T.MathUtils.clamp(rise + y * .1, .02, 1.48);
+    zoom = T.MathUtils.clamp(zoom - z * .1, .65, 1.5);
+    draw();
+  }, () => !track && !!model);
   canvas.onpointerdown = (e) => {
     if (track) return;
     canvas.setPointerCapture(e.pointerId);

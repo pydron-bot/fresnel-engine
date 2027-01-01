@@ -1,3 +1,4 @@
+import { aimKeys } from '../viewKeys';
 import { savedTree } from './asset';
 import { Raycaster, type Camera, type Object3D } from 'three/webgpu';
 import { aimAt } from '../../../tools/editor/sceneTools';
@@ -82,7 +83,13 @@ export function paintTrees(
   reset();
   host.append(preview, panel);
   view.brush(true);
-  function sample(e: PointerEvent) {
+  aimKeys(canvas, signal, point => {
+    if (pointer !== undefined) return;
+    sample(point);
+    if (stroke.length) plant(stroke);
+    reset();
+  });
+  function sample(e: Pick<PointerEvent, 'clientX' | 'clientY'>) {
     if (stroke.length >= 48) return;
     const at = aimAt(ray, canvas, camera, e).intersectObjects(view.terrain(), false)[0]?.point;
     if (!at || stroke.some((n) => Math.hypot(n.position[0] - at.x, n.position[2] - at.z) < spacing)) return;

@@ -1,3 +1,4 @@
+import { orbitKeys } from '../viewKeys';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -6,11 +7,13 @@ import { studio } from '../designerRenderer';
 export async function animalView(host: HTMLElement) {
   const renderer = await studio(),
     canvas = renderer.domElement;
+  canvas.setAttribute('aria-label', 'Animal preview');
   host.prepend(canvas);
   canvas.dataset.backend = renderer.backend instanceof T.WebGLBackend ? 'webgl' : 'webgpu';
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(30, 1, 0.008, 90);
   const orbit = new OrbitControls(camera, canvas);
+  orbitKeys(canvas, orbit);
   orbit.enablePan = false;
   orbit.maxPolarAngle = Math.PI * 0.5;
   const floor = new T.Mesh(new T.PlaneGeometry(60, 60), new T.MeshBasicMaterial({ color: 0xd9dedc }));

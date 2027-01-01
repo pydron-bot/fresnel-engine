@@ -1,3 +1,4 @@
+import { aimKeys, orbitKeys } from '../viewKeys';
 import { listen } from './placeSound';
 import { inView } from './found';
 import { WorldMarks } from '../decals/display';
@@ -81,6 +82,7 @@ export async function viewport(
   const scene = sky(),
     camera = new T.PerspectiveCamera(44, 1, 0.05, 900);
   const controls = new OrbitControls(camera, canvas);
+  orbitKeys(canvas, controls);
   controls.minDistance = 1;
   controls.maxDistance = 220;
   controls.maxPolarAngle = 1.54;
@@ -143,7 +145,7 @@ export async function viewport(
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
-  let drawing: { id: string; add: (x: number, z: number) => void; bar: HTMLElement } | undefined;
+  let drawing: { id: string; add: (x: number, z: number) => void; bar: HTMLElement; keys: AbortController } | undefined;
   const route = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffd65c, depthTest: false }));
   const pins = new T.Group();
   const pinShape = new T.SphereGeometry(0.14, 8, 6);
@@ -154,6 +156,7 @@ export async function viewport(
   route.visible = false;
   scene.add(route);
   function endPatrol() {
+    drawing?.keys.abort();
     drawing?.bar.remove();
     drawing = undefined;
     controls.enabled = activeScene === scene;
@@ -172,7 +175,12 @@ export async function viewport(
     hint.textContent = 'Tap ground to add stops. The guard returns home after the last one.';
     bar.append(done, hint);
     canvas.parentElement!.append(bar);
-    drawing = { id, add, bar };
+    const keys = new AbortController();
+    drawing = { id, add, bar, keys };
+    aimKeys(canvas, keys.signal, point => {
+      const hit = ground(point);
+      if (hit) add(hit.x, hit.z);
+    });
     // A tap adds a stop. Drag and pinch still navigate the view.
     const guard = nodes(doc).find(n => n.id === id)!;
     controls.target.set(guard.position[0], -.5, guard.position[2]);
@@ -301,7 +309,7 @@ export async function viewport(
     if ('tiles' in doc && [...ids].some((id) => !objects.has(id))) show(doc, ids, true);
     else highlight();
   }
-  function ground(e: PointerEvent) {
+  function ground(e: Pick<PointerEvent, 'clientX' | 'clientY'>) {
     return aimAt(ray, canvas, camera, e).ray.intersectPlane(plane, new T.Vector3());
   }
   function cancel() {

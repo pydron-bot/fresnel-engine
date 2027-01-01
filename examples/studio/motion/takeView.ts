@@ -1,3 +1,4 @@
+import { orbitKeys } from '../viewKeys';
 import {
   BufferGeometry,
   Color,
@@ -27,6 +28,7 @@ export function takeView(host: HTMLElement) {
   canvas.setAttribute('aria-label', 'Joint preview. Drag to orbit or pinch to zoom.');
   const camera = new PerspectiveCamera(37, 1, 0.02, 65);
   const controls = new OrbitControls(camera, canvas);
+  orbitKeys(canvas, controls);
   controls.minDistance = 0.65;
   controls.maxDistance = 12;
   const key = new DirectionalLight(0xffecd8, 2.6);
