@@ -218,7 +218,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
     more.hidden = !single;
     pair.classList.toggle('single', !!single);
     cue.hidden = !pictures;
-    cue.textContent = single ? 'Phone shown. All five levels look similar here.' : (shots[slug]?.[2] ?? '');
+    cue.textContent = (single ? 'Phone shown. All five levels look similar here. ' : '') + (shots[slug]?.[2] ?? '');
     if (!pictures) {
       pair.hidden = true;
       get('header small').textContent = 'LOCAL TEST';
