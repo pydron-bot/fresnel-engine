@@ -7,7 +7,9 @@ def filled(im, triangles):
     """The same picture with the gaps between its patches painted in their neighbors' colors. The gaps are black, and a smaller copy of the picture, as the graphics card uses for everything a step away, mixes that black into every seam."""
     w, h = im.size; cover = Image.new('L', im.size); d = ImageDraw.Draw(cover)
     for t in np.asarray(triangles) * (w, h) - .5: d.polygon([tuple(x) for x in t], fill=255)
-    K = (np.asarray(cover) > 0).astype('f4')[..., None]; levels = [(np.asarray(im.convert('RGB')).astype('f4') * K, K)]
+    rgb = np.asarray(im.convert('RGB')).astype('f4'); good = rgb.max(-1) > 10; K = ((np.asarray(cover) > 0) & (good | ((np.asarray(cover) > 0).sum() < 16))).astype('f4')[..., None]
+    if K.sum() < 16: K = (np.asarray(cover) > 0).astype('f4')[..., None]
+    levels = [(rgb * K, K)]
     while max(levels[-1][0].shape[:2]) > 1:
         a, k = levels[-1]; e = ((0, a.shape[0] % 2), (0, a.shape[1] % 2), (0, 0)); a, k = np.pad(a, e), np.pad(k, e)
         four = lambda x: x[::2, ::2] + x[1::2, ::2] + x[::2, 1::2] + x[1::2, 1::2]

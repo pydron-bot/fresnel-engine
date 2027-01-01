@@ -169,9 +169,9 @@ def main(src, dst, look=None):
     nx = 19; x = mid + half * np.sin(np.linspace(-np.pi / 2, np.pi / 2, nx)) * 1.02; o = opens(x); y0 = lipline(x); z0 = np.interp(x, cut[:, 0], cut[:, 2]); deep = np.array([0, .004, .009, .034, .046, .034, .009, .004, 0]); rise = np.array([0, .0022, .012, .013, 0, -.013, -.012, -.0022, 0]); share = np.array([0, 0, 0, 0, .5, 1, 1, 1, 1])
     tuck = np.where(share < .5, .0009, np.where(share > .5, -.0009, 0))[:, None]; Y = y0 + rise[:, None] * o + tuck; Zz = z0 - .0009 - deep[:, None] * np.maximum(o, .12); Xx = mid + (x - mid) * (1 - .25 * deep[:, None] / .046); P = np.stack([Xx, Y, Zz], -1); rim = np.stack([x, y0, z0], -1); lid_ = weights(nx, [(head, 1.)]); up_, lo_ = dress(rim, np.zeros(nx, bool), lid_), dress(rim, np.ones(nx, bool), lid_); T = np.stack([tile(1, np.linspace(0, 1, nx), np.full(nx, v)) for v in (0, .12, .3, .8, 1, .8, .3, .12, 0)])
     sheet(P, T, np.stack([up_ * (1 - k) + lo_ * k for k in share]), flip=True)
-    u = np.linspace(-1, 1, 15); wide = half * .70
+    u = np.linspace(-1, 1, 15); wide = half * TEETH_W
     for upper in (True, False):
-        b = wide * (1 if upper else .93); zfront = zlip - (.0060 if upper else .0082); edge = lip0 - (.0030 if upper else .0036); tall = .0105 if upper else .0080; rows = [1, .5, 0]; x = mid + b * np.sin(u * 1.45) / np.sin(1.45); z = zfront - b * .95 * (1 - np.cos(u * 1.45)); P = np.stack([np.stack([x, np.full(15, edge + (1 if upper else -1) * tall * k), z - .0006 * abs(k - .5)], -1) for k in rows])
+        b = wide * (1 if upper else .93); zfront = zlip - ((.0060 if upper else .0082) + TEETH_BACK); edge = lip0 - (.0030 if upper else .0036); tall = .0105 if upper else .0080; rows = [1, .5, 0]; x = mid + b * np.sin(u * 1.45) / np.sin(1.45); z = zfront - b * .95 * (1 - np.cos(u * 1.45)); P = np.stack([np.stack([x, np.full(15, edge + (1 if upper else -1) * tall * k), z - .0006 * abs(k - .5)], -1) for k in rows])
         sheet(P, np.stack([tile(2, (u + 1) / 2, np.full(15, 1 - k)) for k in rows]), np.stack([weights(15, [(head if upper else JAW, 1.)])] * 3), flip=upper)
     a = np.linspace(0, np.pi, 9); v = np.linspace(0, 1, 6); tw = half * .70; P = np.stack([np.stack([mid - tw * np.cos(a) * np.sqrt(1 - (k * .92) ** 2 * .75), lip0 - .0085 + .0045 * np.sin(a) * np.sqrt(1 - (k * .95) ** 2), np.full(9, zlip - .034 + .021 * k)], -1) for k in v]); sheet(P, np.stack([tile(3, a / np.pi, np.full(9, k)) for k in v]), np.stack([weights(9, [(JAW, 1.)])] * 6), flip=True)
     # what goes with which bone
@@ -229,6 +229,13 @@ def main(src, dst, look=None):
         for n_, (_, c, _r) in spots.items(): a, b = at(*c); im[H - 1 - a - 2:H - 1 - a + 3, b - 2:b + 3] = (255, 0, 255)
         a, b = at(mid, chin); im[H - 1 - a, b - 20:b + 20] = (0, 200, 255); Image.fromarray(im).resize((im.shape[1] * 2, H * 2)).save(look)
 
+TEETH_W = .70
+TEETH_BACK = .0
+
 if __name__ == '__main__':
-    if len(sys.argv) < 3: sys.exit(__doc__)
-    main(*sys.argv[1:4])
+    args = [a for a in sys.argv[1:] if not a.startswith('--teeth-')]
+    for a in sys.argv[1:]:
+        if a.startswith('--teeth-width='): TEETH_W = float(a.split('=', 1)[1])
+        elif a.startswith('--teeth-back='): TEETH_BACK = float(a.split('=', 1)[1])
+    if len(args) < 2: sys.exit(__doc__)
+    main(*args[:3])
