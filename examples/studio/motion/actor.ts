@@ -36,6 +36,7 @@ export function person(file: MotionFile) {
         id,
         new MeshStandardMaterial({ color: palette[part.slot], roughness: 0.82, vertexColors }),
       );
+    materials.get(id)!.userData.slot = part.slot;
     const mesh = new Mesh(part.geometry, materials.get(id)!);
     mesh.name = part.name;
     rig.bones[part.bone].add(mesh);
@@ -51,6 +52,7 @@ export function person(file: MotionFile) {
   step(0);
   return {
     model,
+    skin,
     body,
     animator,
     // Parameter names come from a file. Animator.set checks the name and value kind at runtime.
