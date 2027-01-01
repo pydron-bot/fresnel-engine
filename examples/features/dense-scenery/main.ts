@@ -126,7 +126,7 @@ controls.maxPolarAngle = Math.PI * 0.56;
 }
 
 // Golden-hour sun raking obliquely across the canyon walls so every strata ledge, crack & block casts crisp shadows.
-scene.add(new THREE.HemisphereLight(0x9ac6ff, 0xf0ab72, 1.18));
+scene.add(new THREE.HemisphereLight(0x9ac6ff, 0x98897d, 1.18));
 const sun = new THREE.DirectionalLight(0xffcb86, 4.85);
 sun.position.set(24, 32, 94);
 sun.castShadow = true;
@@ -762,6 +762,8 @@ function buildScene(kind: SceneKind): void {
     // A tilted shelf crosses the granite at the bend. Turn its strata into
     // the sunlight and hide the cut edges behind the two neighbouring faces.
     cliffMats[6] = mk(gorgeCenterX(18) - 19.0, -1.7, 16.6, -0.12, 1.43, -0.16, 1.39, 1.46, 1.07);
+    // Turn the near buttress into the bank and rest its long side on the shelf.
+    cliffMats[7] = mk(gorgeCenterX(30) - 16.45, -6.85, 31.2, 0.19, 1.38, 0.23, 1.29, 1.19, 1.08);
     faceMats[12] = mk(gorgeCenterX(18) - 13.4, -0.6, 17.8, 0.12, 1.29, -0.14, 1.71, 1.42, 1.42);
     faceMats[10] = mk(gorgeCenterX(18) - 15.9, -0.27, 7.7, 0.16, 1.14, 0.19, 1.43, 1.89, 1.28);
 
@@ -771,12 +773,12 @@ function buildScene(kind: SceneKind): void {
       const dx = Math.cos(angle) * 1.64 * scale,
         dz = -Math.sin(angle) * 1.64 * scale;
       const y = Math.min(gorgeHeightAt(x + dx, z + dz), gorgeHeightAt(x - dx, z - dz));
-      boulderMats.push(mk(x, y - 0.12 * scale, z, 0, angle, 0, scale, height, scale));
+      boulderMats.push(mk(x, y - 0.175 * scale, z, 0, angle, 0, scale, height, scale));
     }
     const cx = gorgeCenterX(18);
-    pair(cx - 7.4, 17.4, -1.13, 1.35, 1.29);
+    pair(cx - 7.4, 17.4, -0.92, 1.35, 1.28);
     pair(cx - 5.6, 12.3, 0.8, 0.72, 0.64);
-    pair(cx - 7.5, 21.8, 0.18, 0.44, 0.48);
+    pair(cx - 7.5, 21.8, -0.38, 0.52, 0.46);
     for (let i = 0; i < 33; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const z = -86 + rand() * 172;

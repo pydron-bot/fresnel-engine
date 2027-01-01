@@ -1,5 +1,6 @@
 // Use the same 1k maps for both levels. Phone never fetches or simplifies the full scans.
 import * as THREE from 'three/webgpu';
+import { float, mix, normalWorldGeometry, smoothstep, texture } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export interface LoadedRockScan {
@@ -65,6 +66,10 @@ function makeNodeMatFromGltf(
     src.map.colorSpace = THREE.SRGBColorSpace;
     src.map.anisotropy = 4;
     mat.map = src.map;
+    // A sky-facing scan is lit from the whole hemisphere. At a rock's foot the
+    // ground blocks most of that light, even where a shadow texel misses the lip.
+    const sky = smoothstep(float(-0.70), float(0.18), normalWorldGeometry.y);
+    mat.colorNode = texture(src.map).rgb.mul(mix(float(0.28), float(1), sky));
   }
   if (src.normalMap) {
     src.normalMap.colorSpace = THREE.NoColorSpace;
