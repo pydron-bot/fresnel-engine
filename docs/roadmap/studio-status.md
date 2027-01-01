@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 A3 · feat/lathe-drawings-5 @ 8d64f6fe1
+
+[crane-operator-skin](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator-skin/source) ready. drawings.py body and head 0 wrong, inspected by eye. Updated the body, normal, overhead and tint masks. Bounds within 1 px of 413 A. At 128 the masks overlap by 1,024 pixels along edges. Give cover priority and exclude the magenta eye openings. Dice against approximate colour selections 96.8% skin and 93% cover. Whole-folder drawings.py interprets masks as geometry (4 and 9 errors), check body and head by filename. Police officer and cat already pushed before this note.
+
 ## 400 B · feat/lathe-drawings-5 @ c92bae91b
 
 [harbor-cat](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/harbor-cat/source) ready. drawings.py 0 wrong, inspected by eye. Level tail and closed mouth. Use head.png for the small nick in the left ear. Both outline advisories are near the ears.
