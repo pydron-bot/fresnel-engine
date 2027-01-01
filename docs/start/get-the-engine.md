@@ -6,8 +6,8 @@ You need a computer with [Node](https://nodejs.org) 22 or newer, and a code edit
 
 ## Take the starter
 
-1. Download [first-game.zip](https://deeek.org/fresnel-engine/get/first-game.zip) (about 10 MB) and unpack it.
-2. Open a terminal in the folder `first-game` and run:
+1. Download [first-game.zip](https://deeek.org/fresnel-engine/get/first-game.zip) (about 13 MB) and unpack it.
+2. Open a terminal in the unpacked folder that has `package.json`, `src` and `steps` together. Check that `node -v` prints v22 or newer. Then run
 
 ```sh
 npm install
@@ -16,6 +16,8 @@ npm run dev
 
 3. Open the address it prints, for example `http://localhost:5173`. Hills in evening light pass by. That is the first step of the game, and the page changes each time you save a file.
 
+Leave that terminal running through lesson 6. To stop the server, press Ctrl+C. If you come back later, run only `npm run dev` from the same folder.
+
 If npm warns that `esbuild` has an install script, ignore it. The starter works without that script.
 
 What is in the folder:
@@ -23,7 +25,7 @@ What is in the folder:
 | Folder or file | What it holds |
 | --- | --- |
 | `src` | `main.ts`, the game at its first step. You write here. |
-| `steps` | The game after each of its ten steps. Copy one over `main.ts` to play it. |
+| `steps` | The game after each of its ten steps. Copy the contents of one into `src/main.ts` to play it. Keep the files in `steps` intact. The build checks those files too. |
 | `public` | The walker's model and the icons. |
 | `online` | Three files for the last lesson. |
 | `vendor` | The engine, packed in one file. |

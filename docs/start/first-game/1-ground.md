@@ -4,7 +4,7 @@ Night Round is a small game. Six beacons stand on the hills, the sun goes down, 
 
 At the end of this lesson you fly over hills with grass and 900 trees, in evening light.
 
-You need the starter from [Get the engine](../get-the-engine.md). Run `npm run dev` in its folder and leave it running. Then open `main.ts` in the folder `src`. It already holds the first half of this lesson. Read along, or empty the file and type it.
+You need the starter from [Get the engine](../get-the-engine.md). If the server from setup is still running, use the same tab. Otherwise run `npm run dev` in the starter folder and open its Local address. Then open `main.ts` in the folder `src`. It already holds the first half of this lesson. Read along, or empty the file and type it. When a step takes several changes, make them all before saving. An error halfway through can mean a later piece is missing.
 
 ## The stage
 
