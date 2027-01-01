@@ -34,6 +34,7 @@ import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { keys as decalKeys, titles as decalTitles, type Mark } from '../decals/document';
 import { matches, SelectionTrail } from './found';
 import { sceneRows } from '../../../tools/editor/sceneTools';
+import { checkpoint, watchVersions } from '../project/versions';
 import { workspaceStore } from '../project/kinds';
 import { studioEditors } from '../project/editors';
 import { StudioSync } from '../project/sync';
@@ -127,6 +128,7 @@ async function boot() {
     store = workspaceStore(backend),
     sync = new StudioSync(store, studioEditors);
   const { project: p, recovered } = await store.open(params.get('id') ?? '');
+  watchVersions(p);
   const manager = el<HTMLAnchorElement>('project');
   manager.href = './project.html?id=' + p.id;
   let current = params.get('doc') ?? parseProjectRef(p.manifest.entry)?.id ?? '';
@@ -922,7 +924,7 @@ async function boot() {
   async function draw() {
     await calm();
     const m = p.manifest;
-    manager.replaceChildren(make('span', '‹ Files & publish'), make('span', ' · ' + m.name));
+    manager.replaceChildren(make('span', narrow.matches ? '‹ Files' : '‹ Files & publish'), make('span', ' · ' + m.name));
     manager.title = 'Project files and publishing · ' + m.name;
     manager.setAttribute('aria-label', 'Files & publish · ' + m.name);
     document.title = m.name + ' · Fresnel Studio';
@@ -1192,6 +1194,10 @@ async function boot() {
       // What it says about editing would cover the game.
       el('notice').hidden = true;
       playing = true;
+      void checkpoint(p, 'Play', (message) => {
+        warn(message);
+        log(message, undefined, 'warning');
+      });
       play.textContent = '■ Stop';
       document.body.classList.add('playing');
       for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = true;
@@ -1502,6 +1508,28 @@ async function boot() {
       log(redo ? 'Redid change' : 'Undid change');
     });
   }
+  const versions = el<HTMLButtonElement>('versions');
+  versions.onclick = async () => {
+    if (playing || pending || versions.disabled) return;
+    versions.disabled = true;
+    try {
+      const { historyPanel } = await import('../project/historyPanel');
+      if (playing || pending) return;
+      const moved = await historyPanel(p);
+      run(async () => {
+        if (moved) {
+          selected.clear();
+          search.value = '';
+          log('Brought back an earlier version. Undo to return to your previous work.');
+        } else await p.refresh();
+      });
+    } catch (e) {
+      error(e);
+    } finally {
+      versions.disabled = false;
+      versions.focus({ preventScroll: true });
+    }
+  };
   el('undo').onclick = () => historyStep(false);
   el('redo').onclick = () => historyStep(true);
   window.addEventListener('keydown', (e) => {

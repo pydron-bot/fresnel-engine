@@ -1,3 +1,4 @@
+import { changedObjects } from '../examples/studio/project/versionCard';
 import { expect, it } from 'vitest';
 import {
   MemoryProjectBackend,
@@ -154,4 +155,34 @@ it('puts the newest save first under quota pressure, and keeps the named version
   expect(result.notes.join()).toMatch(/Storage/);
   expect(p.manifest.name).toBe('Newest');
   expect((await listVersions(p)).items.map((v) => v.name)).toEqual(['Keep']);
+});
+
+it('counts shared binary data once and retires old versions at 50 MiB before 30 entries', async () => {
+  const { p } = await yard();
+  const payload = new Uint8Array(26 * 1024 * 1024);
+  let file = '';
+  await p.commit('First reel', async (d) => {
+    file = await d.addAsset('data', 'Movie', payload.buffer, 'bin');
+  });
+  const before = await snap(p);
+  await snap(p);
+  const pair = await listVersions(p);
+  expect(pair.items.length).toBe(2);
+  expect(pair.bytes).toBeGreaterThan(payload.byteLength);
+  expect(pair.bytes).toBeLessThan(27 * 1024 * 1024);
+  payload[0] = 2;
+  await p.commit('Second reel', (d) => d.replaceAsset(file, payload.buffer, 'bin'));
+  const now = await snap(p);
+  expect((await listVersions(p)).items.map((v) => v.id)).toEqual([now!.id]);
+  await expect(bringBack(p, before!.id)).rejects.toThrow(/no longer/);
+  expect(await p.undo()).toBe(true);
+  expect(new Uint8Array(await p.asset(file))[0]).toBe(0);
+});
+
+it('describes meaningful object changes by stable ID even if the rows change order', () => {
+  const cottage = { ...box('cottage'), name: 'Cottage' };
+  const tree = { ...box('tree'), prop: 'pine' };
+  const nodes = [{ ...cottage, rotation: [0, 1, 0, 0] }, tree, { ...tree, id: 'other' }];
+  expect(changedObjects({ nodes: [cottage] }, { nodes })).toEqual(['Cottage turned', '2 trees added']);
+  expect(changedObjects({ nodes }, { nodes: [...nodes].reverse() })).toEqual([]);
 });

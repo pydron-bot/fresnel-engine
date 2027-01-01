@@ -1,3 +1,4 @@
+import { checkpoint, watchVersions } from './versions';
 import { keyboardAccess } from '../keyboard';
 keyboardAccess();
 /** One project: what is in it, what in it is broken and how to mend that, and what else this browser holds. */
@@ -116,6 +117,7 @@ const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior', 
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
+    await checkpoint(project, 'Play');
     const kind = documentOf(project.manifest, id)!.kind;
     if (kind === 'tether-map') {
       const url = await checkOut(id);
@@ -344,6 +346,11 @@ function drawActions() {
     button('Sound desk', () => mix()),
     undo,
     redo,
+    button('Versions', () => act(async () => {
+      const { historyPanel } = await import('./historyPanel');
+      if (await historyPanel(project)) return 'Earlier version restored. Undo returns to the previous project.';
+      await project.refresh();
+    })),
     button('Teamwork', () => act(async () => (await import('../team/panel')).teamwork(project))),
     button('Extensions', () => act(async () => (await import('./extensionPanel')).extensionPanel(project))),
     button('More', more),
@@ -501,6 +508,7 @@ async function start() {
   const id = new URLSearchParams(location.search).get('id') ?? '';
   const opened = await store.open(id);
   project = opened.project;
+  watchVersions(project);
   for (const r of opened.recovered) {
     notices.push(recovery(r), ...r.notes);
     for (const c of r.conflicts) notices.push(`“${c.name}” had been changed in another tab. Both versions are in the project.`);

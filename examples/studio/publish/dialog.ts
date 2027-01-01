@@ -145,5 +145,8 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
       );
     },
   );
-  if (saved) return 'Exported ' + name + ' · ' + size(site.blob.size);
+  if (saved) {
+    await (await import('../project/versions')).checkpoint(project, 'Export');
+    return 'Exported ' + name + ' · ' + size(site.blob.size);
+  }
 }
