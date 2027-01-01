@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Full `9ccb17c57` Queue Complete: 318 (`feat/lean-road-shader`), 319 (`feat/clothes-one`), 314 Second Look (`feat/game-feel-page`), 322 (`feat/burning`)
+
+All 7 prioritized items from `9ccb17c57:NOTES.md` are now complete and pushed (all measurements on Quadro P1000, Chrome 153 — not an iPhone):
+
+- **Job 318 (`feat/lean-road-shader`):**
+  - Replaced inline 3-octave `worldFbmFn` expansion in `src/world/worldLight.ts` with `DualWorldLightNode` calling `feWorldFbm` + `feNoiseAt` (`textureLoad` / `texelFetch`, `& 255` wrap). Honest trade-off noted: trades 3 hardware bilinear fetches for 12 L1-cached `textureLoad` fetches per `feWorldFbm` call.
+  - Fragment WGSL shrank `-1.4` to `-3.4 KB` (`s1 → s2`: `51,441 → 50,051 B`; `s5 → s9`: `42,812 → 39,886 B`; `s6 → s10`: `42,280 → 38,902 B`, Tint parse `41.5 → 36.6 ms`, `-11.8%`; `s8 → s11`: `40,691 → 38,242 B`).
+  - Zero errors and pixel-identical output on both WebGPU and WebGL 2 ([j318_worldfbm_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/lean-road-shader/docs/proof/j318/j318_worldfbm_proof.jpg)).
+  - Rebuilt `examples/public/assets/curbside/shaders/phone.json` with all 12 levels populated (`city 120/115`, `sterling 108/103`, `palmera 111/106`, `lowkey 100/95`, `northridge 102/97`, `northpass 113/108`; `419` pipelines, `3,852 KB`). *(Note: `curbside-shader-book.mjs` intermittently logged `5` pipelines on `~no-float32-filterable` until retried; retries filled all 3 remaining levels cleanly.)*
+- **Job 319 (`feat/clothes-one` @ `c9e4abb1f`):**
+  - Unified `feat/clothes` + `feat/person-wardrobe` + `feat/worn-cloth` into `src/experimental/cloth/dress.ts` (`dressPerson`, `EVERYDAY_OUTFITS`, `fitGarment`, `createTailoredClothColliders`), exported from `fresnel-engine/experimental`. Reuses `WornClothRig` and `createFabricMaterial` directly; face, neck, and hair of `feat/people-3` untouched (`node scripts/studio-walk.mjs` PASS identically).
+  - Fixed `examples/studio-person/street.ts` `SkinnedMesh` lockstep on synchronous `Walk → Sit` (`skeleton.update()` + `boneTexture.needsUpdate = true`), extended thigh capsules to kneecap (`-0.42`), added seated lap-drape clamping (`panel.wrapped` before `step()`).
+  - `2/2` `tests/clothesOne.test.ts` PASS, strict `tsc` PASS, `0` errors on WebGPU & WebGL 2, **`+8.1..14.0 mm` clearance across every Walk/Turn/Sit row**, `0.1–0.2 ms` phone / `0.2–0.5 ms` high ([clothes-one.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/clothes-one/docs/roadmap/clothes-one.md), [j319_clothes_one_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clothes-one/docs/proof/j319/j319_clothes_one_proof.jpg)). Honest note: narrow jeans crease under `wool-coat · Turn (high)` due to fixed sweater+jeans layered beneath the skirt.
+- **Job 314 second look (`feat/game-feel-page` @ `a8f2b1d2f`):**
+  - Replaced bare-box player and wooden guard in `examples/features/game-feel/course.ts` with merged engine-kit humanoids (`buildHumanoidBody`/`buildHumanoidRig`/`buildHumanoidClips`, diegetic health/stamina backpack LEDs preserved on `rig.bones.chest`, wooden guard stick & warning visor/ring on `upperArmR`/`head`).
+  - Added multi-octave rolling grassy hills and a live `DesignedTree` + `grove` + `treeMaps` grove (`oak_medium`, `pine_large`, `bush_1`) wired via `course.updateTrees(camera, dt)` (fog `52..148`).
+  - Verified `0` errors across all 6 views: Desktop WebGPU, Guard telegraph, Dummy + backpack LEDs, Desktop WebGL 2 parity, Phone upright & sideways ([j314_second_look_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/game-feel-page/docs/proof/j314/j314_second_look_proof.jpg)).
+- **Job 322 (`feat/burning` @ `9c92ab1bc`):** already complete & pushed (Step 1 neutral-lamp no-flames proof, `sfxlab` fire flipbooks along burning edge, weak local firelight `0.22`, shadow-acne fix).
+- **Status:** Waiting on next `origin/wip/tether-notes` update (watch cron active until ~`21:20 CST`).
+
 ## 2027-01-01 — 336 v2 (`feat/video-motion` @ `3264cb012`) & 339 (`feat/clip-mend` @ `a825168c6`) Pushed · Finishing 318 (`feat/lean-road-shader`)
 
 - **Job 336 v2 (`feat/video-motion` @ `3264cb012`, Curbside untouched, zero raw clips in git, `4/4` `videoMotion.test.ts` PASS):**
