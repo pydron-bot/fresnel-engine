@@ -30,6 +30,7 @@ import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
 import { muzzleOf, tuningOf } from '../sim/vehicles.ts';
 import { gantries, freighter, patrol, servicePlates } from './gantry';
 import { CombatFeel, stoneImpact } from './combatFeel.ts';
+import type { TetherFeel } from './gameFeel.ts';
 import { OrbitalBackdrop, type SceneMood } from './orbit.ts';
 import { Skyline } from './sky.ts';
 import { ShutterField, riftLanes } from './shutters.ts';
@@ -285,6 +286,8 @@ export class Renderer {
   private hitPunchT = 0;
   private hitPunchAmt = 0;
   private readonly combat = new CombatFeel();
+  /** Opt-in local presentation-only Game Feel helper (`?feel=1` or per-trick flags; strictly OFF by default). */
+  feel: TetherFeel | null = null;
   private combatView = -1;
   combatMotion = 1;
   private swingT = 9;
@@ -2286,6 +2289,7 @@ export class Renderer {
     if (this.combatMotion <= 0) return;
     this.hitPunchAmt = Math.max(this.hitPunchAmt, amt * this.combatMotion);
     this.hitPunchT = 0.095;
+    this.feel?.impact(Math.min(1, amt));
   }
 
   private poseGauntlets(me: Player): void {
@@ -2743,7 +2747,8 @@ export class Renderer {
 
     if (me?.alive && me.vehicle < 0) {
       if (this.combatView !== me.id) this.resetCombat(me.id);
-      this.combat.update(me, dt, this.combatMotion);
+      const viewDt = this.feel?.flags.hitPause ? this.feel.takeViewDt(dt) : dt;
+      this.combat.update(me, viewDt, this.combatMotion);
     } else this.combat.reset();
     const sliding = !!me && me.alive && me.vehicle < 0 && me.slideT > 0;
     this.slideLean += ((sliding ? 1 : 0) - this.slideLean) * (1 - Math.exp(-dt * 15));

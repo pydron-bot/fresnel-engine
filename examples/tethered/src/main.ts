@@ -34,6 +34,7 @@ import { Audio } from './client/audio.ts';
 import { Callouts, tension } from './client/callouts.ts';
 import { BTN, Pad, type PadLike } from './client/gamepad.ts';
 import { Hud } from './client/hud.ts';
+import { parseTetherFeel, TetherFeel } from './client/gameFeel.ts';
 import { InputState } from './client/input.ts';
 import { Minimap, setTeamHex } from './client/minimap.ts';
 import { TacticalMap } from './client/tacticalMap.ts';
@@ -364,9 +365,12 @@ let renderer = await Renderer.create(
   $('deploy').onclick = () => location.reload();
   throw error;
 });
+const tetherFeel = new TetherFeel(parseTetherFeel(params));
+Object.assign(window, { tetherFeelState: () => tetherFeel.state });
 function dressView(): void {
   if (bayWeather) renderer.setBayWeather(bayWeather);
   if (stormFront) renderer.enableStormPrecipitation();
+  renderer.feel = tetherFeel;
 }
 dressView();
 // Mount Fresnel's DebugDiagnostics (F3 → "Save session") when `?fresneldev=1` is set so real-device
@@ -2013,15 +2017,18 @@ function frame(now: number): void {
   audio.setListener(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x);
   const active = state === 'playing' || state === 'watch';
   if (state !== 'menu') {
+    const vp = viewId >= 0 ? world.players[viewId] : null;
     hud.update(
       world,
-      viewId >= 0 ? world.players[viewId] : null,
+      vp,
       gdt,
       input.board || (state === 'watch' && showBoard),
     );
+    if (tetherFeel.flags.any && vp) {
+      tetherFeel.updateHud(hud.root, vp.health / 100, (vp.shield + vp.armour) / 100, vp.alive);
+    }
     hud.root.classList.toggle('chase', state === 'watch' && watchView === 'chase');
     callouts.update(world, viewId, gdt);
-    const vp = viewId >= 0 ? world.players[viewId] : null;
     const showMm = (state === 'playing' || state === 'watch') && !world.over && !tactical.open;
     minimap.show(showMm);
     if (showMm) minimap.update(world, vp, input.touchActive);

@@ -1,0 +1,82 @@
+{
+  "tether": {
+    "off": {
+      "label": "TETHER OFF",
+      "errs": 0,
+      "hasGauges": false,
+      "readableAttr": null,
+      "feelState": {
+        "flags": {
+          "any": false,
+          "hitPause": false,
+          "readable": false,
+          "gauges": false
+        },
+        "contrastRatio": null,
+        "hitPauseHolding": false
+      }
+    },
+    "on": {
+      "label": "TETHER feel=1",
+      "errs": 0,
+      "hasGauges": true,
+      "readableAttr": null,
+      "feelState": {
+        "flags": {
+          "any": true,
+          "hitPause": true,
+          "readable": true,
+          "gauges": true
+        },
+        "contrastRatio": 17.14510194073229,
+        "hitPauseHolding": false
+      }
+    }
+  },
+  "stormRescue": {
+    "off": {
+      "label": "STORM OFF",
+      "errs": 0,
+      "hasGauges": false,
+      "readableAttr": null,
+      "feelState": {
+        "flags": {
+          "any": false,
+          "kept": false,
+          "hitPause": false,
+          "telegraph": false,
+          "lost": false,
+          "lessons": false,
+          "readable": false,
+          "gauges": false
+        },
+        "contrastRatio": null,
+        "hitPauseHolding": false,
+        "telegraphPhase": "ready",
+        "lostStrength": 0
+      }
+    },
+    "on": {
+      "label": "STORM feel=1",
+      "errs": 0,
+      "hasGauges": true,
+      "readableAttr": "pass",
+      "feelState": {
+        "flags": {
+          "any": true,
+          "kept": true,
+          "hitPause": true,
+          "telegraph": true,
+          "lost": true,
+          "lessons": true,
+          "readable": true,
+          "gauges": true
+        },
+        "contrastRatio": 15.71323677385407,
+        "hitPauseHolding": false,
+        "telegraphPhase": "ready",
+        "lostStrength": 0
+      }
+    }
+  }
+}
