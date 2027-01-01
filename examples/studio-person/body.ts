@@ -7,7 +7,7 @@ import { complexion } from './head';
 import * as T from 'three/webgpu';
 import { Surface, xyz, smooth, lerp, curve, canvasMap } from './mesh';
 
-export type OutfitPreset = 'default' | 'wool' | 'jersey';
+export type OutfitPreset = 'default' | 'wool' | 'jersey' | import('./garments').Cut;
 
 export function dress(atlas: T.Texture, phone: boolean, street = false, straight = false, outfit: OutfitPreset = 'default', look?: Look) {
   const neck = new Surface(),
@@ -36,6 +36,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
     };
   });
   const base = neck.build(complexion(atlas, true, look === 'sienna'), 'Neck');
+  if (outfit === 'overcoat' || outfit === 'pleats') return [base];
   const fabric = street || look
     ? null
     : canvasMap(128, 128, (c) => {

@@ -1,3 +1,4 @@
+import type { Hold } from './hands';
 import * as T from 'three/webgpu';
 import { face, complexion, eyes, smile } from './head';
 import { createStudioSkinMaterial, type StudioSkinHandle } from './skinLook';
@@ -15,6 +16,9 @@ const renderer = new T.WebGPURenderer({
   forceWebGL: new URLSearchParams(location.search).has('webgl'),
 });
 await renderer.init();
+// Several controls can render before the next animation frame. Give
+// every new pose its own frame so Three refreshes the skeleton as well.
+renderer.frameAutoUpdate = false;
 renderer.setSize(720, 720, false);
 const scene = new T.Scene();
 scene.background = new T.Color(0xf2eae0);
@@ -65,6 +69,14 @@ bareButton.onclick = () => {
   bareButton.setAttribute('aria-pressed', String(bareButton.getAttribute('aria-pressed') !== 'true'));
   render();
 };
+const fitting = document.querySelector<HTMLSelectElement>('#fitting')!;
+const arm = document.querySelector<HTMLSelectElement>('#arm')!;
+if (id && id !== 'sienna' && id !== 'petrol' && id !== 'cornflower') {
+  for (const item of outfitPicker.querySelectorAll('option[value=overcoat],option[value=pleats]')) item.remove();
+} else {
+  const choice = url.searchParams.get('garment');
+  if (choice === 'overcoat' || choice === 'pleats') outfitPicker.value = choice;
+}
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 const closeSkin = new Map<boolean, StudioSkinHandle>();
 // Paint the short growth into the rest surface, so the hairline follows
@@ -139,13 +151,15 @@ let smiling = false,
 const motion = document.querySelector<HTMLSelectElement>('#motion')!;
 // A fresh page frees all GPU resources from the previous cast member.
 // Preserve the framing so the same pose can be compared across people.
-const selectors = [tier, view, rig, motion];
+const selectors = [tier, view, rig, motion, fitting, arm];
 for (const s of selectors) {
   const i = Number(url.searchParams.get(s.id));
   if (Number.isInteger(i) && i >= 0 && i < s.length) s.selectedIndex = i;
 }
 picker.onchange = () => {
   url.searchParams.set('person', picker.value);
+  if (fitting.hidden) url.searchParams.delete('garment');
+  else url.searchParams.set('garment', outfitPicker.value);
   for (const s of selectors) url.searchParams.set(s.id, String(s.selectedIndex));
   location.assign(url);
 };
@@ -169,29 +183,50 @@ function render(
   (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
   const outfit = (outfitPicker.value || 'default') as OutfitPreset;
+  const tailoring = outfit === 'overcoat' || outfit === 'pleats';
+  if (tailoring) {
+    angle = Number(fitting.value);
+    inspection = undefined;
+  }
+  arm.hidden = fitting.hidden = !tailoring;
+  view.hidden = tailoring;
   const wind = Number(windSlider.value) / 100;
-  const close = view.selectedIndex >= 9;
-  const distance = close ? 0 : view.selectedIndex - 5;
-  motion.hidden = distance < 0;
+  const close = !tailoring && view.selectedIndex >= 9;
+  const distance = tailoring || close ? 0 : view.selectedIndex - 5;
+  const thumb = view.selectedIndex >= 14;
+  const hold = !tailoring && view.selectedIndex >= 11
+    ? (view.options[thumb ? view.selectedIndex - 3 : view.selectedIndex].value as Hold)
+    : undefined;
+  motion.hidden = distance < 0 || tailoring || !!hold;
   bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
   if (distance >= 0) {
     for (const p of current) p.mesh.removeFromParent();
     current = [];
     const level = distance === 0 ? Number(phone) : distance;
-    const lk = `${level}:${outfit}`;
+    const lk = `${level}:${outfit}:${hold ?? ''}`;
     if (!levels.has(lk))
-      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit));
+      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit, hold));
     visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
+    visible.play(tailoring ? arm.value : hold ? 'Rest' : motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const height = adult?.height ?? 1;
     const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
     const aim = (inspection ? 1.32 : 0.865) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
-    if (close) {
+    if (hold) {
+      const point = visible.handPoint();
+      if (thumb) point.add(new T.Vector3(-0.031, 0.024, 0.008));
+      const offset = !thumb
+        ? new T.Vector3(-0.14, 0.076, 0.25)
+        : hold === 'Cup'
+          ? new T.Vector3(-0.078, 0.026, 0.134)
+          : new T.Vector3(-0.161, 0.049, 0.053);
+      camera.position.copy(point).add(offset);
+      camera.lookAt(point);
+    } else if (close) {
       const shoe = view.selectedIndex === 10;
       const point = visible.focus(shoe);
       point.y -= shoe ? 0.03 : 0.045;
@@ -254,6 +289,7 @@ function render(
     camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
     camera.lookAt(0, cy, 0.015);
   }
+  renderer.updateFrame();
   renderer.info.reset();
   renderer.render(scene, camera);
   const { drawCalls, triangles } = renderer.info.render;
@@ -280,6 +316,8 @@ motion.onchange =
   rig.onchange =
   view.onchange =
   tier.onchange =
+  arm.onchange =
+  fitting.onchange =
   outfitPicker.onchange =
   windSlider.oninput =
     () => render();
@@ -297,12 +335,29 @@ live.onclick = () => {
 };
 render();
 Object.assign(window, {
-  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number) => {
+  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number, measureAll = false) => {
     tier.selectedIndex = Number(phone);
     view.selectedIndex = 5 + lod;
     motion.value = key;
     rig.selectedIndex = 0;
-    return render({}, seconds, angle);
+    const stats = render({}, seconds, angle);
+    if (!measureAll || !visible) return stats;
+    // Submit the entire figure and prop for the budget check. The renderer
+    // also counts the final colour pass, which a sum of mesh indices misses.
+    const culled: T.Mesh[] = [];
+    visible.group.traverseVisible((part) => {
+      if (part instanceof T.Mesh && part.frustumCulled) {
+        culled.push(part);
+        part.frustumCulled = false;
+      }
+    });
+    try {
+      renderer.info.reset();
+      renderer.render(scene, camera);
+      return { ...stats, fullTriangles: renderer.info.render.triangles };
+    } finally {
+      for (const part of culled) part.frustumCulled = true;
+    }
   },
   halfFigure: (phone: boolean, angle: number) => {
     tier.selectedIndex = Number(phone);
