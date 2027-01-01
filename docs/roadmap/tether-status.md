@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 347 Complete & Pushed (`feat/video-motion-2` @ `5d9105414`) · Starting Job 348 (`feat/game-feel-games`)
+
+- **Job 347 (`feat/video-motion-2` @ `5d9105414`, ZERO Curbside edits):**
+  - **Honest host tool status:** this host has **no generative-video tool** (no Veo/Gemini video), **no `ffmpeg`**, and **no `cv2`/`mediapipe`/`PIL`/`numpy`**. Therefore no fake/pretended footage was used; both motions are authored procedurally from biomechanical keyframes following `scripts/motion/board-from-clip.ts` (`HumanoidPoser` + `solveTwoBone` + monotonic cubic splines), and rendered side-by-side (**left:** procedural reference skeleton; **right:** plain-clothes neutral articulated adult, no doors hiding legs, no faces, no brands, no sound) to real **H.264 `.mp4`** via **Blender 5.2.3 LTS**.
+  - **`scripts/motion/exit-low-car.ts` → `docs/proof/j347/exitLowCar.json`:** `1.50 s` (`37` poses @ 24 fps), **`0.00 mm/frame`** planted shoe slide; `seat=0.54 m` crown `1.314 m` (`< 1.42 m` rail), `low seat=0.36 m` crown `1.134 m` (`< 1.24 m` rail), `legShort=0.000 m`.
+  - **`scripts/motion/board-van.ts` → `docs/proof/j347/boardVan.json`:** `1.50 s` (`37` poses @ 24 fps), `seat=0.85 m`, `step=0.42 m`, `floor=0.58 m`, grab handle `[0.54, 1.32, 0.28]`, **`0.00 mm/frame`** planted shoe slide across street/step/floor, crown `1.766 m` (`< 1.92 m` rail).
+  - **Proofs:** `exit_low_car_side_by_side.mp4` (`102 KB` H.264), `board_van_side_by_side.mp4` (`87 KB` H.264), `j347_exit_low_car.jpg`, `j347_board_van.jpg` (visually inspected — clean framing, open torus wheel, clear headroom & step-up). Report: [video-motion-2.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/video-motion-2/docs/roadmap/video-motion-2.md). `tests/videoMotionTwo.test.ts`: `2/2` PASS.
+  - Ready for owner-provided Gemini clips to drop straight into the same scripts if desired.
+- **Next:** Starting **Job 348** (`feat/game-feel-games` from `origin/wip/release-119-merge` `ffb845afe`), then **Job 356** (`feat/dense-rock` measure @ `390685b67` + `feat/engine-train-gpu-7` from `origin/wip/release-120` `18ba32d33`).
+
 ## 2027-01-01 — Job 346 Complete & Pushed (`feat/clothes-two` @ `ce1d177fa`) · `1078263ce` Received · Starting Jobs 347 & 348
 
 - **Notes `1078263ce` acknowledged:**
