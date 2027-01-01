@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 346 Complete & Pushed (`feat/clothes-two` @ `ce1d177fa`) · `1078263ce` Received · Starting Jobs 347 & 348
+
+- **Notes `1078263ce` acknowledged:**
+  - `feat/engine-train-gpu-7` (Job 356) will branch from `origin/wip/release-120` (or `main` once it reads `9.0.0-rc.120`), not `engine-train-gpu-6`. Job 318 (`feWorldFbm`) is not taken (`worldLight.ts` and `phone.json` stay as in 120).
+  - Cliff measurement targets `origin/feat/dense-rock` at `390685b6` or later.
+- **Job 346 (`feat/clothes-two` @ `ce1d177fa`):**
+  - Merged `origin/feat/garments-hang` (`8d460b9fd`) into `origin/feat/clothes-one` (`c5d6748ca`) and wrapped both Studio garments (`overcoat` & `pleats`) with `dressPerson` reading `geometry.userData.hang` (`addedTriangles: 0`). Fitting mode unchanged (`16/16` views pass `scripts/studio-person-garments.mjs` with exact baseline draw/tri counts).
+  - **Key fixes:** structured weft/warp/shear/skip-2 bending constraints (`closed: false` leaves coat front open; paired `lining > 0` transfers exact shell bind-local delta); `enforceOpenFront()` keeping edges separated (`minFrontHalfGap: 0.036 m`); leg-guarded final `projectOuterHands(true)`; `drapeOverSeatedThighs()` parting open coat front beside each knee (skipping radial `projectUnderMeshes` while seated so the copper lining never stretches across shins) and anchoring pleated skirt rear panel behind the pelvis with capped seated flare & hem floor; `pinWorldY` tied to `effectiveHangLineY` and Verlet speed clamp (`0.075 m`).
+  - **Quadro P1000 (`nvidia / pascal`, Chrome 153 — not an iPhone):**
+    - `pleats` High (`119,853` tris): **`8/8` frames `p=0 h=0`** (`+14.3..+28.3 mm` clearance, `18–26 ms` CPU step, `0` errors).
+    - `pleats` Phone (`11,369` tris): **`8/8` frames `p=0 h=0`** (`+27.7..+34.0 mm` clearance, `2.9–3.2 ms` typ / `7.2 ms` peak, `0` errors).
+    - `overcoat` High (`137,065` tris): **`8/8` `hand=0`**, `Walk/Turn/Stop` `p=0` (`gap 146–217 mm`), `Climb` `p=1` (`2.7 mm`), `Sit` & `Gust` visually clean (`*` hip-origin radial check flags open front wedge in `Sit` `p=7303/7158` and trailing diagonal edge in `Gust` `p=108`), `15–45 ms` typ / `58.2 ms` max, `0` errors.
+    - `overcoat` Phone (`11,853` tris): **`8/8` `hand=0`**, `Walk/Turn/Stop/Climb` `p=0` (`gap 281–466 mm`), `Sit` & `Gust` visually clean (`*` `431/437`, `23`), `1.4–2.3 ms` typ / `3.5 ms` max, `0` errors.
+    - WebGL 2 Phone parity: `overcoat` `p=0 h=0 errs=0` (`10` draws), `pleats` `p=0 h=0 errs=0` (`9` draws). Both 16-frame walking loops visually clean.
+  - **Honest leftovers & report:** [clothes-two.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/clothes-two/docs/roadmap/clothes-two.md) and proofs in `docs/proof/j346/` (notes slightly stiff seated `pleats` High hem edge, subtle rear `Climb` step, and High-tier CPU cost unsuitable for crowds). `typecheck` PASS (all 3 tsconfigs); `19/19` tests (`clothesTwo`, `clothesOne`, `studioGarments`, `apiSurface`) PASS.
+- **Next:** Checking **Job 347** (`feat/video-motion-2`, from `origin/wip/release-119-merge`; note this host has **no generative-video tool**, no `ffmpeg`, and no `cv2`/`mediapipe`/`PIL`/`numpy`, though Blender 5.2.3 is present — documenting tool availability honestly and authoring procedural biomechanics matching `board-from-clip.ts` or awaiting owner clips), then **Job 348** (`feat/game-feel-games`), then **Job 356** (`feat/dense-rock` measure + `feat/engine-train-gpu-7` from `origin/wip/release-120`).
+
 ## 2027-01-01 — Job 353 Complete & Pushed (`feat/strand-hair-2` @ `20cfee6c0`) · Starting Job 346 (`feat/clothes-two`)
 
 - **Job 353 (`feat/strand-hair-2` @ `20cfee6c0`):**
