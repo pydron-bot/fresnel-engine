@@ -684,7 +684,7 @@ async function boot() {
       line(button('Duplicate', duplicateSelection), button('Copy', copySelection, 'Copy selection'), pasteHere),
     );
     if (ids.size === 1) {
-      if (n.soundPoint) return properties(fields, p, layout, n, edit);
+      if (n.soundPoint) return properties(fields, p, layout, n, edit, view.previewTransform);
       if (n.model) {
         fields.append(button('Turn 90°', () => {
           edit('Turn model', (d) => {
