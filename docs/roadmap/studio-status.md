@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · Port Sterling · feat/lathe-drawings-5 @ 7b5160c4b
+
+[bus-stop](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/bus-stop/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. Open front, steel frame with smoky glass.
+
 ## 408 · Port Sterling · feat/lathe-drawings-5 @ bc46b0e83
 
 [container](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/container/source) ready. Four elevations (front and back above, sides below), normal and top checked visually. Fit each view by its bounds. The eight-view checker does not apply. Fixed doors toward the bottom of the plan. Use the roof for length versus width.
