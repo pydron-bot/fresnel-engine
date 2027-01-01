@@ -1,3 +1,4 @@
+import { stopSoundPreview } from './fields';
 import { keyboardAccess } from '../keyboard';
 keyboardAccess();
 import { inspectorHeight } from './inspectorHeight';
@@ -382,6 +383,7 @@ async function boot() {
         const d = (await draft.read(id)) as Layout;
         change(d);
         setNodes(d, nodes(d));
+        if (nodes(d).some(n => n.prize)) saved(structuredClone(d));
         await draft.write(id, d);
       }),
     );
@@ -619,9 +621,10 @@ async function boot() {
     } else rows.replaceChildren(...buttons);
     el('tree').scrollTop = top;
     if (!buttons.length)
-      rows.append(make('p', needle ? 'No objects match “' + query + '”.' : unread ? 'Nothing to show.' : 'Add an object to begin.', 'inset'));
+      rows.append(make('p', needle ? 'No objects match “' + query + '”.' : unread ? 'Nothing to show.' : !layout && !designer.active ? 'Choose a scene first.' : 'Choose ＋ Add above to place your first object.', 'inset'));
   }
   function inspect() {
+    stopSoundPreview();
     fields.replaceChildren();
     if (!layout) {
       fields.append(make('p', unread || 'Choose a scene or world.'));
@@ -634,6 +637,7 @@ async function boot() {
         surface.off();
         stopPainting?.();
         drawer();
+        el('notice').hidden = true;
         view.drawPatrol(guard.id, (x, z) => {
           const cover = coverAt(nodes(layout!), x, z);
           if (cover) return warn('“' + (cover.name ?? 'Something solid') + '” stands there. Tap open ground.');
@@ -924,7 +928,7 @@ async function boot() {
   async function draw() {
     await calm();
     const m = p.manifest;
-    manager.replaceChildren(make('span', narrow.matches ? '‹ Files' : '‹ Files & publish'), make('span', ' · ' + m.name));
+    manager.replaceChildren(make('span', narrow.matches ? 'Files · Publish' : '‹ Files & publish'), make('span', ' · ' + m.name));
     manager.title = 'Project files and publishing · ' + m.name;
     manager.setAttribute('aria-label', 'Files & publish · ' + m.name);
     document.title = m.name + ' · Fresnel Studio';
@@ -1193,6 +1197,7 @@ async function boot() {
       surface.off();
       // What it says about editing would cover the game.
       el('notice').hidden = true;
+      stopSoundPreview();
       playing = true;
       void checkpoint(p, 'Play', (message) => {
         warn(message);
@@ -1285,7 +1290,7 @@ async function boot() {
             canvas.focus();
           }),
         );
-      else if (layout && !('tiles' in layout)) pad.append(button('Probe', view.inspect));
+      else if (layout && !('tiles' in layout)) pad.append(button('Collisions', view.inspect));
       if (playHud) {
         el('telemetry').hidden = true;
         overlay = mountHud(layer, playHud, {
@@ -1332,7 +1337,10 @@ async function boot() {
     });
   }
   el('sample').onclick = track;
-  el('ground').onclick = () => create('scene', 'Open ground', {version: 1, nodes: []});
+  el('ground').onclick = () => {
+    create('scene', 'Open ground', {version: 1, nodes: []});
+    warn(narrow.matches ? 'Open Tree, then ＋ Add to place a house or tree.' : 'Choose ＋ Add in Hierarchy to place a house or tree.');
+  };
   el('new').onclick = async () => {
     const kind = await choose('New document', '', [
       { label: 'Test track', value: 'track' },
@@ -1428,13 +1436,27 @@ async function boot() {
     if (components.active) return components.add();
     const kind = await choose(
       'Add object',
-      '',
-      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock', 'Import GLB here', ...(layout && !('tiles' in layout) ? ['Guard', 'Sound point'] : [])].map((label) => ({ label, value: label })),
+      layout && !('tiles' in layout) ? 'Choose Guard for a walking person or Collectible for a prize.' : '',
+      ['Box', 'House', 'Car', 'Light', 'Pine', 'Rock', 'Import GLB here', ...(layout && !('tiles' in layout) ? ['Guard', 'Collectible', 'Sound point'] : [])].map((label) => ({ label, value: label })),
     );
     if (!kind) return;
+    el('notice').hidden = true;
+    if (kind === 'Collectible' && layout && !('tiles' in layout)) {
+      const [x,z] = layout.spawn ?? [0,5];
+      const gold: Item = {
+        ...box(uid()), name: 'Gold', prize: 'gold', scale: [.54, .54, .54],
+        surface: {color: '#ffbf19', metalness: .25, roughness: .32},
+      };
+      gold.position = view.boxPosition(gold, [x, z < -16 ? z + 3 : z - 3])!;
+      gold.position[1] += .5;
+      add([gold]);
+      warn('Gold added. Press Play and walk up to collect it.');
+      return;
+    }
     if (kind === 'Sound point' && layout && !('tiles' in layout)) {
       if (nodes(layout).filter(n => n.soundPoint).length >= 16) return warn('This scene already has 16 sound points.');
       const [x, z] = layout.spawn ?? [0, 5];
+      warn(narrow.matches ? 'Wind chimes added. Open Inspect to listen.' : 'Wind chimes added. Choose Listen to preview.');
       add([{
         ...box(uid()), name: 'Sound point', position: [x + (x > 17 ? -2 : 2), 1, z > -15 ? z - 4 : z + 4],
         scale: [.45, .45, .45], surface: {color: '#ffb648', roughness: .4, metalness: .2},
@@ -1445,6 +1467,7 @@ async function boot() {
     if (kind === 'Guard' && layout && !('tiles' in layout)) {
       const [x,z] = layout.spawn ?? [0,5];
       add(guardAt([x > -16 ? x - 1.25 : x + 1.25, -0.5, z > -13 ? z - 5 : z + 5]));
+      warn(narrow.matches ? 'Guard added. Open Inspect → Draw patrol to make the guard walk.' : 'Guard added. Choose Draw patrol to make the guard walk.');
       return;
     }
     if (kind === 'House') {

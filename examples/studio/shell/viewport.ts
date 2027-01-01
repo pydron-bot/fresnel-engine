@@ -519,7 +519,7 @@ export async function viewport(
         const object=play.object(id);
         if(object)object.visible=false;
       }
-      if (runBehaviors)
+      if (runBehaviors || nodes(copy).some(n => n.prize))
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'),trip && {
             ...trip,travel(change){

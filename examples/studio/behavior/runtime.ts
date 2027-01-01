@@ -220,6 +220,7 @@ export function playBehaviors(
   status.setAttribute('role', 'status');
   status.style.cssText =
     'position:absolute;top:12%;left:50%;transform:translateX(-50%);color:white;background:#12243bed;padding:8px 14px;border-radius:12px;pointer-events:none;z-index:8;max-width:90%;overflow-wrap:anywhere';
+  if (active.some(n => n.prize)) status.style.top = '28%';
   status.hidden = true;
   (document.getElementById('pad')?.parentElement ?? document.body).append(status);
   function show(text: string, seconds: number) {
@@ -240,7 +241,7 @@ export function playBehaviors(
       if (item.pickup && node.visible && distance <= item.pickup.radius) {
         node.visible = false;
         keys.add(item.pickup.key);
-        show('Key · ' + item.pickup.key, 1.2);
+        show(item.prize ? 'Collected ' + (item.name || 'gold') : 'Key · ' + item.pickup.key, 1.2);
       }
       const binding = s.binding;
       if (!binding) continue;

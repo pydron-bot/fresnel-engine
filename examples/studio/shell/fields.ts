@@ -1,9 +1,44 @@
+import { phrase, type Spot } from './placeSound';
 import * as T from 'three/webgpu';
 import { HANDLING_GRIP_RANGE } from '../../../src/physics/handlingTuning';
 import { VEHICLE_ARCHETYPE_SPECS } from '../../curbside-city/vehicles';
 import { projectRef, type GameProject } from 'fresnel-engine/experimental';
 import { button, make } from '../project/sheet';
 import { label, nodes, spec, subtree, type Drive, type Item, type Layout } from './document';
+
+let stopPreview: (() => void) | undefined;
+export function stopSoundPreview() { stopPreview?.(); }
+function audition(spot: Spot) {
+  const listen = button('Listen', async () => {
+    if (listen.textContent === 'Stop preview') { stopSoundPreview(); return; }
+    stopSoundPreview();
+    let audio: AudioContext | undefined;
+    const close = () => {
+      if (stopPreview !== close) return;
+      stopPreview = undefined;
+      listen.textContent = 'Listen';
+      void audio?.close().catch(() => {});
+    };
+    stopPreview = close;
+    try {
+      audio = new AudioContext();
+      const samples = phrase(spot.voice, audio.sampleRate);
+      const source = audio.createBufferSource(), gain = audio.createGain();
+      source.buffer = audio.createBuffer(1, samples.length, audio.sampleRate);
+      source.buffer.getChannelData(0).set(samples);
+      gain.gain.value = spot.volume;
+      source.connect(gain).connect(audio.destination);
+      source.onended = close;
+      source.start();
+      listen.textContent = 'Stop preview';
+      await audio.resume();
+    } catch {
+      close();
+      listen.textContent = 'Sound unavailable · Retry';
+    }
+  });
+  return listen;
+}
 
 export function line(...items: HTMLElement[]) {
   const row = make('div', '', 'line');
@@ -113,8 +148,9 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
+  if (n.prize) panel.append(make('small', 'Collectible · Walk close in Play to pick this up.'));
   if (n.soundPoint) {
-    type Spot = NonNullable<Item['soundPoint']>;
+    panel.append(audition(n.soundPoint));
     const set = (changeTo: Partial<Spot>) =>
       change('Edit sound point', m => Object.assign(m.soundPoint!, changeTo));
     panel.append(
@@ -199,7 +235,7 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
-  if (n.soundPoint || n.patrolPath) return;
+  if (n.soundPoint || n.patrolPath || n.prize) return;
   if (n.parent === null && !n.light) {
     panel.append(
       make('h3', 'Handling'),

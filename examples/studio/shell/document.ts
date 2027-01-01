@@ -12,7 +12,7 @@ import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
 export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string; marks?: import('../decals/document').Marks; sea?: boolean; storm?: boolean; evening?: boolean };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
+export type Item = SceneNode & { prize?: 'gold'; soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 /** What a component scene hands to Play. A saved scene or world has none of it, whatever its file says. */
 const LIVE = ['guard', 'barrier', 'behavior', 'pickup', 'person', 'seat', 'visualOf', 'instance'] as const;
@@ -20,6 +20,15 @@ export function saved<T extends Layout>(doc: T): T {
   const all = nodes(doc);
   checkSpots(all, 'tiles' in doc);
   for (const n of all) for (const key of LIVE) delete n[key];
+  // A saved pickup carries a choice of object, never an executable component.
+  const parents = new Set(all.map(n => n.parent));
+  for (const n of all) {
+    if (n.prize === undefined) continue;
+    if ('tiles' in doc || n.prize !== 'gold' || n.parent !== null || parents.has(n.id) ||
+        n.group || n.light || n.collider || n.soundPoint || n.drive || n.patrolPath || n.rule || n.effect)
+      throw Error('Use a separate object without a collider as a collectible in a scene.');
+    n.pickup = { key: n.id, radius: 1.25 };
+  }
   // Plain scenes store only the relative stops and a uniform key. Never trust runtime
   // components in a file. Rebuild the watch from bounded coordinates.
   const guards = new Set<string>();

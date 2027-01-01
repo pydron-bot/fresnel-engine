@@ -44,7 +44,14 @@ export function watch(
     sim.guards.forEach(({ state: { item } }, i) =>
       pick.add(new Option(item.name || 'Guard ' + (i + 1), item.id, false, item.id === focus)),
     );
-    panel.append(pick, info, route, why, position);
+    if (sim.guards.length === 1) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Guard route';
+      summary.style.cssText = 'cursor:pointer;padding:10px 0';
+      details.append(summary, pick, route, why, position);
+      panel.append(info, details);
+    } else panel.append(pick, info, route, why, position);
   } else {
     panel.style.pointerEvents = 'none';
     panel.append(info);
