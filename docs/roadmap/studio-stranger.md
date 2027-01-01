@@ -38,3 +38,41 @@ other checks on this machine make these unsuitable for device speed claims.
 8. [Patrol](../proof/j372/before/desktop-stops.jpg). I drew two more points on the existing route. The guard moved in Play. I could not tell from the drawing hint whether the guard would come home.
 9. [Publish](../proof/j372/before/phone-publish.jpg) was behind Files. It used the first scene and silently left the guard in the other document. The review did name the scene and count one unused file.
 10. Play opened against a wall on [phone](../proof/j372/before/phone-result.jpg) and [desktop](../proof/j372/before/desktop-result.jpg). The first building went at the origin, close enough to fill the player's view after a quarter turn.
+
+## Second visit
+
+[Phone actions and waits](../proof/j372/after/phone.txt) ·
+[Desktop actions and waits](../proof/j372/after/desktop.txt)
+
+Same two sizes and a new project each time. The trial uses a real tap on
+the phone profile and a click on desktop. It edits fields by label. Each
+time includes finding the control and waiting until it accepts input.
+The log also records the wait for the saved indicator after edits, the
+download, the offline launch and the first measured audio. The script
+takes pictures between steps. It omits capture time from the table.
+
+1. [Build on open ground](../proof/j372/after/phone-blank.jpg) makes an empty scene in the current project.
+2. Open Tree and choose **+**. [House](../proof/j372/after/phone-add.jpg) opens the building designer. Choose Cottage, name it Gatehouse, save it and place it in the current scene.
+3. Choose **Inspect** and [Turn 90°](../proof/j372/after/phone-turn.jpg). It turns around world Y and lets you see the result. You can still type other angles.
+4. [Apply stays in reach](../proof/j372/after/phone-wear.jpg) on the material shelf. I made a crate by adding a box at (−4, 0, 6) and applying Old Barn Planks with 72% Wear.
+5. On the cottage I used **Age original finish** at 65%. [The walls, windows and roof](../proof/j372/after/phone-worn.jpg) keep their distinct finishes. This ages a model as a whole. It cannot paint individual boards.
+6. Add a [Sound point](../proof/j372/after/phone-audio.jpg). Set its position to (2, 1, 6) and choose Harbour bell. The amber marker disappears in Play. The sound falls away within 18 m, pans with the listener and stops when you leave Play. Each plain scene can have up to 16 points with a radius of 1 to 60 m. Choose birds, chimes or a bell. These synthesize locally. Imported recordings and tiled worlds do not use this tool.
+7. [Add a Guard](../proof/j372/after/phone-guard.jpg) to the same scene. It stands watch until you give it stops. Use the component designer for more detailed behaviour.
+8. Choose **Draw patrol**. [Three taps](../proof/j372/after/phone-round.jpg) add three stops. **Done** returns to editing. The route closes back at home. The patrol stores up to 16 stops relative to the guard. Play shows the guard's current target.
+9. [Files & publish](../proof/j372/after/phone-publish.jpg) leads to **Publish game**. Here I chose **Single file** then downloaded Quay.html.
+10. [Phone](../proof/j372/after/phone-result.jpg) · [Desktop](../proof/j372/after/desktop-result.jpg). The first building on a blank scene without a start point now leaves room to face either side. Existing starts stay put. The guard passed in front of the cottage in the offline game. The script also measured the audio signal at the output in Studio and in the downloaded file. This cannot test physical speakers or a device's mute switch.
+
+To repeat, run `ROADMAP_SHOTS=/tmp/visit node scripts/studio-stranger.mjs`.
+Use `--preview` after a production site build. The trial reads the guard's
+decision in Play, checks that Stop closes the audio context and looks
+for the watch indicator again in the downloaded file with networking off.
+
+The second run measured peak output of 0.0337 in Play and 0.0323 offline
+on the phone layout, 0.0477 and 0.0205 on desktop. These are samples
+of the bell signal after the compressor, not volume targets. Both files
+showed the watch indicator and opened without console or page errors.
+The longest waits in these logs are 6.34 s for Saved on the phone and
+1.96 s for the single-file choice on desktop, on a busy test machine.
+The inspector still covers most of the phone while typing a value.
+The first guard uses simple block geometry, and the gable still fills
+most of a narrow screen.

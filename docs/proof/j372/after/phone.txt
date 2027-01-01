@@ -1,0 +1,88 @@
+    ms  Action or wait
+  4303  Open Studio
+   207  #project-new
+  4394  Set Name = Quay
+   213  Start editing
+  6344  Saved
+   113  #ground
+   125  Saved
+   641  [data-for=tree]
+   208  #add
+   159  House
+  1184  Building ready
+  2128  [data-kind=cottage]
+     8  Building ready
+    47  Set Building name = Gatehouse
+   668  Save building
+   703  Building saved
+   988  Saved
+   349  Place in scene
+   305  House in Tree
+     8  Saved
+    60  [data-for=inspector]
+    69  Turn 90°
+   227  Saved
+   265  [data-for=inspector]
+    31  Set Age original finish (%) = 65
+   152  Saved
+   403  Close Inspect
+   100  [data-for=tree]
+    81  #add
+   153  Box
+   143  Saved
+   719  [data-for=inspector]
+    77  Set Position X = -4
+    75  Saved
+   120  Set Position Y = 0
+     8  Saved
+    38  Set Position Z = 6
+  1150  Saved
+   720  Material shelf
+  1217  Old Barn Planks
+    36  Set Wear = 72
+    54  Apply
+   107  Saved
+   556  [data-for=tree]
+    98  #add
+   351  Sound point
+   376  Saved
+   517  [data-for=inspector]
+     9  Choose Harbour bell
+   136  Saved
+    38  Set Position X = 2
+    22  Saved
+    46  Set Position Z = 6
+   271  Saved
+    54  Close Inspect
+   143  [data-for=tree]
+    65  #add
+    82  Guard
+   107  Saved
+   545  [data-for=inspector]
+    87  Draw patrol
+   575  Canvas 321, 345
+   100  Stop 1
+     3  Saved
+   312  Canvas 321, 415
+   219  Stop 2
+    14  Saved
+   348  Canvas 195, 415
+    90  Stop 3
+    17  Saved
+    72  Done
+   630  #play
+    66  Guard moving
+     3  Signal at output
+  1457  #play
+     5  Audio closed
+     7  Saved
+  1645  #project
+  3096  Publish game
+  2603  Single file
+  2733  Download ready
+   114  Download
+    31  File saved
+  1027  Open offline
+  1391  Play
+    68  Signal at output
+     7  Watch present
