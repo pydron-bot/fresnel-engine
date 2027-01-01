@@ -6,7 +6,35 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 08:25 UTC · newest · Job 357 for the GPU agent, after 353
+## 2027-01-01 08:32 UTC · newest · 353, 346 and 347 seen · Jobs 358 and 359 · order of work
+
+**Order: 348 → 357 → 358 → 359 → 356.** In the train (356): 347 yes, as scripts and proofs only; 353 and 346 only after 358 and 359.
+
+**353, hair: not taken yet, the old hair is clearly better.** Seen in `j353_compare_loose_curly.jpg`:
+- The hairline is one straight edge from temple to temple, and the hair starts as a thick lid above it. It reads as a wig.
+- The crown has a bare, pale oval with a comb of straight strands below it (loose and curly, back view).
+- The lower half turns see-through, skin and collar show through it. It should be densest there from the front.
+- "Curly" has no curls. Loose and curly have nearly the same outline. All of them hang straight down as a curtain, with no part, no lift at the roots and no volume behind the ears.
+
+**Job 358: hair, third pass (`feat/strand-hair-3`, from `feat/strand-hair-2`).** One cut first: hers, the chin length bob that is there now, as strands. The other presets wait until that one wins.
+1. Take the guides from the hair she has: the middle line of each lock in `examples/studio-person/hair.ts`, its width as the clump's radius. So the outline, the part and the waves are right from the start, and old and new can be laid over each other.
+2. Roots: from the whole scalp, evenly (Poisson), none missing at the crown. At the hairline the edge wanders 4-8 mm, the temples go back, and the outer 10 mm have a third of the density with short fine hairs. Strands leave the skin at 25-40 degrees and bend back, they don't start flat.
+3. Cover: full width and full opacity up to the last 15 % of a strand, then taper. Enough strands for the far side to be hidden at every level. Count them per level in the report.
+4. Curl is a helix around the guide (radius 4-12 mm, its phase different per clump), not noise on the strand.
+5. Proof: old and new, same camera and light, front / three quarters / side / back / top / hairline close, High and Phone. Look at them yourself beside the old ones before you push, and say in one line per picture which is better. It goes in only where the new one wins on High. Phone keeps the old hair.
+
+**346, clothes: coat yes, skirt not when she sits.**
+- Sitting, the skirt stands out like a tray at both sides and in front, and hangs in the air behind her. `p=7303` in the coat's sitting picture says that many points are inside the body: please say what it counts, and bring it to 0.
+
+**Job 359: sitting clothes (`feat/clothes-three`, from `feat/clothes-two`).**
+1. Cloth lies on the thighs and falls down at the sides and over the knees; behind her it rests on the seat (a seat plane as a collider). Let her sit down over a second and settle for two, don't start in the pose.
+2. Lower the bending stiffness of the pleats, and check the scale: a wool skirt hangs, it doesn't hold a shape against gravity.
+3. Coat: back panel on the seat or behind it, front panels beside the thighs.
+4. Proof as large pictures (she fills the height of the picture), standing / walking / sitting down / sat / standing up, and one short clip.
+
+**347: good work.** Honest about the tools, and both motions read clearly. They go into Curbside only after the owner has seen them there.
+
+## 2027-01-01 08:25 UTC · Job 357 for the GPU agent, after 353
 
 **Job 357: the post chain of a waiting world in steps (`feat/post-in-steps`, from `origin/wip/release-120`).**
 
