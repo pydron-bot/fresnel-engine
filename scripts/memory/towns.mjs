@@ -52,6 +52,14 @@ function approach(to) {
   const from = window.curbsidePage.map;
   if (d.onFoot) throw Error('Already on foot before leaving ' + from + ' ' + JSON.stringify(d.waterState()));
   for (const key of ['city', 'scene', 'pipeline']) window.__placeCheck.mark(from + '_' + key, d[key]);
+  if (from === 'sterling' && d.decals()) {
+    const group = d.scene.getObjectByName('sterling-wear');
+    window.__placeCheck.mark('sterling_marks', group);
+    group.children.forEach((mesh, i) => {
+      window.__placeCheck.mark('sterling_surface_' + i, mesh.material);
+      window.__placeCheck.mark('sterling_triangles_' + i, mesh.geometry);
+    });
+  }
   const { xs, zs, ds } = d.crossing.roads.find((r) => r.to === to);
   const distance = -10;
   const k = ds.findIndex((v) => v > distance);
