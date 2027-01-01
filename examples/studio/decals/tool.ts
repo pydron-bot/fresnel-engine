@@ -52,6 +52,18 @@ async function importImage(file: File) {
 }
 
 export function decalTool(view: View, initial: Marks, current: () => Marks | undefined, edit: Edit, ended: () => void) {
+  let last: Marks | undefined;
+  let checked = initial;
+  function fileNow() {
+    const file = current();
+    if (!file) return initial;
+    if (last !== file) {
+      checked = readMarks(file);
+      last = file;
+    }
+    return checked;
+  }
+  fileNow();
   const controller = new AbortController();
   const { signal } = controller;
   const host = view.canvas.parentElement!;
@@ -85,7 +97,6 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
   const done = button('Done', off);
   const top = make('header');
   top.append(pick, shrink, done);
-  const fileNow = () => current() ?? initial;
   let selected = '', kind = keys[0];
   let pending: NonNullable<Marks['images']>[number] | undefined;
   const name = (id: string) => titles[keys.indexOf(id)] ?? 'My picture';
@@ -150,7 +161,7 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
     const { atlas, images } = fileNow();
     const entry = atlas.entries.find(e => e.id === id);
     if (entry) {
-      image.style.backgroundImage = 'url("' + atlas.albedo + '")';
+      image.style.backgroundImage = 'var(--decal-sheet)';
       image.style.backgroundSize = atlas.cols * 100 + '% ' + atlas.rows * 100 + '%';
       image.style.backgroundPosition = (entry.col * 100 / Math.max(1, atlas.cols - 1)) + '% ' +
         (entry.row * 100 / Math.max(1, atlas.rows - 1)) + '%';
@@ -161,10 +172,12 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
     return image;
   }
   function title() {
+    panel.style.setProperty('--decal-sheet', 'url("' + fileNow().atlas.albedo + '")');
     pick.replaceChildren(thumb(kind), make('span', name(kind)));
   }
   function choose(id: string) {
     kind = id;
+    if (pending?.id !== id) pending = fileNow().images?.find(i => i.id === id);
     title();
     mode(false);
     size.set(sizes[keys.indexOf(kind)] ?? 1);
@@ -177,6 +190,7 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
     all.replaceChildren();
     problem.textContent = '';
     const { atlas, images = [] } = fileNow();
+    all.style.setProperty('--decal-sheet', 'url("' + atlas.albedo + '")');
     for (const { id } of [...atlas.entries, ...images]) {
       const b = button(name(id), () => choose(id));
       b.prepend(thumb(id));
@@ -241,6 +255,7 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
     placed.value = selected;
     actions.hidden = false;
     kind = mark.kind;
+    pending = fileNow().images?.find(i => i.id === kind);
     title();
     turn.set((mark.angle ?? 0) * 180 / Math.PI);
     size.set(mark.size[0]);
@@ -284,7 +299,6 @@ export function decalTool(view: View, initial: Marks, current: () => Marks | und
       const old = doc.marks ?? initial;
       const images = [...(old.images ?? [])];
       if (picture && marks[0].kind === picture.id && !images.some(i => i.id === picture.id)) {
-        if (images.length >= 12) throw Error('Remove an unused picture before adding a thirteenth.');
         images.push(picture);
       }
       doc.marks = readMarks({ ...old, images, decals: [...old.decals, ...marks.map(m => ({ ...m, layer: old.decals.at(-1)?.layer ?? 0 }))] });

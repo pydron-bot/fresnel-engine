@@ -28,7 +28,7 @@ export class WorldMarks {
   }
 
   // Coalesce the incoming and outgoing tiles of a single streaming step.
-  show(scene: T.Scene, root: T.Object3D, data?: Marks) {
+  show(scene: T.Scene, root: T.Object3D, data?: Marks, rain = false) {
     if (!data?.decals.length) {
       this.dispose();
       return;
@@ -38,7 +38,7 @@ export class WorldMarks {
       if (this.generation !== revision) return;
       this.clear();
       try {
-        this.rebuild(scene, root, readMarks(data));
+        this.rebuild(scene, root, readMarks(data), rain);
       } catch (error) {
         this.dispose();
         this.report(String(error));
@@ -47,7 +47,7 @@ export class WorldMarks {
     });
   }
 
-  private rebuild(scene: T.Scene, root: T.Object3D, file: Marks) {
+  private rebuild(scene: T.Scene, root: T.Object3D, file: Marks, rain: boolean) {
     const needed = new Set<string>();
     const map = (src: string | null | undefined, color = false) => {
       if (!src) return null;
@@ -79,6 +79,7 @@ export class WorldMarks {
           normal: map(atlas.normal),
           roughness: map(atlas.roughness),
         });
+        batch.wetness.value = rain ? 1 : 0;
         batch.mesh.renderOrder += this.batches.length;
         this.batches.push(batch);
       }

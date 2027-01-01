@@ -243,7 +243,7 @@ export async function viewport(
       const [x, z] = first ? [first.x, first.z] : tileAt(...doc.spawn);
       for (const t of doc.tiles) if (Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) <= 2) view.show(t);
     } else view.show({ x: 0, z: 0, terrain: doc.terrain ?? flatPatch(), nodes: doc.nodes });
-    editMarks.show(scene, view.root, data.marks);
+    editMarks.show(scene, view.root, data.marks, 'tiles' in data && !!data.storm);
     view.root.traverse((o) => {
       if (o.userData.node) objects.set(o.userData.node, o);
     });
@@ -431,11 +431,11 @@ export async function viewport(
         // Keep all physics nodes, but submit static trees once through the grove.
         onMount: (t) => {
           world.show(stand ? { ...t, nodes: t.nodes.filter(n => !stand.ids.has(n.id)) } : t);
-          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks);
+          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks, !!copy.storm);
         },
         onUnmount: (t) => {
           world.hide(tileKey(t.x, t.z));
-          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks);
+          if (copy.marks) playMarks.show(activeScene, world.root, copy.marks, !!copy.storm);
         },
         onError: (k, e) => log('Tile ' + k + ' · ' + String(e), undefined, 'error'),
       });

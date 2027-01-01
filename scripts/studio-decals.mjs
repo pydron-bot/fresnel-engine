@@ -73,7 +73,7 @@ async function run(phone) {
       },value);
       await ready();
     }
-    await btn('Copy');
+    await act(page.getByRole('region', {name: 'Decal brush'}).getByRole('button', { name: 'Copy', exact: true }));
     await place(0.40,0.48);
     await seen(2);
     await btn('Send decal back');
