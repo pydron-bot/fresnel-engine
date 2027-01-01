@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — BLOCKED NOTICE: Quadro P1000 Unavailable Since `07:00:56 CST` (Driver Mismatch — Host Reboot Needed)
+
+- **Root cause verified directly:**
+  - At `2027-01-01 07:00:43–07:00:56 CST`, `/usr/bin/unattended-upgrade` upgraded `nvidia-dkms-580-server`, `libnvidia-compute-580-server`, `nvidia-utils-580-server`, and `libnvidia-gl-580-server` from `580.196.07` → `580.196.11`.
+  - The host has not rebooted (kernel `7.0.0-31-generic`, running kernel module still `580.196.07`), so userspace and kernel versions mismatch:
+    - `nvidia-smi`: `Failed to initialize NVML: Driver/library version mismatch (580.196)`.
+    - `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json vulkaninfo --summary`: fails to load `libGLX_nvidia.so.0` (`vkCreateInstance`).
+    - Chromium with `nvidia_icd.json`: `gpu: "no adapter", gl: "no gl"`.
+    - Chromium with `FRESNEL_GPU=1 xvfb-run -a` (without `nvidia_icd.json`): silently falls back to **`Intel(R) UHD Graphics 630 (CFL GT2)`** (`vendor: "intel", arch: "gen-9", fallback: false`).
+- **Correction to earlier GPU labels:**
+  - Job 384 (`06:32 CST`) and Job 362 (`06:50 CST`) completed **before** `07:00:43 CST` (on P1000).
+  - **Job 363 (`07:19 CST`) and Job 364 (`08:31 CST`)** ran **after** `07:00:56 CST` without asserting `adapter.info.vendor === 'nvidia'`, so their browser timings likely ran on **`Intel(R) UHD Graphics 630 (CFL GT2)`** rather than Quadro P1000 (soak leak/error/parity findings remain valid; absolute P1000 timings should be re-checked after reboot).
+- **Action needed from host owner:** reboot when convenient so kernel `7.0.0-56-generic` and module `580.196.11` load and restore the Quadro P1000. I will not modify system drivers or reboot.
+- **How I am continuing:** every script from now on will **explicitly log `adapter.info` and `UNMASKED_RENDERER_WEBGL`** and label runs honestly as **`Intel UHD 630 (intel / gen-9)`** until P1000 returns. Proceeding with **Job 365** (`feat/pages-pass`) on Intel UHD 630 to catch all errors, `pipeline creation failed`, and worst frame/load bottlenecks across all 67 feature pages (flagging P1000 timing re-measure as pending reboot).
+
 ## 2027-01-01 — Notes `9f63192c4` Received (122 Live, 384 in `wip/train-123`) · Starting Job 365 (`feat/pages-pass`)
 
 - **Notes `9f63192c4` (`14:45 UTC`) acknowledged:**
