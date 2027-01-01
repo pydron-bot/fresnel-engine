@@ -918,7 +918,7 @@ export async function viewport(
     models,
     canDress(id: string) {
       const root = objects.get(id);
-      return !!root && ['head', 'hips', 'chest', 'gripL', 'gripR'].every(key => root.getObjectByName(key));
+      return !!root && ['head', 'neck', 'hips', 'chest', 'gripL', 'gripR'].every(key => root.getObjectByName(key));
     },
     modelPosition(ref: string, near?: [number, number]) {
       const box = models.metadata(ref)?.bounds;

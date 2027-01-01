@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Bone, Group } from 'three';
-import { attachOutfit } from '../examples/studio/dress/attach';
+import { attachOutfit, checkFit } from '../examples/studio/dress/attach';
 import { checkOutfit, fresh, type Outfit } from '../examples/studio/dress/outfit';
 import { guardAt, saved } from '../examples/studio/shell/document';
 
@@ -50,4 +50,13 @@ it('restores a saved patrol outfit only with its own model', () => {
   expect(() => saved(doc)).toThrow(/person/);
   nodes[0].figure = { model: ref, height: 1.7, walk: 1, stand: 0 };
   expect(saved(structuredClone(doc)).nodes[0].outfit).toEqual(nodes[0].outfit);
+});
+
+it('prevents a guard swap that would strand a fitted accessory', () => {
+  expect(() => checkFit(ref, { crown: fresh(ref) }, catalog)).toThrow(/Take the accessories off/);
+  const person = new Group(), grip = new Bone();
+  grip.name = 'gripR';
+  person.add(grip);
+  checkFit('other', { handR: hand }, { instance: key => key === 'other' ? person : new Group() });
+  expect(grip.children).toHaveLength(0);
 });

@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const worker = process.argv[2];
+const plain = process.argv.includes('--plain');
 if (!worker) throw Error('Pass the path to dock-worker.glb');
 const dir = mkdtempSync(join(tmpdir(), 'studio-dress-'));
 console.log(dir);
@@ -57,9 +58,13 @@ try {
     await (await picker).setFiles(worker);
     await page.locator('#files').getByText(basename(worker, '.glb'), { exact: true }).waitFor();
     await ready();
-    await tap('[data-for=tree]');
-    await tap('#add');
-    await page.getByRole('dialog').getByRole('button', { name: 'Guard', exact: true }).tap();
+    if (plain) {
+      await button('Place in scene').tap();
+    } else {
+      await tap('[data-for=tree]');
+      await tap('#add');
+      await page.getByRole('dialog').getByRole('button', { name: 'Guard', exact: true }).tap();
+    }
     await ready();
     await tap('[data-for=inspector]');
     for (const [axis, v] of [['X', '-1'], ['Z', '-4']]) {
@@ -68,7 +73,7 @@ try {
       await input.press('Enter');
       await ready();
     }
-    await field('Guard figure').selectOption({ index: 1 });
+    if (!plain) await field('Guard figure').selectOption({ index: 1 });
     await ready();
     await tap('.dress summary');
     // The exporter needs only this file reader operation for an untextured binary mesh.
@@ -83,7 +88,11 @@ try {
     const hat = new T.Mesh(new T.CylinderGeometry(.13, .16, .15, 16),
       new T.MeshStandardMaterial({ color: 0x05ff10, emissive: 0x03fa05 }));
     const box = Array.from(new Uint8Array(await new GLTFExporter().parseAsync(hat, {binary:true})));
-    await button('Crown').evaluate((target, bytes) => {
+    if (plain) {
+      const accessory = page.waitForEvent('filechooser');
+      await button('Import GLB…').tap();
+      await (await accessory).setFiles({ name: 'Signal.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from(box) });
+    } else await button('Crown').evaluate((target, bytes) => {
       const dataTransfer = new DataTransfer();
       dataTransfer.items.add(new File([Uint8Array.from(bytes)], 'Signal.glb', { type:'model/gltf-binary' }));
       target.dispatchEvent(new DragEvent('drop', { bubbles:true, cancelable:true, dataTransfer }));
@@ -115,20 +124,23 @@ try {
     await ready();
     await tap('#focus');
     await button('Left hand').scrollIntoViewIfNeeded();
+    await shot('places');
+    await field('Hand pose').evaluate(el => el.scrollIntoView({ block: 'center' }));
     await shot('hand');
     await button('Crown').tap();
+    await field('Turn accessory Z').evaluate(el => el.scrollIntoView({ block: 'center' }));
     await shot('fit');
     await page.reload();
     await ready();
     await tap('#play');
-    await field('Guard inspector').getByText(/Patrol · Target/).waitFor();
+    if (!plain) await field('Guard inspector').getByText(/Patrol · Target/).waitFor();
     await page.waitForTimeout(550);
     await shot('play');
     await tap('#play');
     await ready();
     const after = await publish('outfit');
     assert.equal(Object.keys(after.models).length, 2);
-    const { outfit } = after.layout.nodes.find(n => n.figure);
+    const { outfit } = after.layout.nodes.find(n => plain ? n.model : n.figure);
     assert.deepEqual(outfit.crown.offset, [0,.08,0]);
     assert.deepEqual(outfit.crown.degrees, [0,0,15]);
     assert.equal(outfit.crown.scale, 1.2);
@@ -149,12 +161,20 @@ try {
       const ctx = new OffscreenCanvas(img.width, img.height).getContext('2d');
       ctx.drawImage(img, 0, 0);
       const rgba = ctx.getImageData(0, 0, img.width, img.height).data;
-      let count = 0;
+      const rows = new Uint32Array(img.height);
       for (let i = 0; i < rgba.length; i += 4)
-        if (rgba[i+1] > 160 && rgba[i+1] > rgba[i] * 1.65 && rgba[i+1] > rgba[i+2] * 1.65) count++;
-      return count;
+        if (rgba[i+1] > 160 && rgba[i+1] > rgba[i] * 1.65 && rgba[i+1] > rgba[i+2] * 1.65)
+          rows[Math.floor(i / (4 * img.width))]++;
+      // Count separate patches without hard-coding the camera or person height.
+      const patches = [];
+      rows.forEach((count, y) => {
+        if (!count) return;
+        if (!rows[y - 1]) patches.push(0);
+        patches[patches.length - 1] += count;
+      });
+      return patches.filter(size => size > 25);
     }, shotBytes.toString('base64'));
-    assert.ok(pixels > 25, 'Expected the green accessories in the offline frame');
+    assert.equal(pixels.length, 2, 'Expected separate green crown and hand props in the offline frame');
     assert.deepEqual(errors, []);
     console.log('Dress, offline');
   } catch (e) {

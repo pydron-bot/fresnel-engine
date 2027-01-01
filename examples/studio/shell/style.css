@@ -829,6 +829,7 @@ body.playing #versions { display: none; }
 .dress:not([open]) { padding-bottom: 0; }
 .dress .places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-block: 10px; }
 .dress .places button { font-size: 13px; min-height: 44px; padding: 0 3px; }
+.dress .places button.dropModel { outline: 2px solid var(--accent); background: #113733; }
 .dress .occupied { box-shadow: inset 0 -3px var(--accent); }
 .dress .fitting { display: grid; gap: 5px; }
 .dress .line > * { min-width: 0; }

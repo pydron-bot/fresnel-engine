@@ -6,6 +6,7 @@ import { stand } from '../trees/stand';
 import { EditorRaycaster } from '../../../tools/editor/picking';
 import { surfaceTool } from '../../../tools/editor/surfaceTool';
 import { applyPoses } from '../../../tools/editor/surfacePlacement';
+import { checkFit } from '../dress/attach';
 import { DressPanel, setPart } from '../dress/panel';
 import { fresh, places } from '../dress/outfit';
 import { figureFields, fromProject } from '../guards/inspectFigure';
@@ -699,8 +700,11 @@ async function boot() {
             const d = await draft.read(at) as Layout;
             const target = nodes(d).find(n => n.id === guard.id);
             if (!target?.patrolPath) throw Error('Select the guard again.');
-            if (figure) target.figure = figure;
-            else { delete target.figure; delete target.outfit; }
+            if (figure) {
+              if (target.outfit && figure.model !== target.figure?.model)
+                checkFit(figure.model, target.outfit, view.models);
+              target.figure = figure;
+            } else { delete target.figure; delete target.outfit; }
             await draft.write(at, d);
           });
         }), next => edit('Adjust guard figure', d => { nodes(d).find(n => n.id === guard.id)!.figure = next; }));

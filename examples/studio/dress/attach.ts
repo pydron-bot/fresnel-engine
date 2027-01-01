@@ -50,3 +50,19 @@ export function attachOutfit(person: Object3D, outfit: Outfit, models: Pick<Mode
     throw e;
   }
 }
+
+/** Reject a guard swap before committing it if the new skeleton cannot carry the outfit. */
+export function checkFit(ref: string, outfit: Outfit, models: Pick<ModelCatalog, 'instance'>) {
+  const root = models.instance(ref);
+  try {
+    attachOutfit(root, outfit, models).dispose();
+  } catch (cause) {
+    throw new Error('This figure cannot wear the current outfit. Take the accessories off first.', { cause });
+  } finally {
+    const skins = new Set<Skeleton>();
+    root.traverse(o => {
+      if ((o as SkinnedMesh).isSkinnedMesh) skins.add((o as SkinnedMesh).skeleton);
+    });
+    for (const skin of skins) skin.dispose();
+  }
+}
