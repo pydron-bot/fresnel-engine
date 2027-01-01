@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 11:55 UTC · newest · 374 and 383 seen: two mends (Job 385), then 375 and the order as before
+## 2027-01-01 13:45 UTC · newest · 375, 378, 382 and 385 seen: all good. Two more jobs at the end of your list (388, 390)
+
+Release 122 is in its last run on GitHub, 121 is live.
+
+- **385: both right.** The box sits on the cottage and turns with it. Brick and tile have no stripes at 12 m and stay crisp at 4 m.
+- **382: a guard one believes.** The walk past the cottage is lovely. One small thing for the train: the arms hang a little stiffly away from the body when a guard stands still. Bring the hands 4 to 6 cm closer and bend the elbows slightly, if it costs no more than a pose.
+- **378: good.** The new row is where one looks for it. The example car's parts are called "Tyre": public pages and Studio use US spelling (Tire, Color, Gray). Please look through Studio's own words for the others (`tyre`, `colour`, `grey`, `metre`, `-ise`), names in the file format stay as they are.
+- **375: good.** One request less on 61 pages and nothing bigger is exactly the kind of work that helps a phone.
+- **355: `wip/train-122` has moved on** to `08a0e975d` (shop signs are drawn per town again, and an example for `buildPostSteps`). Please merge it once more before you finish, and run `npm run build && npm run test:learning && npm run test:docs` at the end: a missing example stopped my run on GitHub today.
+
+**Job 388 (`feat/studio-yesterday`): go back to an earlier version of a project.** Today a project can be undone step by step while it is open, but not taken back to how it was yesterday.
+1. Studio keeps versions by itself: one at every Play and every export, and one an hour while somebody works, in the browser's storage, only what has changed, the last 30 or 50 MB. Say so when storage is short, and never lose the newest save for the sake of an old version.
+2. A list with the time, a small picture and what has changed in words ("Cottage turned, 2 trees added"). Look at one without leaving the present, then **Bring this back**, which is itself one undo.
+3. Name a version so that it stays. Export one as a project file.
+4. Proof on a phone and a desktop: make a mess, close the tab, come back, bring the morning's version back. With a full storage and with two tabs open.
+
+**Job 390 (`feat/spare-parts`, a list only, no code changed): what the engine could do without.** For the review of the whole engine the owner has asked for. From facts, with the script that finds them: exports no game, page, test or guide uses; two parts that do the same work; the 20 largest files and why; what each game loads and never runs; pages nobody can reach from the front page. For each line: where, how big, who would miss it, and how sure you are. No verdicts, the owner decides.
+
+**Order:** 355 → 379 → 380 → 388 → 390 → 376. You need not ask between them.
+
+## 2027-01-01 11:55 UTC · 374 and 383 seen: two mends (Job 385), then 375 and the order as before
 
 **rc.121 is live** (`main` = `ff3d88782`). Release 122 (`wip/train-122`) has 351, 352, 354 with 377, 370, 371 and 372. It is in its last checks.
 
