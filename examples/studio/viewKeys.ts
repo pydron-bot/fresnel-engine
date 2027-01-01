@@ -1,15 +1,19 @@
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /** Only the focused preview moves. The arrow keys still edit nearby form fields. */
-export function viewKeys(canvas: HTMLElement, turn: (x: number, y: number, zoom: number) => void, active = () => true) {
+export function viewKeys(
+  canvas: HTMLElement,
+  turn: (x: number, y: number, zoom: number) => void,
+  active: (event: KeyboardEvent) => boolean = () => true,
+  hint = 'Use arrows to orbit, plus and minus to zoom. Hold Shift for fine adjustments.',
+) {
   canvas.tabIndex = 0;
-  const hint = 'Use arrows to orbit, plus and minus to zoom. Hold Shift for fine adjustments.';
   canvas.setAttribute('aria-description', hint);
   canvas.title = hint;
   // Several designers borrow the same renderer canvas. A disposed orbit must
   // never consume the next designer's arrows or redraw its old scene.
   const key = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !active()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !active(e)) return;
     const step = e.shiftKey ? 0.2 : 1;
     const x = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
     const y = Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
@@ -23,7 +27,7 @@ export function viewKeys(canvas: HTMLElement, turn: (x: number, y: number, zoom:
   return () => canvas.removeEventListener('keydown', key);
 }
 
-export function orbitKeys(canvas: HTMLElement, controls: OrbitControls) {
+export function orbitKeys(canvas: HTMLElement, controls: OrbitControls, hasSelection?: () => boolean) {
   return viewKeys(
     canvas,
     (x, y, z) => {
@@ -32,7 +36,13 @@ export function orbitKeys(canvas: HTMLElement, controls: OrbitControls) {
       if (z > 0) controls.dollyIn(0.88 ** z);
       if (z < 0) controls.dollyOut(0.88 ** -z);
     },
-    () => controls.enabled && controls.mouseButtons.LEFT !== null,
+    (event) =>
+      controls.enabled &&
+      controls.mouseButtons.LEFT !== null &&
+      (!event.key.startsWith('Arrow') || event.shiftKey || !hasSelection?.()),
+    hasSelection
+      ? 'Arrows move the selection or orbit an empty view. Shift and arrows orbit. Plus and minus zoom.'
+      : undefined,
   );
 }
 

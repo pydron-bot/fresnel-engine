@@ -121,7 +121,14 @@ try {
   await travel('#rows [aria-pressed=true]');
   await shot('hierarchy');
   await travel('#canvas');
+  const undoTitle = () => page.locator('#undo').getAttribute('title');
+  const previous = await undoTitle();
+  await press('Shift+ArrowRight');
+  await saved();
+  assert.equal(await undoTitle(), previous, 'orbit does not edit the selection');
   await press('ArrowRight');
+  await saved();
+  assert.equal(await undoTitle(), 'Move selection', 'plain arrows still nudge an object');
   await press('=');
   await press('F6');
   assert(await page.evaluate(() => !!document.activeElement.closest('#inspector')));
