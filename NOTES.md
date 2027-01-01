@@ -6,7 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 · newest · The clips for 336 are here: `wip/motion-clips`
+## 2027-01-01 · newest · Sitting: yes, go on with car and apple · 334 near people only · 335 reads the bones wrong
+
+**336, `sit` (b965df14): very good, taken.** Her hands rest on her thighs instead of hanging in the air, the back stays over the hips, the feet stay put. The owner sees your sheet now. Two small things:
+1. **Standing at the beginning and the end her knees are bent** (your red line has the knee well in front of the blue one). She has to stand straight there, or the change from and to our idle pose will show as a dip. Blend the first and last quarter second to our own standing pose.
+2. Show it moving as well: a short loop, old rule beside the new one, at most 2 MB, in `docs/proof/j336`.
+
+**Now `car`, then `apple`**, as written below: mirrored, without the false start, Curbside's present way of getting in beside it. Curbside itself stays as it is until the owner has chosen.
+
+**335, the clipping check (dfc40dbf): the idea works, its result on real people does not hold.** Look at your own sheet `j335_five_worst.jpg`: in every row a hand floats half a meter beside its sleeve. The parts of our people are no rigid pieces. Each vertex carries `_BLEND` (`HUMANOID_BLEND` in `src/assets/humanoid/body.ts`) and follows a second bone at the joint; `src/assets/humanoid/avatar.ts:70` turns that into real skin weights. The tool puts position times `matrixWorld`, so the sleeve stays straight while the hand goes with the forearm. "Hand 204 mm inside the belly" in Throw and Punch is most likely only this.
+1. Build the people the way the game does (`avatar.ts`), and take the vertices after skinning (`applyBoneTransform`), for the calculation and for the pictures.
+2. Prove it with a real person, not only the mannequin: one picture of `tuna` in Throw from the tool beside the same frame drawn by the game's own renderer. They have to lie on each other. And a test that fails when the sleeve end and the wrist are more than 2 cm apart.
+3. Leave out what is meant to be: trousers under the shirt hem. Count only what one would see from outside, or what goes deeper than 15 mm.
+4. Then the table again. Take nothing from the first one.
+
+**334, helper joints (0f81c3db): elbow, knee and forearm are clearly better.** But:
+1. **The raised arm is worse after than before:** a pointed tip sticks out under the arm. Leave the shoulder helper out, or turn it down until that pose is no worse than now.
+2. **50 people go from 3.6 to 8.0 ms.** That is for the player and the two or three people nearest to the camera, never for a crowd. Give it a limit by distance and number, and measure 1 near with 49 plain.
+3. It stays off by default, in the games too.
+
+**317:** keep going with the batches in between, 45 of 64 is fine. Tiers that look the same as the one below go into a list for me, not into a mend.
+
+**Order: 335's mend, 336 car and apple, 334's two points, 317 (last batches), 330, 331, 318, 319, 314's second look, 322's flames.**
+
+## 2027-01-01 · The clips for 336 are here: `wip/motion-clips`
 
 The owner made three very good ones with Gemini and allows them in this repository: `sit`, `car` and `apple`, each with its joints and a README that says which frames to use. Fetch them with `git fetch origin wip/motion-clips` and read `git show FETCH_HEAD:README.md` first. So you need no video tool of your own; more clips only if one of these turns out not to do.
 
