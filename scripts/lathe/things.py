@@ -682,8 +682,8 @@ def build_hard_hat() -> tuple[MeshBuilder, Atlas, dict]:
     n1 = fbm(w, h, 8, 4, 4, seed=11)
     n2 = fbm(w, h, 32, 16, 3, seed=17)
     scratches = np.clip((value_noise(w, h, 48, 8, 23) - 0.78) * 5.0, 0, 1) * np.clip((value_noise(w, h, 16, 36, 29) - 0.45) * 2.5, 0, 1)
-    base = np.array([204, 130, 0], dtype=np.float32)
-    alb = base[None, None, :] * (0.86 + 0.18 * n1[..., None]) + (n2[..., None] - 0.5) * 14.0
+    base = np.array([224, 150, 0], dtype=np.float32)
+    alb = base[None, None, :] * (0.88 + 0.18 * n1[..., None]) + (n2[..., None] - 0.5) * 14.0
     # Brim front & bottom subtle scuffs/chips
     yy = np.linspace(0, 1, h, dtype=np.float32)[:, None]
     rim_wear = np.clip((yy - 0.84) / 0.16, 0, 1) * np.clip((n2 - 0.52) * 3.8, 0, 1)
@@ -714,47 +714,43 @@ def build_hard_hat() -> tuple[MeshBuilder, Atlas, dict]:
     uv_yellow_lug = atlas.paint((768, 768, 1024, 1024), alb[:256, :256], 0.36, 0.0, n2[:256, :256] * 0.15, 0.9)
 
     mb = MeshBuilder()
-    # Hard hat geometry: outer shell + inner shell with 3 mm solid rim lip
-    # Origin: y = 0 at headband contact level (shell rim sits at y = -0.012 m, top ridge at +0.141 m)
-    # Dimensions target: W=0.223 (rx=0.1115), H=0.153, D=0.277 (+Z front brim to +0.159, back -0.118)
+    # Hard hat geometry: wide & low industrial dome (`height/width ~ 0.58`), bold flat-topped ridge, 2 lugs/side (4 total)!
     segs = 36
-    rings = 9
+    rings = 10
     wall = 0.003  # 3 mm hollow shell thickness
-    rx_base, rz_base = 0.1045, 0.116
-    h_dome = 0.136
+    rx_base, rz_base = 0.115, 0.123
+    h_dome = 0.106
 
     def _shell_pt(t: float, ang: float, inner: bool = False) -> np.ndarray:
         # t=0 at rim, t=1 at apex
-        # Smooth industrial crown profile (vertical-ish lower walls, rounded dome)
-        c_prof = math.sin(t * math.pi * 0.5)
-        r_prof = math.cos(t * math.pi * 0.5) ** 0.72
+        # Wide low rounded industrial dome matching hard-hat/body.png
+        c_prof = math.sin(t * math.pi * 0.5) ** 0.92
+        r_prof = math.cos(t * math.pi * 0.5) ** 0.64
         # Flared rain brim skirt near t=0 + front visor peak along +Z (cos(ang) > 0)
         ca, sa = math.cos(ang), math.sin(ang)
-        skirt = max(0.0, 1.0 - t / 0.22) ** 1.7
-        peak = max(0.0, (ca - 0.18) / 0.82) ** 1.55
-        brim_len = 0.007 + 0.036 * peak  # front brim extends ~43 mm
+        skirt = max(0.0, 1.0 - t / 0.22) ** 1.65
+        peak = max(0.0, (ca - 0.16) / 0.84) ** 1.50
         # Slight horizontal droop on brim
-        rx = rx_base * r_prof + skirt * 0.007
-        rz = rz_base * r_prof + skirt * (0.005 + 0.038 * peak)
+        rx = rx_base * r_prof + skirt * 0.009
+        rz = rz_base * r_prof + skirt * (0.006 + 0.040 * peak)
         x = sa * rx
         z = ca * rz
-        y = 0.016 + c_prof * h_dome - skirt * 0.003 * peak
-        # Center crest ridge running front-to-back along Z (cos(ang) = +-1)
+        y = 0.012 + c_prof * h_dome - skirt * 0.003 * peak
+        # Bold flat-topped rounded crest ridge running front-to-back along Z
         if not inner:
             ridge_x = abs(x)
-            ridge_mask = max(0.0, 1.0 - (ridge_x / 0.021) ** 2.8)
-            ridge_span = math.sin(min(1.0, max(0.0, (t - 0.06) / 0.94)) * math.pi * 0.5) ** 0.35
-            if t > 0.04:
-                y += 0.0165 * ridge_mask * ridge_span * (1.0 - 0.30 * max(0.0, -ca) * (1.0 - t))
-                z += 0.005 * ridge_mask * ca * (1.0 - t * 0.8)
+            ridge_mask = max(0.0, 1.0 - (ridge_x / 0.025) ** 4.0)
+            ridge_span = math.sin(min(1.0, max(0.0, (t - 0.04) / 0.96)) * math.pi * 0.5) ** 0.28
+            if t > 0.03:
+                y += 0.020 * ridge_mask * ridge_span * (1.0 - 0.22 * max(0.0, -ca) * (1.0 - t))
+                z += 0.005 * ridge_mask * ca * (1.0 - t * 0.78)
             return np.array([x, y, z + 0.004], dtype=np.float32)
         else:
-            # Offset inward uniformly by wall thickness (3 mm), skip brim overhang inside
             rx_i = max(0.0, rx_base * r_prof - wall)
             rz_i = max(0.0, rz_base * r_prof - wall)
             xi = sa * rx_i
             zi = ca * rz_i
-            yi = 0.016 + c_prof * (h_dome - wall)
+            yi = 0.012 + c_prof * (h_dome - wall)
             return np.array([xi, yi, zi + 0.004], dtype=np.float32)
 
     # Outer dome (rings -> apex)
@@ -789,36 +785,36 @@ def build_hard_hat() -> tuple[MeshBuilder, Atlas, dict]:
         ruv[1, j] = _lerp_uv(uv_shell, j / segs, 0.94)
     mb.add_grid(rv, ruv, wrap_col=False, reverse=True)
 
-    # 6 side accessory slot lugs (3 per side seated flush into the lower shell dome)
+    # 4 side accessory slot lugs (2 per side seated flush into the lower shell dome, NOT protruding!)
     for sgn_x in (-1.0, 1.0):
-        for z_pos, yaw in ((0.068, 0.42), (-0.002, 0.0), (-0.068, -0.42)):
-            x_lug = sgn_x * (0.098 * math.cos(yaw) + 0.001)
-            mb.add_box((x_lug, 0.030, z_pos + 0.004), (0.011, 0.023, 0.020), uv_yellow_lug, (0.0, sgn_x * yaw, 0.0))
+        for z_pos, yaw in ((0.056, 0.36), (-0.062, -0.36)):
+            x_lug = sgn_x * (0.104 * math.cos(yaw))
+            mb.add_box((x_lug, 0.025, z_pos + 0.004), (0.011, 0.020, 0.021), uv_yellow_lug, (0.0, sgn_x * yaw, 0.0))
 
     # Black nylon suspension headband (elliptical ring inside shell)
     pts_band = []
     for j in range(24):
         ang = 2.0 * math.pi * (j / 24)
-        pts_band.append([math.sin(ang) * 0.088, 0.032, math.cos(ang) * 0.100 + 0.004])
+        pts_band.append([math.sin(ang) * 0.097, 0.028, math.cos(ang) * 0.106 + 0.004])
     mb.add_tube(np.asarray(pts_band, dtype=np.float64), 0.0055, 6, uv_band, closed=True)
 
     # Perforated forehead foam sweatband (+Z inner front arc)
     pts_foam = []
     for j in range(11):
         ang = -1.05 + 2.10 * (j / 10)
-        pts_foam.append([math.sin(ang) * 0.083, 0.033, math.cos(ang) * 0.095 + 0.004])
-    mb.add_strap(np.asarray(pts_foam), 0.024, 0.007, np.array([0.0, 0.0, -1.0]), uv_foam, round_segs=6)
+        pts_foam.append([math.sin(ang) * 0.092, 0.029, math.cos(ang) * 0.101 + 0.004])
+    mb.add_strap(np.asarray(pts_foam), 0.022, 0.007, np.array([0.0, 0.0, -1.0]), uv_foam, round_segs=6)
 
     # Rear ratchet knob (-Z inside rim)
-    mb.add_box((0.0, 0.032, -0.098), (0.032, 0.024, 0.018), uv_nylon)
+    mb.add_box((0.0, 0.028, -0.104), (0.032, 0.022, 0.018), uv_nylon)
 
-    # 6-point internal webbing cross straps + central black disc pad
-    pad_y = 0.116
+    # 6-point internal webbing cross straps + central black disc pad (fitted cleanly inside lower dome)
+    pad_y = 0.096
     mb.add_disc((0.0, pad_y, 0.004), (0.0, -1.0, 0.0), 0.024, 12, uv_nylon)
     for k in range(6):
         ang = k * math.pi / 3.0 + math.pi / 6.0
-        p0 = np.array([math.sin(ang) * 0.088, 0.035, math.cos(ang) * 0.099 + 0.004])
-        pm = np.array([math.sin(ang) * 0.056, 0.094, math.cos(ang) * 0.063 + 0.004])
+        p0 = np.array([math.sin(ang) * 0.097, 0.030, math.cos(ang) * 0.105 + 0.004])
+        pm = np.array([math.sin(ang) * 0.058, 0.078, math.cos(ang) * 0.065 + 0.004])
         p1 = np.array([math.sin(ang) * 0.018, pad_y, math.cos(ang) * 0.018 + 0.004])
         mb.add_strap(np.asarray([p0, pm, p1]), 0.017, 0.003, np.array([0.0, -1.0, 0.0]), uv_nylon, round_segs=4)
 
@@ -1068,41 +1064,64 @@ def build_backpack() -> tuple[MeshBuilder, Atlas, dict]:
     # Dimensions: W = 0.280 m (x in [-0.14, +0.14]), H = 0.420 m (y in [-0.21, +0.21]),
     #             D = 0.235 m (body front/back -0.180..0.000, straps stand off to +0.055!)
 
-    # Main dome-topped pack body (smooth rounded profile lofted front-to-back along Z)
-    def body_section(scale_w: float, scale_h: float, n: int = 24) -> np.ndarray:
-        pts = np.zeros((n, 2), dtype=np.float64)
-        for i in range(n):
-            a = 2.0 * math.pi * (i / n)
-            ca, sa = math.cos(a), math.sin(a)
-            if sa >= 0.0:
-                # Rounded classic daypack arch on top
-                x = ca * 0.140 * scale_w
-                y = sa * 0.210 * scale_h
-            else:
-                # Slightly rounded flat bottom
-                x = math.copysign(abs(ca) ** 0.55, ca) * 0.140 * scale_w
-                y = -abs(sa) ** 0.45 * 0.210 * scale_h
-            pts[i] = [x, y]
-        return pts
+    # Main backpack body: straight vertical sides up to y=+0.070 + true smooth SEMICIRCLE dome top (r=0.140 -> apex +0.210)!
+    def body_section(scale_w: float, scale_h: float, n: int = 28) -> np.ndarray:
+        hw = 0.140 * scale_w
+        y_top = 0.210 * scale_h
+        y_bot = -0.210 * scale_h
+        r_arc = hw  # exact semicircle top!
+        y_spring = y_top - r_arc  # +0.070 when scale=1.0
+        cr = 0.022 * scale_w  # clean rounded bottom corners matching backpack/body.png
+        pts = []
+        # Walk CCW starting from right straight wall top (+hw, y_spring):
+        # 1. Semicircle top dome (0 -> pi)
+        n_top = n // 2
+        for k in range(n_top + 1):
+            a = math.pi * (k / n_top)
+            pts.append([math.cos(a) * r_arc, y_spring + math.sin(a) * r_arc])
+        # 2. Straight left wall down to bottom-left corner arc
+        pts.append([-hw, 0.0])
+        pts.append([-hw, -0.09])
+        for k in range(4):
+            a = math.pi + (math.pi * 0.5) * (k / 3.0)
+            pts.append([-hw + cr + math.cos(a) * cr, y_bot + cr + math.sin(a) * cr])
+        # 3. Flat bottom edge to bottom-right corner arc
+        pts.append([0.0, y_bot])
+        for k in range(4):
+            a = math.pi * 1.5 + (math.pi * 0.5) * (k / 3.0)
+            pts.append([hw - cr + math.cos(a) * cr, y_bot + cr + math.sin(a) * cr])
+        # 4. Straight right wall back up
+        pts.append([hw, -0.09])
+        pts.append([hw, 0.0])
+        # Resample uniformly to exact `n` vertices around perimeter
+        arr = np.asarray(pts, dtype=np.float64)
+        closed = np.vstack([arr, arr[:1]])
+        seg = np.linalg.norm(np.diff(closed, axis=0), axis=1)
+        s = np.concatenate([[0.0], np.cumsum(seg)])
+        target = np.linspace(0.0, s[-1], n, endpoint=False)
+        out = np.zeros((n, 2), dtype=np.float64)
+        out[:, 0] = np.interp(target, s, closed[:, 0])
+        out[:, 1] = np.interp(target, s, closed[:, 1])
+        return out
 
     # Loft slices from z=-0.012 (padded back panel clear of wearer's vest!) to z=-0.144 (front face)
     z_slices = [
-        (-0.012, 0.90, 0.95),
-        (-0.020, 0.98, 0.99),
+        (-0.012, 0.92, 0.96),
+        (-0.020, 0.985, 0.992),
         (-0.048, 1.00, 1.00),
         (-0.107, 1.00, 1.00),
-        (-0.136, 0.98, 0.99),
-        (-0.144, 0.90, 0.95),
+        (-0.136, 0.985, 0.992),
+        (-0.144, 0.92, 0.96),
     ]
-    cols = 25
+    cols = 29
     verts = np.zeros((len(z_slices), cols, 3), dtype=np.float32)
     uvs = np.zeros((len(z_slices), cols, 2), dtype=np.float32)
     for i, (zv, sw, sh) in enumerate(z_slices):
         sec = body_section(sw, sh, cols - 1)
         for j in range(cols):
             p = sec[j % (cols - 1)]
-            taper = 0.93 + 0.07 * max(0.0, (0.210 - p[1]) / 0.420)
-            verts[i, j] = [p[0] * taper, p[1], zv]
+            # Straight vertical sides — no egg taper!
+            verts[i, j] = [p[0], p[1], zv]
             uvs[i, j] = _lerp_uv(uv_canvas, j / (cols - 1), i / (len(z_slices) - 1))
     # CCW(XY) x (-Z) needs reverse=True so normals face OUTWARD!
     mb.add_grid(verts, uvs, wrap_col=False, reverse=True)
