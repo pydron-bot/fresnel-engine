@@ -21,5 +21,6 @@ export default defineConfig({
   test: {
     root: '.',
     include: ['tests/**/*.test.ts'],
+    setupFiles: ['tests/helpers/breath.ts'],
   },
 });
