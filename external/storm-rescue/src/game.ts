@@ -15,6 +15,7 @@ import { Life } from './life';
 import type { Cue } from './music';
 import { person } from './people';
 import { Pilot } from './pilot';
+import { StormRigging } from './rigging';
 import type { Saves, Settings } from './save';
 import type { Ending } from './script';
 import type { GameSound, SoundFrame } from './sound';
@@ -49,6 +50,7 @@ export class Game {
   /** Optional URL `?hdr=` override (`off` | `soft` | `full` | `1` | `force`). */
   hdrOverride: string | null = null;
   private readonly actors: Actors;
+  readonly rigging: StormRigging | null;
   private readonly life: Life;
   private readonly effects: Effects;
   readonly glare: Glare;
@@ -81,6 +83,7 @@ export class Game {
   ) {
     this.boat = new Boat(scene, pipeline, kit, this.world);
     this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
+    this.rigging = world.nextEnabled ? new StormRigging(scene, this.boat, this.world, this.actors, tier.name === 'phone') : null;
     this.effects = new Effects(scene, pipeline, tier);
     this.glare = new Glare(pipeline, this.world, tier);
     this.life = new Life(scene, kit, this.world, (x, y, z) => {
@@ -530,6 +533,7 @@ export class Game {
               : 0;
     this.pipeline.setHdr(hdrStrengthNow, { night: world.dusk, reducedMotion: this.calm, exposureNoFlash: world.exposureNoFlash });
     this.actors.update(dt, story);
+    this.rigging?.update(dt, rig.camera, height);
     this.life.update(dt, boat);
     this.effects.update(dt, rig.camera, world, boat, height);
     this.glare.update(dt, rig.camera, world, boat, this.calm);
