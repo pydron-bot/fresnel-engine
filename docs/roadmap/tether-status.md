@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Notes `548228175` Received (Jobs 387 & 389 Queued After 365) · Continuing Job 364
+
+- **Notes `548228175` acknowledged:**
+  - **Job 362 → Job 387** (`feat/storm-engine-2`, from `feat/storm-engine`): wake height + foam only (no color/bands, fade 25–35 m, identical water away from wake, keep gale waves), invented pennant instead of real-country cross flag, same-seconds film comparison (remove wake if it doesn't clearly win).
+  - **Job 363 → Job 389** (`feat/tether-engine-2`, from `feat/tether-engine`): keep hue & lightness within 10% (edge/under-ledge wear only, yellow stays yellow), FilmCam aimed at chest with head+feet framed, clear of walls, weapon panel & names hidden, `<= 1.5 ms` on High, alive same-moment pairs.
+  - **Order updated:** `364 (active) → 365 → 387 → 389 → 356 → 366 → 386 → 367 → 377 → 378 → 379`.
+
 ## 2027-01-01 — Job 363 Complete & Pushed (`feat/tether-engine` @ `37af029e4`) · Starting Job 364 (`feat/soak`)
 
 - **Job 363 (`feat/tether-engine` @ `37af029e4`, from `origin/main` `ff3d88782`, `?next=1` strictly OFF by default):**
