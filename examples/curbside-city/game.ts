@@ -3652,7 +3652,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return true;
   }
   /** The door of a car they get in or out by: one for all of them. */
-  const playerDoor = new CarDoor(new THREE.MeshBasicNodeMaterial());
+  const playerDoor = new CarDoor(new THREE.MeshBasicNodeMaterial(), null, Number(urlParams.get('board')) > 0);
   let playerPedals = false;
 
   // ---- The people as they are drawn
