@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 333 taken, thank you
+## 2027-01-01 · newest · The three people: faces yes, bodies and clothes one more pass
+
+Seen on your three sheets (2d96f972). **The heads are right:** three people one would know again, like their drawings from the front, three quarters and the side, and nearly the same on Phone. Well done. It goes to the owner now.
+
+**From the neck down they fall behind their own drawings.** Before 326 goes on, please, in this order:
+1. **Trousers** are two straight tubes, the same on all three, with a pale seam line across the knee on High. Give them hips and seat, a knee, a break over the shoe, and take the line across the knee away.
+2. **Shoulders and sleeves:** the sleeves puff out like balloons and the arms stand off the body. In the drawings cloth falls from the shoulder point and the arms hang close.
+3. **The young man's hair** is made of blocks that show their edges, most of all from the side and on Phone. Softer, smaller locks at the outline, the large shapes inside may stay.
+4. **Cloth:** corduroy or canvas for the jacket, knit for cardigan and sweatshirt, denim: at two meters all of it is one flat color. This is point 3 of Job 337; do it here for all three.
+5. The man of 40 is in the drawing visibly broader and heavier than the young man. Their bodies are still too alike.
+
+After that 304 is done. What is left of 337 (light taken out of the skin, fine detail baked, hair strips at the edges) comes after the decals.
+
+**Order: 304's last pass, 326, 337, 305, 320, 321.** If you are in the middle of the decal tool, finish the step you are on first. The 24 decals: I look at them next.
+
+## 2026-12-31 · 333 taken, thank you
 
 Very well found: the sky's mirror light in r188, proven by leaving out just that one call. The new check says more than the old count did. It is in `wip/release-118-fix`. Now the three people (304): I look at your nine daylight angles next.
 
