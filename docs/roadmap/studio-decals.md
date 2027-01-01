@@ -8,6 +8,8 @@ Open a project in Studio. Choose **New → Trail valley** or open an existing ti
 4. For a line of scattered gum, choose **Gum**, set **Seed** to 230, select **Scatter** and drag. Each sample tries five placements, skips air and steep corners and stops at 40 marks per stroke. The same seed repeats the offsets at the same position. Undo removes the entire stroke. Redo restores it.
 5. Choose **Done** and **Play**. Wait for **Saved** before reopening. Click the project name, select **Publish game**, choose **Single file** and open the downloaded HTML offline.
 
+[Phone picture picker](../proof/j326/phone-shelf.jpg) · [One tap](../proof/j326/phone-stamp.jpg) · [Scattering on desktop](../proof/j326/desktop-scatter.jpg)
+
 ## What travels with the world
 
 The project stores a [version 1 decal document](decals.md) under `marks` in the world layout. Embedded images travel with the published game. The art is loaded on demand and a world with no marks has no atlas in its layout. Removing the last use of an imported picture drops it from the layout. External URLs are refused. These pictures belong to the project, independent of the separate tile archive format.
@@ -29,6 +31,8 @@ Each pair uses the Town designer’s row house and road, with the same camera di
 |---|---|---|---|---|
 | Phone | 1055 × 487 | 1024² | 6 / 7 | 5775 / 5817 |
 | High | 2240 × 1050 | 2048² | 6 / 7 | 5775 / 5817 |
+
+The 16 screenshots were repeated with software WebGL 2. The largest frame mean absolute difference was 0.17 out of 255 per RGB channel (Phone, rainy wall at 15 m). On both backends and both screens the editor test checked copying, changing layer order, deleting, scatter, undo, redo, importing a picture, opening after reload and running the published game with the network disabled. It checks that the player builds decal geometry. The starting camera faces away from the marks.
 
 These are totals for the review scene. The 12 starter marks use one batch. Changing to an imported picture starts a separate batch so that overlapping marks keep their order. The three starter WebPs take 383,640 bytes before embedding. Uncompressed RGBA with mipmaps amounts to about 9.2 MiB across all three maps. No device frame times were measured.
 
