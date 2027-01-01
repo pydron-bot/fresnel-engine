@@ -1,6 +1,34 @@
+# READY FOR RESTART — 2027-01-01 15:54 UTC (09:54 CST)
+
+- **State:** Stopped cleanly per `origin/wip/tether-notes` (`0e153b49c`). Zero browsers, servers, test runs, or watch timers running.
+- **Branches (all pushed, zero local-only work):**
+  - `feat/tether-aaa` (this status file)
+  - `feat/pages-pass` @ **`b8d1c3a85`** (Job 365 complete — see below)
+  - `feat/soak` @ `e51e07a3e` (Job 364 complete; police mend taken in `wip/train-123` `dd69a2dc`)
+  - `feat/tether-engine` @ `37af029e4` (Job 363; Job 389 mend next)
+  - `feat/storm-engine` @ `6b3e6a3e8` (Job 362; Job 387 mend next)
+  - `feat/road-extras-5` @ `47491fd1c` (Job 384; merged in `wip/train-123`)
+- **Next step after restart:**
+  1. Read `origin/wip/tether-notes:NOTES.md` first.
+  2. Run one short **Quadro P1000 check** printing `adapter.info` and `UNMASKED_RENDERER_WEBGL` to confirm `nvidia / pascal` is back.
+  3. Re-measure **Jobs 363 and 364** timings once on P1000.
+  4. Continue queue: **`387 → 389 → 356 (base origin/wip/train-123) → 366 → 386 → 367 → 377 → 378 → 379`**.
+
+---
+
 # TETHER Status (`feat/tether-aaa`)
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
+
+## 2027-01-01 — Job 365 Complete & Pushed (`feat/pages-pass` @ `b8d1c3a85`)
+
+- **All 67 feature pages × 4 configs = `268 / 268` visits** on **`Intel(R) UHD Graphics 630 (CFL GT2)`** (`intel / gen-9`, Chrome 153 — own column; P1000 timings **to measure after the restart**):
+  - **`0` console errors**, **`0` `pipeline creation failed`**, **`0` timeouts** (`14` background `net::ERR_ABORTED` on tab close; `0` 404/500).
+- **Three worst pages found & fixed (UHD 630 before → after):**
+  - **`tree-designer`** (`#1` slowest load): `raster.ts` hoisted arrays / incremental barycentrics / deferred reads, `pictures.ts` zero-alloc bleed, `rest()` initial `#lab-loader` budget `8 → 24 ms` (`16 ms` interactive). High WebGPU load **`19.9 → 14.9–17.6 s`** (`-12%` to `-25%`), High WebGL 2 **`20.5 → 15.6–17.6 s`**, Phone **`-8%` to `-22%`**.
+  - **`materials`** (`#1` slowest steady frame): gated `keySpot.castShadow = (preset === 'lamplight')` (**draws `123 → 100`**), guarded unused `metal`/`stone` variant noise inside `Fn` + `If` returning TSL `ShelfPack` (`fwidth` kept outside `If`, exact `joint()` mortar preserved via `pixelOverride`), and fixed `backendName.toLowerCase() === 'webgpu'` pill casing (same fix in **`subsurface`**). Max frame **`967 → 683 ms` (`-29%`)**, High WebGL 2 load **`-15%`**, scene pixel parity **`max = 0 / 255, mean = 0, over2 = 0`** on both WebGPU and WebGL 2. *(Honest note: High steady median stayed `83.3 ms` on UHD 630 under `GamePipeline` High + `2048²` shadow + full-screen `concrete` `fbm2` floor.)*
+  - **`evening-street`** (`#1` longest single-frame stall): dirty-flagged static `mirror` / `door` / `roadReflectRT` / `refractRT` passes, guarded `.needsUpdate = true` behind `mat.map !== tex`, hoisted `__fresnel`/`__evening` out of `loop()`. High steady median **`49.9–50.0 → 33.3 ms` (`-33%`)**, max stall **`5,750 → 3,817 ms` WebGPU (`-34%`)** and **`7,533 → 3,550 ms` WebGL 2 (`-53%`)**, load **`-28%` to `-50%`**, Phone `steadyMax` **`33.4 → 16.8 ms`**.
+- **Checks:** `typecheck` (3 tsconfigs) **PASS**, `build` + `test:learning` (after fast-forward merge of `origin/wip/train-123` `8dc6ca747`) **PASS** (`1,704` examples, `2,978` entries, `4,319` exports), full `vitest run --maxWorkers=4 --testTimeout=15000` **`721 / 724`** files (`7,297 / 7,302` tests; `gameProject` `71/71` and `modelCommand` `1/1` re-verified solo = **`723 / 724` files PASS**; only `landing.test.ts` fails on local Node 20). Full table & JSON: [pages-pass.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/pages-pass/docs/roadmap/pages-pass.md).
 
 ## 2027-01-01 — Notes `a7d068e76` Received (364 Good, Intel UHD 630 Column, `test:learning`) · Continuing Job 365
 
