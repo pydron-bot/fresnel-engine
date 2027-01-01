@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — All `f1af17afc` + `5a4bb22bd` Jobs Complete & Pushed (340, 319 Redo, 341) · 12h Watch Ended
+
+All requested work through `5a4bb22bd:NOTES.md` is complete and pushed (no pushes to `main`, no force pushes, no version bumps; **honest hardware note:** `bench.mjs` shader-count benches ran on SwiftShader matching CI, `j341` compile timings and trial renders ran on real **Quadro P1000** `nvidia / pascal` via `FRESNEL_GPU=1 xvfb-run -a`, and `j319`/`j340` headless renders ran on Chromium SwiftShader Vulkan — none of these is an iPhone):
+
+- **Job 340 (`feat/engine-train-gpu-6`, updated with `origin/wip/release-119-merge` @ `28bbfe37c` per `5a4bb22bd`):**
+  - Clean auto-merge of `28bbfe37c` (`instanceTwins.ts` r188 shader-sharing fix); `instanceTwins` `45/45`, `curbsideShaderBook` `8/8`, `train120OffByDefault` `3/3` PASS.
+  - All 4 `pages.yml` high-tier benches pass with large headroom (`0` pipelines after warm-up, `0` node builds):
+    - `webgpu-high-city` (`idle,combat,chase`): **`255 / 300`** shaders, **`203 / 335`** pipelines — PASS.
+    - `webgpu-high-northridge` (`idle`): **`212 / 255`** shaders, **`171 / 300`** pipelines — PASS.
+    - `webgl-high-city` (`idle`): **`265 / 315`** shaders, **`195 / 345`** pipelines — PASS.
+    - `webgl-high-northridge` (`idle`): **`223 / 265`** shaders, **`165 / 330`** pipelines — PASS.
+  - Report: [train-120.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/engine-train-gpu-6/docs/roadmap/train-120.md).
+- **Job 319 redo (`feat/clothes-one` @ `c5d6748ca`, fast-forward onto `origin/feat/people-5` @ `0d1ee9eb2`):**
+  - Removed all 3 v1 made-up outfits; rewrote `src/experimental/cloth/dress.ts` (`dressPerson`) to wrap any finished `THREE.SkinnedMesh` garment (`+0` triangles, `+0` draw calls), moving only non-sleeve vertices below `hangLineY` blended over `blendHeight = 0.08 m`, with spatial-bucketed clearance against the **actual posed under-mesh** (`Street clothes`, including triangle centroids).
+  - Audited `sienna`, `petrol`, and `cornflower` × `high`/`phone` × `Walk`/`Turn`/`Sit` × `8` frames (**`18/18` rows, `144/144` frames: `maxPen = 0`, `maxDepth = 0 mm`**; phone tris **`11,953 / 11,977 / 11,981`**, all `< 12,000`; WebGL 2 parity `pen = 0`; `studio-walk.mjs`, `clothesOne.test.ts` `1/1`, `apiSurface` `12/12`, `typecheck` PASS). Report: [clothes-one.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/clothes-one/docs/roadmap/clothes-one.md), [j319_clothes_one_v2_proof.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/clothes-one/docs/proof/j319/j319_clothes_one_v2_proof.jpg).
+- **Job 341 (`feat/one-shader-set` @ `2950948f2`, ALREADY based on `28bbfe37c` with the r188 shader-sharing fix!):**
+  - Measured 7-town `phone.json` (`202` union, `81` shared by all 7, `121` town-specific = `78.2%` of WGSL chars; full `7×7` matrix + root causes) and real Quadro P1000 (`nvidia / pascal`) 5× median cold `createRenderPipelineAsync` compile times (`tree_impostor` `220–225 ms`, `sky_3d` `109–113 ms`, `mountainLand` `424–457 ms`, `road_paveGlow` `454–989 ms`, `large_worldNoise_pbr` `466 ms`, `island_lines` `425 ms`, `med_worldNoise` `367 ms`).
+  - Trialed the 3 cheapest opt-in uniforms (all default `false`, zero production change): `foliageField.ts` `uniformAtlas`, `mountainLand.ts` `Canopy.at(..., uniformBounds)`, `sky.ts` `sharedSky`. Verified **`maxDiff = 0 / 255`, `diffPx = 0`** across all 4 lit checks on **both WebGPU (`nvidia / pascal`) and WebGL 2**, `typecheck` PASS, `apiSurface` `12/12` PASS. Report: [one-shader-set.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/one-shader-set/docs/roadmap/one-shader-set.md), [j341_trials_identical.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/one-shader-set/docs/proof/j341/j341_trials_identical.jpg). Stopping per instructions before going further.
+- **12-hour watch ended:** cron completed all 36 iterations (`21:24 CST`), and `5a4bb22bd` arrived and was folded in above. Stopping cleanly now with all requested branches pushed.
+
 ## 2027-01-01 — Job 340 Train (`feat/engine-train-gpu-6` @ `d506aa006`) Pushed · Running 319 Redo (`feat/clothes-one`)
 
 - **Job 340 (`feat/engine-train-gpu-6` @ `d506aa006`, from `origin/wip/release-119-merge` @ `6e96e1f10` + `95f85aa94`):**
