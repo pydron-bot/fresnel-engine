@@ -338,8 +338,14 @@ const btnOpt = document.getElementById('btnOpt') as HTMLButtonElement;
 const btnAuto = document.getElementById('btnAuto') as HTMLButtonElement;
 const statsEl = document.getElementById('stats') as HTMLDivElement;
 
+// Keep the central prism and the two neighbouring glasses together on a phone.
+function frameShelf(): void {
+  camera.zoom = !measuring && currentScene === 'bar' ? Math.min(1, camera.aspect / 1.05) : 1;
+  camera.updateProjectionMatrix();
+}
 function applyScene(id: GlassSceneId): void {
   currentScene = id;
+  frameShelf();
   if (id === 'bar') {
     camera.position.set(0.3, 1.85, 5.1);
     controls.target.set(0.1, 0.92, 0.0);
@@ -406,7 +412,7 @@ function tick(nowArg?: number): void {
 window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  frameShelf();
   renderer.setSize(w, h);
 });
 

@@ -49,6 +49,11 @@ scene.fog = new THREE.Fog(0xbfd4e8, 52, 165);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 260);
 const initCamZ = isPhone ? 20.5 : 15.6;
+function fitFacade(): void {
+  camera.zoom = measuring ? 1 : Math.min(1, camera.aspect / 0.72);
+  camera.updateProjectionMatrix();
+}
+fitFacade();
 camera.position.set(isPhone ? -2.2 : -2.2, isPhone ? 4.4 : 3.65, initCamZ);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -617,7 +622,7 @@ function tick(nowArg?: number): void {
 window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  fitFacade();
   renderer.setSize(w, h);
 });
 
