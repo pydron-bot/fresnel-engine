@@ -14,11 +14,17 @@
       #ui button { border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; background: #3b4656; color: #fff; }
       #ui button.active { background: #2d7dd2; }
       #ui select { background: #2a323e; color: #fff; border: 0; border-radius: 6px; padding: 3px 6px; }
+      #ui { max-width: calc(100vw - 56px); }
+      .quality-open { top: auto !important; bottom: max(12px, env(safe-area-inset-bottom)); }
+      @media (max-width: 720px) {
+        #ui :is(button, select, a) { min-height: 36px; display: inline-flex; align-items: center; }
+        #ui select { min-width: 0; }
+      }
     </style>
   </head>
   <body>
     <div id="ui">
-      <strong>Animals from rules (Job 180)</strong>
+      <strong>Animal workshop</strong>
       <label>Species
         <select id="species">
           <option value="deer">Deer</option>
@@ -36,7 +42,7 @@
         <button data-view="coat">Coat</button>
       </div>
       <div style="display:flex;gap:4px;font-size:11px">
-        <a style="color:#8ec5ff" href="?mode=lineup&view=coat">Lineup</a> ·
+        <a style="color:#8ec5ff" href="?mode=lineup&view=coat">All species</a> ·
         <a style="color:#8ec5ff" href="?mode=roadside&view=coat">Roadside Trial</a>
       </div>
       <div id="stats" style="font-family:monospace;font-size:11px;color:#b8c8dc">loading…</div>

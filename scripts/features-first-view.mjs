@@ -8,11 +8,12 @@ import { launchGpuBrowser } from './headless-gpu.mjs';
 const option = (name, initial = '') =>
   process.argv.find((s) => s.startsWith('--' + name + '='))?.split('=')[1] ?? initial;
 const folder = process.env.ROADMAP_SHOTS;
+const build = option('build', 'dist-demo');
 if (!folder) throw Error('Set ROADMAP_SHOTS to a local directory');
 const paths = { home: 'index.html', catalog: 'features/index.html' };
-for (const slug of readdirSync('dist-demo/features').sort()) {
+for (const slug of readdirSync(join(build, 'features')).sort()) {
   const path = 'features/' + slug + '/index.html';
-  if (existsSync('dist-demo/' + path)) paths[slug] = path;
+  if (existsSync(join(build, path))) paths[slug] = path;
 }
 const sizes = { phone: [390, 844], desktop: [1280, 800] };
 const wanted = option('page') ? option('page').split(',') : Object.keys(paths);
@@ -150,7 +151,11 @@ async function sheet(device) {
   console.log(device, entries.length, 'of', Object.keys(paths).length);
 }
 if (!process.argv.includes('--sheet')) {
-  const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+  const server = await preview({
+    build: { outDir: join(process.cwd(), build) },
+    preview: { host: '127.0.0.1', port: 0 },
+    logLevel: 'error',
+  });
   let browser;
   try {
     for (const n of wanted) {
