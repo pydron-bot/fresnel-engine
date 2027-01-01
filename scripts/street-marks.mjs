@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 
 const views = [
   ['road', 12, [-240, 1.45, -98.3], [-230, 0.32, -98.2]],
-  ['sun', 17.8, [-219, 1.44, -91.3], [-234, 0.15, -92]],
-  ['rain', 22, [-164, 1.48, -91.7], [-155, 0.22, -94]],
+  ['sun', 17.3, [-184.3, 1.48, -92.2], [-174, -0.4, -92.4]],
+  ['rain', 22, [-166, 1.48, -98.5], [-156, 0.02, -97]],
   ['quay', 14, [-209, 1.63, -64.8], [-196, 0.6, -68.5]],
   ['wall', 15, [-204, 1.46, -71.37], [-202, 1.29, -71.03]],
   ['phone', 16, [-227, 1.6, -91.8], [-238, 0.5, -92.3]],
@@ -120,7 +120,11 @@ try {
             camera.fov = 62;
             camera.updateProjectionMatrix();
             camera.updateMatrixWorld();
-            d.sky.update(camera.position, 0);
+            // The island dome follows the chase camera and is culled when looking down.
+            // This still uses its own view after the last frame, so carry the dome with it.
+            const dome = d.scene.getObjectByName('curbside-sky');
+            dome.position.copy(camera.position);
+            dome.visible = true;
             d.pipeline.renderer.domElement.id ||= 'street-view';
             const css = document.createElement('style');
             css.textContent =
