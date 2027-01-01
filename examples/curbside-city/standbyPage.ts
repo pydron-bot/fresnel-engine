@@ -56,6 +56,12 @@ export class StandbyPage {
   private undoWorld: (() => void) | null = null;
   /** {@link leave} is on its way (once a task is enough). */
   private leaving = false;
+  /**
+   * All that what {@link standIn} put in the page's functions' place knows of this page, until {@link letGo}. A browser
+   * may keep a property's getter long after the property is gone (V8: in the shapes the object once had), and with it
+   * whatever that getter can reach: the page's body, and on that the whole town.
+   */
+  private readonly seat: { page: StandbyPage | null } = { page: this };
   /** Takes away what {@link standIn} put in the page's functions' place. */
   private readonly standDown: () => void;
   private state: 'waiting' | 'live' | 'dropped' = 'waiting';
@@ -91,7 +97,8 @@ export class StandbyPage {
     this.html.append(this.body);
     this.console = { ...clean.console };
     for (const k of OWN_GLOBALS) this.globals[k] = clean.globals[k];
-    this.standDown = this.standIn();
+    this.plainThen = win.Promise.prototype.then;
+    this.standDown = StandbyPage.standIn(win, this.seat);
   }
 
   /** The window properties a session has its own of, as they are now. */
@@ -124,28 +131,32 @@ export class StandbyPage {
     });
   }
 
-  /** Stand in for the document and `then`, until the returned function is called: this page's while it is {@link entered}. */
-  private standIn(): () => void {
-    const { win, html, body } = this;
+  /**
+   * Stand in for the document and `then`, until the returned function is called: the seated page's while it is
+   * {@link entered}. Static, and the seat is all that what it puts there closes over: see {@link seat}.
+   */
+  private static standIn(win: Window & typeof globalThis, seat: { readonly page: StandbyPage | null }): () => void {
     const doc = win.document;
-    const { head } = doc;
     const real = Object.getPrototypeOf(doc) as Document;
+    /** The seated page while its code runs. */
+    const here = (): StandbyPage | null => (seat.page?.inside ? seat.page : null);
     const own: PropertyDescriptorMap = {
-      body: { configurable: true, get: () => (this.inside ? body : Reflect.get(real, 'body', doc)) },
-      documentElement: { configurable: true, get: () => (this.inside ? html : Reflect.get(real, 'documentElement', doc)) },
-      getElementById: { configurable: true, value: (id: string) => (this.inside ? byId(body, id) ?? byId(head, id) : real.getElementById.call(doc, id)) },
-      querySelector: { configurable: true, value: (q: string) => (this.inside ? html.querySelector(q) ?? head.querySelector(q) : real.querySelector.call(doc, q)) },
-      querySelectorAll: { configurable: true, value: (q: string) => (this.inside ? html.querySelectorAll(q) : real.querySelectorAll.call(doc, q)) },
+      body: { configurable: true, get: () => here()?.body ?? Reflect.get(real, 'body', doc) },
+      documentElement: { configurable: true, get: () => here()?.html ?? Reflect.get(real, 'documentElement', doc) },
+      getElementById: { configurable: true, value: (id: string) => { const p = here(); return p ? byId(p.body, id) ?? byId(doc.head, id) : real.getElementById.call(doc, id); } },
+      querySelector: { configurable: true, value: (q: string) => { const p = here(); return p ? p.html.querySelector(q) ?? doc.head.querySelector(q) : real.querySelector.call(doc, q); } },
+      querySelectorAll: { configurable: true, value: (q: string) => here()?.html.querySelectorAll(q) ?? real.querySelectorAll.call(doc, q) },
     };
     Object.defineProperties(doc, own);
     // What the session does when a promise settles, it does in its own page (a model arriving).
-    const self = this;
     const { prototype } = win.Promise;
-    const then = (this.plainThen = prototype.then);
+    const then = prototype.then;
     prototype.then = function (this: Promise<unknown>, ok?: unknown, bad?: unknown) {
-      return self.inside && !self.unbound ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
+      const p = here();
+      return p && !p.unbound ? then.call(this, p.bound(ok) as never, p.bound(bad) as never) : then.call(this, ok as never, bad as never);
     } as typeof then;
-    const oneAgain = [this.twoOf(win, OWN_GLOBALS, this.globals, this.theirs), this.twoOf(win.console, CONSOLE_METHODS, this.console, this.theirConsole)];
+    const { globals, theirs, console, theirConsole } = seat.page!;
+    const oneAgain = [StandbyPage.twoOf(seat, win, OWN_GLOBALS, globals, theirs), StandbyPage.twoOf(seat, win.console, CONSOLE_METHODS, console, theirConsole)];
     return () => {
       for (const undo of oneAgain) undo();
       prototype.then = then;
@@ -155,18 +166,19 @@ export class StandbyPage {
 
   /**
    * Of each of `keys` on `at` two versions, until the returned function is called: whoever reads or sets it has `mine`
-   * while this page is {@link entered}, and else `theirs`, which is what stays.
+   * while the seated page is {@link entered}, and else `theirs`, which is what stays.
    */
-  private twoOf(at: object, keys: readonly string[], mine: Record<string, unknown>, theirs: Record<string, unknown>): () => void {
+  private static twoOf(seat: { readonly page: StandbyPage | null }, at: object, keys: readonly string[], mine: Record<string, unknown>, theirs: Record<string, unknown>): () => void {
     const o = at as Record<string, unknown>, was = keys.map((k) => Object.getOwnPropertyDescriptor(o, k));
+    const now = (): Record<string, unknown> => (seat.page?.inside ? mine : theirs);
     for (const k of keys) {
       theirs[k] = o[k];
       // (The browser doesn't read the property: it calls what was last put there.)
       if (HANDLERS.includes(k)) o[k] = (...a: unknown[]) => {
-        const fn = (this.inside ? mine : theirs)[k];
+        const fn = now()[k];
         return typeof fn === 'function' ? fn.apply(at, a) : undefined;
       };
-      Object.defineProperty(o, k, { configurable: true, enumerable: true, get: () => (this.inside ? mine : theirs)[k], set: (v) => void ((this.inside ? mine : theirs)[k] = v) });
+      Object.defineProperty(o, k, { configurable: true, enumerable: true, get: () => now()[k], set: (v) => void (now()[k] = v) });
     }
     return () => {
       keys.forEach((k, i) => {
@@ -248,7 +260,7 @@ export class StandbyPage {
     };
   }
   /** `then` as the page on screen has it. */
-  private plainThen!: Promise<unknown>['then'];
+  private readonly plainThen: Promise<unknown>['then'];
 
   // --- what `PageScope`'s wrappers hand over while the session's code runs ---
 
@@ -332,6 +344,7 @@ export class StandbyPage {
   private letGo(): void {
     for (const o of [this.theirs, this.theirConsole, this.globals, this.console]) for (const k of Object.keys(o)) delete o[k];
     this.world = this.onEnter = this.onLeave = this.inTurn = null;
+    this.seat.page = null;
   }
 }
 
