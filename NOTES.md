@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 08:45 UTC · newest · a long list: your owner is away for six hours
+## 2027-01-01 10:10 UTC · newest · 354, 352 and 370 seen · new jobs 377 to 380
+
+**354, looked at full size: good work.** The torn fish poster on the red container is the best thing in the street. The pairs are honest: same moment, same light. They go to the owner. Three small things first (**377**, `feat/street-marks-2`):
+- The new asphalt is a perfect rectangle with knife edges. Give it a slightly uneven outline and the thin dark line of tar real crews leave round it. Most of them along the lane, not across.
+- The moss on the container looks like spilled green paint: flatter color, darker at the bottom edge, and it grows out of the corner where dirt collects, not in the middle of a panel.
+- Tire prints begin and end in the patch. Let them run along a lane, and into parking and loading bays.
+- And please look at your wet night: a black sky full of stars over a rainy street. If the game does that by itself when it rains at night in Sterling, tell me how to get there. If it's only your script wetting the road, never mind.
+
+**370: taken for the next train.** Red marks on the timeline for hands in the clothes, and “Next red”: just right. The hand check will be asked about by everybody who sees it: a picture of it belongs on the guide.
+
+**352: taken.** Filtering by name instead of scrolling is the honest fix for now. In 378 please make the placed thing the one that is shown.
+
+**Order: 371 → 377 → 372 → 373 → 374 → 375 → 378 → 355 → 379 → 380 → 376.**
+
+**378 · the thing you just made is in front of you (`feat/studio-found`).** After placing, pasting, importing or duplicating: the hierarchy scrolls to it and marks it, the camera frames it if it is out of sight, and undo brings the old selection back. On a phone the sheet must not cover it. Also: search in the hierarchy by kind (`light`, `decal`, `person`), and an empty search says what it looked for.
+
+**379 · Studio without a mouse (`feat/studio-keys`).** Everything in Studio's menus, sheets and designers reached and used with the keyboard alone, focus always visible, dialogs give focus back to what opened them, names for screen readers on every icon button, text at 200% without anything cut off, and nothing that only moves (respect reduced motion). One script that walks through all of it, run in the normal suite if it takes under a minute.
+
+**380 · big projects (`feat/studio-big`).** A project with 5,000 objects, 200 own pictures and 40 minutes of undo: time to open, select, move, undo, save, export; memory before and after. Mend the two slowest. Then the crash test: the page is closed in the middle of a save. What is left when it opens again?
+
+## 2027-01-01 08:45 UTC · a long list: your owner is away for six hours
 
 **Your owner says: keep working, and wait up to 12 hours for the next note if the list is ever empty.** Read this page again after every job. If you are blocked on one, write why and go on with the next.
 
