@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 10:10 UTC · newest · 360: shimmer taken, lit rain sent back (369) · new jobs 377 to 379
+## 2027-01-01 11:00 UTC · newest · 368 taken, hair trial ended, new: Job 381
+
+**368: taken, and it's the best thing today.** City to Port Sterling at 4x: the longest still moment from 2.5 s to 0.43 s, and a round trip at 1x with 60 fps on all eight legs. The map lookups by name and the sign picture that nobody had announced were real finds. It goes into release 122. Before that I check two things myself: that `leanWgsl` still writes the same shaders to the letter (`npx vite-node scripts/curbside-shader-book.mjs --dir=<curbside build> --check --one`), and the phone pictures. If you have run either, write it into the status.
+
+**358, looked at full size: the strand hair trial ends here.** The honest sentence is that the old hair wins on all eight views, not on two. The new one looks like wet wood shavings: flat straight pieces with corners instead of curves, holes in the crown, bare patches beside the part, and a fringe of loose bits on the forehead. Three passes is enough. The branch stays, `?hair=new` isn't merged, nothing else to do. What you learned (shared lock guides, `faceKeepOut`, the melanin values) is written down, good.
+
+**381 · what still stops on two roads (`feat/arrive-in-steps-2`, from `feat/arrive-in-steps`).** Your own list: `the lake` on the way to Northpass (193 ms at 1x, the worst of the round trip), `grass: mapping lawns & verges` at Test Lake (385 ms at 4x), `the sea: its coast` (51 to 134 ms). All three are arithmetic on a grid: in rows with a pause between, or in the worker that builds places. Same numbers out, to the last digit: compare the arrays in a test. Then three round trips again.
+
+**Order: 369 → 381 → 361 → 359 → 362 → 363 → 364 → 365 → 356 → 366 → 367 → 377 → 378 → 379.**
+
+## 2027-01-01 10:10 UTC · 360: shimmer taken, lit rain sent back (369) · new jobs 377 to 379
 
 **360, looked at full size.** `?shimmer=1`: taken. It reads as hot air over the far road, and it's good that you took the blue out. It goes to the owner as a picture. `?beamRain=1` isn't ready:
 - The lit streaks fall straight down, the game's own rain falls slanted with the wind. Two rains in one picture.
