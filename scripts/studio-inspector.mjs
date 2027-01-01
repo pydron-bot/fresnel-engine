@@ -111,7 +111,14 @@ try {
       });
       await ready();
       assert.equal(Number(await y.inputValue()), before + 30);
-      await swipe(y, 45, 0, null, true);
+      // CDP can acknowledge touchCancel before dispatching pointercancel.
+      await page.evaluate(() => {
+        window.cancelled = new Promise((resolve) =>
+          document.addEventListener('pointercancel', () => resolve(true), { once: true }),
+        );
+      });
+      await swipe(y, 45, 0, async () => assert.equal(Number(await y.inputValue()), before + 45), true);
+      await page.waitForFunction(() => window.cancelled);
       assert.equal(Number(await y.inputValue()), before + 30);
       await tap('#undo');
       await ready();

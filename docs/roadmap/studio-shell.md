@@ -21,11 +21,11 @@ For patrols, static cover and a live view of what each guard knows, try [Night w
 
 | Touch viewport | Half | During a turn |
 | --- | --- | --- |
-| 390 × 844 | [Half](../proof/j383/390-half.jpg) | [Strip](../proof/j383/390-turn.jpg) |
-| 844 × 390 | [Half](../proof/j383/844-half.jpg) | [Strip](../proof/j383/844-turn.jpg) |
-| 360 × 640 | [Half](../proof/j383/360-half.jpg) | [Strip](../proof/j383/360-turn.jpg) |
+| 390 × 844 | [Half](../proof/j383/390-half.jpg) | [Strip](../proof/j385/390-turn.jpg) |
+| 844 × 390 | [Half](../proof/j383/844-half.jpg) | [Strip](../proof/j385/844-turn.jpg) |
+| 360 × 640 | [Half](../proof/j383/360-half.jpg) | [Strip](../proof/j385/360-turn.jpg) |
 
-Run `node scripts/studio-inspector.mjs` to create a cottage, try all three heights and check live rotation, cancellation, undo and reload in touch Chromium. Position, rotation and scale preview directly on the selected scene object. Other number fields update their value while dragging and commit on release. In landscape the half-height view is small. The selection outline can cross the edge of the canvas during a turn.
+Run `node scripts/studio-inspector.mjs` to create a cottage, try all three heights and check live rotation, cancellation, undo and reload in touch Chromium. Position, rotation and scale preview directly on the selected scene object. Other number fields update their value while dragging and commit on release. In landscape the half-height view is small. The turquoise outline turns with one object. It fits visible geometry in the object’s own axes, with six centimetres of clearance on each side even when scaled. A group of selected objects uses one box aligned with the world.
 
 ## Try the handling loop
 

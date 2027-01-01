@@ -16,7 +16,7 @@ import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
-import { boundsOf, initialModelPosition, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
+import { selectionBounds, boundsOf, initialModelPosition, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
 /** A published mission can direct the scene without replacing its live objects or player. */
@@ -90,7 +90,19 @@ export async function viewport(
   grid.material.opacity = 0.23;
   scene.add(grid);
   const selection = new T.Box3Helper(new T.Box3(), 0x61ffda);
-  scene.add(selection);
+  const axes = new T.Group();
+  axes.matrixAutoUpdate = false;
+  axes.add(selection);
+  scene.add(axes);
+  const worldBox = new T.Box3();
+  function outline() {
+    const { frame, box } = selectionBounds(view.root, [...selected].flatMap((id) => objects.get(id) ?? []));
+    axes.matrix.copy(frame);
+    axes.matrixWorldNeedsUpdate = true;
+    selection.visible = !box.isEmpty();
+    selection.box.copy(box);
+    worldBox.copy(box).applyMatrix4(frame);
+  }
   const objects = new Map<string, T.Object3D>();
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0.5);
   let doc: Layout,
@@ -185,9 +197,7 @@ export async function viewport(
         new T.Vector3(p.x, -.4, p.z), new T.Vector3(p.x, .15, p.z), new T.Vector3(p.x, -.4, p.z),
       ]));
     }
-    selection.box.copy(boundsOf(view.root, [...selected].flatMap((id) => objects.get(id) ?? [])));
-    selection.visible = !selection.box.isEmpty();
-    if (selection.visible) selection.box.expandByScalar(0.06);
+    outline();
     invalidate();
   }
   function focus(opening = false, detail = false) {
@@ -197,7 +207,7 @@ export async function viewport(
       r = 38;
       center.z -= 13;
     } else if (selection.visible) {
-      let box = selection.box;
+      let box = worldBox;
       // On first open a post alone says little about the gate it belongs to.
       // Include the whole arrangement for small scenes. Frame still isolates the selection.
       if (opening && !('tiles' in doc) && doc.nodes.length <= 24) {
@@ -225,8 +235,8 @@ export async function viewport(
     const direction = camera.position.clone().sub(controls.target).normalize();
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, aspect));
-    const radius = selection.box.getSize(new T.Vector3()).length() * 0.5;
-    selection.box.getCenter(controls.target);
+    const radius = worldBox.getSize(new T.Vector3()).length() * 0.5;
+    worldBox.getCenter(controls.target);
     camera.position.copy(controls.target).addScaledVector(direction, 1.08 * radius / Math.sin(half));
     controls.update();
     invalidate();
@@ -239,7 +249,7 @@ export async function viewport(
     object.quaternion.fromArray(node.rotation);
     object.scale.fromArray(node.scale);
     object.updateWorldMatrix(true, true);
-    selection.box.copy(boundsOf(view.root, [object])).expandByScalar(0.06);
+    outline();
     invalidate();
   }
   let guards: ReturnType<typeof watch>;
