@@ -194,6 +194,7 @@ import { phoneKiosk } from './payphone';
 import { StreetClouds } from './coastalSky';
 import { islandEnv } from './island/ubTsl';
 import { CanopyWind } from '../../src/experimental/canopyWind';
+import { KeptPress } from '../../src/experimental/gameFeel';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
 import type { StreetPieces } from './ownPieces';
@@ -5766,9 +5767,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   /** Enter / exit (E / F / Enter, Y, the door button); on foot beside only a person, TALK to them. */
   function doorAction(): void {
-    if (onFoot && !player.ragdoll && doorTarget() === 'talk') openNearestCitizenTalk();
-    else toggleOnFoot(true);
+    const target = onFoot && !player.ragdoll ? doorTarget() : 'car';
+    earlyDoor.drop();
+    if (target === 'talk') openNearestCitizenTalk();
+    else {
+      toggleOnFoot(true);
+      if (target === 'none' && onFoot) earlyDoor.press();
+    }
   }
+  /** The door button a step too far away: kept for a moment, so that running up to a car and pressing just works. */
+  const earlyDoor = new KeptPress();
 
   /** Any gun (not fists) with ammo: ⇄ shows. */
   function ownsGun(): boolean {
@@ -7995,6 +8003,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (controls.consumeDetonate() && !autoDemo && !player.ragdoll && !custody) detonateCharges();
       if (ctlCycle !== 0 && !autoDemo && !custody) cycleWeapon(ctlCycle);
       if (ctlActed) doorAction();
+      if (earlyDoor.waiting) {
+        if (custody || !onFoot || player.ragdoll || autoDemo) earlyDoor.drop();
+        else if (earlyDoor.update(dt, doorTarget() === 'car')) toggleOnFoot(true);
+      }
       if (lastSnap.interactPressed) {
         lastSnap.interactPressed = false;
         if (!custody) toggleOnFoot(true);
