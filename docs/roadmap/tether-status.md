@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 348 Complete & Pushed (`feat/game-feel-games` @ `06b1ec296`) · `5dafd8791` Received · Starting Job 357 (`feat/post-in-steps`)
+
+- **Notes `112c9668e`, `6eedd6fea`, `5dafd8791` acknowledged:**
+  - `347` (`5d9105414`) approved as scripts and proofs only.
+  - `353` (`20cfee6c0`) held pending **Job 358** (`feat/strand-hair-3`); `346` (`ce1d177fa`) coat yes / skirt sitting held pending **Job 359** (`feat/clothes-three`).
+  - **Active queue order (all new branches based on `origin/wip/release-120`):** `357` → `360` → `358` → `361` → `359` → `362` → `363` → `364` → `365` → `356` → `366` → `367`.
+  - Will not touch `sharedPipelines.ts` or `shaderBook.ts` (`wip/shaders-beside`).
+- **Job 348 (`feat/game-feel-games` @ `06b1ec296`):**
+  - Evaluated all 9 `gameFeel` tricks against Storm Rescue (`external/storm-rescue/src/feel.ts`: 7 fitting — `kept`, `hitPause`, `telegraph`, `lost`, `lessons`, `readable`, `gauges`; excluded `JumpHelp`, `FairChance`) and TETHER (`examples/tethered/src/client/gameFeel.ts`: 3 strictly local-only — `hitPause`, `readable`, `gauges`; excluded `JumpHelp`, `KeptPress`, `Telegraph`, `FairChance`, `LostHelp`, `FirstLessons`).
+  - Master `?feel=1` + comma list + per-trick switches (`?feelKept=1`, `?feelHitPause=1`, `?feelTelegraph=1`, `?feelLost=1`, `?feelLessons=1`, `?feelReadable=1`, `?feelGauges=1`), **all strictly OFF by default**. `examples/tethered/src/sim/world.ts` untouched.
+  - **Quadro P1000 (`nvidia / pascal`, Chrome 153 — not an iPhone):** `4/4` runs **`errs=0`** (`j348_tether_compare.jpg` & `j348_storm_compare.jpg`). TETHER `?feel=1`: `gauges=true` (`bottom: 58px` clear of watch bar), `contrastRatio=17.15:1`. Storm Rescue `?feel=1` (built against packed engine): `gauges=true`, `readable=pass (15.71:1)`, identical harbor cruise (`16→26→29→28 kn`, Ida `330→230 m`). Honest notes on calm harbor exit & bot spawn timing recorded in [game-feel-games.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/game-feel-games/docs/roadmap/game-feel-games.md).
+  - **Verification:** `typecheck` PASS (all 3 tsconfigs); `22/22` tests (`gameFeel`, `gameFeelGames`) PASS; `npm run build && npm run build:storm-rescue` PASS.
+- **Next:** Starting **Job 357** (`feat/post-in-steps` from `origin/wip/release-120` `18ba32d33`).
+
 ## 2027-01-01 — Job 347 Complete & Pushed (`feat/video-motion-2` @ `5d9105414`) · Starting Job 348 (`feat/game-feel-games`)
 
 - **Job 347 (`feat/video-motion-2` @ `5d9105414`, ZERO Curbside edits):**
