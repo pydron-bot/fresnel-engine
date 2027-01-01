@@ -1,5 +1,12 @@
 # Studio work log
 
+## 349 · hands and clothes together · ready for visual review
+
+- `feat/people-6` at `74b925fcd` combines hands and garments. In `examples/studio-person/` try `?view=14`, 15 and 16 for the three thumb views. [Phone hands](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/hands-phone.jpg) · [High hands](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/hands-high.jpg) · [Phone clothes](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/garments-phone.jpg) · [High clothes](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-6/docs/proof/j349/garments-high.jpg).
+- Chestnut fully dressed on Phone uses 11,863 triangles with the coat and 11,459 with the skirt. The highest whole person count in the grip, rest and walk set was 11,975. Fingers read separately below the cuffs. Phone still shows facets at very close range. These are fitted poses and still garments. Cloth motion remains with graphics.
+- Checked 64 hand and 16 garment frames per backend, WebGPU and WebGL 2 in software. Also tested switching grips to clothes and back on WebGL 2. All 50 focused tests, types, library, package check and example build passed. Full tests and Studio scripts are running.
+- Suggested change log text — Shorter rounded nails and thumbs that wrap around a cup, wheel or rail. Check the same hands with a lined coat or pleated skirt.
+
 ## 343 and 344 verified · end of watch
 
 - **343** · `feat/studio-train-6` at `c79c1327b`. All 30 Studio scripts passed. Covered 7,183 active tests, one existing skip, across 16 shards and reruns. The first run had five failures plus a worker error. Fixed the character kit list (`12df79005`) and regenerated the import reference to reflect 452 supported character exports (`c79c1327b`). The 20 migration/dependency and 21 documentation checks passed. The rebuilt reader passed all 128 pages. Vehicle rules and liquids passed separately. All 32 Curbside people tests passed in complementary runs. World guide timing below. No limits changed. This branch has GPU `d506aa006`. Keep the later 119 shader fix when you merge.
