@@ -153,6 +153,39 @@ def polish(species: str, in_path: Path, out_path: Path) -> None:
         yh = float(np.median(pos[t_m, 1]))
         pos = _drop_flatten_tail(pos, z_hinge=float(pos[:, 2].min() + 0.145), y_hinge=yh, deg=72.0)
 
+    elif species == "black-bear":
+        # Smooth the dorsal hump/knob centered at (x~-0.03, z~-0.05, y~0.930) cleanly back to the ~0.898 silhouette
+        back_w = np.clip((pos[:, 1] - 0.78) / 0.12, 0.0, 1.0)
+        bump = np.exp(-((pos[:, 2] + 0.05) / 0.125) ** 2 - ((pos[:, 0] + 0.035) / 0.165) ** 2)
+        dy_drop = 0.030 * bump * back_w
+        moved = int((dy_drop > 0.002).sum())
+        pos[:, 1] -= dy_drop.astype(np.float32)
+        # Also pull the sharp asymmetric left-side peak slightly inward onto the smooth dorsal arch
+        asym = (pos[:, 1] > 0.85) & (pos[:, 2] > -0.14) & (pos[:, 2] < 0.08) & (pos[:, 0] < -0.05)
+        if asym.any():
+            pos[asym, 1] -= (0.010 * np.exp(-((pos[asym, 0] + 0.115) / 0.055) ** 2 - ((pos[asym, 2] + 0.02) / 0.085) ** 2)).astype(np.float32)
+        print(f"  smoothed {moved} black-bear dorsal knob verts (maxY mid-back now {pos[(pos[:,2]>-0.20)&(pos[:,2]<0.20),1].max():.4f})")
+
+    elif species == "rabbit":
+        # Reshape the stiff protruding white stick tail into a compact round fluffy tuft tucked on the rump!
+        z_min = float(pos[:, 2].min())
+        z_hinge = z_min + 0.056
+        m_tail = pos[:, 2] < z_hinge
+        if m_tail.any():
+            tp = pos[m_tail].copy()
+            yc = float(np.median(tp[:, 1]))
+            xc = float(np.median(tp[:, 0]))
+            dz = tp[:, 2] - z_hinge  # negative behind rump
+            dy = tp[:, 1] - yc
+            dx = tp[:, 0] - xc
+            # Shorten stick 0.56x against rump, puff X/Y into rounded cotton ball (1.32x width, 1.38x height)!
+            t = np.clip(-dz / max(1e-4, float(-dz.min())), 0.0, 1.0)
+            puff = np.sin(t * math.pi * 0.85)
+            pos[m_tail, 2] = z_hinge + dz * 0.56 + 0.008
+            pos[m_tail, 1] = yc + dy * (1.0 + 0.38 * puff) + 0.006 * t
+            pos[m_tail, 0] = xc + dx * (1.0 + 0.32 * puff)
+            print(f"  reshaped {int(m_tail.sum())} rabbit tail verts into round fluffy tuft on rump")
+
     elif species == "raccoon":
         # Smooth the two small shoulder/backline dorsal bumps cleanly without flattening its cute hunched curve
         # Compute smooth quadratic envelope along Z across mid-back (|x| < 0.08, z in [-0.14, 0.14])
@@ -214,18 +247,27 @@ def polish(species: str, in_path: Path, out_path: Path) -> None:
                 bv["byteOffset"] = off; bv["byteLength"] = len(raw_w)
                 print(f"  softened {patched} raccoon rump tail-ring texels toward fur {fur_col.round()}")
 
-    # Write updated arrays cleanly
+    # Overwrite POSITION in-place when vertex count is unchanged (keeps GLB file size lean!)
     idx_comp = 5123 if len(pos) < 65535 else 5125
     j_comp = 5121 if jts.dtype == np.uint8 else 5123
     w_comp = 5121 if wts.dtype == np.uint8 else (5123 if wts.dtype == np.uint16 else 5126)
-    attrs["POSITION"] = _append(g, buf, pos.astype(np.float32), 5126, "VEC3", 34962, mm=True)
-    attrs["NORMAL"] = _append(g, buf, nrm.astype(np.float32), 5126, "VEC3", 34962)
-    attrs["TEXCOORD_0"] = _append(g, buf, uv.astype(np.float32), 5126, "VEC2", 34962)
-    attrs["JOINTS_0"] = _append(g, buf, jts, j_comp, "VEC4", 34962)
-    attrs["WEIGHTS_0"] = _append(g, buf, wts, w_comp, "VEC4", 34962)
-    if w_comp != 5126:
-        g["accessors"][attrs["WEIGHTS_0"]]["normalized"] = True
-    pr["indices"] = _append(g, buf, tris.reshape(-1).astype("<u2" if idx_comp == 5123 else "<u4"), idx_comp, "SCALAR", 34963)
+    pa = g["accessors"][attrs["POSITION"]]
+    pbv = g["bufferViews"][pa["bufferView"]]
+    p_arr = pos.astype("<f4")
+    if pa["count"] == len(p_arr) and pbv["byteLength"] == p_arr.nbytes and pa.get("byteOffset", 0) == 0:
+        off = pbv.get("byteOffset", 0)
+        buf[off:off + p_arr.nbytes] = p_arr.tobytes()
+        pa["min"] = [float(x) for x in p_arr.min(axis=0)]
+        pa["max"] = [float(x) for x in p_arr.max(axis=0)]
+    else:
+        attrs["POSITION"] = _append(g, buf, p_arr, 5126, "VEC3", 34962, mm=True)
+        attrs["NORMAL"] = _append(g, buf, nrm.astype(np.float32), 5126, "VEC3", 34962)
+        attrs["TEXCOORD_0"] = _append(g, buf, uv.astype(np.float32), 5126, "VEC2", 34962)
+        attrs["JOINTS_0"] = _append(g, buf, jts, j_comp, "VEC4", 34962)
+        attrs["WEIGHTS_0"] = _append(g, buf, wts, w_comp, "VEC4", 34962)
+        if w_comp != 5126:
+            g["accessors"][attrs["WEIGHTS_0"]]["normalized"] = True
+        pr["indices"] = _append(g, buf, tris.reshape(-1).astype("<u2" if idx_comp == 5123 else "<u4"), idx_comp, "SCALAR", 34963)
     _save(out_path, g, buf)
 
 
