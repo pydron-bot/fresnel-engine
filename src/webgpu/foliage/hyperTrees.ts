@@ -27,6 +27,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { NO_DEPTH } from '../core/world';
 import { hash2 } from '../core/tex';
 import { fx } from '../core/shaderfx';
+import { gpuIdle } from '../core/gpuIdle';
 import { bayer4, hemiOctDecode } from './impostor';
 import type { WindField } from './wind';
 import type { Season } from './trees';
@@ -804,6 +805,7 @@ interface HyperImpostor {
   material: THREE.MeshLambertNodeMaterial;
   vramBytes: number;
   bake(renderer: THREE.WebGPURenderer): void;
+  bakeAsync(renderer: THREE.WebGPURenderer, pause?: () => Promise<unknown>, cellsPerFlush?: number): Promise<void>;
   dispose(): void;
 }
 
@@ -926,6 +928,72 @@ function buildHyperImpostor(
     try {
       run(albedoRT, scA, spec.bleedColor);
       run(normalDataRT, scND, 0x808080);
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setScissorTest(prevScissor);
+      renderer.setClearColor(prevClear, prevAlpha);
+      renderer.autoClear = prevAuto;
+    }
+  };
+
+  const bakeAsync = async (
+    renderer: THREE.WebGPURenderer,
+    pause: () => Promise<unknown> = () => Promise.resolve(),
+    cellsPerFlush = 8,
+  ) => {
+    if (baked) return;
+    baked = true;
+    const prevTarget = renderer.getRenderTarget();
+    const prevAuto = renderer.autoClear;
+    const prevAlpha = renderer.getClearAlpha();
+    const prevScissor = renderer.getScissorTest();
+    renderer.getClearColor(prevClear);
+
+    const runAsync = async (rt: THREE.RenderTarget, sc: THREE.Scene, clearHex: number) => {
+      rt.viewport.set(0, 0, atlasSize, atlasSize);
+      rt.scissor.set(0, 0, atlasSize, atlasSize);
+      rt.scissorTest = false;
+      renderer.setRenderTarget(rt);
+      renderer.setScissorTest(false);
+      renderer.setClearColor(clearHex, 0);
+      renderer.clear(true, true, false);
+      renderer.autoClear = false;
+      rt.scissorTest = true;
+      renderer.setScissorTest(true);
+      let queued = 0;
+      for (let iy = 0; iy < IMP_GRID; iy++) {
+        const v = iy / (IMP_GRID - 1);
+        const vpY = iy * impCell;
+        for (let ix = 0; ix < IMP_GRID; ix++) {
+          const u = ix / (IMP_GRID - 1);
+          hemiOctDecode(u, v, dir);
+          cam.position.set(dir.x * spec.radius * 3, spec.centerY + dir.y * spec.radius * 3, dir.z * spec.radius * 3);
+          cam.up.set(0, 1, 0);
+          if (dir.y > 0.995) cam.up.set(0, 0, -1);
+          cam.lookAt(0, spec.centerY, 0);
+          cam.updateMatrixWorld();
+          rt.viewport.set(ix * impCell, vpY, impCell, impCell);
+          rt.scissor.set(ix * impCell, vpY, impCell, impCell);
+          renderer.render(sc, cam);
+          if (++queued >= cellsPerFlush) {
+            queued = 0;
+            await gpuIdle(renderer);
+            await pause();
+          }
+        }
+      }
+      if (queued > 0) {
+        await gpuIdle(renderer);
+        await pause();
+      }
+      rt.scissorTest = false;
+      rt.viewport.set(0, 0, atlasSize, atlasSize);
+      rt.scissor.set(0, 0, atlasSize, atlasSize);
+    };
+
+    try {
+      await runAsync(albedoRT, scA, spec.bleedColor);
+      await runAsync(normalDataRT, scND, 0x808080);
     } finally {
       renderer.setRenderTarget(prevTarget);
       renderer.setScissorTest(prevScissor);
@@ -1104,6 +1172,7 @@ function buildHyperImpostor(
     material: mat,
     vramBytes: atlasSize * atlasSize * 4 * 2,
     bake,
+    bakeAsync,
     dispose() {
       baseQuad.dispose();
       quad.dispose();
@@ -1168,6 +1237,8 @@ export interface HyperForestStats {
 export interface HyperForest {
   group: THREE.Group;
   stats(): HyperForestStats;
+  /** Pace impostor atlas bakes across GPU idle flushes so startup never queues hundreds of renders at once. */
+  prepareImpostors?(pause?: () => Promise<unknown>): Promise<void>;
   update(camera: THREE.Camera, opts: HyperForestOptions): void;
   dispose(): void;
 }
@@ -1689,6 +1760,11 @@ export function buildHyperForest(
   return {
     group,
     stats: () => ({ ...lastStats, speciesTris, impostorVramBytes }),
+    async prepareImpostors(pause) {
+      if (baked) return;
+      baked = true;
+      for (const b of buckets) await b.imp.bakeAsync(renderer, pause);
+    },
     update(camera, opts) {
       if (!baked) {
         baked = true;

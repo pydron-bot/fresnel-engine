@@ -6,7 +6,7 @@ import { measuring, meter } from '../compare/measure';
  * URL: `?cam=chase|eye|backlit|high|closeup`, `?grass=0|1`, `?wind=`, `?tier=`, `?backend=webgl`, `?auto=0`.
  */
 import * as THREE from 'three/webgpu';
-import { agxGradeNode, createAgxGradeUniforms, EngineLoop } from '../../../src/index';
+import { agxGradeNode, createAgxGradeUniforms, EngineLoop, yieldToPaint } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
@@ -271,9 +271,12 @@ function drawFrame(dt: number): void {
 }
 
 await load.step('shaders');
-drawFrame(0);
+// Bake sky environment and hyper-foliage impostor atlases in paced steps before prewarm so startup never floods the GPU queue.
+await sky.prepareEnvironment(yieldToPaint);
+await hyperForest.prepareImpostors?.(yieldToPaint);
 // The close-up and the trees' other levels too, so that nothing is compiled when a camera is chosen.
-await pipeline.prewarm({ includeHidden: true, onProgress: load.prewarmProgress });
+await pipeline.prewarm({ includeHidden: true, sliceMs: 60, onProgress: load.prewarmProgress });
+drawFrame(0);
 lab.apply();
 
 let frames = 0;

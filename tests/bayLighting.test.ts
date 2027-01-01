@@ -52,7 +52,13 @@ describe('rolling environment lighting', () => {
     }
     expect(at).toEqual([10, 0, 10, 0, 10, 0, 10, 0, 10, 0, 10, 0]);
     expect(scene.environment).toBeNull();
-    probe.step(renderer, origin, false);
+    let filterSteps = 0;
+    while (probe.capturing && filterSteps < 32) {
+      expect(scene.environment).toBeNull();
+      probe.step(renderer, origin, false);
+      filterSteps++;
+    }
+    expect(filterSteps).toBeGreaterThanOrEqual(1);
     expect(scene.environment).toBeTruthy();
     expect(probe.captures).toBe(1);
     expect(probe.capturing).toBe(false);

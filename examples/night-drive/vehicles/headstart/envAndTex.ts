@@ -3,9 +3,24 @@
  * plus micro-flake normal map for metallic automotive paint and soft-touch grain textures.
  */
 import * as THREE from 'three/webgpu';
+import { EnvironmentBake } from '../../../../src/webgpu/game/environmentBake';
+import { gpuIdle } from '../../../../src/webgpu/core/gpuIdle';
+import { yieldToPaint } from '../../../../src/core/loadProgress';
 
-export function makeStudioEnvironment(renderer: THREE.WebGPURenderer): THREE.Texture {
-  const pmrem = new THREE.PMREMGenerator(renderer);
+async function bakeSteppedEnv(renderer: THREE.WebGPURenderer, envScene: THREE.Scene): Promise<THREE.Texture> {
+  const bake = new EnvironmentBake(renderer);
+  bake.start(envScene);
+  while (bake.pending) {
+    bake.step();
+    if (bake.pending) {
+      await gpuIdle(renderer);
+      await yieldToPaint();
+    }
+  }
+  return bake.target!.texture;
+}
+
+function buildStudioEnvScene(): THREE.Scene {
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x888f99);
 
@@ -40,13 +55,21 @@ export function makeStudioEnvironment(renderer: THREE.WebGPURenderer): THREE.Tex
   addSoftbox(10, 0.9, [8.0, 1.6, 0.0], [0, 0.8, 0], 0xdfe4eb);   // low flank reflection band
   addSoftbox(10, 0.9, [-8.0, 1.6, 0.0], [0, 0.8, 0], 0xdfe4eb);  // opposite flank band
 
-  const rt = pmrem.fromScene(envScene, 0.035);
+  return envScene;
+}
+
+export function makeStudioEnvironment(renderer: THREE.WebGPURenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rt = pmrem.fromScene(buildStudioEnvScene(), 0.035);
   pmrem.dispose();
   return rt.texture;
 }
 
-export function makeNightHighwayEnvironment(renderer: THREE.WebGPURenderer): THREE.Texture {
-  const pmrem = new THREE.PMREMGenerator(renderer);
+export async function makeStudioEnvironmentAsync(renderer: THREE.WebGPURenderer): Promise<THREE.Texture> {
+  return bakeSteppedEnv(renderer, buildStudioEnvScene());
+}
+
+function buildNightHighwayEnvScene(): THREE.Scene {
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x060912);
 
@@ -80,9 +103,18 @@ export function makeNightHighwayEnvironment(renderer: THREE.WebGPURenderer): THR
     envScene.add(p);
   }
 
-  const rt = pmrem.fromScene(envScene, 0.06);
+  return envScene;
+}
+
+export function makeNightHighwayEnvironment(renderer: THREE.WebGPURenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rt = pmrem.fromScene(buildNightHighwayEnvScene(), 0.06);
   pmrem.dispose();
   return rt.texture;
+}
+
+export async function makeNightHighwayEnvironmentAsync(renderer: THREE.WebGPURenderer): Promise<THREE.Texture> {
+  return bakeSteppedEnv(renderer, buildNightHighwayEnvScene());
 }
 
 /** Subtle metallic micro-flake normal map giving automotive clearcoat realistic sparkle up close. */

@@ -13,6 +13,7 @@ import type { BodyPoint } from './pose';
 import { HUMANOID_BONES, humanoidDims, type HumanoidDims } from './rig';
 
 export * from './rig';
+export * from './helpers';
 export * from './shapes';
 export { faceSurface, hairCap, type HairShape, type HeadFrame } from './head';
 export * from './body';
@@ -28,6 +29,7 @@ export * from './afloat';
 export * from './clips';
 export * from './glb';
 export * from './avatar';
+export * from './keepHandsOut';
 
 export interface HumanoidAssetSpec extends HumanoidBodySpec, HumanoidClipOptions {
   /** Armature node name (default: the body's name). */

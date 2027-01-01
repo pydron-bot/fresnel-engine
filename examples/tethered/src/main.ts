@@ -909,8 +909,9 @@ function viewStatus(): void {
  * The GPU was lost: the match is untouched (it lives in the page, not in the renderer), so it waits, a new renderer
  * is built on a new canvas, and play goes on from the pause screen. A shared match can't wait and carries on unseen.
  */
+export const RECOVERY_KEY = 'tether.gpuRecovered';
 const recovery = new RendererRecovery({
-  key: 'tether.gpuRecovered',
+  key: RECOVERY_KEY,
   stores: recoveryStores(),
   stop() {
     startup.stop();
@@ -953,8 +954,8 @@ const recovery = new RendererRecovery({
     showRendererLost(document, {
       title: 'The picture stopped',
       text: room?.active
-        ? 'The browser took the graphics away, usually because memory ran low. The online match is still running.'
-        : 'The browser took the graphics away, usually because memory ran low. Your match is paused and your record is saved.',
+        ? 'The browser shut the game’s graphics down. The online match is still running.'
+        : 'The browser shut the game’s graphics down. Your match is paused and your record is saved.',
       why,
       accent: '#ffab4e',
       actions: [

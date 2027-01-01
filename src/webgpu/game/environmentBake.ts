@@ -29,6 +29,7 @@ interface Passes {
   _setSize(size: number): void;
   _allocateTarget(): THREE.CubeRenderTarget;
   _getSourceTarget(depthBuffer: boolean): THREE.CubeRenderTarget;
+  _sourceTarget: THREE.CubeRenderTarget | null;
   /** Every level, one after the other. */
   _applyPMREM(target: THREE.CubeRenderTarget): void;
 }
@@ -42,6 +43,8 @@ export class EnvironmentBake {
   private left: (() => void)[] = [];
 
   private busy = false;
+  private bakeSeq = 0;
+  private disposed = false;
 
   /** `idle` resolves when the GPU is through with what it was given ({@link turn}). */
   constructor(private readonly renderer: THREE.WebGPURenderer, private readonly idle: (r: THREE.WebGPURenderer) => Promise<void> = gpuIdle) {
@@ -70,6 +73,7 @@ export class EnvironmentBake {
   /** Begin again with `scene` as it is now: {@link step} does the work. */
   start(scene: THREE.Scene, into = this.target): void {
     const p = this.pmrem as unknown as Passes;
+    this.bakeSeq++;
     p._setSize(SIZE);
     const target = (this.target = into ?? this.allocate()) as THREE.CubeRenderTarget;
     const source = p._getSourceTarget(true);
@@ -126,6 +130,21 @@ export class EnvironmentBake {
       renderer.autoClearStencil = autoClearStencil;
       renderer.xr.enabled = xr;
       renderer.setRenderTarget(target, face, mip);
+      if (!this.left.length) {
+        const seq = this.bakeSeq;
+        void this.idle(this.renderer).then(() => {
+          if (seq === this.bakeSeq && !this.left.length && !this.disposed) this.releaseSource();
+        }, () => undefined);
+      }
+    }
+  }
+
+  /** Free PMREMGenerator's scratch cubemap (+ depth buffer, ~8 MiB) once a bake finishes; compiled filter materials stay cached. */
+  releaseSource(): void {
+    const p = this.pmrem as unknown as Passes;
+    if (p._sourceTarget) {
+      p._sourceTarget.dispose();
+      p._sourceTarget = null;
     }
   }
 
@@ -175,6 +194,7 @@ export class EnvironmentBake {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.left = [];
     this.target?.dispose();
     this.target = null;
