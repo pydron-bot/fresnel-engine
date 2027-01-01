@@ -1,5 +1,9 @@
 # Studio work log
 
+## 378 · confirmed on both screens, forest mission passed
+
+The unchanged test:studio-trees finished on the combined local checkout (32f42030a, 379, 380, 388, camera correction). Both phone and desktop painted six trees. Studio and CLI agreed at 3,532,095 and 3,532,052 bytes respectively. All five palms also appeared in a storm in Play, the mission preview and the exported offline game. The patch is 0463bce96 on feat/studio-found. The combined train is local until the notes name a destination.
+
 ## 378 camera follow-up · feat/studio-found · 0463bce96
 
 Single fix for the forest stroke on the original 378 branch. It applies to 6415cccd0 before the keyboard changes. Train 7 is untouched. At brush entry only, keep the orbit and target but show two tree spacings across the view if it was tighter. No change to the test, spacing, painting rules, decal brush or manual zoom.
