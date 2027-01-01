@@ -95,3 +95,25 @@ Answer: **both.** On the `768×1024` PMREM, `1,450.8 ms` is waiting for work sub
 ## 5. Visual proof (`docs/proof/j313/j313_roads_unchanged.jpg`, `166 KB`, `err = 0`)
 
 Captured live 3D WebGPU page screenshots across all 6 towns (`City` Day Phone, `Sterling` Night+Wet Phone, `Palmera` Day+Wet High, `Low Key` Night High, `Northridge` Day Phone, `Northpass` Night+Wet High): visually inspected — clean asphalt wear, tar cracks, crosswalks, road legends, lane paint, headlight cones, wet sheen, shadows, and zero console errors.
+
+## 6. Job 318 — `feWorldFbm` shared WGSL/GLSL function (`worldLight.ts` + `phone.json`)
+
+Replaced the inline 3-octave TSL `worldFbmFn` expansion in `src/world/worldLight.ts` with a `DualWorldLightNode` calling a single laid-out function (`feWorldFbm` + `feNoiseAt` using `textureLoad` / `texelFetch` with `& 255` integer wrap and bilinear smoothstep interpolation). Eliminates repeated `feWorldNoiseUv` expansion at every `worldFbm` call site across book ids `63, 65, 41, 21, 81` and road shaders.
+
+> **Honest runtime trade-off:** `feNoiseAt` uses 4 L1-cached `textureLoad` fetches per octave (`3 × 4 = 12` integer texel loads per `feWorldFbm` call) instead of 3 hardware bilinear `textureSampleLevel` fetches. Verified `0` errors and pixel-identical Curbside City output on both **WebGPU** and **WebGL 2** ([`docs/proof/j318/j318_worldfbm_proof.jpg`](../proof/j318/j318_worldfbm_proof.jpg)).
+
+### Fragment WGSL size & Tint module parse (5× median, Quadro P1000 — not an iPhone)
+
+| Shader pair | Old bytes | New bytes | Delta | Old parse (ms) | New parse (ms) | Delta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Road (`s1 → s2`, `fbm×6`) | `51,441 B` | `50,051 B` | `-1,390 B` | `53.5` | `51.6` | `-1.9 ms` |
+| `id=81` (`s5 → s9`, `fbm×11`) | `42,812 B` | `39,886 B` | `-2,926 B` | `42.5` | `41.1` | `-1.4 ms` |
+| `id=81b` (`s6 → s10`, `fbm×10`) | `42,280 B` | `38,902 B` | `-3,378 B` | `41.5` | `36.6` | `-4.9 ms (-11.8%)` |
+| `40k` (`s8 → s11`, `fbm×2`) | `40,691 B` | `38,242 B` | `-2,449 B` | `37.4` | `35.9` | `-1.5 ms` |
+
+*(Isolated `createShaderModule` + `getCompilationInfo` 5× median with semantic salt `output.color.x += 1e-6 * N` and `--disable-gpu-shader-disk-cache` after a `44.9 ms` warm-up; `feWorldNoiseUv` counts dropped `52 → 25`, `54 → 28`, `31 → 16`, `24 → 15`.)*
+
+### `examples/public/assets/curbside/shaders/phone.json` (all 12 levels populated)
+
+- All 6 primary `float32-filterable` towns + all 6 `~no-float32-filterable` variants recorded (`city 120/115`, `sterling 108/103`, `palmera 111/106`, `lowkey 100/95`, `northridge 102/97`, `northpass 113/108`; `419` pipelines, `3,852 KB` — note `scripts/curbside-shader-book.mjs` intermittently returned `5` pipelines on `~no-float32-filterable` until retried).
+

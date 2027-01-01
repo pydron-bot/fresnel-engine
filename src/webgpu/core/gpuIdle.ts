@@ -10,7 +10,7 @@ const LOOK_FOR = 60_000;
 
 /** Resolves when the GPU has finished what was submitted so far, on either renderer; at once where it can't tell. */
 export async function gpuIdle(renderer: THREE.WebGPURenderer): Promise<void> {
-  const { device, gl } = renderer.backend as unknown as Backend;
+  const { device, gl } = (renderer.backend ?? {}) as Backend;
   if (device) {
     // (Rejected: the device is lost, and there is nothing to wait for.)
     await device.queue?.onSubmittedWorkDone?.().catch(() => undefined);

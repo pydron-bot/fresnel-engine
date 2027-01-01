@@ -17,6 +17,7 @@ import { buildFrame, buildPickup, buildThrowable, buildViewGauntlets, buildViewW
 import { concrete, container, grating, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
 import { GamePipeline, GameSky } from '../../../../src/webgpu';
+import { yieldToPaint } from '../../../../src/core/loadProgress';
 import { agxGradeNode, createAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms } from '../../../../src/webgpu/grade/agxGrade.ts';
 import { addClusteredLighting, ClusteredLightManager, type ClusteredLightHandle } from '../../../../src/webgpu/lighting/clusteredLights.ts';
 import { DecalSystem } from '../../../../src/vfx/decals.ts';
@@ -346,7 +347,7 @@ export class Renderer {
     const isNight = !!world.map.look?.night;
     const gradeUniforms = createAgxGradeUniforms(isNight ? (mood === 'storm' ? NIGHT_STORM_GRADE : NIGHT_GRADE) : MOOD_GRADE[mood]);
     const pipeline = await GamePipeline.create(scene, camera, {
-      renderer: { rendererParams: { canvas, antialias: false } },
+      renderer: { rendererParams: { canvas, antialias: false }, recoveryKey: 'tether.gpuRecovered' },
       container: null,
       autoResize: !opts?.embedded,
       asyncApply: true,
@@ -413,7 +414,8 @@ export class Renderer {
     renderer.pipeline.registerPrewarm(...prewarmList);
     if (!renderer.pipeline.failed) {
       try {
-        await renderer.pipeline.prewarm({ sliceMs: 120 });
+        await renderer.sky.prepareEnvironment(yieldToPaint);
+        await renderer.pipeline.prewarm({ sliceMs: 60 });
       } catch (err) {
         console.warn('[tether] prewarm skipped:', err);
       }

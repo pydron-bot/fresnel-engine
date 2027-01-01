@@ -1,0 +1,116 @@
+[
+  {
+    "name": "curbside-city",
+    "backend": "webgpu",
+    "ok": true,
+    "stdev": 59.2,
+    "errors": []
+  },
+  {
+    "name": "curbside-city",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 58.5,
+    "errors": []
+  },
+  {
+    "name": "burning",
+    "backend": "webgpu",
+    "ok": false,
+    "stdev": 47,
+    "errors": [
+      "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]
+  },
+  {
+    "name": "burning",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 47.4,
+    "errors": []
+  },
+  {
+    "name": "game-feel",
+    "backend": "webgpu",
+    "ok": true,
+    "stdev": 62.1,
+    "errors": []
+  },
+  {
+    "name": "game-feel",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 62.3,
+    "errors": []
+  },
+  {
+    "name": "grass",
+    "backend": "webgpu",
+    "ok": true,
+    "stdev": 81.9,
+    "errors": []
+  },
+  {
+    "name": "grass",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 83.4,
+    "errors": []
+  },
+  {
+    "name": "lens-light",
+    "backend": "webgpu",
+    "ok": true,
+    "stdev": 55.7,
+    "errors": []
+  },
+  {
+    "name": "lens-light",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 57.4,
+    "errors": []
+  },
+  {
+    "name": "open-water",
+    "backend": "webgpu",
+    "ok": true,
+    "stdev": 54.1,
+    "errors": []
+  },
+  {
+    "name": "open-water",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 38.9,
+    "errors": []
+  },
+  {
+    "name": "night-drive",
+    "backend": "webgpu",
+    "ok": true,
+    "stdev": 17.1,
+    "errors": []
+  },
+  {
+    "name": "night-drive",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 17.1,
+    "errors": []
+  },
+  {
+    "name": "tethered",
+    "backend": "webgpu",
+    "ok": true,
+    "stdev": 57,
+    "errors": []
+  },
+  {
+    "name": "tethered",
+    "backend": "webgl",
+    "ok": true,
+    "stdev": 57,
+    "errors": []
+  }
+]

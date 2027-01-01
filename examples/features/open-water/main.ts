@@ -11,6 +11,7 @@ import { WaterOnLens, WaterSpecks } from 'fresnel-engine/experimental';
 import { BuoyantHull } from 'fresnel-engine/vehicles';
 import { backendFromUrl, bindViewportResize, createAgxGradeUniforms, EngineLoop, RendererRecovery, recoveryStores, tierFromUrlOrDevice, yieldToPaint } from '../../../src/index';
 import { agxGradeNode, CloudSheet, createWorldQuery, FoamField, GamePipeline, GameSky } from '../../../src/webgpu';
+import { gpuIdle } from '../../../src/webgpu/core/gpuIdle';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
 import { BUOYS, SIZE } from './bay';
@@ -421,15 +422,18 @@ settle();
 mark();
 // A few seconds of sea, so that the boat is under way and has a wake.
 before(9);
-frame(1 / 60, 1);
-
 await load.step('shaders');
+// Pace the sky's PMREM light bake and flush it before compiling shaders so neither piles behind the other.
+await sky.prepareEnvironment(yieldToPaint);
+await gpuIdle(pipeline.renderer);
 {
   // Both seas and all four places' things are made now, not when they are first seen.
   const shown = [water.group.visible, plain.group.visible];
-  await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
+  await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true, sliceMs: 40 });
   [water.group.visible, plain.group.visible] = shown;
 }
+await gpuIdle(pipeline.renderer);
+frame(1 / 60, 1);
 dark = 1;
 since = 0;
 loop = new EngineLoop({ fixedStep: 1 / 60, onFixedUpdate: steer, onRender: show });
