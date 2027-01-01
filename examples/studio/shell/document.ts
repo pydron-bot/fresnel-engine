@@ -1,3 +1,4 @@
+import { checkFigure, type GuardFigure } from '../guards/figure';
 import { isUniform, type Uniform } from '../guards/styles';
 import { checkSpots, type Spot } from './placeSound';
 import { Box3, Matrix3, Matrix4, Vector3, type Mesh, type Object3D } from 'three';
@@ -12,7 +13,7 @@ import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
 export type Layout = (SceneDocument | WorldProjectDocument) & { showWatch?: boolean; hud?: string; marks?: import('../decals/document').Marks; sea?: boolean; storm?: boolean; evening?: boolean };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { prize?: 'gold' | 'apple' | 'key' | 'model'; opensAt?: number; winText?: string; soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
+export type Item = SceneNode & { figure?: GuardFigure; prize?: 'gold' | 'apple' | 'key' | 'model'; opensAt?: number; winText?: string; soundPoint?: Spot; watchStyle?: Uniform; patrolPath?: [number, number][]; effectRule?: import('../effects/rules').EffectRule; effect?: import('../../../src/experimental/effects/format').EffectFile; guard?: import('../guards/simulation').Guard; platform?: Triple; barrier?:Triple; behavior?:import('../behavior/document').Binding; pickup?:{key:string;radius:number}; person?:import('../motion/document').MotionFile; seat?:boolean; drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 /** What a component scene hands to Play. A saved scene or world has none of it, whatever its file says. */
 const LIVE = ['guard', 'barrier', 'behavior', 'pickup', 'person', 'seat', 'visualOf', 'instance'] as const;
@@ -23,6 +24,10 @@ export function saved<T extends Layout>(doc: T): T {
   // A saved pickup carries a choice of object, never an executable component.
   const parents = new Set(all.map(n => n.parent));
   for (const n of all) {
+    if (n.figure !== undefined) {
+      if ('tiles' in doc || !n.patrolPath) throw Error('Choose a figure on a scene guard.');
+      checkFigure(n.figure);
+    }
     const roles = [n.prize, n.opensAt, n.winText].filter(v => v !== undefined).length;
     if (!roles) continue;
     if ('tiles' in doc || roles !== 1 || n.parent !== null || parents.has(n.id) || n.prop || n.falling ||
@@ -56,7 +61,7 @@ export function saved<T extends Layout>(doc: T): T {
       if (n.watchStyle !== undefined && !isUniform(n.watchStyle)) throw Error('Choose a night uniform from the list.');
       guards.add(n.id);
       n.guard = {
-        ...(n.watchStyle && { uniform: n.watchStyle }),
+        ...(n.watchStyle && !n.figure && { uniform: n.watchStyle }),
         patrol, sight: 7, hearing: 3, speed: 1.6, angle: 100, memory: 3,
         notice: 'watch', lost: 'return', catch: 'signal',
       };

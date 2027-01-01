@@ -4,6 +4,8 @@ import { inView } from './found';
 import { WorldMarks } from '../decals/display';
 import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
+import { dressModel } from '../guards/model';
+import { checkFigure } from '../guards/figure';
 import { watch } from '../guards/play';
 import { weather } from './weather';
 import { dressKit } from './treasure';
@@ -314,8 +316,13 @@ export async function viewport(
     posed.push(dressKit(items, id => objects.get(id)));
     if(cast)for(const n of items){
       if (n.guard) {
-        const actor = cast.dress(n, items, id => objects.get(id));
-        if (actor) posed.push(actor.dispose);
+        try {
+          const object = (id: string) => objects.get(id);
+          const actor = dressModel(n, items, object, models, true) ?? cast.dress(n, items, object);
+          if (actor) posed.push(actor.dispose);
+        } catch (e) {
+          log(String(e), n.id, 'warning');
+        }
       }
       const parent=objects.get(n.id);
       if(n.person&&parent)posed.push(cast.rest(n.person,parent));
@@ -517,6 +524,7 @@ export async function viewport(
     } else {
       for (const n of copy.nodes)
         if (n.model && !models.has(n.model)) throw Error('Repair the missing models before playing.');
+      for (const n of nodes(copy)) if (n.figure) checkFigure(n.figure, models.clips(n.figure.model));
       copy.music = score;
       play = new PlaySession(copy, models, canvas);
       undress = dressKit(nodes(copy), id => play!.object(id));
@@ -546,7 +554,7 @@ export async function viewport(
               });
             }
           });
-      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress, copy.showWatch === true);
+      guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value, cast?.dress, copy.showWatch === true, models);
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
     }
     if (loadFire) {
