@@ -8,6 +8,26 @@
 4. Stop and undo. Choose **Draw patrol** in the inspector. Drag or pinch to adjust the view. Tap ground to add stops, then **Done** in the bar below. A tap on solid cover adds nothing and says why. Gold dots mark the stops. Each segment in the view joins two authored stops. Play computes the actual corners around solid obstacles. Set offsets precisely under **Guard**, or remove stops with the minus buttons. Use **Add stop** for keyboard entry.
 5. Open Project files and **Publish game → Single file**. The player gets a short notice when spotted or caught. The diagnostic inspector stays in Studio. For your own route, add **Guard** to a top-level object. A model can supply its appearance. Otherwise Studio adds a uniformed figure. To make a wall, add **Block** on a separate object and turn on **Solid cover**. A solid block inside a guard is ignored, because it would leave a wall where the guard began.
 
+## Choose a night uniform
+
+Select the guard itself. In **Inspect → Night uniform** choose a jacket or cap. In a component scene the same choice appears under **Guard**. An assigned custom model takes precedence. **Boxes** is the original, quickest choice. Changing outfits keeps the route, hearing and sight settings. In a plain scene, switch back to Boxes to edit the original outfit. The named jacket, belt, head, visor, cap, badge, boots and sleeves are hidden while the person is shown.
+
+| Choice | Clothing | Triangles per person |
+| --- | --- | ---: |
+| Harbour | Deck cap, zipped jacket and amber sleeve bands | 3,432 |
+| Station | Tied hair, navy jacket and mint bands | 3,452 |
+| Gatehouse | Peaked cap, short sleeves and a badge | 3,202 |
+
+[Boxes](../proof/j382/boxes.jpg) and [all three uniforms](../proof/j382/uniforms.jpg) in the same position in a downloaded game. Each person uses one skinned draw. Guards dressed alike share geometry, with independent bones and motion. At a stop, breathing and a glance replace the walking cycle. The body turns toward the new heading and the head leads slightly. This affects drawing only. The sight test follows the simulation immediately. The feet can slide in tight turns.
+
+**File and startup check.** With three guards the self-contained page grew by 121,862 bytes, from 1,870,011 to 1,991,873. The loading bar prepared the three uniforms before showing Play. In an offline 390 × 844 Chromium run with fourfold CPU throttling, Play appeared after 2.64 s with people and 1.94 s with boxes. Two animation frames after tapping took another 2.49 s and 2.76 s respectively. These are observations from shared software rendering. They do not measure network delay, physical phone speed or a guaranteed time to first paint.
+
+```sh
+npm test -- tests/studioGuards.test.ts tests/studioUniforms.test.ts
+ROADMAP_SHOTS=/tmp/night-watch node_modules/.bin/vite-node scripts/studio-uniforms.ts
+ROADMAP_SHOTS=/tmp/guard-visit node scripts/studio-stranger.mjs --night
+```
+
 ## Decisions and limits
 
 The route starts at the guard's position, visits the offsets in order and returns home. X and Z offsets follow the world axes. Heading 0 faces +Z. Eyes turn with movement. Steps make noise every 0.65 m. Walls halve the hearing distance. Sight needs time to build up outside close range. **Watch** holds position on sight. **Chase** moves faster than the patrol. **Search** goes to the last sighting until memory expires. **Return** heads home on losing sight. A new sound can interrupt either. Within 0.95 m with clear sight, **Reset** returns the walker to spawn and **Signal** only raises the alarm. Both allow two seconds before another catch.

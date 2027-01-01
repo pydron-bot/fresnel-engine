@@ -1,6 +1,7 @@
 import {
   AnimationMixer,
   Color,
+  CylinderGeometry,
   Float32BufferAttribute,
   Group,
   MathUtils,
@@ -16,7 +17,6 @@ import {
   buildHumanoidClips,
   buildHumanoidRig,
   humanoidDims,
-  humanoidRestPositions,
   mergeRigidParts,
   type HumanoidBodySpec,
   type HumanoidSlot,
@@ -81,24 +81,27 @@ function tailor(style: Uniform) {
     shoes: 0x141a24,
     lens: 0x101b2a,
   };
-  const dims = humanoidDims(clothes),
-    rest = humanoidRestPositions(dims);
+  const dims = humanoidDims(clothes);
   const rig = buildHumanoidRig(dims);
   const root = new Group().add(rig.root);
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
   const parts = buildHumanoidBody('Watch', { ...clothes, soles: 'dark' }, dims);
-  const tape = new Color(trim);
+  // Reflective tape on the upper sleeves. A separate ring keeps the edges
+  // sharp without interpolating the tape over the whole arm.
+  for (const side of ['L', 'R'] as const) {
+    const r = (clothes.police ? 0.063 : 0.057) * dims.lw;
+    const tape = new CylinderGeometry(r, r * 0.985, 0.04 * dims.h, 12, 1, true);
+    tape.translate(side === 'L' ? 0.007 : -0.007, -0.113 * dims.h, 0);
+    parts.push({ name: 'Tape', slot: 'accent', bone: `upperArm${side}`, geometry: tape, lod: 0 });
+  }
   for (const part of parts) {
     if (part.lod || part.variant !== undefined) continue;
     const g = part.geometry,
       position = g.getAttribute('position');
     const shade = g.getAttribute('color');
     const tinted = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
-    const dye = new Color(palette[part.slot]);
+    const c = new Color(palette[part.slot]);
     for (let i = 0; i < position.count; i++) {
-      const height = (rest[part.bone].y + position.getY(i)) / dims.h;
-      const stripe = part.slot === 'shirt' && part.name.includes('sleeve') && height > 1.24 && height < 1.31;
-      const c = stripe ? tape : dye;
       tinted.setXYZ(i, c.r * (shade?.getX(i) ?? 1), c.g * (shade?.getY(i) ?? 1), c.b * (shade?.getZ(i) ?? 1));
     }
     g.setAttribute('color', tinted);
