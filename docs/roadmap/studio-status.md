@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 A · feat/lathe-drawings-5 @ 84d398986
+
+[crane-operator-base](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator-base/source) ready. drawings.py 0 wrong, inspected by eye. Use [fit.py](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-5/docs/lathe/crane-operator-base/fit.py) --json before carving. Each view gives 443 rows of [start,end) x spans. The raw body sheet alone misses the target by up to 4 px at fingertips, 3 at soles. With the shared head, exposed hands and ground contacts and the intersected outlines, zero points outside in all eight views, one connected shape each. Profile fingers are hidden inside the shoulder outline. Head sheets identical to the original. The carver must use the measured spans, 3D fit remains to be tried.
+
 ## 400 B · feat/lathe-drawings-5 @ 7af9453ff
 
 [courier](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/courier/source) ready. drawings.py 0 wrong, inspected by eye. Level closed mouth. One advisory at the upper curls. Separate bag.png passes the worn check. Next is 413 A.
