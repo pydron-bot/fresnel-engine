@@ -673,3 +673,17 @@ html[data-crosshair="circle"] .crosshair.spine::before { background: transparent
 .pm-attacks b { color: var(--ink); font-weight: 600; letter-spacing: 0.06em; }
 .pm-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .pm-btns button.big { width: auto; flex: 1 1 100%; margin-bottom: 0; }
+/* Job 389: hide HUD, weapon readout, minimap and spectate names while the match-end film camera runs. */
+body.tether-film-cam .weapon,
+body.tether-film-cam .vitals,
+body.tether-film-cam .crosshair,
+body.tether-film-cam .minimap,
+body.tether-film-cam #spectate,
+body.tether-film-cam .spec-name,
+body.tether-film-cam .feed,
+body.tether-film-cam .callout,
+body.tether-film-cam .banner,
+body.tether-film-cam .radio,
+body.tether-film-cam .quick-chat,
+body.tether-film-cam .pr-range,
+body.tether-film-cam .touch-controls { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }

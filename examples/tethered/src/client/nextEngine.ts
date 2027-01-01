@@ -1,29 +1,19 @@
 /**
- * Job 363 — Opt-in `?next=1` engine showcase inside TETHER (`OFF` by default).
+ * Job 389 — Opt-in `?next=1` engine showcase inside TETHER (`OFF` by default).
  *
  * Strictly client-side visual layer (never writes to `World`, `match`, `room`, or `netClient`):
- *   1. Worn metal & layered materials on the arena via `src/experimental/materialsShelf`
- *      and `src/experimental/weathering` (preserving team vertex-color tints & contact AO).
+ *   1. Color-faithful edge & under-ledge arena wear layered over the baked kit surfaces
+ *      (zero wash/soot/rust over flat faces — yellow stays yellow; hue & lightness within 10%).
  *   2. Pooled hit-spark and shield-impact effects via `src/experimental/effects`
  *      (single procedural-shape shader; GPU compute on WebGPU High, CPU fallback on WebGL 2 / Phone).
  *   3. Match-end film camera via `src/experimental/filmCamera`
- *      (`crane` / `drone` / `shoulder` rigs, lens breathing, asymmetric auto-exposure, subtle letterbox).
+ *      (`crane` / `drone` / `shoulder` rigs aimed at chest with full-body headroom,
+ *      wall-occlusion check against `world.map.boxes`, HUD/weapon/names hidden, subtle letterbox).
  */
 import * as THREE from 'three/webgpu';
-import { texture, vertexColor } from 'three/tsl';
+import { clamp, materialColor, materialRoughness, normalWorldGeometry, smoothstep, texture } from 'three/tsl';
 import { addClusteredLighting, type ClusteredLightManager } from '../../../../src/webgpu/lighting/clusteredLights.ts';
-import {
-  createShelfMaterial,
-  type MaterialLayerSettings,
-  type ShelfMaterialInstance,
-} from '../../../../src/experimental/materialsShelf';
-import {
-  createWeatheringUniforms,
-  makeWeatheredMaterial,
-  WEATHER_CLIMATES,
-  type WeatheringProfile,
-  type WeatheringUniformPack,
-} from '../../../../src/experimental/weathering';
+import { specularAaRoughness } from '../../../../src/webgpu/materials/surfaceFx.ts';
 import {
   createEffectRuntime,
   EFFECT_FORMAT,
@@ -40,6 +30,7 @@ import {
   type CameraRigId,
 } from '../../../../src/experimental/filmCamera';
 import type { Kit } from '../kit/dress.ts';
+import type { MapBox } from '../sim/map.ts';
 import type { SceneMood } from './orbit.ts';
 import type { Player, World } from '../sim/world.ts';
 
@@ -53,62 +44,51 @@ export function isTetherNextEnabled(search?: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Worn metal & layered materials (`materialsShelf` + `weathering`)
+// 1. Color-faithful edge & under-ledge arena materials (zero face wash)
 // ---------------------------------------------------------------------------
 
-export function buildArenaWeatherProfile(mood: SceneMood, isNight: boolean): WeatheringProfile {
-  return {
-    ageYears: 12,
-    ageNorm: 0.42,
-    climate: mood === 'dust' ? WEATHER_CLIMATES.arid : WEATHER_CLIMATES.industrial,
-    rainStreaks: mood === 'storm' ? 0.36 : 0.14,
-    moss: 0.0,
-    rust: 0.24,
-    sunFade: isNight ? 0.08 : 0.12,
-    soot: 0.18,
-    dust: mood === 'dust' ? 0.34 : 0.12,
-    rainWash: mood === 'storm' ? 0.72 : 0.22,
-    sunDir: mood === 'storm' ? [0.42, 0.72, 0.54] : [0.68, 0.52, 0.48],
-  };
+export interface ArenaSurfaceTone {
+  underLedgeDarken: number;
+  cavityDarken: number;
+  topWetMul: number;
+  topDustMul: number;
 }
 
-export function buildArenaShelfLayers(mood: SceneMood, isNight: boolean): Partial<MaterialLayerSettings> {
+export function buildArenaSurfaceTone(mood: SceneMood, isNight: boolean): ArenaSurfaceTone {
   return {
-    wear: 0.20,
-    dust: mood === 'dust' ? 0.28 : 0.08,
-    wetness: mood === 'storm' ? 0.50 : isNight ? 0.16 : 0.08,
-    frost: 0.0,
+    underLedgeDarken: 0.08,
+    cavityDarken: 0.06,
+    topWetMul: mood === 'storm' ? 0.62 : isNight ? 0.88 : 0.96,
+    topDustMul: mood === 'dust' ? 1.12 : 1.0,
   };
 }
 
 /**
- * Caches worn-metal & layered materials for both the dressed GLB map (`overrideForKit`)
- * and the stand-in box fallback (`createFallbackPalette`), sharing one `WeatheringUniformPack`.
+ * Caches color-faithful arena materials for both the dressed GLB map (`overrideForKit`)
+ * and the stand-in box fallback (`fallbackMaterial`).
+ *
+ * Every flat face keeps its exact baked kit albedo × vertex-color tint (0% hue shift,
+ * well under 10% lightness delta). Wear only touches undersides (`normal.y < -0.45`)
+ * and deep ORM seams, while mood wetness/dust adjusts top-face roughness only.
  */
 export class TetherArenaMaterials {
-  readonly weatherPack: WeatheringUniformPack;
-  private readonly shelfCache = new Map<string, ShelfMaterialInstance>();
-  private readonly weatheredCache = new Map<string, THREE.MeshStandardNodeMaterial>();
-  private readonly ownedMaterials = new Set<THREE.Material>();
+  private readonly cache = new Map<string, THREE.MeshStandardNodeMaterial>();
   private mood: SceneMood;
   private isNight: boolean;
-  private layers: Partial<MaterialLayerSettings>;
+  private tone: ArenaSurfaceTone;
 
   constructor(mood: SceneMood, isNight: boolean) {
     this.mood = mood;
     this.isNight = isNight;
-    this.weatherPack = createWeatheringUniforms();
-    this.weatherPack.applyProfile(buildArenaWeatherProfile(mood, isNight));
-    this.layers = buildArenaShelfLayers(mood, isNight);
+    this.tone = buildArenaSurfaceTone(mood, isNight);
   }
 
-  /** Refresh environment wear/wetness/dust when switching maps or lighting mood. */
+  /** Refresh surface roughness mood when switching maps or lighting mood. */
   setEnvironment(mood: SceneMood, isNight: boolean): void {
     this.mood = mood;
     this.isNight = isNight;
-    this.weatherPack.applyProfile(buildArenaWeatherProfile(mood, isNight));
-    this.layers = buildArenaShelfLayers(mood, isNight);
-    for (const inst of this.shelfCache.values()) inst.setLayers(this.layers);
+    this.tone = buildArenaSurfaceTone(mood, isNight);
+    for (const m of this.cache.values()) m.needsUpdate = true;
   }
 
   get activeMood(): SceneMood {
@@ -116,7 +96,7 @@ export class TetherArenaMaterials {
   }
 
   get cachedCount(): number {
-    return this.shelfCache.size + this.weatheredCache.size;
+    return this.cache.size;
   }
 
   /** Override callback passed into `dressMap(..., { overrideMaterial })` when `?next=1`. */
@@ -129,97 +109,70 @@ export class TetherArenaMaterials {
     const s = kit.surfaces[surface];
     if (!s) return null;
     const key = `kit:${surface}:${phone ? 1 : 0}`;
-    const existingShelf = this.shelfCache.get(key);
-    if (existingShelf) return existingShelf.material;
-    const existingW = this.weatheredCache.get(key);
-    if (existingW) return existingW;
+    const existing = this.cache.get(key);
+    if (existing) return existing;
 
-    if (surface === 'plate' || surface === 'tank' || surface === 'grating' || surface === 'tread') {
-      const recipeId =
-        surface === 'tank'
-          ? 'painted_chipped'
-          : surface === 'grating' || surface === 'tread'
-            ? 'steel'
-            : 'brushed_aluminum';
-      const inst = createShelfMaterial(recipeId, {
-        layers: {
-          ...this.layers,
-          wear: surface === 'grating' || surface === 'tread' ? 0.34 : this.layers.wear,
-        },
-        compose: (sample) => {
-          // Preserve baked kit albedo + vertex-color team tints & contact AO beneath subtle brushed wear/wetness.
-          const texRgb = texture(s.albedo).rgb;
-          const vtx = vertexColor().rgb;
-          return {
-            ...sample,
-            col: texRgb.mul(0.90).add(sample.col.mul(0.10)).mul(vtx),
-            rough: sample.rough.clamp(0.22, 0.88),
-          };
-        },
-      });
-      inst.material.name = `tether-next-shelf-${surface}`;
-      if (clustered) addClusteredLighting(inst.material, clustered);
-      this.shelfCache.set(key, inst);
-      this.ownedMaterials.add(inst.material);
-      return inst.material;
-    }
+    const m = new THREE.MeshStandardNodeMaterial({
+      name: `tether-next-${surface}`,
+      vertexColors: true,
+      map: s.albedo,
+      normalMap: s.normal,
+      aoMap: s.orm,
+      aoMapIntensity: 0.80,
+      roughnessMap: s.orm,
+      metalnessMap: s.orm,
+      roughness: 0.89,
+      metalness: 0.62,
+      color: 0xffffff,
+    });
 
-    if (surface === 'cladding' || surface === 'corrugated') {
-      const mat = makeWeatheredMaterial(this.weatherPack, {
-        recipeId: surface === 'cladding' ? 'steel' : 'brushed_aluminum',
-        map: s.albedo,
-        useVertexColors: true,
-        // Keep painted shipping containers & ribbed cladding faithful instead of turning dark bare metal.
-        metalnessOverride: surface === 'corrugated' ? 0.28 : 0.45,
-        roughnessOverride: surface === 'corrugated' ? 0.58 : 0.62,
-        // Use lighter 1-octave world-space weathering so painted crates keep crisp ribs and stay fast on High.
-        phone: true,
-        groundY: 0,
-        rustBandY: 0.9,
-        sootOrigin: [0, 3.8, 0],
-        sootRadius: 8.5,
-      });
-      mat.name = `tether-next-weathered-${surface}`;
-      if (s.normal) mat.normalMap = s.normal;
-      if (s.orm) {
-        mat.aoMap = s.orm;
-        mat.aoMapIntensity = 0.85;
-      }
-      if (clustered) addClusteredLighting(mat, clustered);
-      this.weatheredCache.set(key, mat);
-      this.ownedMaterials.add(mat);
-      return mat;
-    }
+    const nY = normalWorldGeometry.y;
+    // Darken strictly under overhangs/ledges and inside deep ORM seams; flat vertical & top faces stay 1.0× exact.
+    const underLedge = smoothstep(-0.35, -0.85, nY).mul(this.tone.underLedgeDarken);
+    const ormAo = texture(s.orm).r;
+    const cavity = smoothstep(0.60, 0.22, ormAo).mul(this.tone.cavityDarken);
+    const edgeShade = clamp(underLedge.add(cavity), 0.0, 0.14);
+    m.colorNode = materialColor.rgb.mul(edgeShade.oneMinus());
 
-    return null;
+    // Mood wetness/dust adjusts specular roughness on upward-facing surfaces only — albedo stays untouched.
+    const topMask = smoothstep(0.55, 0.90, nY);
+    const topRoughScale = this.mood === 'storm' ? this.tone.topWetMul : this.tone.topDustMul;
+    const roughAdj = materialRoughness.mul(topMask.mul(topRoughScale - 1.0).add(1.0));
+    m.roughnessNode = specularAaRoughness(roughAdj.clamp(0.18, 0.98), normalWorldGeometry);
+
+    if (clustered) addClusteredLighting(m, clustered);
+    this.cache.set(key, m);
+    return m;
   }
 
-  /** Layered stand-in material when `?kit=0` or GLB kit is unavailable. */
+  /** Stand-in material when `?kit=0` or GLB kit is unavailable (preserves base color exactly). */
   fallbackMaterial(
     key: string,
-    recipeId: string,
+    _recipeId: string,
     colorHex: number | null,
     clustered: ClusteredLightManager | null | undefined,
     phone: boolean,
-  ): THREE.MeshStandardNodeMaterial | THREE.MeshPhysicalNodeMaterial {
+  ): THREE.MeshStandardNodeMaterial {
     const cacheKey = `fb:${key}:${phone ? 1 : 0}`;
-    const existing = this.shelfCache.get(cacheKey);
-    if (existing) return existing.material;
-    const inst = createShelfMaterial(recipeId, { layers: this.layers });
-    if (colorHex !== null) inst.setBaseColor(colorHex);
-    inst.material.name = `tether-next-fb-${key}`;
-    if (clustered) addClusteredLighting(inst.material, clustered);
-    this.shelfCache.set(cacheKey, inst);
-    this.ownedMaterials.add(inst.material);
-    return inst.material;
+    const existing = this.cache.get(cacheKey);
+    if (existing) return existing;
+    const m = new THREE.MeshStandardNodeMaterial({
+      name: `tether-next-fb-${key}`,
+      color: colorHex ?? 0x808488,
+      roughness: key === 'conc' ? 0.92 : 0.68,
+      metalness: key === 'conc' ? 0.05 : 0.50,
+    });
+    const underLedge = smoothstep(-0.35, -0.85, normalWorldGeometry.y).mul(this.tone.underLedgeDarken);
+    m.colorNode = materialColor.rgb.mul(underLedge.oneMinus());
+    m.roughnessNode = specularAaRoughness(materialRoughness, normalWorldGeometry);
+    if (clustered) addClusteredLighting(m, clustered);
+    this.cache.set(cacheKey, m);
+    return m;
   }
 
   dispose(): void {
-    for (const inst of this.shelfCache.values()) inst.dispose();
-    this.shelfCache.clear();
-    for (const m of this.weatheredCache.values()) m.dispose();
-    this.weatheredCache.clear();
-    this.ownedMaterials.clear();
+    for (const m of this.cache.values()) m.dispose();
+    this.cache.clear();
   }
 }
 
@@ -461,6 +414,58 @@ export class TetherNextEffects {
 // ---------------------------------------------------------------------------
 
 const END_RIG_ORDER: readonly CameraRigId[] = ['crane', 'drone', 'shoulder'];
+const HERO_CHEST_HEIGHT = 1.12;
+const HERO_FULL_HEIGHT = 2.15;
+const HERO_SPAN_HEIGHT = 2.85; // full 2.15 m body + headroom + foot clearance inside the 8vh letterbox bars.
+const CAM_WALL_PAD = 0.48;
+
+/** First hit fraction `t in [0, 1]` along segment `a -> b` against padded solid `MapBox` bounds, or `1`. */
+export function clipSegmentToBoxes(
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number,
+  boxes: readonly MapBox[],
+  pad = CAM_WALL_PAD,
+): number {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  let best = 1;
+  for (const box of boxes) {
+    if (box.kind === 'slag') continue;
+    const minX = box.min.x - pad, maxX = box.max.x + pad;
+    const minY = box.min.y - pad * 0.6, maxY = box.max.y + pad * 0.6;
+    const minZ = box.min.z - pad, maxZ = box.max.z + pad;
+    // Skip if the target origin itself sits inside the padded box (e.g. hero leaning close to a wall or floor).
+    if (ax > minX && ax < maxX && ay > minY && ay < maxY && az > minZ && az < maxZ) continue;
+    let t0 = 0, t1 = best;
+    const axis = (o: number, d: number, lo: number, hi: number): boolean => {
+      if (Math.abs(d) < 1e-6) return o >= lo && o <= hi;
+      const inv = 1 / d;
+      let s0 = (lo - o) * inv;
+      let s1 = (hi - o) * inv;
+      if (s0 > s1) { const tmp = s0; s0 = s1; s1 = tmp; }
+      if (s0 > t0) t0 = s0;
+      if (s1 < t1) t1 = s1;
+      return t0 <= t1;
+    };
+    if (axis(ax, dx, minX, maxX) && axis(ay, dy, minY, maxY) && axis(az, dz, minZ, maxZ) && t0 < best) {
+      best = Math.max(0, t0);
+    }
+  }
+  return best;
+}
+
+function pointInsideBoxes(x: number, y: number, z: number, boxes: readonly MapBox[], pad = 0.28): boolean {
+  for (const b of boxes) {
+    if (b.kind === 'slag') continue;
+    if (
+      x > b.min.x - pad && x < b.max.x + pad &&
+      y > b.min.y - pad * 0.5 && y < b.max.y + pad * 0.5 &&
+      z > b.min.z - pad && z < b.max.z + pad
+    ) return true;
+  }
+  return false;
+}
+
+const ORBIT_TRIES_RAD = [0, 0.55, -0.55, 1.15, -1.15, 1.85, -1.85, 2.5, -2.5, Math.PI];
 
 export class TetherEndFilmCamera {
   private elapsed = 0;
@@ -478,14 +483,17 @@ export class TetherEndFilmCamera {
       el.id = `tether-next-letterbox-${edge}`;
       el.style.cssText =
         `position:fixed;left:0;right:0;${edge}:0;height:8vh;background:#000;` +
-        'pointer-events:none;z-index:4;transition:opacity 0.5s ease;opacity:0;';
+        'pointer-events:none;z-index:20;transition:opacity 0.5s ease;opacity:0;';
       document.body.appendChild(el);
       return el;
     };
     this.bars = [mk('top'), mk('bottom')];
   }
 
-  private showBars(show: boolean): void {
+  private setFilmPresentation(show: boolean): void {
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('tether-film-cam', show);
+    }
     if (!show && !this.bars) return;
     this.ensureBars();
     if (!this.bars) return;
@@ -494,7 +502,7 @@ export class TetherEndFilmCamera {
     this.bars[1].style.opacity = op;
   }
 
-  private pickHero(world: World): [number, number, number] {
+  private pickHero(world: World): { feetY: number; chest: [number, number, number] } {
     const winTeam = world.winner === 0 || world.winner === 1 ? world.winner : -1;
     let best: Player | null = null;
     for (const p of world.players) {
@@ -503,12 +511,12 @@ export class TetherEndFilmCamera {
         best = p;
       }
     }
-    if (best) return [best.pos.x, best.pos.y + 0.9, best.pos.z];
-    if (world.relay) return [world.relay.x, world.relay.y + 1.2, world.relay.z];
-    return [0, 1.4, 0];
+    if (best) return { feetY: best.pos.y, chest: [best.pos.x, best.pos.y + HERO_CHEST_HEIGHT, best.pos.z] };
+    if (world.relay) return { feetY: world.relay.y, chest: [world.relay.x, world.relay.y + 1.2, world.relay.z] };
+    return { feetY: 0, chest: [0, 1.4, 0] };
   }
 
-  /** Apply cinematic rig + lens breathing + asymmetric exposure adaptation during `world.over`. */
+  /** Apply cinematic rig aimed at chest with full-body headroom, wall avoidance, and hidden HUD. */
   apply(
     cam: THREE.PerspectiveCamera,
     world: World,
@@ -523,7 +531,7 @@ export class TetherEndFilmCamera {
         this.exposureGain = 1.0;
         this.lastExposureGain = 1.0;
         setExposure(baseExposure);
-        this.showBars(false);
+        this.setFilmPresentation(false);
       }
       return null;
     }
@@ -532,25 +540,62 @@ export class TetherEndFilmCamera {
       this.active = true;
       this.elapsed = 0;
       this.exposureGain = 1.0;
-      this.showBars(true);
+      this.setFilmPresentation(true);
     }
 
     this.elapsed += dt;
-    const hero = this.pickHero(world);
+    const { feetY, chest } = this.pickHero(world);
     const companion: [number, number, number] = world.relay
-      ? [world.relay.x, world.relay.y + 1.0, world.relay.z]
-      : [hero[0] + 6.5, hero[1], hero[2] - 4.0];
+      ? [world.relay.x, world.relay.y + 1.1, world.relay.z]
+      : [chest[0] + 6.5, chest[1], chest[2] - 4.0];
     const rig = END_RIG_ORDER[Math.floor(this.elapsed / 4.5) % END_RIG_ORDER.length];
     this.lastRig = rig;
 
-    const basePose = sampleCameraRig(rig, this.elapsed, hero, companion, 'coupe', 0);
+    const basePose = sampleCameraRig(rig, this.elapsed, chest, companion, 'coupe', 0);
     const rack = updateRackFocus(this.focusDist, basePose.focusDist, dt);
     this.focusDist = rack.dist;
-    const pose = sampleCameraRig(rig, this.elapsed, hero, companion, 'coupe', rack.breathFovDeltaDeg);
+    const pose = sampleCameraRig(rig, this.elapsed, chest, companion, 'coupe', rack.breathFovDeltaDeg);
 
-    // Keep match-end crane/drone/shoulder cleanly clear of arena floor & low props.
-    cam.position.set(pose.position[0], Math.max(hero[1] + 1.6, pose.position[1]), pose.position[2]);
-    cam.lookAt(pose.target[0], pose.target[1], pose.target[2]);
+    // Enforce minimum pullback so head + feet fit cleanly between the 8vh letterbox bars with headroom.
+    const fovRad = THREE.MathUtils.degToRad(Math.max(28, Math.min(68, pose.fovDeg)));
+    const minDist = Math.max(5.4, (HERO_SPAN_HEIGHT / 0.72) / (2 * Math.tan(fovRad * 0.5)));
+    const desiredVx = pose.position[0] - chest[0];
+    const desiredVz = pose.position[2] - chest[2];
+    const horizLen = Math.hypot(desiredVx, desiredVz) || 1;
+    const wantDist = Math.max(minDist, Math.min(9.6, horizLen));
+    const dirX = desiredVx / horizLen;
+    const dirZ = desiredVz / horizLen;
+    const wantY = Math.max(feetY + HERO_FULL_HEIGHT * 0.72, Math.min(feetY + 4.4, pose.position[1]));
+
+    const boxes = world.map.boxes ?? [];
+    let chosenX = chest[0] + dirX * wantDist;
+    let chosenY = wantY;
+    let chosenZ = chest[2] + dirZ * wantDist;
+    let bestScore = -1;
+    for (const ang of ORBIT_TRIES_RAD) {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const rx = dirX * ca - dirZ * sa;
+      const rz = dirX * sa + dirZ * ca;
+      const tx = chest[0] + rx * wantDist;
+      const tz = chest[2] + rz * wantDist;
+      const hitT = clipSegmentToBoxes(chest[0], chest[1], chest[2], tx, wantY, tz, boxes);
+      const px = chest[0] + rx * wantDist * hitT;
+      const py = chest[1] + (wantY - chest[1]) * hitT;
+      const pz = chest[2] + rz * wantDist * hitT;
+      if (pointInsideBoxes(px, py, pz, boxes)) continue;
+      // Prefer full clear distance closest to the rig's original angle.
+      const clearDist = hitT * wantDist;
+      if (clearDist >= minDist * 0.85) {
+        chosenX = px; chosenY = py; chosenZ = pz; bestScore = clearDist;
+        break;
+      }
+      if (clearDist > bestScore) {
+        bestScore = clearDist; chosenX = px; chosenY = py; chosenZ = pz;
+      }
+    }
+
+    cam.position.set(chosenX, Math.max(feetY + 1.15, chosenY), chosenZ);
+    cam.lookAt(chest[0], chest[1] + 0.08, chest[2]);
     cam.rotation.z += pose.rollRad;
 
     const targetLum = world.map.look?.night ? 0.55 : 0.95;
@@ -568,6 +613,7 @@ export class TetherEndFilmCamera {
 
   dispose(): void {
     this.active = false;
+    if (typeof document !== 'undefined') document.body.classList.remove('tether-film-cam');
     if (this.bars) {
       this.bars[0].remove();
       this.bars[1].remove();
