@@ -24,6 +24,9 @@ export interface WearFit {
   depth?: number;
 }
 
+/** A place on a thing, in its own axes, m. */
+export type ThingPoint = readonly [x: number, y: number, z: number];
+
 export interface HoldFit {
   /** How thick it is where the hand closes, m. Default 0.03. */
   thick?: number;
@@ -31,6 +34,12 @@ export interface HoldFit {
   hangs?: boolean;
   /** Default: `hold`. */
   pose?: HandPose;
+  /** Stays upright in front of the body, as a full mug does: see `Hands`. */
+  level?: boolean;
+  /** Carried in two hands, and where the grips of the left and the right one go: on its left and its right side. */
+  both?: { readonly L: ThingPoint; readonly R: ThingPoint };
+  /** Where a second person takes it while the first still has it. Default: a hand's width under the grip. */
+  second?: ThingPoint;
 }
 
 /** One place on one person, in the frame of its bone at rest (+Y up, +Z ahead). */
@@ -63,11 +72,14 @@ function round(thick: number): Bend {
   return [base, tip, base, tip, 44 - 24 * f];
 }
 
+/** Whose every worn or held thing is: nobody has what somebody else has. */
+const has = new WeakMap<THREE.Object3D, Wardrobe>();
+
 /** The clothes and things of one person. */
 export class Wardrobe {
   private readonly spots = new Map<WearPlace, WearSpot>();
   private readonly fingers: Record<HandSide, Finger[]> = { L: [], R: [] };
-  private readonly worn = new Map<THREE.Object3D, WearPlace | HandSide>();
+  private readonly worn = new Map<THREE.Object3D, WearPlace | HandSide | 'both'>();
   private readonly hanging = new Set<THREE.Object3D>();
 
   /** `person`: the model with its bones at rest or in any move. Measured here, once. */
@@ -87,6 +99,11 @@ export class Wardrobe {
   /** True when this person can move the fingers. */
   get hasFingers(): boolean {
     return this.fingers.R.length > 0;
+  }
+
+  /** Who wears or holds `thing` now. */
+  static of(thing: THREE.Object3D): Wardrobe | undefined {
+    return has.get(thing);
   }
 
   /** A place on this person, measured on the skin. */
@@ -120,12 +137,13 @@ export class Wardrobe {
   wear(thing: THREE.Object3D, fit: WearFit = thing.userData.fit): THREE.Object3D {
     if (!fit) throw new RangeError('Say where it belongs: wear(thing, { place })');
     const spot = this.spot(fit.place);
-    this.takeOff(thing);
+    has.get(thing)?.takeOff(thing);
     thing.position.copy(spot.at);
     thing.quaternion.identity();
     thing.scale.setScalar(Math.max(fit.band ? spot.width / fit.band : 0, fit.depth ? spot.depth / fit.depth : 0) || 1);
     spot.bone.add(thing);
     this.worn.set(thing, fit.place);
+    has.set(thing, this);
     return thing;
   }
 
@@ -134,20 +152,37 @@ export class Wardrobe {
     const grip = this.person.getObjectByName('grip' + side);
     if (!grip) throw new RangeError(`This person has no grip in the ${side === 'L' ? 'left' : 'right'} hand`);
     const before = this.held(side);
-    if (before) this.takeOff(before);
-    this.takeOff(thing);
+    if (before && before !== thing) this.takeOff(before);
+    has.get(thing)?.takeOff(thing);
     thing.position.set(0, 0, 0);
     thing.quaternion.identity();
     grip.add(thing);
     this.worn.set(thing, side);
+    has.set(thing, this);
     if (fit.hangs) this.hanging.add(thing);
     this.hand(side, fit.pose ?? 'hold', fit.thick);
     return thing;
   }
 
-  /** What a hand holds. */
+  /** Put `thing` in both hands. It hangs on the chest; bringing the hands to it is the arms' work (`Hands`). What was in either is put away. */
+  holdBoth(thing: THREE.Object3D, fit: HoldFit = thing.userData.fit ?? {}): THREE.Object3D {
+    const chest = this.person.getObjectByName('chest');
+    if (!chest) throw new RangeError("This person has no bone 'chest'");
+    for (const side of ['L', 'R'] as const) {
+      const before = this.held(side);
+      if (before && before !== thing) this.takeOff(before);
+    }
+    has.get(thing)?.takeOff(thing);
+    chest.add(thing);
+    this.worn.set(thing, 'both');
+    has.set(thing, this);
+    for (const side of ['L', 'R'] as const) this.hand(side, fit.pose ?? 'open', fit.thick);
+    return thing;
+  }
+
+  /** What a hand holds, alone or with the other one. */
   held(side: HandSide): THREE.Object3D | undefined {
-    for (const [thing, where] of this.worn) if (where === side) return thing;
+    for (const [thing, where] of this.worn) if (where === side || where === 'both') return thing;
     return undefined;
   }
 
@@ -158,9 +193,10 @@ export class Wardrobe {
       thing.updateWorldMatrix(true, false);
       into.attach(thing);
     } else if (where) thing.removeFromParent();
+    if (where) has.delete(thing);
     this.worn.delete(thing);
     this.hanging.delete(thing);
-    if (where === 'L' || where === 'R') this.hand(where, 'relaxed');
+    for (const side of ['L', 'R'] as const) if (where === side || where === 'both') this.hand(side, 'relaxed');
     return !!where;
   }
 
