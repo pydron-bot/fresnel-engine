@@ -111,7 +111,11 @@ WebGL 2 has drawn ripples and sky-only reflections on every tier. Beach waves, w
   - Ultra Boat (calm): `26.997 → 27.527 ms` (**`+0.530 ms`**, `14` mirror draws, `w = 1.0`).
   - Breeze (`sea = 0.30`): `w = 0.286`, smooth fade (`+0.33 ms`, `14` mirror draws).
   - Rough (`0.62`), Storm (`1.0`), and Phone (calm): **`0` mirror draws, `w = 0`**.
-  - Cold-load gate (Part 2): High `11.7–16.4 s`, Ultra `13.0 s`, WebGL 2 High `12.8 s`, Phone `6.6 s` (exceeds `5 s` gate — load-split optimization follows in Part 2).
+  - Cold-load gate (Part 2, before): High WebGPU `11.7–16.4 s`, Ultra `13.0 s`, High WebGL 2 `12.8 s`, Phone `6.6 s` (exceeds `5 s` gate).
+  - Cold-load after Part 2 (`b08a43a15`, Quadro P1000 `1280 × 720`, `0` errors; CPU init `7.02 → 3.04 s` `-57%`):
+    - **Phone WebGPU:** `6.61 s → 3.87 s` med (`3.86–3.87 s`, **`-41.5%`**), `maxLongTask = 794–802 ms` (`< 1 s`), `othersReady = 4.03 s`.
+    - **High WebGL 2:** `12.76 s → 7.33 s` med (`6.96 s` r2, **`-42.6%`**), `maxLongTask = 2,131 ms`, `othersReady = 7.39 s` (`< 12 s` stay).
+    - **High WebGPU:** `11.79–16.38 s → 11.47 s` med (`11.27 / 11.47 / 23.69 s` with CPU contention spike on r2), `maxLongTask = 2,092–2,165 ms`, `othersReady = 12.39 s`. *(Honest note: WebGL 2 `-42.6%` and Phone `-41.5%` are huge wins, while High WebGPU still sits under the `45%` / `<= 1 s` target because of the remaining `~2.1 s` long task — likely `ground(400×400)` / shader-compile batch.)*
   - Proof sheet: `docs/proof/j483/calm_mirror_sheet.jpg`. Other real-GPU and phone timings have not been measured yet.
 - The arms of the wake turn with the boat. In a tight turn they swing round with the hull instead of staying behind; the foam (`FoamField`) does stay.
 - From medium up the sea is drawn after everything solid and copies the picture once a frame. Things you can see through are drawn after it, so they do not show under water.
