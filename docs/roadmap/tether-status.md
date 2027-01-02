@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 433 Complete (`feat/fire-smoke-3`) · Resuming `377` (`feat/frame-bill`)
+## 2027-01-02 — Job 377 Complete (`feat/frame-bill`) · Starting `378` (`feat/rough-day`)
+
+- **Job 377 complete & pushed (`feat/frame-bill` @ `44a415756`, off `origin/main` @ `57587aea9`, `docs/roadmap/frame-bill.md`, measure-only):**
+  - Measured all 4 games on Quadro P1000 Vulkan WebGPU (`Phone 390×844 @2x`, `High 1920×1080`):
+    - **Curbside (all 7 towns × Day & Wet Night, 28 cells, `0` errors):** Phone `p50 15.2–15.4 ms` / `gpu 3.52–6.22 ms` / `82–108 MB`; High `p50 27.2–34.2 ms` / `gpu 17.83–25.85 ms` / `271–481d` / `904k–1.85M` tris / `356–504 MB`. The City High: main `1080p` `14.5–15.7 ms` (61%), AO `2.01 ms`, half-res post `1.26–1.88 ms`. `_getTextureMemorySize` is #1 CPU function in 22/28 cells (`0.46–2.02 ms/f`, `wTex 1.84–5.28/f`).
+    - **Storm Rescue 1.5.0 (built from `external/storm-rescue`, `0` errors):** slowest High game (`p50 36.8 ms`, `gpu 27.43 ms`, `128d`, `578k` tris, `239.8 MB`). Main `1080p` `12.92 ms` (47.1%), volumetric storm clouds `720×405 [2c]` `4.27 ms` (15.6%), post+AO `5.37 ms` (19.6%). Phone `p50 15.0 ms` / `gpu 6.04 ms`.
+    - **TETHER (`0` errors):** Phone `p50 15.4 ms` / `gpu 5.10 ms` / **`174.4 MB`** (`111.9 MB` of uncompressed 1K maps + `19.6 MB` `[wear]`!); High `p50 28.3 ms` / `gpu 23.34 ms` / `468d` / `1.14M` tris / `290.3 MB`. Major CPU finding: **`wTex = 11.46/f` (Phone) and `18.39/f` (High)** driving `_getTextureMemorySize` to **`3.04 ms/f` Phone / `4.93 ms/f` High** (`+0.71 ms/f` `getImageData`).
+    - **Night Drive (settled, `1–2` `404` console messages):** Phone `p50 15.3 ms` / `gpu 2.94 ms` / `159d`; High `p50 22.7 ms` / `gpu 15.86 ms` / `442d` / `923k` tris / `151.8 MB`. **`4× MSAA 1536×864`** is **`14.87 ms` (93.8%)**, plus **`copyExternalImageToTexture` `4.58/35.12 ms/f`** CPU and **`mipmap 1024×360` regenerating `10.9×/f` Phone, `20.2×/f` High**.
+  - Report includes top 3 bottlenecks per game, how to halve each, and what the picture loses.
+- **Next:** **`378` (`feat/rough-day`, worktree `j378-rough` off `57587aea9`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 433 Complete (`feat/fire-smoke-3`) · Resuming `377` (`feat/frame-bill`)
 
 - **Job 433 complete & pushed (`feat/fire-smoke-3` @ `3eef1aa59`, off `feat/fire-smoke-2` @ `51cf4d4d9`, `docs/roadmap/fire-smoke-3.md`):**
   - **Edge fade:** added `fireProEdgeFade()` (`1.5`-voxel smoothstep taper on smoke, heat, and flame life across both outer cluster box open faces leaving `y <= 0.01` flush on ground/emitter, and missing-neighbor active brick faces; zero page lookups for interior voxels). Root causes from Job 367: `blast 6 m t = 4 s` upright sky lines were the outer box's vertical faces; `burn 6 m` top-right curved shelf was a missing-neighbor active brick boundary. Both hard edges are gone in the new proof sheets (one faint vertical shadow seam remains at far right of `burn 12 m`).
