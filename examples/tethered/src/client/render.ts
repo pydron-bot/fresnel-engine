@@ -25,6 +25,7 @@ import { createShieldMaterial } from '../../../../src/vfx/shieldDome.ts';
 import { WeatherSystem } from '../../../../src/vfx/weather.ts';
 import { applyBayWeatherAfterSky, type BayWeatherState } from '../../../../src/experimental/bayWeather.ts';
 import { HDR, Shockwaves, Sparks } from './fx.ts';
+import { BreakShapes, breaksOn } from './breakShapes.ts';
 import { RoleFx } from './rolefx.ts';
 import { HOVER, VehicleFx } from './vehiclefx.ts';
 import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
@@ -333,6 +334,7 @@ export class Renderer {
   private waves: Shockwaves;
   private roleFx: RoleFx;
   private vehicleFx: VehicleFx;
+  private breakShapes: BreakShapes | null = null;
   private ragdolls: TetherDmsRagdollPool;
   /** The chase camera's distance behind a vehicle (eased in when a wall is close). */
   private rideCamD = 6;
@@ -547,6 +549,7 @@ export class Renderer {
     this.decals = new DecalSystem(this.scene, TOUCH ? 160 : 384);
     this.sparks = new Sparks(this.scene, TOUCH ? 200 : 500);
     this.waves = new Shockwaves(this.scene);
+    this.breakShapes = breaksOn() ? new BreakShapes(this.scene, pipeline.tier === 'phone') : null;
     this.roleFx = new RoleFx(this.scene);
     this.vehicleFx = new VehicleFx(this.scene);
     const ragSlots = pipeline.tier === 'ultra' ? 8 : pipeline.tier === 'high' ? 6 : pipeline.tier === 'medium' ? 4 : 3;
@@ -765,6 +768,8 @@ export class Renderer {
     for (const g of this.prewarmGeos) g.dispose();
     this.prewarmGeos.length = 0;
     this.prewarmFX.removeFromParent();
+    this.breakShapes?.dispose();
+    this.breakShapes = null;
     for (const m of [this.normalParticles, this.addParticles]) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -849,6 +854,7 @@ export class Renderer {
       this.prewarmFX.add(m);
     }
     for (const pm of this.vehicleFx.getPrewarmMeshes(this.unitBox)) this.prewarmFX.add(pm);
+    if (this.breakShapes) this.prewarmFX.add(this.breakShapes.createPrewarmMesh());
     // Prewarm cloak shaders using actual frame SkinnedMesh layouts (vertexColors + castShadow variants)
     // so both Union and Company teams hit the compiled pipeline cache with zero mid-match cloak hitch.
     const seenKeys = new Set<string>();
@@ -1421,6 +1427,7 @@ export class Renderer {
     this.decals.clear();
     this.roleFx.clear();
     this.vehicleFx.clear();
+    this.breakShapes?.clear();
     this.nextEffects?.clear();
     this.nextFilmCam?.clear(this.nextBaseExposure, (v) => {
       this.gradeUniforms.setExposure(v);
@@ -2704,7 +2711,8 @@ export class Renderer {
             if (e.broke) {
               // Armor-break / shield-pop shard burst.
               this.burst(hitPos, e.broke === 'shield' ? 16 : 12, e.broke === 'shield' ? 0x66e8ff : 0xffb648, 8.5, 0.38, 0.12, 9);
-              if (e.broke === 'shield') this.nextEffects?.triggerShield(hitPos, 0.50);
+              if (this.breakShapes) this.breakShapes.trigger(hitPos, e.broke);
+              else if (e.broke === 'shield') this.nextEffects?.triggerShield(hitPos, 0.50);
             }
           } else {
             const source = w.players[e.attacker];
@@ -2879,7 +2887,7 @@ export class Renderer {
       } else if (f.shield.visible) {
         (f.shield.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(this.time * 6) + p.shield / 900;
       }
-      if (this.nextEffects && p.shield < prevSh - 0.5 && shHitBefore < 0.1) {
+      if (this.nextEffects && p.shield < prevSh - 0.5 && shHitBefore < 0.1 && !(this.breakShapes && p.shield <= 0)) {
         this.nextEffects.triggerShield(tmpP1.set(f.root.position.x, f.root.position.y + 1.0, f.root.position.z), 0.36);
       }
       this.prevShield[p.id] = p.shield;
@@ -3585,6 +3593,7 @@ export class Renderer {
     this.decals.update(dt);
     this.sparks.update(dt);
     this.waves.update(dt);
+    this.breakShapes?.update(dt, this.camera.position, this.fov, this.size.h);
     this.nextEffects?.update(this.pipeline.renderer, dt);
     // Rising molten ember sparks over slag pits (Smelter Nine).
     if (this.slagPits.length > 0 && this.pipeline.tier !== 'phone') {
