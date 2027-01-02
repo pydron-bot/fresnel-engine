@@ -12,7 +12,7 @@
 
 ### New to try on their own pages
 
-- [Real strand hair](https://deeek.org/fresnel-engine/features/strand-hair/index.html): 160 moving guides lead about 10,000 fine strands, 2,900 on a phone. `fresnel-engine/experimental` → `strandHair`. In the [people page](https://deeek.org/fresnel-engine/studio-person/index.html?hair=new) one haircut wears it with `?hair=new`.
+- [Real strand hair](https://deeek.org/fresnel-engine/features/strand-hair/index.html): 160 moving guides lead about 10,000 fine strands, 2,900 on a phone. `fresnel-engine/experimental` → `strandHair`. A first trial. One haircut of the people study in this repository (`examples/studio-person`) wears it with `?hair=new`.
 - [Skin and things with more than one material](https://deeek.org/fresnel-engine/features/skin-materials/index.html): `applySkinDetail` gives skin, cloth and leather in one model their own pores and weave by painted weights, `applyDeepPropRelief` gives rigid things real depth. `scripts/lathe/skin_bake.py` bakes the weights for carved models.
 - [A measured body](https://deeek.org/fresnel-engine/features/measured-body/index.html): the falling bodies of the physics on a skeleton and a build measured from Meta's Momentum Human Rig (Apache 2.0). A trial, not a part of the engine yet.
 - Clothes for a finished person: `dressPerson` puts jackets, an open wool coat and a pleated skirt on a moving body and keeps them out of it.
