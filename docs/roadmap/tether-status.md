@@ -2,7 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 432 Complete (`feat/lathe-heads-1`) · Starting `433` (`feat/fire-smoke-3`)
+## 2027-01-02 — Job 433 Complete (`feat/fire-smoke-3`) · Resuming `377` (`feat/frame-bill`)
+
+- **Job 433 complete & pushed (`feat/fire-smoke-3` @ `3eef1aa59`, off `feat/fire-smoke-2` @ `51cf4d4d9`, `docs/roadmap/fire-smoke-3.md`):**
+  - **Edge fade:** added `fireProEdgeFade()` (`1.5`-voxel smoothstep taper on smoke, heat, and flame life across both outer cluster box open faces leaving `y <= 0.01` flush on ground/emitter, and missing-neighbor active brick faces; zero page lookups for interior voxels). Root causes from Job 367: `blast 6 m t = 4 s` upright sky lines were the outer box's vertical faces; `burn 6 m` top-right curved shelf was a missing-neighbor active brick boundary. Both hard edges are gone in the new proof sheets (one faint vertical shadow seam remains at far right of `burn 12 m`).
+  - **Close-range detail:** bound `@binding(10) velocityField` + `velocityDivisor` to half-res slices; added branchless 2-octave 3D hash fBm with dual-phase advection driven strictly by simulated `vel`, faded in below `12 m` (`detailW = 0` at `>= 12 m` so `20 m` matches before), gated behind `eFade > 0.01` and rim checks so dense cores skip velocity fetches and noise.
+  - **Color & calibration:** raised `temperature` `2450 → 4400 K`, `baseBrightness` `1.45 → 1.20`, blending `heat` + `flameLife` for near-white hot foot → orange mid-body → dark crimson tips. Caught and fixed two visual issues during P1000 inspection: raw `exp2(spectrum.a)` hit `1024×` (whiteout on night feature page) and uniform `0.20×` compression lifted cool `< 1500 K` smoke into pink haze in Curbside daylight; final asymmetric curve (`0.72×` below `1800 K`, `0.19×` above `1800 K`) keeps outer smoke charcoal and restores clean orange/white cores.
+  - **Quadro P1000 Ultra WebGPU (`1920×1080`, `0` shader errors, `pipeFail=false` on all 12 shots; `burn_3m` had `1` pre-existing `404`):**
+    - Half-res march pass Δ at `6 m` (all **PASS** `<= +1.5 ms`): `burn_6m` `+1.042 ms`, `burn_6m_night` `+1.120 ms`, `blast_6m_4s` `+1.365 ms`, `curb_day_6m` `+0.238 ms`, `curb_night_6m` `+0.108 ms`.
+    - Total frame mean Δ: Curbside day `6 m` **`+0.93 ms`**, Curbside night `6 m` **`+0.06 ms`** (both PASS); honestly flagged feature page `burn_6m` **`+2.82 ms`** (`gpuTotal +1.98 ms`) and `burn_6m_night` **`+3.03 ms`** (`gpuTotal +2.20 ms`).
+    - Curbside `12 m`/`25 m` `before` burned out (`vox=0`); `after` blasted a fresh car per distance (`vox=56,832`, clean charcoal soot + vivid orange fireballs at `6/12/25 m`, day & night).
+  - **Verification:** `tests/fireVolume.test.ts` + `tests/fireVolumeLayer.test.ts` **35/35 passed**; `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **0 errors** across all 3 `tsc` projects.
+  - **Proofs:** `docs/proof/j433/{fire_distances_before_after,fire_blast_night_before_after,curbside_ultra_burning_car}.jpg`.
+- **Next:** **`377` (`feat/frame-bill`, building real `external/storm-rescue` now) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 432 Complete (`feat/lathe-heads-1`) · Starting `433` (`feat/fire-smoke-3`)
 
 - **Job 432 complete & pushed (`feat/lathe-heads-1`, `docs/roadmap/lathe-heads-1.md`, zero game models replaced, `~/bloodlathe` backups restored):**
   - **Good — ready for owner review:**
