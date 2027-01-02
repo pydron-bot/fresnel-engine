@@ -863,6 +863,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   host.ifLetGo?.(() => sky3d.dispose());
   let sterlingDecals: import('./streetDecals').HarborWearMarks | null = null;
   host.ifLetGo?.(() => sterlingDecals?.dispose());
+  // Deferred neon & shop-window lights are an opt-in trial (`?neonLight=1`, High/Ultra WebGPU only; off by default).
+  const neonLightSwitch = urlParams.get('neonLight') === '1' && pipeline.isWebGPU;
+  headlights.setNeonEnabled(neonLightSwitch);
   headlights.setTier(pipeline.tier);
   /**
    * Real reflections in the wet streets: Ultra on WebGPU only (`?wetSsr=0`: off). They cost a Quadro P1000 1.5 to 2 ms a
@@ -1139,7 +1142,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   timer.lap('world: field, power lines, clutter');
   await rest();
-  const cityNeon = await inSteps(cityNeonSteps(cityBuildData), rest);
+  const cityNeon = await inSteps(
+    cityNeonSteps(
+      cityBuildData,
+      headlights.neon && (pipeline.tier === 'high' || pipeline.tier === 'ultra')
+        ? { neonHaloFade: headlights.neon.haloFade }
+        : undefined,
+    ),
+    rest,
+  );
+  headlights.neon?.setSources(cityNeon?.sources ?? null);
   timer.lap('world: neon');
   await rest();
   const lotWalls = new Map<number, number>();
@@ -4639,6 +4651,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     headlights.sees(sky.hemi, sky.sun);
     headlights.end(dt, { rain: weather.rainIntensity, fog: eventFog, dust: Math.min(1, Math.abs(car.speed) / 36) * 0.25 });
+    if (headlights.neon && cityNeon) {
+      headlights.neon.update(focus.x, focus.y, focus.z, dt, sky.night, neonPowerAt);
+    }
     if (beamRainActive) {
       scatterOut.length = 0;
       if (beamRainLiveOn && sky.night > 0.02 && weather.rainIntensity > 0.02) {
@@ -4716,6 +4731,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   /** A street lamp that shines: it has power, and stands. */
   const lampLit = (x: number, z: number): boolean => hasPower(x, z) && !streetDamage.poleFx?.lampDown(x, z);
+  // Power factor for deferred neon lights (`?neonLight=1`): follows block-by-block `powerGrid` and event `setPowerCut`.
+  const neonPowerAt = (x: number, z: number): number => {
+    const grid = powerGrid ? powerGrid.powerValueAt(x, z) : 1;
+    if (grid <= 0) return 0;
+    if (lastPowerCutRadius > 0 && !hasPower(x, z)) return 0;
+    return grid;
+  };
   const boatGlare = (boat: object, at: THREE.Vector3, ahead: number | null): void => curbsideFx.flares.boat(boat, at, sky.night, ahead);
   /** The glare of this frame's lights on the lens (`lampFlares.ts`): the cars add theirs in `updateCarFx`, the sky its disc. */
   function offerLampFlares(seen: number): void {

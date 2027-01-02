@@ -18,6 +18,7 @@ import { allAtOnce, type Steps } from '../../src/index';
 import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
 import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, powerAt, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
 import { islandEnv, sheetV, ubNoise } from './island/ubTsl';
+import { neonHaloFadeNode, type NeonHaloFade } from './neonLights';
 import {
   AWNING_DEPTH,
   AWNING_HEIGHT,
@@ -431,7 +432,7 @@ function awningMaterial(atlas: THREE.Texture): THREE.MeshStandardNodeMaterial {
 }
 
 /** Additive light pools and halos, faded in with the night (`cityMesh.ts` glowMaterial). */
-function haloMaterial(): THREE.MeshBasicNodeMaterial {
+function haloMaterial(neonHaloFade?: NeonHaloFade | null): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   m.name = 'curbside-neon-halos';
   m.userData.noWorldLight = true;
@@ -441,7 +442,9 @@ function haloMaterial(): THREE.MeshBasicNodeMaterial {
     const a = max(float(1).sub(d), 0);
     // Subtle atmospheric scatter boost on wet/rainy nights (dry nights stay 1:1).
     const mistGain = float(1).add((islandEnv.wetness as N).mul(0.22)).add((islandEnv.rain as N).mul(0.18));
-    return vec4((attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N).mul(mistGain).mul(powerAt(positionWorld.xz)), 1);
+    const base = (attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N).mul(mistGain).mul(powerAt(positionWorld.xz));
+    // Only compiled in when `?neonLight=1` is active on High/Ultra WebGPU; default off stays character-for-character identical.
+    return vec4(neonHaloFade ? base.mul(neonHaloFadeNode(positionWorld, neonHaloFade)) : base, 1);
   })();
   return m;
 }
@@ -469,14 +472,19 @@ function box(x: number, y: number, z: number, sx: number, sy: number, sz: number
 /** A flat quad matrix on the ground (unit plane in XZ), centre (x, y, z), size (sx, sz). */
 const flat = (x: number, y: number, z: number, sx: number, sz: number): THREE.Matrix4 => new THREE.Matrix4().makeScale(sx, 1, sz).setPosition(x, y, z);
 
+export interface CityNeonOptions {
+  /** Present only when `?neonLight=1` is active on High/Ultra WebGPU: fades pavement pools under active deferred lights. */
+  neonHaloFade?: NeonHaloFade | null;
+}
+
 /**
  * Dress a map's city lots (null for a map with none). Everything sits on the roof the player sees: the rendered wall
  * height (`getMapLotHeight`: the port draws some districts taller than the map file).
  */
-export const buildCityNeon = (map: CityMapFile): CityNeon | null => allAtOnce(cityNeonSteps(map));
+export const buildCityNeon = (map: CityMapFile, opts?: CityNeonOptions): CityNeon | null => allAtOnce(cityNeonSteps(map, opts));
 
 /** {@link buildCityNeon} in small steps. */
-export function* cityNeonSteps(map: CityMapFile): Steps<CityNeon | null> {
+export function* cityNeonSteps(map: CityMapFile, opts?: CityNeonOptions): Steps<CityNeon | null> {
   const plan = planCity(map as unknown as PlanMap);
   yield 'neon: planned';
   if (plan.buildings.length === 0) return null;
@@ -577,7 +585,7 @@ export function* cityNeonSteps(map: CityMapFile): Steps<CityNeon | null> {
   const trimMesh = new Packed(unit.clone(), trimMaterial(), trims, true, 'curbside-building-trim');
   const contactMesh = new Packed(quad.clone(), contactMaterial(), contacts, false, 'curbside-building-contact');
   contactMesh.mesh.renderOrder = 0.5;
-  const haloMesh = new Packed(quad.clone(), haloMaterial(), halos, false, 'curbside-neon-halos');
+  const haloMesh = new Packed(quad.clone(), haloMaterial(opts?.neonHaloFade), halos, false, 'curbside-neon-halos');
   unit.dispose();
   quad.dispose();
   roofMesh.mesh.receiveShadow = true;

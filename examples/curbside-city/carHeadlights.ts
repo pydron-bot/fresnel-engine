@@ -11,6 +11,7 @@ import type { DeferredLight } from '../../src/webgpu/index';
 import type { QualityTier } from '../../src/core/quality';
 import { HeadlightCones } from './headlightCones';
 import { islandEnv } from './island/ubTsl';
+import { NeonLights } from './neonLights';
 
 /** Over the ground, m. */
 const LAMP_HEIGHT = 0.72;
@@ -64,6 +65,7 @@ export class CarHeadlights {
   private readonly white = uniform(new THREE.Color(1, 1, 1));
   private readonly mixed = new THREE.Color();
   private tier: QualityTier = 'phone';
+  private neonLights: NeonLights | null = null;
   private night = 0;
   private lit = false;
   private readonly fwd = new THREE.Vector3();
@@ -81,12 +83,35 @@ export class CarHeadlights {
   setTier(tier: QualityTier): void {
     this.tier = tier;
     setHeadlightMode(deferred(tier) ? 'deferred' : 'surface');
+    this.neonLights?.setTier(tier);
+  }
+
+  /** Enable or disable deferred neon lights (`?neonLight=1` on WebGPU only; off by default). */
+  setNeonEnabled(on: boolean): void {
+    if (on) {
+      if (!this.neonLights) {
+        this.neonLights = new NeonLights();
+        this.neonLights.setTier(this.tier);
+      }
+    } else if (this.neonLights) {
+      this.neonLights.dispose();
+      this.neonLights = null;
+    }
+  }
+
+  /** Deferred neon light controller (null when `?neonLight=1` is off or not WebGPU). */
+  get neon(): NeonLights | null {
+    return this.neonLights;
   }
 
   /** `GamePipelineOptions.deferredLightNode`: null where the materials have the light themselves. */
   light(...given: [depth: THREE.Node, normal: THREE.Node, projInv: THREE.Node, camWorld: THREE.Node, camPos: THREE.Node]): DeferredLight | null {
     if (headlightMode() !== 'deferred') return null;
-    return { light: deferredHeadlightsNode(...given, { wetness: islandEnv.wetness, shadow: this.shadow }), white: this.white };
+    const head = deferredHeadlightsNode(...given, { wetness: islandEnv.wetness, shadow: this.shadow });
+    // Leave deferredHeadlightsNode untouched; combine neon only when `?neonLight=1` is enabled on High/Ultra WebGPU.
+    if (!this.neonLights || !deferred(this.tier)) return { light: head, white: this.white };
+    const neon = this.neonLights.node(given[0], given[1], given[2], given[3]);
+    return { light: head.add(neon), white: this.white };
   }
 
   /** The night's own light this frame: with the lamps on it is near enough white. */
@@ -166,6 +191,8 @@ export class CarHeadlights {
   }
 
   dispose(): void {
+    this.neonLights?.dispose();
+    this.neonLights = null;
     this.cones.dispose();
     this.shadow.dispose();
   }
