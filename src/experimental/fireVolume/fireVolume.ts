@@ -383,7 +383,7 @@ export class FireVolume {
   private simAccum: number;
   private rainSent = -1;
   private readonly smokeOut = new THREE.Color();
-  private readonly baseBrightness = 1.45;
+  private readonly baseBrightness = 1.2;
   private readonly baseSootGlow = 0.65;
   private readonly baseSmokeDensity = 9.0;
 
@@ -431,7 +431,7 @@ export class FireVolume {
         color: '#ffffff',
         brightness: this.baseBrightness,
         opacity: 1.05,
-        temperature: 2450,
+        temperature: 4400,
         sootGlow: this.baseSootGlow,
       },
       smoke: {

@@ -30,6 +30,7 @@ struct SliceParams {
 @group(0) @binding(7) var pages: texture_2d<f32>;
 @group(0) @binding(8) var boxes: texture_2d<f32>;
 @group(0) @binding(9) var smokeField: texture_3d<f32>;
+@group(0) @binding(10) var velocityField: texture_3d<f32>;
 // One loop per ray records each depth as the march passes it. Separate marches per
 // depth would make every lane wait for the slowest lane at each depth.
 @compute @workgroup_size(8, 8)
@@ -55,6 +56,8 @@ fn buildSlices(@builtin(global_invocation_id) localId: vec3u) {
   let exitSide = select(vec3f(0), vec3f(1), rd > vec3f(0));
   let voxel = grid.x;
   let shift = u32(grid.y);
+  let velocityDivisor = max(1.0, params.picture.z);
+  let velocityShift = shift - u32(log2(velocityDivisor));
   let lightShift = fireProPoolShift(textureDimensions(fields).x, textureDimensions(lighting).x, shift);
   let lightRatio = f32(1u << (shift - lightShift));
   let brickSize = voxel * exp2(grid.y);
@@ -101,10 +104,15 @@ fn buildSlices(@builtin(global_invocation_id) localId: vec3u) {
       if skip > 0.0 {
         t = min(t + skip, cursor.exit);
       } else {
-        let f = fireProRenderField(
+        var f = fireProRenderField(
           fields, smokeField, linearSampler, pages, cursor.box, shift, cell,
           select(0.0, params.sampling.z, flags.x > 0.0),
         );
+        let eFade = fireProEdgeFade(pages, cursor.box, shift, cell);
+        f = vec4f(f.xyz * eFade, f.w);
+        if eFade > 0.01 && f.x + fireProGlow(f.z) > .002 {
+          f = fireProApplyDetail(f, p, ray.origin, cell, velocityField, linearSampler, pages, cursor.box, velocityShift, velocityDivisor, params.sampling.y);
+        }
         if f.x + fireProGlow(f.z) > .002 {
           let sample = fireProShade(
             f, cell, direct, lighting, linearSampler, pages, cursor.box, lightShift, lightRatio, lut,

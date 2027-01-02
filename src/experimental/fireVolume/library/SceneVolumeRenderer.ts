@@ -568,7 +568,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
           p.set([value.x, value.y, value.z, value.w], offset);
         p.set([effectiveSteps, simulation.time, this.reconstructionFilter.value, settings.sootGlow], 44);
         p.set(rect, 48);
-        p.set([halfW, halfH, 0, 0], 52);
+        p.set([halfW, halfH, this.velocityDivisor.value, 0], 52);
         this.sliceBounds.value.set(
           (rect[0] + 0.5) / halfW,
           (rect[1] + 0.5) / halfH,
@@ -582,6 +582,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
           params: p,
           fields: lighting.fields,
           smokeField: lighting.smoke,
+          velocityField: simulation.velocity,
           pages: lighting.pages,
           boxes: lighting.boxes,
           lighting: lighting.light,
