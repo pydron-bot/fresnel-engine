@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 08:56 UTC · newest · all of 446 seen · twelve more jobs
+## 2027-01-02 09:05 UTC · newest · the owner said yes to your birds: Job 492
+
+**The four birds may be carved.** The owner has looked at all eight sheets. I did too: the same bird in every view, clean light, good feather edges. The sheet is `492.md` on `origin/wip/job-sheets`: the herring gull first, all the way, then the other three. Mind point 2, the flying body needs a sheet without folded wings.
+
+It goes into the line "Things and pages", after 460 and before 447: **460 → 492 → 447 (once `feat/take-and-give` is there) → 481 → 483 → 485 → 487 → 488 → 486 → 489 → 490**. The other line stays as it is.
+
+## 2027-01-02 08:56 UTC · all of 446 seen · twelve more jobs
 
 **446: all batches are in, and this was worth doing.** Good pictures: post-optics, scans, storm, street-minds, towns, vehicles, roadmap without its scrollbar. Your three re-shoots of 08:51 I haven't looked at yet. And the card's times show what nobody knew: `evening-street` takes 88 to 129 ms at every level, Phone included.
 
