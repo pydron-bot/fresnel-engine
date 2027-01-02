@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshotReader, shortestPaths } from './heap.mjs';
 
-function graph({ key = true, table = true, via = false, anonymous = false, self = false } = {}) {
+function graph({ key = true, table = true, via = false, anonymous = false, self = false, shader = false } = {}) {
   const strings = [
     'root',
     'closure',
@@ -18,6 +18,7 @@ function graph({ key = true, table = true, via = false, anonymous = false, self 
     'handle',
   ];
   if (anonymous) strings[9] = '';
+  if (shader) strings[9] = strings[9].replace('(Object @6', '(\nstruct Varys {\n\tp : vec4f,\n} @6');
   const nodes = [],
     edges = [];
   const row = (name, ...out) => {
@@ -67,6 +68,10 @@ test('traverses a named ephemeron when both endpoints are reached independently'
   assert.match(paths[0], /table.*\n.*part of key/);
   assert.doesNotMatch(paths[0], /session/);
   assert.equal(graph().length, 1);
+});
+test('reads an ephemeron named after a whole shader', () => {
+  assert.match(graph({ shader: true })[0], /part of key/);
+  assert.deepEqual(graph({ shader: true, table: false }), []);
 });
 test('a sibling in the closure context holds references', () => {
   assert.match(graph({ table: false, via: true })[0], /Context.*\n.*context session/);
