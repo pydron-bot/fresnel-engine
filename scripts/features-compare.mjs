@@ -167,7 +167,7 @@ try {
           const canvas = page.locator('canvas[data-reference]');
           await page.addStyleTag({
             content:
-              'body *{visibility:hidden!important}body canvas[data-reference]{visibility:visible!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important}',
+              'html,body{overflow:hidden!important}body *{visibility:hidden!important}body canvas[data-reference]{visibility:visible!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important}',
           });
           await canvas.waitFor();
           const png = await page.screenshot({ type: 'png' });
