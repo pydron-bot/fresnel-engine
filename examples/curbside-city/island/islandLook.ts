@@ -14,7 +14,7 @@ import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { reliefSteps, type Relief } from './relief';
 import { graphFromMap } from './islandMap';
 import { kerbSteps } from '../../../src/kits/urban/index';
-import { buildDecks, markHighwayJunctions, pavingKerbSteps, pavingMaterials, pavingSteps, type PavingZones } from './islandPaving';
+import { applyPavingDepthFunc, buildDecks, markHighwayJunctions, pavingKerbSteps, pavingMaterials, pavingSteps, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { parkFlowers } from './parkFlowers';
@@ -93,6 +93,8 @@ export interface IslandLook {
   readonly kerbs: ViewFollower;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
+  /** Update tier-dependent paving `depthFunc` before `prewarmCurbside()` on a quality swap. */
+  setTier(tier: QualityTier): void;
   update(env: { sunDir: THREE.Vector3; lightDir?: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
   dispose(): void;
 }
@@ -331,6 +333,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     floaters: floatersOf(placements),
     canopy: ground.canopy,
     kerbs: kerbs.batch,
+    setTier(tier) {
+      applyPavingDepthFunc(mats, painted, tier === 'phone' || tier === 'low');
+    },
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness, env.lightDir);
       if (env.x !== undefined && env.z !== undefined) {

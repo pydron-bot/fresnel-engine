@@ -767,6 +767,25 @@ export interface PavingOptions {
   wetSsr?: boolean;
 }
 
+/** Paving depth test: `LessEqualDepth` on desktop tiers (matches `prePass` depth) and `painted`; `LessDepth` on Phone/Low. */
+export function pavingDepthFunc(painted: boolean, phone: boolean): THREE.DepthModes {
+  return painted || !phone ? THREE.LessEqualDepth : THREE.LessDepth;
+}
+
+/** Re-apply paving `depthFunc` on a tier swap, bumping `version` only when it changes so Phone stays untouched. */
+export function applyPavingDepthFunc(materials: readonly THREE.Material[], painted: boolean, phone: boolean): boolean {
+  const next = pavingDepthFunc(painted, phone);
+  let changed = false;
+  for (const mat of materials) {
+    if (mat.depthFunc !== next) {
+      mat.depthFunc = next;
+      mat.needsUpdate = true;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** The paving's material (`pavingMaterial`), painted from each vertex's kind and road coordinates. */
 export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMaterial {
   return buildPavingMaterial(opts, 'all');
@@ -958,7 +977,9 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   mat.name = mode === 'all' ? 'curbside-island-paving' : `curbside-paving-${mode}`;
   mat.userData.prePassSkipColor = true;
   mat.depthWrite = !opts.painted;
-  mat.depthFunc = opts.painted ? THREE.LessEqualDepth : THREE.LessDepth;
+  // `LessEqualDepth` on desktop tiers lets `scenePass` reuse `prePass`'s depth (`feat/depth-once-2`).
+  // Phone/Low (and callers omitting `phone`) keep `LessDepth` for shader-book parity (`157/535`).
+  mat.depthFunc = opts.painted || opts.phone === false ? THREE.LessEqualDepth : THREE.LessDepth;
   const wantCityStreet = opts.city && (mode === 'all' || mode === 'roads' || mode === 'streets');
   const wantNonCityRoads = mode === 'all' || mode === 'roads' || mode === 'decks';
   const wantRoads = mode !== 'walks';

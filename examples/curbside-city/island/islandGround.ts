@@ -313,17 +313,6 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     const reach = float(0.5).toVar();
     const edge = float(0).toVar();
     const seaK = float(0).toVar();
-    if (hasStormSea) {
-      // StormSea renders alpha-feathered clear shallows over the rippled sandy seabed only on sandy beaches (fd.y > -2);
-      // on harbour walls/quays (City, Port Sterling, rocky shores), discard right at the edge (-0.15 m) so no flat
-      // y = 0 concrete tabs poke through wave troughs.
-      const isBeach = smoothstep(float(-10), float(-2), fd.y);
-      const keep = shore ? shore.kept(w) : float(0);
-      const cutAt = mix(float(-0.15), float(-3.8), isBeach.mul(float(1).sub(smoothstep(0.15, 0.55, keep))));
-      If(isInland.not().and(fd.x.lessThan(cutAt)), () => {
-        (TSL.Discard as N)();
-      });
-    }
     If(isInland.not(), () => {
       const ragged = ubFbm(w.mul(0.09)).sub(0.5).mul(3).add(ubNoise(w.mul(0.6)).sub(0.5).mul(0.8));
       // A quay's edge is its wall's: the water comes right up under it.
@@ -558,6 +547,24 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     return vec4(out, 1);
   }) : null;
   mat.colorNode = (mountainColour ?? colour)();
+  if (hasStormSea && !canopy) {
+    // Keep the StormSea cutout in `maskNode` rather than `colorNode` so `prePassSlim` still discards submerged ground
+    // when `colorNode` is skipped in the depth/normals pre-pass (`NodeMaterial.setupDiffuseColor` runs `maskNode` first).
+    mat.maskNode = TSL.Fn(() => {
+      const w = positionWorld.xz.toVar();
+      const uv = w.sub(origin).div(fsize);
+      const inField = uv.x.greaterThan(0).and(uv.y.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.lessThan(1));
+      const fd = select(inField, texture(tex, uv).rg, vec2(-200, -200)).toVar();
+      const isInland = fd.x.greaterThan(12).and(fd.y.lessThan(-12));
+      // StormSea renders alpha-feathered clear shallows over the rippled sandy seabed only on sandy beaches (fd.y > -2);
+      // on harbour walls/quays (City, Port Sterling, rocky shores), discard right at the edge (-0.15 m) so no flat
+      // y = 0 concrete tabs poke through wave troughs.
+      const isBeach = smoothstep(float(-10), float(-2), fd.y);
+      const keep = shore ? shore.kept(w) : float(0);
+      const cutAt = mix(float(-0.15), float(-3.8), isBeach.mul(float(1).sub(smoothstep(0.15, 0.55, keep))));
+      return isInland.not().and(fd.x.lessThan(cutAt)).not();
+    })();
+  }
   mat.emissiveNode = glow;
   // The land fades into the fog as everything does; the sea into what the sky shows where the two meet.
   mat.setupFog = (builder: THREE.NodeBuilder, lit: N): N => {

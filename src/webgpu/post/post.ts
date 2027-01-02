@@ -150,6 +150,12 @@ export interface PostOutputOptions {
   spareMover?: (object: THREE.Object3D) => boolean;
   /** Triangular-PDF 8-bit dithering after tone mapping/output to remove banding in dark skies (default true, all tiers). */
   skyDither?: boolean;
+  /**
+   * Copy `prePass`'s depth into `scenePass`'s own depth texture and disable `scenePass.autoClearDepth` (with
+   * `context({ invariant: true })` on both passes) when `prePass` runs, `aa !== 'MSAA 4×'`, and `view === 'final'`.
+   * Default `true`; `?depthOnce=0` disables it at runtime for A/B timing and visual checks.
+   */
+  depthOnce?: boolean;
   /** Optional HDR headroom transport in alpha (`docs/roadmap/hdr-on-screen.md`). Absent = exact SDR graph. */
   hdr?: PostHdrOptions | null;
   /**
@@ -1128,6 +1134,45 @@ export function* buildPostSteps(
   if (occ) {
     occ.active = occWanted && !!prePass;
     occ.debug = String(s.view) === 'occlusion culling';
+  }
+  // Job 458 (feat/depth-once-2): keep scenePass's own depthTexture live (motion blur, clouds and TRAA read it, and
+  // water/NO_DEPTH depth written in scenePass never leaks into AO/SSR). Copy prePass depth into scenePass's depth
+  // texture before scenePass draws with autoClearDepth = false so early-Z rejects hidden opaque pixels, and mark both
+  // passes invariant so equal depth matches bit-for-bit across GPUs. Skipped for MSAA 4×, debug views, and ?depthOnce=0.
+  const urlDepthOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('depthOnce') === '0';
+  const sharedDepth = outputOpts.depthOnce !== false && !urlDepthOff && !!prePass && s.aa !== 'MSAA 4×' && final;
+  let syncAndCopyDepth: ((r: THREE.WebGPURenderer) => void) | null = null;
+  if (sharedDepth) {
+    const invariantCtx = context({ invariant: true });
+    prePass!.contextNode = invariantCtx;
+    scenePass.contextNode = invariantCtx;
+    scenePass.autoClearDepth = false;
+    syncAndCopyDepth = (r: THREE.WebGPURenderer) => {
+      const srcDepth = prePass!.renderTarget.depthTexture;
+      const dstDepth = scenePass.renderTarget.depthTexture;
+      if (!srcDepth || !dstDepth) {
+        scenePass.autoClearDepth = true;
+        return;
+      }
+      r.getDrawingBufferSize(taauBufSize);
+      (scenePass as N)._setupRenderTarget?.(r);
+      scenePass.setSize(taauBufSize.x, taauBufSize.y);
+      const textures = (r as N)._textures;
+      // Update scenePass's render target BEFORE comparing dimensions so dstDepth.image.{width,height} and its GPU
+      // texture reflect the new size on frame 1 and after any resize / TAAU resolution-scale change.
+      if (textures?.updateRenderTarget) {
+        textures.updateRenderTarget(scenePass.renderTarget, 0);
+      }
+      if (srcDepth.width <= 0 || srcDepth.height <= 0 || srcDepth.width !== dstDepth.width || srcDepth.height !== dstDepth.height) {
+        scenePass.autoClearDepth = true;
+        return;
+      }
+      // Prevent Renderer.render()'s first-frame autoClearDepth=false fallback from wiping the copied depth buffer.
+      const rtData = textures?.get?.(scenePass.renderTarget);
+      if (rtData) rtData.depthInitialized = true;
+      scenePass.autoClearDepth = false;
+      r.copyTextureToTexture(srcDepth, dstDepth);
+    };
   }
   if (view === 'wireframe') scenePass.overrideMaterial = own(new THREE.MeshBasicNodeMaterial({ color: 0x9fe8ff, wireframe: true }));
 
@@ -2248,7 +2293,7 @@ export function* buildPostSteps(
   return {
     pipeline,
     scenePass,
-    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, aoDenoise, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, movers, motion: uMotion, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
+    get nodes() { return { prePass, sharedDepth, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, aoDenoise, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, movers, motion: uMotion, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
     update(f) {
       uProj.value.copy(camera.projectionMatrix);
       uViewMat.value.copy(camera.matrixWorldInverse);
@@ -2403,6 +2448,7 @@ export function* buildPostSteps(
       try {
         if (runPrePassDepthZero) {
           runPrePassDepthZero(renderer);
+          syncAndCopyDepth?.(renderer);
           contactNode?.render(renderer);
           cloudsNode?.render(renderer);
           formation?.render(renderer);

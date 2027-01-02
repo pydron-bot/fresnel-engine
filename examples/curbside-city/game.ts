@@ -7909,6 +7909,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // would start that by itself.)
       if (!halted) loop.stop();
       pipeline.setQuality(t, tierLook(t));
+      // Re-apply paving `depthFunc` (`LessEqualDepth` on desktop tiers matching `prePass`, `LessDepth` on Phone/Low)
+      // before `prewarmCurbside()` compiles the new tier's pipelines.
+      visualParity.island.setTier(t);
       levelChange.reached();
       if (halted) {
         // A town being left, as another was picked on the map meanwhile, only hands the level on to that one.
