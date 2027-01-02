@@ -958,9 +958,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   mat.name = mode === 'all' ? 'curbside-island-paving' : `curbside-paving-${mode}`;
   mat.userData.prePassSkipColor = true;
   mat.depthWrite = !opts.painted;
-  // `LessEqualDepth` on desktop tiers lets `scenePass` reuse `prePass`'s depth (`feat/depth-once`, saving 2.3-4.3 ms/f).
-  // Phone/Low skip the pre-pass and keep `LessDepth` so their pre-baked shader-book pipelines match verbatim.
-  mat.depthFunc = opts.painted || !opts.phone ? THREE.LessEqualDepth : THREE.LessDepth;
+  mat.depthFunc = opts.painted ? THREE.LessEqualDepth : THREE.LessDepth;
   const wantCityStreet = opts.city && (mode === 'all' || mode === 'roads' || mode === 'streets');
   const wantNonCityRoads = mode === 'all' || mode === 'roads' || mode === 'decks';
   const wantRoads = mode !== 'walks';
