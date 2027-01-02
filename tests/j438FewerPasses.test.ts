@@ -5,7 +5,7 @@ import { FxKind, fxEmit } from '../src/vfx/fxParticles';
 import { LensFlares } from '../src/vfx/lensFlares';
 import { SfxVolumetricHero } from '../src/vfx/sfxVolumetric';
 import type { LateLayerExtra } from '../src/vfx/effects';
-import { readsOfCopy } from '../src/webgpu/post/bloom';
+import { readsOfCopy } from '../src/webgpu/post/bloomReads';
 import { buildPost } from '../src/webgpu/post/post';
 import { createWorldQuery } from '../src/webgpu/core/world';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
