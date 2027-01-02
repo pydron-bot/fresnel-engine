@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 431 Complete (`feat/train-129-mends`) + `dock-worker.glb` staged · Starting `432` (`feat/lathe-heads-1`)
+## 2027-01-02 — Job 432 Complete (`feat/lathe-heads-1`) · Starting `433` (`feat/fire-smoke-3`)
+
+- **Job 432 complete & pushed (`feat/lathe-heads-1`, `docs/roadmap/lathe-heads-1.md`, zero game models replaced, `~/bloodlathe` backups restored):**
+  - **Good — ready for owner review:**
+    - **`humpback`** (`1.46 MB`, `31,376` tris, `91.62%` match, `Swim` intact): re-carved from `body-noflip.png` v2 — full straight flanks behind flippers (zero waist pinch), deep crisp throat pleats, bold jaw/rostrum knobs, clean `a180`, smooth swimming pose from above. Minor note: slightly darker flat mid-belly patch between flippers on `belly`.
+    - **`shark`** (`1.54 MB`, `33,504` tris, `87.87%` match, `Swim` intact): re-carved from `body-notail.png` + upright `YZ` `scripts/lathe/shark_tail_j432.py` caudal fin (narrow stump trimmed so blade embeds flush) — smooth upper & lower lobes, zero shredding, zero step seam, zero `a180` tail-stem stripes, forward pelvic fins. Minor note: faint flat gray band mid-belly and small dark dot at peduncle tip on `belly`.
+  - **Honest stop — keep old models (`doe`, `buck`, `elk`, `moose`):**
+    - All 4 new `head.png` drawings are clean (wide-open alert magenta sockets, flat light, short pedicle stumps, solid ear backs on `buck`/`elk`), **but** `16:9→2:1` letterboxing + curved neck cuts caused Bloodlathe `spin` to register heads off-center (`doe`: `+0.065/-0.124`, `buck`: `+0.051/-0.109`, `moose`: `+0.287/+0.034` doubled head), and thin carved ears shredded along their rims (`elk` had symmetric eyes `26.2/27.2 mm` and clean dome-free tubes via `scripts/lathe/deer_antlers_j432.py`, still ragged ear tips). Recommend keeping old deer-family models.
+  - **Proofs:** `docs/proof/j432/{shark,humpback,doe,buck,elk,moose}_j432_sheet.jpg` (Quadro P1000 WebGPU).
+- **Next:** **`433` (`feat/fire-smoke-3`) → `377` (`feat/frame-bill`) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 431 Complete (`feat/train-129-mends`) + `dock-worker.glb` staged · Starting `432` (`feat/lathe-heads-1`)
 
 - **Job 431 complete & pushed (`feat/train-129-mends` off `origin/wip/train-129` @ `f2848fcfa`, `docs/roadmap/train-129-mends.md`):**
   - Separate commits per area: **Hair** (`58004ad44`, items 1–6), **Bodies & clothes** (`04169e754`, items 7–11), **Materials & baker** (`6396e95a1`, items 12–18), **TETHER `?next=1` effects** (`aad8eae61`, items 19–20), **Regression tests** (`89dfd266b`, `tests/j431Train129Mends.test.ts` covering items 7, 8, 12–16, 18–20), **Proofs & strict TS casts**.
