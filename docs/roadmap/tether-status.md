@@ -2,7 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 427 Complete (`feat/level-change-times`) · Starting `428`
+## 2027-01-02 — Job 428 Complete (`428.1` bodies · `428.2` hands · `428.3` animals) · Starting `429` (`feat/lathe-sea-1`)
+
+- **427 note check (`af679b31b`):** Re-checked `origin/wip/train-128`: `57587aea9` adds only `"Lighter stages of the new dock worker"` on top of `592d46585` (the exact commit we benchmarked in Job 427 without `?bench` or `?volfire=wait`). All Job 427 measurements and the `compileAtOnce: 2` verdict stand unchanged.
+- **428.1 (`feat/lathe-bodies-1` @ `ee1806203`):** Updated `scripts/lathe/bodies.py` to refresh baked static bone-translation tracks, scale `root`/`hips`/`pelvis` `translation.y` by `leg_ratio`, and run `_ground_clips()` across `Idle`, `Idle_Loop`, `Walk`, and `Walk_Loop`. All 6 adults' stance touchdowns now land within **`-6.5 .. +0.4 mm`** of the floor (down from `-97.1 .. +85.4 mm`; `Idle`/`Idle_Loop` within `0 .. +3 mm`). Re-rendered `docs/proof/j418/six_bodies_front_side.jpg` (`errs: []`).
+- **428.2 (`feat/lathe-people-1` @ `be10dac3a`):** Added `scripts/lathe/hand_tone.py` (exact CIE Lab cheek sampling below eyes, preferring `body-skin`, capping cheek redness `a <= 14.5` so weathered cheeks like `fisherman`'s don't turn hands pink while fully fixing green-cast hands like `courier`'s) and wired it into `scripts/lathe/make.py` as step `'hands'` before `'check'`. Verified all 6 figures in `docs/proof/j428/hand_tone_before_after.jpg` (`errs: []`): `courier [123,113,96] -> [159,112,83]` (cheek `[165,112,86]`), `man-denim [209,154,126] -> [167,119,90]`, `man-knit [215,157,121] -> [175,125,99]`, `fisherman [221,185,160] -> [166,122,102]`. Refreshed person GLBs under `docs/proof/j412/`.
+- **428.3 (`feat/lathe-animals-1` @ `f5dd691eb`):** Added `scripts/lathe/animals_mends_j428.py` (welded-topology Laplacian smoothing so UV seams never tear):
+  - `raccoon`: dorsal lump smoothed & shoulder dent filled (`466.9 fps`, `walk -10.8..-0.5 mm`, `gallop -5.8..+13.7 mm`).
+  - `elk`: stripped `2,206` ragged antler-base plate tris and added rounded dark-brown crown dome (`455.2 fps`, `walk -6.4..+3.8 mm`). *Honest macro note:* tiny ~5 mm gap between dome and tube antler roots / matte cap reads smooth vs furred brow in close zoom.
+  - `doe`: gently parted eyelids + seated eyeballs `1.00x (+1.0 mm X, +1.4 mm Z)` so eyes read open from front, forehead knobs smoothed (`463.1 fps`, `walk -4.2..+0.9 mm`). *Honest macro note:* right eye slightly more open than left; ~1 mm proud at macro zoom.
+  - `rabbit`: scrubbed `21,171` dark-gray collar px around tail seam keeping agouti rump fur spotless (`439.4 fps`, `walk -6.4..-0.4 mm`, `gallop -3.3..+7.0 mm`). *Honest macro note:* bright white crescent beneath puff is the drawn tail underside with a faint crease.
+  - Proofs: `docs/proof/j428/animals_faces_detail_{before,after}.jpg` + updated 8-view sheets in `docs/proof/j424/` (`errs: []`).
+- **Next:** **`429` (`feat/lathe-sea-1`: dolphin, humpback, shark with `flat.py`) → finish `356` (`feat/engine-train-gpu-7`) → `366 → 386 → 367 → 377 → 378 → 379`.**
+
+---
+
+## (Previous) 2027-01-02 — Job 427 Complete (`feat/level-change-times`)
 
 - **Job 427 complete & pushed (`feat/level-change-times`, `docs/roadmap/level-change-times.md`):**
   - Measured `origin/wip/train-128` @ `592d46585` **in play** (`?play=1&tier=high&fresneldev=1`, Quadro P1000 WebGPU, `0` console errors across all 8 sessions).
