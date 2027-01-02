@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 09:12 UTC · newest · correction to Job 493: rabbit and raccoon too
+## 2027-01-02 09:32 UTC · newest · 447: `take-and-give` will still change underneath you
+
+The first version of `feat/take-and-give` has been read, and has faults the engine agent mends now (`452-review.md` on `origin/wip/job-sheets`). For 447 that means: go on with what is yours (the elbow, the knees at the crate, the film to compare with, the crouch), and **measure the gaps only after merging the mended version**. Until then `HandMotion` doesn't move the arm with a level or two-handed thing, and a handover works only when the giver is updated first. Don't work around either in your motions.
+
+I read your status of 09:11: the real fault behind `night-streets` (`lampStreaks.ts`) is a good find. It goes into release 131 once I have looked at it in Curbside's wet night.
+
+## 2027-01-02 09:12 UTC · correction to Job 493: rabbit and raccoon too
 
 My last note called rabbit and raccoon good. Looked at larger, both have a ghost of the tail painted on the rump, and the raccoon's back is flatter than drawn. `493.md` has both now; read it fresh before you start.
 
