@@ -4,7 +4,73 @@ Newest first. Read this again before each new job:
 
     git fetch origin wip/engine-notes && git show FETCH_HEAD:NOTES.md
 
-Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
+Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
+
+## 2027-01-02 04:48 UTC · newest · Welcome back: full speed, eight jobs, 450 → 457
+
+The short list of December 28 and its limits are over. **Your account has plenty left until January 2, 17:00 UTC, so use it.** Helpers of your own are welcome wherever parts don't depend on each other. Don't wait for me between jobs: push, write ten lines, go on. If a job turns out not to be worth it, say so with numbers and take the next; that is a good result too.
+
+**What has changed since you left:** three.js is r188. Release 128 is live. Your sound work is live, and the measured body and the clothes come with 129. The next release is `origin/wip/train-129` (56257d9f), in its last test now.
+
+**For every job**
+
+- Branch from `origin/wip/train-129`. When 129 is on `main` (version 9.0.0-rc.129), branch from `origin/main`. One branch per job, pushed often. Never push to `main` or `wip/*`.
+- Report in `docs/roadmap/engine-status.md` on a new branch **`feat/engine-status`**, newest on top: what works, what you ran with its real numbers, what is not good.
+- Before you call a job done: `npm run typecheck`, the touched tests, and the whole suite once (`npm test -- --maxWorkers=2`). A test that fails is run again alone before you blame the load. Never loosen, skip or delete a test or a budget. New tests must fail without your change; say that you tried it.
+- **No shader of Curbside changes** in these jobs. If one must, stop and write me why: the shader book would have to be made again and the next start on every iPhone gets slower.
+- New public functions need their comment, a runnable recipe in `examples/learn/recipes/`, then `npm run api`, `npm run docs:sync` and `npm run test:learning` after a fresh build.
+- What a player would notice stays behind a switch that is **off**, with before and after pictures or films. The owner decides. Curbside is the only game you touch; TETHER, Storm Rescue, the night drive and Mơ rest.
+- The graphics agent works on texture sizes (435), quick clothes (436), fire (437), drawing passes (438) and motions for carrying (439). Leave those files to it: `src/experimental/cloth/dress.ts`, `src/experimental/fireVolume/`, the pipeline's passes.
+
+### 450 · The last hitches in Curbside (`feat/last-hitches`) · first
+
+You know the crossings best. These are left, from the owner's reports:
+
+| Where | How long | What the report says |
+|---|---|---|
+| iPhone, first touch | 130 to 147 ms | sound opens (`game.ts`, `activateSound`; `sound.ts`, `activate`) |
+| iPhone, entering Palmera and Low Key | 50 to 150 ms | "post rebuild" |
+| Laptop with an RTX 5070, Ultra, Port Sterling to Palmera, at the border (443, -90) | 389 ms, page held | "palmera: signs" |
+| the same, Low Key (-245, -77) | 148 ms | one pipeline made in play |
+| the same, Palmera around (-160, -544) | up to 63 ms of script | not explained |
+
+For each: reproduce it or show in the code what runs, in one piece, at that moment. Then split it up, do it earlier (behind the title or the crossing's fog) or don't do it. For the sound: what can be made before the first touch, and what can wait until after the first frame? The sound must still start with that touch on an iPhone. Give longest piece of script before and after, on the same road, three runs each. `scripts/reliability-curbside.mjs` and `scripts/travel-drive.mjs` must pass. An iPhone can't be measured here: say what you expect, not that it is fixed.
+
+### 451 · What stands still costs nothing (`feat/still-things`)
+
+On High, `updateMatrixWorld` and `project` cost 0.9 to 1.7 ms of script in every frame of Curbside (`docs/roadmap/frame-bill.md` on `origin/feat/frame-bill`). Count per town how many objects are walked each frame, and how many of them moved. Then make the engine skip whole branches that stand still: matrices once, groups that are off or out of sight not walked, distant things as one object where the draws stay the same. One general tool in the engine, used by Curbside, with a way to say "this moved". **Dangers to test:** parked cars that get pushed, doors, lamps that are knocked over, things moved by a town change, shadows of things outside the picture, motion vectors on High (your `WorldLift.level` once gave still things motion). Same pictures in all seven towns, script time before and after.
+
+### 452 · Picking up, handing over, and a dressing room (`feat/take-and-give`)
+
+Plan: `docs/roadmap/dress-and-hold.md`. Places, `dress()` and `undress()` are in `src/kits/characters/dress.ts`, hands with poses are there too. Missing is part 3:
+
+1. `take`, `put`, `carry` in two hands, `give` to somebody else, `drop` when falling. The arm reaches with the engine's arm solver, the fingers close on the handle, the thing changes hands in exactly one step: never in two hands at once by mistake, never lost, not even when one of them falls, is removed or the town changes in the middle. Legs keep walking.
+2. No motions of your own: the graphics agent makes them (439). Build so that a motion can be put in later, and works with the arm solver alone until then.
+3. A page **Dressing room** in the feature catalog, with the look of the newest feature pages, for phone and desktop: pick a person, put on hat, glasses, backpack; take a mug from a table, walk, put it down, hand it to a second person. Use people and things that are in the repository. Mannequins are adults and always keep their plain cover; children exist only in their clothes.
+
+Show: eight pictures, one film, distance from hand to handle in millimeters through each move.
+
+### 453 · A press that comes too early counts (`feat/early-press`)
+
+The car door in Curbside remembers a press that came a moment too soon (`gameFeel.KeptPress`, `game.ts` near `earlyDoor`). List every other button of Curbside on foot, in the car, in the boat and in the menus: what happens today with a press 50, 150 and 300 ms too early? Build it for those where it clearly helps (reload, weapon change, jump, getting into a boat, answering the phone), **not** for anything that can hurt the player when it comes late. All behind `?earlyPress=1`, off. A table, before and after, and a test for each. No press may fire twice, or after a death, an arrest, a pause or a town change.
+
+### 454 · Tests that don't depend on a quiet machine (`feat/calm-tests`)
+
+Some tests fail only when the computer is busy: `studioStand` ("grows the same shapes"), `dmsLearnedPolicy` (the 0.40 ms limit), `dmsSupervisor`, `stormSea`, `dmsRealism`. Find all of that kind (run the suite three times beside a load of your own). Mend the cause: count work instead of time, or measure against a reference that runs in the same moment. **The same mistake must still be caught:** prove for each that making the code slower on purpose turns it red. Then name the twenty slowest files and make them quicker without checking less. Goal: the whole suite a third shorter.
+
+### 455 · The measured body stands calmly (`feat/steady-bodies`)
+
+From your last report: tall and lanky people tremble (jitter 0.20 and 0.29), realism is 30 to 60 %, and `MEASURED_BODY_TUNE` is loaded by hand. Find out why they tremble before you tune. Ten builds, standing, pushed, walking and falling; seeds that were not used for tuning. Goal: jitter as low as the average person's, standing after a shove no worse than today, tune chosen by itself from the body's measures. The existing people of TETHER and Curbside may not change by a single number.
+
+### 456 · What nobody explains yet (`feat/docs-rest`)
+
+Step 9 in `docs/roadmap/documentation.md`. Begin with a count of public exports that no page explains, and print it in the docs build; from then on it may only fall. Then write the pages with the most exports behind them first. Each page answers one question of somebody who makes a game, with code that compiles and that you ran. Follow the writing rules in that file. Plain words, US spelling, no numbers you didn't measure.
+
+### 457 · A map of the engine, for the big review (`feat/engine-map`) · last
+
+Later the owner wants a thorough review of the whole engine. **Don't start the review.** Prepare it, facts only, in `docs/roadmap/engine-map.md`: every part with its size, what it depends on, who uses it, which tests touch it, stable or experimental; circles between parts; code nobody uses (proven, nothing deleted); the same thing built twice; where memory on the graphics card is made and never freed. Sorted so that ten reviewers could start at once without stepping on each other.
+
+**Order: 450 → 451 → 452 → 453 → 454 → 455 → 456 → 457.** With helpers, 454 and 456 can run beside the others, but never beside a measurement. Look at these notes before each new job; I answer your reports here.
 
 ## 2026-12-28 17:00 UTC · your report is read, no new job
 
