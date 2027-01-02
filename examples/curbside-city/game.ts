@@ -162,7 +162,7 @@ import { CarDoor, doorOf } from './people/carDoor';
 import { Crew, type Held } from './people/crew';
 import { AT_REST, boardClips, likeFilm, type Car as DoorCar } from './people/doors';
 import { NearPeople } from './people/near';
-import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
+import { PlayerBody, playerLibrary, playerLibrarySteps, type PlayerNow } from './people/playerBody';
 import { bodySkeleton } from './people/skeleton';
 import { Somebody } from './people/somebody';
 import { OPEN_DOORS, WaysOut } from './people/wayOut';
@@ -4022,7 +4022,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     })(), rest)).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e));
 
-    const loadChars = () => timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION, isPhoneTier ? { sequential: true } : undefined).then(() => {
+    const loadChars = () => timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION, isPhoneTier ? { sequential: true } : undefined).then(async () => {
       // Upgrade 5★ Police Helicopter (`heli.glb`) — bind BOTH `heli_rotor_main` (Y spin) & `heli_rotor_tail` (X spin) + strobes!
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
@@ -4033,6 +4033,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         heliGlbTailRotor = hModel.getObjectByName('heli_rotor_tail') ?? hModel.getObjectByName('tail_rotor') ?? null;
       }
       // Upgrade Player Character (pedestrians, officers & bike riders draw via GPU-skinned CharacterBodies!)
+      const figure = playerFigure ? null : charAssets.cloneSkinned('player');
+      if (figure && !playerLibraries.has('player')) playerLibraries.set('player', await inSteps(playerLibrarySteps(figure, charAssets.getAnimations('player')), rest));
       applyPlayerAvatar(0);
       // Spawn flock of 14 circling city pigeons & crows above Glass Heights & plazas!
       // v6.6.2: each kind baked into one instanced draw (a bird was 4–5 part draws: up to 25 in a low view).

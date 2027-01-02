@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { clipOfPoses, type AnimCharacter, type AnimPose, type AnimSkeleton, type AnimSpot, type AnimTarget } from '../../../src/animation/index';
+import { allAtOnce, type Steps } from '../../../src/index';
 import { humanoidDims, HumanoidPoser, type HumanoidBone, type PoseKey } from '../../../src/assets/humanoid/index';
 import { CarDoor, doorOf, type DoorPlace, type Side } from './carDoor';
 import CAR_IN from './boardFromVideo.json';
@@ -116,12 +117,13 @@ const filmAt = ({ way }: Film, u: number, c: 0 | 1 | 2): number => {
 const filmUp = ({ rises: [from, to] }: Film, u: number): number => ease((u - from) / (to - from));
 /** The names of its clips: `tallinLeft`, and `tallinLowLeft` for the low seat. */
 export const FILM_NAMES = FILMED > 0 ? (Object.keys(FILMS) as FilmKind[]).flatMap((k) => [`${k}in`, `${k}out`]) : [];
-export function filmClips(skeleton: AnimSkeleton): THREE.AnimationClip[] {
-  if (!FILMED) return [];
+export function* filmClipSteps(skeleton: AnimSkeleton): Steps<THREE.AnimationClip[]> {
+  const clips: THREE.AnimationClip[] = [];
+  if (!FILMED) return clips;
   const poser = new HumanoidPoser(humanoidDims());
   poser.apply({});
   const rest = skeleton.read(skeleton.names.map((b) => poser.bone(b as HumanoidBone)));
-  return (Object.keys(FILMS) as FilmKind[]).flatMap((kind) => (['in', 'out'] as const).flatMap((to) => {
+  for (const kind of Object.keys(FILMS) as FilmKind[]) for (const to of ['in', 'out'] as const) {
     const film: Film = FILMS[kind][to], n = film.way.length;
     const keys = (seat: number, hips: (f: number) => number, own: Film['turns']) => film.way.map((_, f) => {
       const pose = rest.slice(), u = f / (n - 1), up = to === 'in' ? filmUp(film, u) : 1 - filmUp(film, u);
@@ -133,9 +135,14 @@ export function filmClips(skeleton: AnimSkeleton): THREE.AnimationClip[] {
       return { at: u * FILMED, pose, straight: true };
     });
     const both = (name: string, of: ReturnType<typeof keys>): THREE.AnimationClip[] => [clipOfPoses(skeleton, `${name}Left`, of, 60), clipOfPoses(skeleton, `${name}Right`, of.map((k) => ({ ...k, pose: mirrored(skeleton, k.pose) })), 60)];
-    return [...both(kind + to, keys(film.seat, (f) => film.way[f][1], {})), ...both(`${kind + to}Low`, keys(film.low.seat, (f) => film.low.hips[f], film.low.turns))];
-  }));
+    clips.push(...both(kind + to, keys(film.seat, (f) => film.way[f][1], {})));
+    yield 'models: in and out of cars';
+    clips.push(...both(`${kind + to}Low`, keys(film.low.seat, (f) => film.low.hips[f], film.low.turns)));
+    yield 'models: in and out of cars';
+  }
+  return clips;
 }
+export const filmClips = (skeleton: AnimSkeleton): THREE.AnimationClip[] => allAtOnce(filmClipSteps(skeleton));
 
 const Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), WAS = new THREE.Vector3(), ONE = new THREE.Vector3();
 const ease = (t: number): number => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
