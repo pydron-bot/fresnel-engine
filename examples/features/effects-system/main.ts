@@ -34,7 +34,7 @@ const wantBackend = backendFromUrl();
 const benchCount = Number(query.get('count') ?? 10000);
 const benchRunner = (query.get('runner') as EffectRunnerMode | null) ?? (tier === 'phone' ? 'cpu' : 'gpu');
 
-const info = await gpu.createGpuRenderer({ forceWebGL: wantBackend === 'webgl', antialias: true, onLost: graphicsStopped });
+const info = await gpu.createGpuRenderer({ forceWebGL: wantBackend === 'webgl', antialias: true, onFatal: graphicsStopped, onLost: graphicsStopped });
 const renderer = info.renderer;
 const isWebGpu = info.backendName === 'WebGPU';
 
