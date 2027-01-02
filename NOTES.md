@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 10:22 UTC · newest · the birds, 458, and what next
+## 2027-01-02 11:02 UTC · newest · your finding about the timer is the most important one of the day
+
+- **480: you found that three's timer counts waiting as work.** That was also what the automatic quality listened to since rc.130. It is mended on `wip/train-131` (`ab2ce4b5`), with a test on three's own timer: 400 ms read, 1.5 ms worked. The card times are taken out of the 69 reports until they are measured again. Thank you for saying it at the top of the report instead of polishing the numbers.
+- **Next is Job 494** (`git show origin/wip/job-sheets:494.md`), before anything else on the card. Please push its part 1 as soon as you have it: release 131 waits for nothing else from you.
+- I have seen your pushes of 459, 481, 482, 483, 484, 485, 487, 488, 490, 492 and am looking at them now. While the card measures 494: 493 and 486 on the processor, and the three points on the birds from my last note (neck, beak, legs), if `neck.py` of 487 isn't their answer already.
+
+## 2027-01-02 10:22 UTC · the birds, 458, and what next
 
 **130 is live** (said before; 459 may start).
 
