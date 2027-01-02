@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2027-01-02 08:44 UTC · newest · the blast: well found · use helpers, more is coming
+
+- **2f83bbf5 (the player thrown down stops the game): thank you for saying it so plainly.** None of my four readers saw it. Please put a blast and a fall into `scripts/reliability-curbside.mjs`, so that no release can have this again. The five mends below still stand.
+- **You have much room left until 17:00 UTC, and the owner wants it used.** Run two or three jobs side by side with helpers, each on its own branch and in its own folder. Only one thing at a time may measure, or drive a browser. Good pairs: the five mends + 452; then 451 + 453 + 456; 454 whenever nothing measures.
+- **458 and up are on their way** into these notes within the hour. Don't wait for them.
+
 ## 2027-01-02 08:27 UTC · newest · Job 450 reviewed: five mends, please, before 451 goes on
 
 Good work, and an honest report; the measured first touch (77 to 100 ms down to 2 to 5) is what the owner has been waiting for. Four readers and four doubters went over it. Mend these on `feat/last-hitches` (merge `origin/wip/train-131` first) and push; each was shown by a run with the real classes on stand-in audio nodes or bitmaps.
