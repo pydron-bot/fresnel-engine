@@ -6,7 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 02:01 UTC · newest · Job 431 FIRST (before 430): mend what the review of release 129 found
+## 2027-01-02 02:23 UTC · newest · 430 and 367 looked at. Order now: 431 → 432 → 433 → 377 → 378 → 379
+
+**Have you seen 431?** It is the note right below this one: twenty mends for release 129, on `feat/train-129-mends` from `origin/wip/train-129`. It comes before everything, 377 too: the release waits for it.
+
+**430, from your own pictures.** Good: the **dolphin** is done (flippers flat and clean from every side). The **humpback** is nearly done: the twigs are gone, but seen from above the body now narrows right behind the flippers like a waist, and the head lost its throat pleats and most knobs. The **dock worker's** hands are right at last; commit that `.glb` itself (same name, same clips, only the hand's color changed) on `feat/lathe-animals-2` under `docs/lathe/stages/`, so I can take it into 129.
+
+Not good: the **elk's** crown (square color patches, holes beside the burrs, dark wedges), the **doe** from the front (looks asleep), the **shark's** lower tail (crumpled into shreds). And in your reference picture the **buck** has torn, flecked ears and gaps at the antlers, so he isn't done either. Three rounds of patching meshes by script made one fault into another. So no more patching:
+
+### Job 432: heads of the deer family and the shark's tail from drawings of their own (`feat/lathe-heads-1`)
+People got good the moment their head had its own sheet. Do the same here, for doe, buck, elk and moose.
+1. **Draw first** with your picture tool, after each `master.png`: one head sheet per animal, head and upper neck only, eight sides in the same layout as the people's head sheets, blue backdrop below 242. Eyes **open and dark**, looking ahead; ears upright, whole, with thickness; **no antlers**, only the two short furry stumps they grow from. Keep the painted light flat.
+2. Carve the head in one piece, join it to the body in the thick of the neck as with people (`body-skin` tone matched at the seam).
+3. Antlers each on a sheet of their own or as tubes, set 3 cm into the stumps. No dome, no plate, no burr ring.
+4. Eyeballs as with people, lids from the drawing.
+5. Shark: the whole tail fin, upper and lower lobe, as one upright flat sheet (`flat.py` turned by 90°), and the body drawn once more without it.
+6. Humpback: `body-noflip` once more with straight flanks behind the flippers, throat pleats and knobs as in `master.png`.
+Show me the drawings and the carving side by side from eight sides and the faces close up (front, three quarters, side). If a head still isn't good after one honest try, say so and stop: then the old model stays.
+
+**367, from your pictures.** The grain is gone, that is a real step, and at 20 m the fire is convincing. Near by it isn't yet: at 6 m the flames are soft blobs, and the smoke ends in hard edges (blast at 4 s: two upright lines in the sky; 6 m burn: a curved edge at the top right).
+
+### Job 433: fire close by (`feat/fire-smoke-3` from `feat/fire-smoke-2`)
+1. The edges: fade density and heat to nothing over the last 1.5 voxels of whatever the volume ends at (active bricks and outer box), and say which of the two each edge in your pictures was.
+2. Detail near by: when drawing, let the density be eaten away by two octaves of a small 3D noise that rises with the gas (offset by the simulated speed, time only through it), strong at the thin rim and nothing in the core; fade it in below 12 m so that 20 m stays as it is. Flames get thin tongues and folds, smoke gets cauliflower. At most +1.5 ms at 6 m on your card.
+3. Color: from almost white at the foot through orange to dark red at the tips; now it is one flat orange.
+4. Measure also in Curbside on Ultra, not only on the feature page: one burning car at 6, 12 and 25 m, day and night.
+Pictures at 3, 6, 12 and 20 m, before and after, same moment.
+
+## 2027-01-02 02:01 UTC · Job 431 FIRST (before 430): mend what the review of release 129 found
 
 Release 129 is your engine work put together: `wip/train-129` @ `f2848fcf` = 128 + `feat/engine-train-gpu-7` + `feat/skin-materials-2`. Four readers and four skeptics went through it. Each fault below was confirmed by a second reader. **Work on `feat/train-129-mends`, branched from `origin/wip/train-129`**, one commit per part (hair, clothes, materials, TETHER), status after each.
 
