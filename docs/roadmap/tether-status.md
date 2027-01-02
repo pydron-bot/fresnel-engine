@@ -2,7 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 356 Complete (`feat/engine-train-gpu-7` @ `7a133ec0a`) · Finishing `429` (`feat/lathe-sea-1`)
+## 2027-01-02 — Job 429 Complete (`feat/lathe-sea-1`) · Starting `366` (`feat/one-world-study`)
+
+- **Job 429 complete & pushed (`feat/lathe-sea-1`, `docs/roadmap/lathe-sea.md`):**
+  - Carved `dolphin`, `humpback`, and `shark` from `feat/lathe-drawings-5` with `flat.py` (`dolphin` `span=0.24` → `0.62 m`, `humpback` `span=0.33` → `4.62 m`; `shark` keeps vertical tail fin), new `scripts/lathe/sea_belly.py` (neutral-pale belly lift only, excluding flippers and dark flanks/pleats), and `pack.py` (`2048`/`1024` WebP, `Swim` clip preserved — also fills ~33% black UV gutters so dorsal seam lines disappear). Zero game models replaced; all renders Quadro P1000 WebGPU (`0` console errors).
+  - **`dolphin` (`1.56 MB`, `30,384` tris, `2,308 fps`):** `--straight --level` → `88.22%` mean match, `2` aligned eyes (`z: 1.273 / 1.302`). Zero zebra stripes or UV cracks. *Defects:* dark charcoal ventral tail peduncle & flipper undersides in `Belly (below)`, minor crease under flipper roots.
+  - **`humpback` (`1.62 MB`, `30,384` tris, `2,113 fps`):** `--straight --unturned --level` → `82.55%` mean match, `2` aligned eyes (`z: 1.225 / 1.206`), dorsal crease gone, white throat pleats intact without zebra stripes. *Defects:* thin white phantom twig ahead of each pectoral flipper root (`90°`/`270°` overlap), dark charcoal spot between flipper roots in `Belly (below)`.
+  - **`shark` (`1.42 MB`, `28,800` tris, `2,190 fps`):** Found `body-normal.png` triggered `made.blood`'s slanted-view cut pass (`solid.within(room)`), carving a `~20 cm` flat box step out of the rear-left torso even with symmetric `body.png` (`0°` IoU `0.905`). Skipping `body-normal.png` (`--straight --unturned --level`) removed the cutout completely (`85.32%` mean match, `93.9–96.2%` orthogonal sides, `2` aligned eyes `z: 1.743 / 1.729`). *Defects:* slightly split lower caudal fin tip (`Mod 180°`), slightly scalloped pectoral fin edges, two dark gray blotches near pelvic/anal roots in `Belly (below)`.
+  - **Proofs:** `docs/proof/j429/{dolphin,humpback,shark}/{*_eight_vs_drawing,*_swim_above_belly}.jpg`.
+- **Next:** **`366` (`feat/one-world-study`) → `386` (`feat/clothes-four`) → `367` (`feat/fire-smoke-2`) → `377` (`feat/frame-bill`) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 356 Complete (`feat/engine-train-gpu-7` @ `7a133ec0a`) · Finishing `429` (`feat/lathe-sea-1`)
 
 - **Job 356 complete & pushed (`feat/engine-train-gpu-7` @ `7a133ec0a`):**
   - **Dense Rock P1000 benchmark (`docs/benchmarks/dense-rock-p1000.md`):** Measured `feat/dense-rock` (`390685b67`) across all 16 tier/backend/mode/view cells (`16.6–16.8 ms` median, `17.2–17.5 ms` p95, `0` shader/runtime errors). WebGPU meshlets cuts `5.11M → 395k` tris (`-92%`, `6,169` clusters, `274` calls, `+207 MiB` VRAM). **Verdict:** may be listed as a feature page with its own limits (exceeds Curbside's `165`-draw / `310k`-tri phone ceiling).
