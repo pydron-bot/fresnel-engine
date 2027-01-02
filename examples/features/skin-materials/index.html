@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fresnel · Multi-Material Skin Micro-Detail &amp; Prop Depth</title>
+  <link rel="stylesheet" href="../sharedBar.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1e2430; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; z-index: 10;
+      width: 280px; max-width: calc(100vw - 24px);
+      background: rgba(12, 16, 26, 0.84); backdrop-filter: blur(10px);
+      border: 1px solid rgba(226, 232, 240, 0.22); border-radius: 10px;
+      padding: 11px 12px; font-size: 12px; line-height: 1.35;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+    #panel .sub { font-size: 11px; color: #cbd5e1; margin-bottom: 8px; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 7px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 7px; }
+    button {
+      background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px;
+      padding: 5px 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button.on { background: rgba(245, 158, 11, 0.28); border-color: rgba(251, 191, 36, 0.85); color: #fef3c7; }
+    .lbl { display: flex; justify-content: space-between; font-size: 11px; color: #e2e8f0; margin-bottom: 2px; }
+    input[type="range"] { width: 100%; accent-color: #f59e0b; margin-bottom: 6px; }
+    #stats { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.22); font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: #cbd5e1; white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <div class="lab-top">
+    <a class="lab-pill" href="../index.html">← Features</a>
+    <span class="lab-pill" style="cursor:default">Skin Materials · Micro-Detail &amp; Depth</span>
+  </div>
+  <div id="panel">
+    <h1>Skin Materials &amp; Prop Depth</h1>
+    <div class="sub">Shared DataArrayTexture · 512 RGBA weights · RNM · Lit PBR POM (things only)</div>
+    <div class="row" id="modeBtns">
+      <button data-mode="base">As it is</button>
+      <button data-mode="detail" class="on">Normal detail</button>
+      <button data-mode="depth">With depth</button>
+    </div>
+    <div class="row2" id="distBtns">
+      <button data-dist="0.6" class="on">0.6 m close</button>
+      <button data-dist="3.0">3.0 m mid</button>
+    </div>
+    <div class="lbl"><span>Relief Strength</span><span id="strLbl">1.0</span></div>
+    <input id="strSlider" type="range" min="0" max="1.6" step="0.05" value="1.0" />
+    <div id="stats">Loading…</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
