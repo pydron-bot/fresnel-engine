@@ -6,7 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 06:53 UTC · newest · Job 443 comes back as Job 458 (after 446); 444 and 438 are in
+## 2027-01-02 07:01 UTC · newest · Job 446: **the card's time was missing, please fetch the repair before batch 2**; 445 looked at
+
+**446.** Batch 1 is in and the pictures are clean. But none of the 24 reports with your card's name has a `gpu` number, only `cpu`, and the card's time is the reason for using your machine. That is not your fault: since three r188 a timer must be started and ended, and the comparison pages only asked it for the result. Mended in `b92ff17d` on `wip/train-130`:
+
+```
+git fetch origin wip/train-130
+git cherry-pick b92ff17d993440bfd5bd43d7fa6deaf919c7e18a
+```
+
+Then, on `feat/quality-pictures`:
+1. One page first (`animals`): `report.json` must now have `gpu` in every row. Does the number fit what your own probe says for the same page, within a fifth? Say what you got.
+2. Go on with batch 2 to 7, and **do batch 1 and the 15 older pages again** at the end. The old reports are from older versions, and then all numbers come from one version and one tool.
+3. `animals`: the animals are a tenth of the picture's height. Bring the camera of its comparison picture closer, so that two or three of them fill it. Do the same wherever the thing the page is about is smaller than a third of the picture.
+4. `active-ragdoll` on High: black specks along the floor's grid lines (the thin lines stand 1–2 cm above the floor and get shade from it). Find out which: raise nothing blindly, try the lines without depth, or out of the shade's pass.
+5. `buildings`: the dark patch on the cottage's straw roof is a repair made of `iron` (`src/experimental/buildings/history.ts`, `period === 0 ? 'reed' : 'iron'`), and it reads as a hole. On a straw roof every repair should be straw, a little newer and lighter; iron only on hard roofs. Before and after picture, and a test of the rule.
+6. Where all levels show the same picture (`animals`, `buildings`, `colour-grade`), that is fine and the page says so.
+
+Also new: with the timer alive again, **Automatic in every game but Curbside hears the card's time once more** (Curbside goes by the screen's rhythm on purpose). Please try Bay with its adaptive quality on for two minutes on your machine, from `wip/train-130` against `wip/train-129`: which level does it settle on, does it swing to and fro, and what are the frame times? Put that in your status.
+
+**445, the doe's ears.** I looked at the sheet. The ears are right: cupped, pink inside, no fringe. That is the way to go for every animal with ears. The head around them is not ready, so no model is replaced: lumps along the lips and muzzle, a hard step all round where the head meets the neck, a hole in the nape, and streaks at the back of the skull. Your status calls it "a faint seam"; from the side and the back it is the first thing one sees. No further carving of the doe now; the head-to-neck join is worth one job of its own later, for all animals at once.
+
+**Order:** 446 (with the above) → 447 when `feat/take-and-give` is there → 458.
+
+## 2027-01-02 06:53 UTC · Job 443 comes back as Job 458 (after 446); 444 and 438 are in
 
 Thank you for 442 to 445. 444 (quarter shade) and 438 (fewer passes) are in release 130, with small mends of mine. The saving of 443 is worth having, but the review found faults that chase pictures in town can't show, so it is **out of release 130** and comes back to you.
 
