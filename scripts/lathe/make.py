@@ -7,7 +7,8 @@ with model= it starts from a model already built. Everything in between lands in
 
 It stops at the first mistake and says how to go on. No step is left out quietly: what is not done stands in the list with its reason, and the
 list is FOLDER/steps/steps.txt. from=STEP goes on from there with the files of last time. A file `make.json` in FOLDER says what is special:
-{"sleeve": 0.215, "arms": "ready" or "drawn", "moves": "Idle_Loop,Idle_Talking_Loop,Walk_Loop", "size": [2048, 1024]}"""
+{"sleeve": 0.215, "arms": "ready" or "drawn", "moves": "Idle_Loop,Idle_Talking_Loop,Walk_Loop", "size": [2048, 1024], "hands": false, "hair": false}
+Optional people-only steps (`hands`, `hair`) are OFF unless `make.json` enables them (`"hands": true`; `"hair": true` or `{"mode": "short", "cards": 380, "outlineOnly": true, "beard": false, "swing": 0}`)."""
 import json, os, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ENGINE = os.path.dirname(os.path.dirname(HERE))
@@ -24,17 +25,29 @@ def main(folder, *words):
     special = json.load(open(os.path.join(folder, 'make.json'))) if os.path.exists(os.path.join(folder, 'make.json')) else {}; without = set(filter(None, said.get('without', '').split(','))); steps = os.path.join(folder, 'steps'); os.makedirs(steps, exist_ok=True)
     out = os.path.abspath(plain[0]) if plain else os.path.join(steps, name + '.glb'); src = lambda n: os.path.join(folder, 'source', n + '.png'); color, relief = special.get('size', [2048, 1024]); moves = special.get('moves', 'Idle_Loop,Idle_Talking_Loop,Walk_Loop')
     at = lambda n: os.path.join(steps, n + '.glb'); py = lambda *a: [sys.executable, os.path.join(HERE, a[0]), *map(str, a[1:])]; list_ = []; begun = time.time()
+    hands_on = bool(special.get('hands', False))
+    hair_cfg = special.get('hair', False)
+    hair_on = bool(hair_cfg)
+    hair_args = []
+    if isinstance(hair_cfg, dict):
+        if 'mode' in hair_cfg: hair_args.append(f'--mode={hair_cfg["mode"]}')
+        if 'cards' in hair_cfg: hair_args.append(f'--cards={hair_cfg["cards"]}')
+        if 'swing' in hair_cfg: hair_args.append(f'--swing={hair_cfg["swing"]}')
+        if hair_cfg.get('beard'): hair_args.append('--beard')
+        if hair_cfg.get('outlineOnly'): hair_args.append('--outline-only')
     # name, what comes in, what goes out, the command, why it may be left out
     plan = [
         ('drawings', None, None, lambda i, o: py('drawings.py', folder), None),
         ('build', None, '0-built', None, None),
-        ('match', '0-built', '1-match', lambda i, o: py('match.py', i, src('head'), o), None),
+        ('match', '0-built', '1-match', lambda i, o: py('match.py', i, src('head'), o), None if os.path.exists(src('head')) else 'there is no source/head.png. Have it drawn, or say without=match'),
         ('top', '1-match', '2-top', lambda i, o: py('top.py', i, o, color, special.get('sleeve', 0.215), *(['shoulders'] if 'above' not in without else [])), None),
         ('above', '2-top', '3-above', lambda i, o: py('above.py', i, src('top'), o, color), None if os.path.exists(src('top')) else 'there is no source/top.png. Have it drawn, or say without=above'),
         ('wrist', '3-above', '4-wrist', lambda i, o: py('wrist.py', o), 'drawn arms' if special.get('arms') == 'drawn' else None),
-        ('check', '4-wrist', None, lambda i, o: py('check.py', i, folder, os.path.join(steps, 'check.jpg')), None),
-        ('face', '4-wrist', '5-face', lambda i, o: py('face.py', i, o, os.path.join(steps, 'face.png')), None),
-        ('ours', '5-face', '6-ours', lambda i, o: py('ours.py', i, o, 'keep=' + moves), None),
+        ('hands', '4-wrist', '4b-hands', lambda i, o: py('hand_tone.py', i, o), None if hands_on else 'off (enable "hands": true in make.json)'),
+        ('check', '4b-hands', None, lambda i, o: py('check.py', i, folder, os.path.join(steps, 'check.jpg')), None),
+        ('face', '4b-hands', '5-face', lambda i, o: py('face.py', i, o, os.path.join(steps, 'face.png')), None),
+        ('hair', '5-face', '5b-hair', lambda i, o: py('hair.py', i, o, *hair_args), None if hair_on else 'off (enable "hair": true in make.json)'),
+        ('ours', '5b-hair', '6-ours', lambda i, o: py('ours.py', i, o, 'keep=' + moves), None),
         ('moves', '6-ours', '7-moves', lambda i, o: ['npx', 'vite-node', os.path.join(HERE, 'moves.ts'), i, o], None),
         ('pack', '7-moves', '8-game', lambda i, o: py('pack.py', i, o, color, relief, ','.join(moves_of(i))), None),
         ('soles', '8-game', None, lambda i, o: py('soles.py', i, 'Idle,Walk,Run'), None)]
@@ -54,7 +67,7 @@ def main(folder, *words):
             command = lambda i, o: [os.path.join(said['repo'], 'bloodlathe'), 'better', name]
             arms = json.load(open(os.path.join(said['repo'], 'studio', 'creatures', name, 'brief.json'))).get('arms', '')
             if ' skin' in arms and not os.path.exists(os.path.join(said['repo'], 'studio', 'creatures', name, 'source', 'hand.png')): raise Stop(f'brief.json says "arms": "{arms}". The word skin needs a drawing source/hand.png, and there is none. Take the word out: the hands then get the tone of the face')
-        if step in without or (leave and step == 'wrist'):
+        if step in without or (leave and step in ('wrist', 'hands', 'hair')):
             if o: shutil.copyfile(i, o)
             note('NOT DONE', step, leave or 'you said without=' + step); continue
         if leave: raise Stop(f'{step}: {leave}')
