@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 09:05 UTC · newest · the owner said yes to your birds: Job 492
+## 2027-01-02 09:12 UTC · newest · the animals looked at: three hold, Job 493 for the rest
+
+I have laid all proofs beside the drawings. **Rabbit, raccoon and dolphin are good from the sides, and go to the owner now.** The elk's ears, the humpback's outline from above, the bellies of the three sea animals and the shark's snout aren't there yet: `493.md` on `origin/wip/job-sheets`. It goes right after 487 in the line "Things and pages". Nothing else changes in the order.
+
+## 2027-01-02 09:05 UTC · the owner said yes to your birds: Job 492
 
 **The four birds may be carved.** The owner has looked at all eight sheets. I did too: the same bird in every view, clean light, good feather edges. The sheet is `492.md` on `origin/wip/job-sheets`: the herring gull first, all the way, then the other three. Mind point 2, the flying body needs a sheet without folded wings.
 
