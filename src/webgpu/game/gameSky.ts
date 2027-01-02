@@ -1161,6 +1161,9 @@ export class GameSky implements PipelineSkySource {
     this.envLocal = this.cloudSystem?.formation;
     this.lastCaptureAt = this.time;
     this.envEye.copy(this.pipeline.camera.position);
+    let ready: Promise<void> | undefined;
+    this.pipeline.inWorld(() => (ready = bake.ahead()));
+    await ready;
     while (bake.pending) {
       // (Between the steps another world may have been drawn.)
       this.pipeline.inWorld(() => this.bakeStep(true));

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MUSIC_LAYERS, songSeconds, type MusicDef, type SoundDesk } from '../src/index';
+import { AdaptiveScore, allAtOnce, MUSIC_LAYERS, musicDrumSteps, songSeconds, type MusicDef, type SoundDesk } from '../src/index';
 import { TunnelSound } from '../examples/curbside-city/soundDesks';
 import { checkPiece, likeness, writtenNotes } from '../scripts/audio/score-check';
 import { onAir } from '../examples/curbside-city/music/carRadio';
 import { allMusic } from '../examples/curbside-city/music/catalogue';
-import { STINGS, sting } from '../examples/curbside-city/music/cues';
+import { STINGS, sting, stingDrums } from '../examples/curbside-city/music/cues';
 import { LEVELS, stampOf } from '../examples/curbside-city/music/levels';
 import { PLACES, placeFor, placeList } from '../examples/curbside-city/places';
 import { PLACE_THEMES, SCORE_MOODS } from '../examples/curbside-city/music/places';
@@ -431,5 +431,26 @@ describe('CurbsideAudioController', () => {
 describe('the scores', () => {
   it('name only layers the engine has', () => {
     for (const m of Object.values(music) as MusicDef[]) for (const s of m.score!) for (const l of (s.layers ?? '').split(/[\s,]+/).filter(Boolean)) expect(MUSIC_LAYERS).toContain(l);
+  });
+});
+
+describe('fanfares', () => {
+  it('have their drums before the first one plays', () => {
+    const c = new FakeAudio(), made = vi.spyOn(c.context, 'createBuffer');
+    allAtOnce(musicDrumSteps(c.context, stingDrums()));
+    const drums = made.mock.calls.length;
+    expect(drums).toBeGreaterThan(2);
+    const written = new Set(STINGS.flatMap((n) => Object.values(sting(n, 'D minor', 120).beats ?? {}).flat().map((t) => t.sound)));
+    expect([...written].every((d) => stingDrums().has(d))).toBe(true);
+    // (Once for a context, however often they are asked for.)
+    allAtOnce(musicDrumSteps(c.context, stingDrums()));
+    expect(made).toHaveBeenCalledTimes(drums);
+    const score = new AdaptiveScore(c.context, c.destination as unknown as AudioNode);
+    // Their bass and chords are made by the first of a kind, in the key it is in, and kept for the next.
+    const all = (): number => { for (const name of STINGS) score.sting((key, bpm) => sting(name, key, bpm)); return made.mock.calls.length; };
+    const once = all();
+    expect(once).toBeGreaterThan(drums);
+    expect(all()).toBe(once);
+    score.dispose();
   });
 });

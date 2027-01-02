@@ -531,7 +531,8 @@ try {
         if (Math.min(Math.abs(now.hour - last.hour), 24 - Math.abs(now.hour - last.hour)) > 0.5) problems.push(`${leg}: the hour jumped`);
         // (A song may have ended just then: another of the same station's is as good.)
         if (last.radio?.song && (last.radio.station !== now.radio?.station || !now.radio.song)) problems.push(`${leg}: the radio didn't play on (${JSON.stringify(last.radio)} to ${JSON.stringify(now.radio)})`);
-        if (last.radio?.song && now.radio && now.radio.arrivals !== last.radio.arrivals + 1) problems.push(`${leg}: ${now.radio.arrivals - last.radio.arrivals} stings on arriving, not one`);
+        // (Counted in the town: it is played a moment after the first frame there.)
+        if (last.radio?.song && later.radio && later.radio.arrivals !== last.radio.arrivals + 1) problems.push(`${leg}: ${later.radio.arrivals - last.radio.arrivals} stings on arriving, not one`);
         console.log(`  the radio: ${last.radio?.song ?? 'silent'}, then ${now.radio?.song ?? 'silent'}`);
       }
       onRoute++;

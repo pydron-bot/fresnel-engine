@@ -143,6 +143,9 @@ export function sting(name: StingName, keyText: string, bpm: number): MusicDef {
   made.set(id, def);
   return def;
 }
+/** The drums of all stings, to have ready before the first. */
+export const stingDrums = (): Set<string> => new Set(STINGS.flatMap((name) => Object.values(sting(name, 'D minor', 120).beats ?? {}).flat().map((track) => track.sound)));
+
 export const stingDuck = (name: StingName): number => SHEETS[name].duck;
 export const stingGrid = (name: StingName): number => SHEETS[name].grid;
 export const stingSeconds = (name: StingName, def: MusicDef): number => (SHEETS[name].bars * 240) / (def.pulseRate ?? 120);

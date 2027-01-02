@@ -9,7 +9,8 @@
  * The waiting is done on the timers the page has when this is called, so a game that wraps them (to take a level's off
  * again with the level) calls this before it does: a download that several levels share must not be one level's.
  *
- * Three's loaders use `fetch`, so it covers them, except textures loaded through an `<img>` (`TextureLoader`).
+ * Three's loaders use `fetch`, so it covers them, except textures loaded through an `<img>`
+ * (`TextureLoader`; `pictureLoader` uses `fetch`).
  */
 export interface RetryFetchOptions {
   /** Which GET requests to try again. Default: those to the page's own origin. */

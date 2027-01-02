@@ -10,6 +10,7 @@
  * use (`core/checkedEnvironment.ts`).
  */
 import * as THREE from 'three/webgpu';
+import { compileAhead } from '../core/compileAhead';
 import { gpuIdle } from '../core/gpuIdle';
 
 const SIZE = 256;
@@ -107,10 +108,23 @@ export class EnvironmentBake {
     void this.idle(this.renderer).finally(() => (this.busy = false));
   }
 
+  /**
+   * After {@link start}: the scene's shaders compiled beside the game, and drawn with by the steps once this settles.
+   * A sky seen for the first time otherwise compiles in the first step, and whatever is being played waits for it.
+   */
+  async ahead(): Promise<void> {
+    const first = this.left[0];
+    if (first) await compileAhead(this.renderer, () => this.run(first));
+  }
+
   /** The next step, if one is left. */
   step(): void {
     const next = this.left.shift();
-    if (!next) return;
+    if (next) this.run(next);
+  }
+
+  /** With the renderer as the passes need it, and as it was afterwards. */
+  private run(pass: () => void): void {
     const { renderer } = this;
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
     const { autoClear, autoClearColor, autoClearDepth, autoClearStencil } = renderer;
@@ -118,7 +132,7 @@ export class EnvironmentBake {
     renderer.xr.enabled = false;
     renderer.autoClear = renderer.autoClearColor = renderer.autoClearDepth = renderer.autoClearStencil = true;
     try {
-      next();
+      pass();
     } finally {
       renderer.autoClear = autoClear;
       renderer.autoClearColor = autoClearColor;

@@ -162,7 +162,7 @@ import { CarDoor, doorOf } from './people/carDoor';
 import { Crew, type Held } from './people/crew';
 import { AT_REST, boardClips, likeFilm, type Car as DoorCar } from './people/doors';
 import { NearPeople } from './people/near';
-import { PlayerBody, playerLibrary, type PlayerNow } from './people/playerBody';
+import { PlayerBody, playerLibrary, playerLibrarySteps, type PlayerNow } from './people/playerBody';
 import { bodySkeleton } from './people/skeleton';
 import { Somebody } from './people/somebody';
 import { OPEN_DOORS, WaysOut } from './people/wayOut';
@@ -277,6 +277,7 @@ import {
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { prepareAurora } from './island/aurora';
+import { stingDrums } from './music/cues';
 import { createCurbsideSky, hazeUnder, lightningFlashForTier, lowViewFar, skyGradeSteps } from './island/sky';
 import { sharedShadersOn } from './sharedShaders';
 import { CurbsideSky3d, isSky3dEligible, wantsRichPaintedClouds } from './sky3d';
@@ -478,7 +479,7 @@ import { moments } from './lastMoments';
 import { endMapAssets, mapKtx2 } from './pageAssets';
 import { cpuTextureTrackerOf, releaseUploadedCpuAttributes } from '../../src/webgpu/core/dropCpuData';
 import { gpuIdle } from '../../src/webgpu/core/gpuIdle';
-import { detectDevice, trackFetchProgress } from '../../src/index';
+import { detectDevice, musicDrumSteps, pictureLoader, trackFetchProgress } from '../../src/index';
 import {
   agxGradeNode,
   AreaCardWidget,
@@ -603,6 +604,8 @@ export interface CurbsideHost {
   audio(): AudioContext | null;
   /** Is the player hearing it (they have touched the page since it opened)? */
   heard(): boolean;
+  /** A touch has turned the sound on. */
+  soundOpened(): void;
   /** The radio: one for the page, playing on from place to place. */
   readonly radio: CurbsideAudioController;
   /** The next place, got ready behind this one while the player drives to it. */
@@ -1502,7 +1505,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   if (settings.crtFilter) document.body.classList.add('crt-on');
   const levelChange = new LevelChange(() => pipeline.tier);
-  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy);
+  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy, () => host.soundOpened());
+  const earlySound = sound.prepare(() => host.audio(), (context) => {
+    if (audio.output) audio.kit.step(context, audio.output, 0);
+  });
+  if (earlySound) await inSteps(musicDrumSteps(earlySound, stingDrums()), rest);
+  host.ifLetGo?.(() => audio.dispose());
   host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
   audio.kit.plain = settings.sound3d === false;
@@ -2880,6 +2888,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // indicators, hazards and beacons (two draws for all of them), and the player's engine and tyres.
   const carFx = new CurbsideCarFx(scene, particles, citySurfaceHeight);
   const carAudio = new CarEngineAudio((arch) => createEngine(arch as VehicleArchetype));
+  if (earlySound) carAudio.prepare(earlySound);
   const carSound = createCarSound();
   // Their two batches compile behind the loading screen (empty until the first car moves, skids or night falls).
   pipeline.registerPrewarm(...carFx.meshes);
@@ -3928,7 +3937,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const loadFronts = () => fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
       .then(async g => {
         const atlas = urlParams.get('materials') === '0' ? undefined :
-          await new THREE.TextureLoader().loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
+          await pictureLoader().loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
             .catch(e => { console.warn('[Curbside] using plain shop glazing', e); return undefined; });
         fronts.install(g.scene, atlas);
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve();
@@ -4013,7 +4022,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     })(), rest)).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e));
 
-    const loadChars = () => timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION, isPhoneTier ? { sequential: true } : undefined).then(() => {
+    const loadChars = () => timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION, isPhoneTier ? { sequential: true } : undefined).then(async () => {
       // Upgrade 5★ Police Helicopter (`heli.glb`) — bind BOTH `heli_rotor_main` (Y spin) & `heli_rotor_tail` (X spin) + strobes!
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
@@ -4024,6 +4033,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         heliGlbTailRotor = hModel.getObjectByName('heli_rotor_tail') ?? hModel.getObjectByName('tail_rotor') ?? null;
       }
       // Upgrade Player Character (pedestrians, officers & bike riders draw via GPU-skinned CharacterBodies!)
+      const figure = playerFigure ? null : charAssets.cloneSkinned('player');
+      if (figure && !playerLibraries.has('player')) playerLibraries.set('player', await inSteps(playerLibrarySteps(figure, charAssets.getAnimations('player')), rest));
       applyPlayerAvatar(0);
       // Spawn flock of 14 circling city pigeons & crows above Glass Heights & plazas!
       // v6.6.2: each kind baked into one instanced draw (a bird was 4–5 part draws: up to 25 in a low view).

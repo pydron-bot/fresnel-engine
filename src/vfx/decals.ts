@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, Discard, float, Fn, select, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
 import { registerPrewarmTextures } from '../webgpu/core/prewarmTextures';
+import { textureContext } from '../core/paper';
 
 /**
  * `spill` / `spillBrick` (v6.6.0, original Curbside `fxDecals.ts` DECAL.spill): rubble at the foot of a breached wall,
@@ -125,7 +126,7 @@ function createDecalAtlas(): THREE.CanvasTexture | null {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 512;
-  const g = c.getContext('2d');
+  const g = textureContext(c);
   if (!g) return null;
   g.clearRect(0, 0, 1024, 512);
 

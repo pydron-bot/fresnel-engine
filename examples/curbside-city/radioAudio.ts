@@ -94,6 +94,8 @@ export class CurbsideAudioController {
   private menu: AdaptiveScore | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private bootTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The music on `ctx` has been set going (`prepare` alone doesn't). */
+  private started = false;
 
   // Live continuous siren & helicopter rotor oscillators
   private sirenOsc: OscillatorNode | null = null;
@@ -140,8 +142,8 @@ export class CurbsideAudioController {
   /** How often each sting has played. */
   readonly stings: Partial<Record<StingName, number>> = {};
 
-  // Share the game's gesture-unlocked context, splitting heavy synth/score setup off the touch handler.
-  private ensureStarted(context: AudioContext): void {
+  /** The mixer the music plays through, ahead of the touch that starts it (behind the loading screen). Nothing sounds. */
+  prepare(context: AudioContext): void {
     if (this.ctx === context) return;
     this.dispose();
     this.ctx = context;
@@ -153,6 +155,13 @@ export class CurbsideAudioController {
     if (this.blackout) this.ensureStaticNoise();
     this.applyVolumes(0.01);
     if (this.muted) this.hush(true, 0);
+  }
+
+  // Share the game's gesture-unlocked context, splitting heavy synth/score setup off the touch handler.
+  private ensureStarted(context: AudioContext): void {
+    this.prepare(context);
+    if (this.started) return;
+    this.started = true;
     // Defer score, radio, menu, oscillators & noise buffers past the first touch so phones never freeze on tap.
     this.bootTimer = setTimeout(() => {
       this.bootTimer = null;
@@ -575,6 +584,7 @@ export class CurbsideAudioController {
     this.radio = null;
     this.mixer = null;
     this.ctx = null;
+    this.started = false;
     this.menuMode = null;
   }
 }

@@ -147,6 +147,16 @@ describe('foliage field', () => {
     f.dispose();
   });
 
+  it('makes one full cell of cover a frame', () => {
+    const asked: number[] = [];
+    const f = make({ plants: [], kinds: ['grass'], cover: (x, z, side) => { asked.push(x); return Array.from({ length: 80 }, (_, i) => ({ kind: 'grass' as const, x: x + (i / 80) * side, y: 0, z, turn: 0, scale: 1, seed: i / 80 })); } });
+    f.update(camera(16, 2, 16, 16, 2, 0), 390);
+    expect(asked).toHaveLength(1);
+    f.update(camera(16, 2, 16, 16, 2, 0), 390);
+    expect(asked).toHaveLength(2);
+    f.dispose();
+  });
+
   it('has tall cover standing before it can be seen', () => {
     const cells = new Set<string>();
     const f = make({ plants: [], kinds: ['grass', 'tallGrass'], cover: (x, z) => { cells.add(`${x},${z}`); return [{ kind: 'tallGrass', x: x + 16, y: 0, z: z + 16, turn: 0, scale: 1, seed: 0 }]; } });

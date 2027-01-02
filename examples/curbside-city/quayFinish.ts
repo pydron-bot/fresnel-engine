@@ -4,6 +4,7 @@ import { allAtOnce, type Steps } from '../../src/index';
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { stacks, cranes } from './sterling';
+import { textureContext } from '../../src/core/paper';
 
 const aprons = [
   [-282, -158],
@@ -62,7 +63,7 @@ function stencils() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 1280;
-  const c = canvas.getContext('2d')!;
+  const c = textureContext(canvas)!;
   for (let row = 0; row < 10; row++) {
     c.save();
     c.translate(0, 128 * row);
@@ -161,7 +162,7 @@ export function quayFinish(
   // Fog would add a bright rectangle, so avoid adding it a second time.
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
-  const c = canvas.getContext('2d')!;
+  const c = textureContext(canvas)!;
   const gradient = c.createRadialGradient(32, 32, 0, 32, 32, 31);
   for (let i = 0; i <= 8; i++) gradient.addColorStop(i / 8, 'rgba(255,255,255,' + (1 - i / 8) ** 2 + ')');
   c.fillStyle = gradient;

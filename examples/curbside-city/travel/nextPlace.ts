@@ -50,7 +50,7 @@ const PICTURE_MS = 100;
 const TURNS_A_SLICE = 2000;
 
 /** What the page gives every session alike. */
-export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap' | 'record' | 'picture'>;
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'soundOpened' | 'radio' | 'road' | 'switchMap' | 'record' | 'picture'>;
 
 export class NextPlace {
   readonly pacer: FramePacer;

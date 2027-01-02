@@ -415,3 +415,16 @@ describe('6.6.1 — gunfire damages cars by their real footprint and height', ()
     expect(own.damage.health).toBeCloseTo(90 - 34 * VEHICLE_SHARE, 9);
   });
 });
+
+describe('a spike strip laid in play', () => {
+  it('is made of what the prewarmed one is made of, street light and all', () => {
+    const w = weaponsWith([]) as unknown as { prewarmGroup(): THREE.Group; ctx: { scene: THREE.Scene }; stingers: CurbsideWeapons['stingers']; syncStingerMeshes(): void };
+    const materials = (o: THREE.Object3D) => { const all = new Set<THREE.Material>(); o.traverse((m) => { if (m instanceof THREE.Mesh) all.add(m.material as THREE.Material); }); return all; };
+    const warmed = materials(w.prewarmGroup());
+    w.stingers.lay({ x: 0, z: 0, ax: 1, az: 0 } as Parameters<CurbsideWeapons['stingers']['lay']>[0], true);
+    w.syncStingerMeshes();
+    const laid = materials(w.ctx.scene);
+    expect(laid.size).toBe(3);
+    expect([...laid].filter((m) => !warmed.has(m))).toEqual([]);
+  });
+});

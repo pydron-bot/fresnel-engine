@@ -24,7 +24,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { QualityTier } from '../../src/index';
+import { pictureLoader, type PictureLoader, type QualityTier } from '../../src/index';
 import { CarPartMaterial, finishCar } from '../../src/kits/vehicles/index';
 import { facadeKindNode, facadeWallOf, worldFbm, worldLight, worldNoise } from '../../src/kits/urban/index';
 import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
@@ -50,7 +50,7 @@ export async function loadStreetTiles(
   base: string,
   side: 512 | 1024,
   version: string,
-  loader = new T.TextureLoader(),
+  loader: PictureLoader = pictureLoader(),
   names: readonly Surface[] = surfaces,
   tier: QualityTier = 'medium',
 ) {

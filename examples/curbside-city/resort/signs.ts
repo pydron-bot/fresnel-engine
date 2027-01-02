@@ -4,10 +4,12 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { powerAt, worldLight } from '../../../src/kits/urban/index';
 import type { N } from '../island/ubTsl';
 import { accent } from './mesher';
 import type { SignSpot } from './deco';
+import { textureContext } from '../../../src/core/paper';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { attribute, float, floor, fract, max, min, mix, positionWorld, sin, step, texture, uv, varying, vec4 } = TSL as any;
@@ -19,17 +21,27 @@ const FACES = ['800 60px "Futura", "Century Gothic", "Avenir Next", "Trebuchet M
 
 export interface Boards { mesh: THREE.Mesh; dispose(): void }
 
-export function hangSigns(spots: readonly SignSpot[], phone: boolean): Boards | null {
+/** Names painted between two looks at the clock: a dozen outlined words are a millisecond or two, a font's first far more. */
+const AT_ONCE = 4;
+const PAINTED = 'palmera: signs painted';
+
+/** All of it at once ({@link hangSignsSteps} for a place made ready behind another). */
+export const hangSigns = (spots: readonly SignSpot[], phone: boolean): Boards | null => allAtOnce(hangSignsSteps(spots, phone));
+
+/** A few names at a time; each font's first on its own, for the browser looks the font up then. */
+export function* hangSignsSteps(spots: readonly SignSpot[], phone: boolean): Steps<Boards | null> {
   if (typeof document === 'undefined' || !spots.length) return null;
   const canvas = document.createElement('canvas'), scale = phone ? 0.5 : 1;
   canvas.width = canvas.height = SIZE * scale;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = textureContext(canvas)!;
   ctx.scale(scale, scale);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   // Names across fill rows from the top, names down stand along the bottom.
-  const cells = new Map<string, readonly [number, number, number, number]>();
+  const cells = new Map<string, readonly [number, number, number, number]>(), met = new Set<string>();
+  let painted = 0;
+  yield PAINTED;
   let across = 0, down = 0;
   const pos: number[] = [], nor: number[] = [], uvs: number[] = [], own: number[] = [], idx: number[] = [];
   for (const s of spots) {
@@ -39,10 +51,12 @@ export function hangSigns(spots: readonly SignSpot[], phone: boolean): Boards | 
       const [w, h] = s.tall ? TALL : WIDE, perRow = Math.floor(SIZE / (w + 8));
       const x = s.tall ? (down % perRow) * (w + 8) + 4 : (across % perRow) * (w + 8) + 4, y = s.tall ? SIZE - (Math.floor(down / perRow) + 1) * (h + 8) + 4 : Math.floor(across / perRow) * (h + 8) + 4;
       if (s.tall) down++; else across++;
-      const face = FACES[[...s.text].reduce((n, c) => n + c.charCodeAt(0), 0) % FACES.length];
-      if (s.tall) { const letters = [...s.text], step = h / letters.length; letters.forEach((l, i) => letter(ctx, l, x + w / 2, y + step * (i + 0.5), w * 0.8, Math.min(step * 0.92, 70), s.accent, FACES[0])); }
+      const face = s.tall ? FACES[0] : FACES[[...s.text].reduce((n, c) => n + c.charCodeAt(0), 0) % FACES.length];
+      if (s.tall) { const letters = [...s.text], step = h / letters.length; letters.forEach((l, i) => letter(ctx, l, x + w / 2, y + step * (i + 0.5), w * 0.8, Math.min(step * 0.92, 70), s.accent, face)); }
       else letter(ctx, s.text, x + w / 2, y + h / 2, w - 20, h - 14, s.accent, face);
       cells.set(key, cell = [x, y, w, h]);
+      if (++painted % AT_ONCE === 0 || !met.has(face)) yield PAINTED;
+      met.add(face);
     }
     const [x, y, w, h] = cell, c = Math.cos(s.rot), n = Math.sin(s.rot), i = pos.length / 3, seed = frac(s.x * 0.317 + s.z * 0.713);
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -53,6 +67,7 @@ export function hangSigns(spots: readonly SignSpot[], phone: boolean): Boards | 
     }
     idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
+  yield PAINTED;
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = phone ? 2 : 8;

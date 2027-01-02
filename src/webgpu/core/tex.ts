@@ -4,6 +4,7 @@
  * normals and soft glow sprites.
  */
 import * as THREE from 'three';
+import { textureContext } from '../../core/paper';
 
 function hash2(x: number, y: number): number {
   let h = (x * 374761393 + y * 668265263) | 0;
@@ -262,7 +263,7 @@ export function makeWaterNormals(size = 256): THREE.DataTexture {
 export function makeGlow(size = 64, hard = 0.0): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  const g = c.getContext('2d')!;
+  const g = textureContext(c)!;
   const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
   grad.addColorStop(Math.max(0.05, hard), 'rgba(255,255,255,0.8)');
@@ -279,7 +280,7 @@ export function makeGlow(size = 64, hard = 0.0): THREE.CanvasTexture {
 export function makeRing(size = 128): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  const g = c.getContext('2d')!;
+  const g = textureContext(c)!;
   const grad = g.createRadialGradient(size / 2, size / 2, size * 0.3, size / 2, size / 2, size / 2);
   grad.addColorStop(0, 'rgba(255,255,255,0)');
   grad.addColorStop(0.7, 'rgba(255,255,255,0.35)');

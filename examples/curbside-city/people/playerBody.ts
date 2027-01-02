@@ -5,9 +5,10 @@
  * push, and nothing jumps from one thing to the next: from a fall, a climb, a seat, back onto the feet.
  */
 import * as THREE from 'three/webgpu';
-import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
+import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimMotionOptions, type AnimPose } from '../../../src/animation/index';
+import { allAtOnce, type Steps } from '../../../src/index';
 import { CarDoor } from './carDoor';
-import { AT_REST, boardClips, FILM_NAMES, filmClips, InAndOut, smooth, type Car, type FilmKind } from './doors';
+import { AT_REST, boardClips, FILM_NAMES, filmClipSteps, InAndOut, smooth, type Car, type FilmKind } from './doors';
 import { Shove } from './shove';
 import { BODY, bodySkeleton } from './skeleton';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
@@ -169,15 +170,26 @@ class Led implements AnimDriver {
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const limit = (v: number, most: number): number => Math.max(-most, Math.min(most, v));
 
-/** What a player's model can do, made once for each: its clips, ready to play. */
-export function playerLibrary(model: THREE.Object3D, clips: readonly THREE.AnimationClip[]): AnimLibrary {
+/** What a player's model can do, made once for each: its clips, ready to play. All at once it takes 47 ms on a desktop. */
+export const playerLibrary = (model: THREE.Object3D, clips: readonly THREE.AnimationClip[]): AnimLibrary => allAtOnce(playerLibrarySteps(model, clips));
+
+/** {@link playerLibrary}, a clip at a time. */
+export function* playerLibrarySteps(model: THREE.Object3D, clips: readonly THREE.AnimationClip[]): Steps<AnimLibrary> {
   const skeleton = bodySkeleton(model);
   const once = { loop: false } as const;
-  return new AnimLibrary(skeleton, [...clips, ...boardClips(skeleton), ...filmClips(skeleton)], {
+  const all = [...clips, ...boardClips(skeleton), ...(yield* filmClipSteps(skeleton))];
+  const how: Record<string, AnimMotionOptions> = {
     Walk: { speed: PEOPLE_WALK_SPEED }, Run: { speed: PEOPLE_RUN_SPEED }, GetUpFast: once, BoardLeft: once, BoardRight: once,
     ...Object.fromEntries(FILM_NAMES.flatMap((k) => ['Left', 'Right', 'LowLeft', 'LowRight'].map((end) => [k + end, once]))),
     ...Object.fromEntries(Object.values(ACTS).map((name) => [name, once])),
-  });
+  };
+  for (const name of Object.keys(how)) if (!all.some((c) => c.name === name)) throw new RangeError(`There is no clip called ${name}`);
+  const library = new AnimLibrary(skeleton);
+  for (const clip of all) {
+    library.add(clip, how[clip.name]);
+    yield 'models: how the player moves';
+  }
+  return library;
 }
 
 export class PlayerBody {

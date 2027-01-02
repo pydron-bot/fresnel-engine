@@ -17,6 +17,8 @@ import { addPowerCut } from './worldLight';
 import type { KnockProps } from '../vfx/knockFx';
 import { FreeRanges } from './freeRanges';
 import { IndexBatch } from './indexBatch';
+import { textureContext } from '../core/paper';
+import { pictureLoader } from '../core/pictureLoader';
 
 const FOLIAGE_PROP_KINDS = new Set([
   'tree_tall', 'tree_round', 'palm', 'flame_tree', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
@@ -733,7 +735,7 @@ export class PropInstancer implements KnockProps {
   async attachNearFurniture(opts: NearFurnitureOptions): Promise<number> {
     if (this.glbBatches.length === 0 || opts.radius <= 0) return 0;
     const gltfLoader = new GLTFLoader();
-    const texLoader = new THREE.TextureLoader();
+    const texLoader = pictureLoader({ flipY: false });
     const cap = opts.maxAtlasSize;
     const shrink = (raw: THREE.Texture, colorSpace: THREE.ColorSpace, anisotropy = 1): THREE.Texture => {
       const img = raw.image as { width?: number; height?: number } | null;
@@ -753,7 +755,7 @@ export class PropInstancer implements KnockProps {
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
-      const ctx = c.getContext('2d');
+      const ctx = textureContext(c);
       if (!ctx) {
         raw.flipY = false;
         raw.wrapS = THREE.ClampToEdgeWrapping;
@@ -767,6 +769,7 @@ export class PropInstancer implements KnockProps {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(raw.image as CanvasImageSource, 0, 0, w, h);
+      (raw.image as Partial<ImageBitmap>).close?.();
       const id = ctx.getImageData(0, 0, w, h);
       c.width = 0;
       c.height = 0;

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { CollisionWorld, QualityTier } from '../../src/index';
 import { eachPlace, placeFor, type CurbsideMapId, type DistrictSite } from './places/index';
 import { CURBSIDE_VERSION, curbsideAssetUrl } from './curbsideRelease';
+import { textureContext } from '../../src/core/paper';
 
 // At each entrance the two posts sit on clear sections of pavement, 74 cm past
 // the road width. These placements are deliberately excluded from edited maps.
@@ -36,7 +37,7 @@ function legend(site: DistrictSite, rich: boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = rich ? 1024 : 512;
   canvas.height = rich ? 192 : 96;
-  const c = canvas.getContext('2d')!;
+  const c = textureContext(canvas)!;
   c.scale(canvas.width / 1024, canvas.height / 192);
   const sign = c.createLinearGradient(0, 0, 0, 192);
   sign.addColorStop(0, site.base);

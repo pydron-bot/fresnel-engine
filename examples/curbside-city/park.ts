@@ -18,6 +18,7 @@ import { alongSpan } from './island/terrain';
 import { islandEnv, srgb, ubCloudShade, ubNoise, type N } from './island/ubTsl';
 import { FALLS, HILL_SIDE, SPRINGS, SPRING_POOLS, hillOver, parkScenes, parkSolids, straight, type HillOver, type ParkPiece, type ParkSolid } from './parkLayout';
 import type { PlaceKit } from './places/types';
+import { textureContext } from '../../src/core/paper';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, attribute, cameraPosition, clamp, cos, cross, dot, float, Fn, fract, max, min, mix, mod, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, uniform, uv, varying, vec2, vec3, vec4, texture } = TSL as any;
@@ -545,7 +546,7 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
   const canvas = document.createElement('canvas'), ROW = 64, WIDE = 1024;
   canvas.width = WIDE;
   const TALL = canvas.height = ROW * SIGNS.length + MURAL_H * 2;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = textureContext(canvas)!;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // As wide as its board is for its height, so its letters keep their shape there.

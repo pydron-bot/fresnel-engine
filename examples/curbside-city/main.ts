@@ -106,13 +106,16 @@ const roadShaders = new URLSearchParams(location.search).get('shaderBook') === '
 for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'resize']) addEventListener(type, () => roadShaders?.touch(), { capture: true, passive: true });
 
 let audioContext: AudioContext | null = null;
+/** (The context is made before anybody has touched the page, and a browser may let it run from the start.) */
+let soundOpened = false;
 const services: PageServices = {
   picture,
   audio: () => {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     return (audioContext ??= AC ? scope.outside(() => new AC()) : null);
   },
-  heard: () => audioContext?.state === 'running',
+  heard: () => soundOpened && audioContext?.state === 'running',
+  soundOpened: () => void (soundOpened = true),
   radio: scope.keep(new CurbsideAudioController()),
   road: {
     begun: () => ahead.place?.map ?? null,
@@ -194,7 +197,8 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   else services.radio.localStation(place.map);
   place.goLive();
   if (mouse && document.pointerLockElement !== canvas) void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
-  if (carry) services.radio.playSting('crossing');
+  // (Putting its instruments together takes as long as a frame: after the first one over there, not in this task.)
+  if (carry) scope.outside(() => setTimeout(() => services.radio.playSting('crossing'), STING_AFTER_MS));
   window.dispatchEvent(new Event('resize'));
   held.press();
   switching = false;
@@ -205,6 +209,9 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   first = {};
   void retire(old);
 }
+
+/** The fanfare follows the arrival by this much, ms: it waits for the next beat anyway. */
+const STING_AFTER_MS = 120;
 
 /** The old map is let go this long after the arrival: the first frames over there have enough to do, ms. */
 const RETIRE_AFTER_MS = 1000;

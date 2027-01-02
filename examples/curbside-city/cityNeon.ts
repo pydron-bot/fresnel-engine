@@ -34,6 +34,7 @@ import {
   type RoofNeon,
   type Side,
 } from './cityPlan';
+import { textureContext } from '../../src/core/paper';
 
 /** TSL graphs mix node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -359,7 +360,7 @@ function shopWordAtlas(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = cw * ATLAS_CHARS;
   c.height = rh * SHOP_WORDS.length;
-  const ctx = c.getContext('2d')!;
+  const ctx = textureContext(c)!;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = '#fff';

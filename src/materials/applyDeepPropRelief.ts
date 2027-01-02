@@ -24,6 +24,7 @@ import {
 } from './applySkinDetail';
 import type { SkinMaterialKind, SkinMaterialSlot, TileSheetData, WeightMapData } from './types';
 import { turnRows } from './turnRows';
+import { textureContext } from '../core/paper';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -117,7 +118,7 @@ export function buildPropHeightTexture(
     const cv = document.createElement('canvas');
     cv.width = size;
     cv.height = size;
-    const ctx = cv.getContext('2d');
+    const ctx = textureContext(cv);
     if (!ctx) return null;
     ctx.drawImage(img as CanvasImageSource, 0, 0, size, size);
     return new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer);

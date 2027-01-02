@@ -6,7 +6,7 @@
  */
 import * as T from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import type { QualityTier } from '../../src/index';
+import { pictureLoader, type PictureLoader, type QualityTier } from '../../src/index';
 import type { N } from './island/ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,7 +38,7 @@ export async function loadStreetNormals(
   base: string,
   version: string,
   tier: QualityTier,
-  loader = new T.TextureLoader(),
+  loader: PictureLoader = pictureLoader(),
 ): Promise<StreetNormalsPack> {
   const out: Partial<Record<keyof StreetNormalMaps, T.Texture>> = {};
   const aniso = tier === 'phone' ? 2 : 4;

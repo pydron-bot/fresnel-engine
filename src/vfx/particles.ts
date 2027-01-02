@@ -22,6 +22,7 @@ import {
   type HeadlightScatterCone,
   type HeadlightScatterUniforms,
 } from '../webgpu/materials/roadExtras';
+import { textureContext } from '../core/paper';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -88,7 +89,7 @@ export function getSoftSmokeTexture(): THREE.CanvasTexture | null {
   const S = 128;
   const c = document.createElement('canvas');
   c.width = c.height = S;
-  const g = c.getContext('2d');
+  const g = textureContext(c);
   if (!g) return null;
   g.clearRect(0, 0, S, S);
   // 5 overlapping soft radial lobes create an organic billowing cloud puff
@@ -123,7 +124,7 @@ export function getSoftGlowTexture(): THREE.CanvasTexture | null {
   const S = 64;
   const c = document.createElement('canvas');
   c.width = c.height = S;
-  const g = c.getContext('2d');
+  const g = textureContext(c);
   if (!g) return null;
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,1)');

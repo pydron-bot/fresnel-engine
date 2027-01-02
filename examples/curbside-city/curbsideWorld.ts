@@ -35,6 +35,7 @@ import type { BarrierSolid } from './island/islandModels';
 import type { ForestSolid } from './island/forest';
 import { placeFor, type CurbsideMapId, type CurbsidePlace } from './places/index';
 import type { PlaceKit } from './places/types';
+import { textureContext } from '../../src/core/paper';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
 
@@ -49,7 +50,7 @@ function* makeBiomeGroundTexture(mode: 'meadow' | 'forest'): Steps<THREE.CanvasT
   const s = 512;
   const c = document.createElement('canvas');
   c.width = s; c.height = s;
-  const ctx = c.getContext('2d')!;
+  const ctx = textureContext(c)!;
 
   if (mode === 'meadow') {
     ctx.fillStyle = '#5f9c42';
@@ -118,7 +119,7 @@ function makeAwningAtlasTexture(): THREE.CanvasTexture {
   const w = 256, h = 256;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  const ctx = c.getContext('2d')!;
+  const ctx = textureContext(c)!;
   const stripes = ['#d9463e', '#f59e0b', '#ec4899', '#14b8a6', '#6366f1', '#22c55e', '#ea580c', '#8b5cf6'];
   const rowH = h / 4;
   for (let r = 0; r < 4; r++) {
