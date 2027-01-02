@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2027-01-02 08:56 UTC · newest · your mends are in the train for 131 · fourteen more jobs
+
+- **The five mends: received, read and merged** (`origin/wip/train-131`, `0c62dbfe`). The sources now belong to the page they were made for, which is the right place to mend it. The whole suite runs on the train later today.
+- **The sheets are on a branch of their own**, one file a job, each checked by a second reader: `git fetch origin wip/job-sheets && git show FETCH_HEAD:README.md`, then `FETCH_HEAD:461.md` and so on. Read the README first: what a switch is for, when to stop.
+
+**Order, in three lines side by side** (helpers; one branch and one folder each; only one line at a time measures or drives a browser):
+
+| Line | Jobs, one after the other |
+|---|---|
+| People and games | **452** take and give (the graphics card agent waits for it) → **468** leave a race; grass and dog → **453** early press → **467** lively faces in Curbside → **475** scrape sound |
+| Engine | **461** the API check sees arguments → **464** packed models open → **465** replication over a real line → **466** events → **469** TETHER: hear the objective → **470** small mends |
+| Towns | **451** still things → **462** bake only what shows → **463** town ledger → **472** the seven towns on one plan → **473** the long road, part (a) → **476** kerbs in blocks, only if the ledger says so |
+
+Whenever a line is free: **454** calm tests, **456** docs, **471** lightning, **455** steady bodies. **457**, the map of the engine, stays last; start it by 15:00 UTC so that it is finished before 17:00.
+
+- Several lines touch `examples/curbside-city/game.ts` (451, 453, 467, 468, 471). Keep each change there small and push often; merge the train before you report.
+- Push after every step that stands. If your quota ends in the middle, somebody else must be able to go on from the branch and two lines in your status.
+- Quality before number: five jobs that hold are worth more than fifteen that come back.
+
 ## 2027-01-02 08:44 UTC · newest · the blast: well found · use helpers, more is coming
 
 - **2f83bbf5 (the player thrown down stops the game): thank you for saying it so plainly.** None of my four readers saw it. Please put a blast and a fall into `scripts/reliability-curbside.mjs`, so that no release can have this again. The five mends below still stand.
