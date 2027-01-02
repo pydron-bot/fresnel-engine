@@ -108,6 +108,7 @@ export class EffectsSystem implements LateLayer {
   readonly sceneDepth: N = placeholderDepthNode();
   readonly sceneClouds: N = placeholderCloudsNode();
   readonly sceneColor: N | null;
+  readonly needsDepthBuffer: boolean;
   readonly resolutionScale: number;
   readonly settings: EffectsTierSettings;
   readonly particles: FxParticleBatch;
@@ -127,6 +128,7 @@ export class EffectsSystem implements LateLayer {
     const st = this.settings;
     this.resolutionScale = st.resolutionScale;
     this.sceneColor = st.haze ? texture(placeholderColorTexture()) : null;
+    this.needsDepthBuffer = !st.haze;
     this.scene.name = 'vfx: late layer';
     this.scene.matrixWorldAutoUpdate = true;
     this.particles = new FxParticleBatch({ capacity: st.capacity, sceneDepth: this.sceneDepth, sceneColor: this.sceneColor, detail: st.detail });
@@ -180,6 +182,11 @@ export class EffectsSystem implements LateLayer {
     if (this.flipbooks && this.flipbooks.activeCount > 0) return true;
     for (const e of this.extras) if (e.active) return true;
     return false;
+  }
+
+  /** Whether any live particle samples `sceneColor` this frame (heat haze). */
+  get sceneColorNeeded(): boolean {
+    return this.particles.hazeCount > 0;
   }
 
   /**
