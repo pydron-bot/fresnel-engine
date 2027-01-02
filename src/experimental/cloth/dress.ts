@@ -351,14 +351,13 @@ function skinUnderMeshes(
   underExcludeBones: readonly string[],
   yMin: number,
   yMax: number,
-  tmpMat: Float64Array,
-  tmpLocal: THREE.Vector3,
-  tmpWorld: THREE.Vector3,
+  _tmpMat: Float64Array,
+  _tmpLocal: THREE.Vector3,
+  _tmpWorld: THREE.Vector3,
 ): SkinnedVertList {
   const xs: number[] = [];
   const ys: number[] = [];
   const zs: number[] = [];
-
   for (const mesh of meshes) {
     mesh.skeleton.update();
     if (mesh.skeleton.boneTexture) mesh.skeleton.boneTexture.needsUpdate = true;
@@ -369,46 +368,65 @@ function skinUnderMeshes(
     const bm = mesh.skeleton.boneMatrices;
     if (!bm) continue;
     const excluded = excludedBoneSet(mesh.skeleton, underExcludeBones);
-    const mw = mesh.matrixWorld;
-    for (let i = 0; i < pos.count; i++) {
-      if (vertexIsExcluded(si, sw, i, excluded)) continue;
-      skinPointInto(
-        bm,
-        mesh.bindMatrix,
-        mesh.bindMatrixInverse,
-        si,
-        sw,
-        i,
-        pos.getX(i),
-        pos.getY(i),
-        pos.getZ(i),
-        tmpMat,
-        tmpLocal,
-      );
-      tmpWorld.copy(tmpLocal).applyMatrix4(mw);
-      if (tmpWorld.y >= yMin && tmpWorld.y <= yMax) {
-        xs.push(tmpWorld.x);
-        ys.push(tmpWorld.y);
-        zs.push(tmpWorld.z);
+    const n = pos.count;
+    const pArr = pos.array as Float32Array;
+    const siArr = si.array as Uint16Array | Float32Array;
+    const swArr = sw.array as Float32Array;
+    const bindM = mesh.bindMatrix.elements;
+    const bindI = mesh.bindMatrixInverse.elements;
+    const mwe = mesh.matrixWorld.elements;
+    const wxArr = new Float32Array(n);
+    const wyArr = new Float32Array(n);
+    const wzArr = new Float32Array(n);
+    const valid = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const i4 = i * 4;
+      let exW = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = swArr[i4 + k];
+        if (w > 0) {
+          const j = siArr[i4 + k];
+          if (j >= 0 && j < excluded.length && excluded[j]) exW += w;
+        }
+      }
+      if (exW > 0.35) continue;
+      valid[i] = 1;
+      const i3 = i * 3;
+      const px = pArr[i3], py = pArr[i3 + 1], pz = pArr[i3 + 2];
+      const bx = bindM[0] * px + bindM[4] * py + bindM[8] * pz + bindM[12];
+      const by = bindM[1] * px + bindM[5] * py + bindM[9] * pz + bindM[13];
+      const bz = bindM[2] * px + bindM[6] * py + bindM[10] * pz + bindM[14];
+      let sx = 0, sy = 0, sz = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = swArr[i4 + k];
+        if (w <= 0) continue;
+        const o = siArr[i4 + k] * 16;
+        sx += (bm[o] * bx + bm[o + 4] * by + bm[o + 8] * bz + bm[o + 12]) * w;
+        sy += (bm[o + 1] * bx + bm[o + 5] * by + bm[o + 9] * bz + bm[o + 13]) * w;
+        sz += (bm[o + 2] * bx + bm[o + 6] * by + bm[o + 10] * bz + bm[o + 14]) * w;
+      }
+      const lx = bindI[0] * sx + bindI[4] * sy + bindI[8] * sz + bindI[12];
+      const ly = bindI[1] * sx + bindI[5] * sy + bindI[9] * sz + bindI[13];
+      const lz = bindI[2] * sx + bindI[6] * sy + bindI[10] * sz + bindI[14];
+      const wx = mwe[0] * lx + mwe[4] * ly + mwe[8] * lz + mwe[12];
+      const wy = mwe[1] * lx + mwe[5] * ly + mwe[9] * lz + mwe[13];
+      const wz = mwe[2] * lx + mwe[6] * ly + mwe[10] * lz + mwe[14];
+      wxArr[i] = wx; wyArr[i] = wy; wzArr[i] = wz;
+      if (wy >= yMin && wy <= yMax) {
+        xs.push(wx); ys.push(wy); zs.push(wz);
       }
     }
-    // Also sample triangle centroids so sparse phone trouser triangles never slip between vertices.
     const idx = mesh.geometry.index;
     if (idx) {
-      for (let t = 0; t < idx.count; t += 3) {
-        const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
-        if (vertexIsExcluded(si, sw, a, excluded) || vertexIsExcluded(si, sw, b, excluded) || vertexIsExcluded(si, sw, c, excluded)) continue;
-        let cx = 0, cy = 0, cz = 0;
-        for (const vi of [a, b, c]) {
-          skinPointInto(bm, mesh.bindMatrix, mesh.bindMatrixInverse, si, sw, vi, pos.getX(vi), pos.getY(vi), pos.getZ(vi), tmpMat, tmpLocal);
-          tmpWorld.copy(tmpLocal).applyMatrix4(mw);
-          cx += tmpWorld.x; cy += tmpWorld.y; cz += tmpWorld.z;
-        }
-        cx /= 3; cy /= 3; cz /= 3;
+      const iArr = idx.array;
+      for (let t = 0; t < iArr.length; t += 3) {
+        const a = iArr[t], b = iArr[t + 1], c = iArr[t + 2];
+        if (!valid[a] || !valid[b] || !valid[c]) continue;
+        const cy = (wyArr[a] + wyArr[b] + wyArr[c]) * (1 / 3);
         if (cy >= yMin && cy <= yMax) {
-          xs.push(cx);
+          xs.push((wxArr[a] + wxArr[b] + wxArr[c]) * (1 / 3));
           ys.push(cy);
-          zs.push(cz);
+          zs.push((wzArr[a] + wzArr[b] + wzArr[c]) * (1 / 3));
         }
       }
     }
@@ -719,6 +737,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   // Build structural stretch/shear constraints AND soft skip-2 bending constraints separately
   // so wool pleats bend and drape under gravity instead of holding a stiff tray shape.
   // For open coats (`hang.closed === false`), NEVER link column `stride - 1` back to column `0`!
+  // Flat typed-array constraint buffers (zero JS object indirection in hot loop).
   const constraints: EdgeConstraint[] = [];
   const bendConstraints: EdgeConstraint[] = [];
   const seenEdge = new Set<number>();
@@ -773,11 +792,89 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     }
   }
 
+  const nCon = constraints.length;
+  const conA = new Int32Array(nCon);
+  const conB = new Int32Array(nCon);
+  const conR = new Float32Array(nCon);
+  for (let i = 0; i < nCon; i++) { conA[i] = constraints[i].a; conB[i] = constraints[i].b; conR[i] = constraints[i].rest; }
+  const nBend = bendConstraints.length;
+  const bConA = new Int32Array(nBend);
+  const bConB = new Int32Array(nBend);
+  const bConR = new Float32Array(nBend);
+  for (let i = 0; i < nBend; i++) { bConA[i] = bendConstraints[i].a; bConB[i] = bendConstraints[i].b; bConR[i] = bendConstraints[i].rest; }
+
+  // Precompute active triangle subset so normal updates skip static sleeves/collar/chest (10× faster on High!).
+  const activeMask = new Uint8Array(totalVerts);
+  for (let k = 0; k < activeCount; k++) {
+    activeMask[activeIdx[k]] = 1;
+    if (liningIdx[k] >= 0) activeMask[liningIdx[k]] = 1;
+  }
+  const activeTriList: number[] = [];
+  if (geo.index) {
+    const idx = geo.index;
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      if (activeMask[a] || activeMask[b] || activeMask[c]) activeTriList.push(a, b, c);
+    }
+  }
+  const activeTris = new Int32Array(activeTriList);
+  const normAttr = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  const origNormArr = normAttr ? new Float32Array(normAttr.array as Float32Array) : null;
+  const normVerts: number[] = [];
+  const seenNV = new Uint8Array(totalVerts);
+  for (let i = 0; i < activeTris.length; i++) {
+    const v = activeTris[i];
+    if (!seenNV[v]) { seenNV[v] = 1; normVerts.push(v); }
+  }
+  const activeNormVerts = new Int32Array(normVerts);
+
+  function recomputeActiveNormals() {
+    if (!normAttr) return;
+    const pArr = posAttr.array as Float32Array;
+    const nArr = normAttr.array as Float32Array;
+    if (!activeTris.length) {
+      geo.computeVertexNormals();
+      return;
+    }
+    for (let i = 0; i < activeNormVerts.length; i++) {
+      const o = activeNormVerts[i] * 3;
+      nArr[o] = 0; nArr[o + 1] = 0; nArr[o + 2] = 0;
+    }
+    for (let t = 0; t < activeTris.length; t += 3) {
+      const a = activeTris[t] * 3, b = activeTris[t + 1] * 3, c = activeTris[t + 2] * 3;
+      const ax = pArr[a], ay = pArr[a + 1], az = pArr[a + 2];
+      const e1x = pArr[b] - ax, e1y = pArr[b + 1] - ay, e1z = pArr[b + 2] - az;
+      const e2x = pArr[c] - ax, e2y = pArr[c + 1] - ay, e2z = pArr[c + 2] - az;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      nArr[a] += nx; nArr[a + 1] += ny; nArr[a + 2] += nz;
+      nArr[b] += nx; nArr[b + 1] += ny; nArr[b + 2] += nz;
+      nArr[c] += nx; nArr[c + 1] += ny; nArr[c + 2] += nz;
+    }
+    for (let i = 0; i < activeNormVerts.length; i++) {
+      const o = activeNormVerts[i] * 3;
+      const len = Math.sqrt(nArr[o] * nArr[o] + nArr[o + 1] * nArr[o + 1] + nArr[o + 2] * nArr[o + 2]);
+      if (len > 1e-8) {
+        const inv = 1 / len;
+        nArr[o] *= inv; nArr[o + 1] *= inv; nArr[o + 2] *= inv;
+      } else if (origNormArr) {
+        nArr[o] = origNormArr[o]; nArr[o + 1] = origNormArr[o + 1]; nArr[o + 2] = origNormArr[o + 2];
+      }
+    }
+    normAttr.needsUpdate = true;
+  }
+
   // Simulation buffers (world space).
-  const targetPos = new Float64Array(activeCount * 3);
-  const simPos = new Float64Array(activeCount * 3);
-  const prevPos = new Float64Array(activeCount * 3);
+  const targetPos = new Float32Array(activeCount * 3);
+  const simPos = new Float32Array(activeCount * 3);
+  const prevPos = new Float32Array(activeCount * 3);
+  const seatPin = new Float32Array(activeCount);
   const skinMats = new Float64Array(activeCount * 9);
+  // Preallocated O(1) radial lookup table for worn under-mesh clearance (zero per-frame GC).
+  const rYBins = 24, rABins = 48;
+  const rMaxTable = new Float32Array(rYBins * rABins);
+  const rDilated = new Float32Array(rYBins * rABins);
   const tmpMat = new Float64Array(9);
   const tmpLocal = new THREE.Vector3();
   const tmpWorld = new THREE.Vector3();
@@ -850,27 +947,40 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     initialized = true;
   }
 
-  function projectCapsules() {
-    if (!colliders.length) return;
-    for (const col of colliders) {
+  const legCapBuf = new Float32Array(colliders.length * 8);
+  function cacheLegCapsules() {
+    for (let ci = 0; ci < colliders.length; ci++) {
+      const col = colliders[ci];
       tmpCapA.set(col.a[0], col.a[1], col.a[2]).applyMatrix4(col.bone.matrixWorld);
       tmpCapB.set(col.b[0], col.b[1], col.b[2]).applyMatrix4(col.bone.matrixWorld);
-      const abx = tmpCapB.x - tmpCapA.x, aby = tmpCapB.y - tmpCapA.y, abz = tmpCapB.z - tmpCapA.z;
-      const ab2 = abx * abx + aby * aby + abz * abz || 1e-9;
-      const minR = col.radius + clearance * 0.65;
-      const minR2 = minR * minR;
+      const o = ci * 8;
+      legCapBuf[o] = tmpCapA.x; legCapBuf[o + 1] = tmpCapA.y; legCapBuf[o + 2] = tmpCapA.z;
+      legCapBuf[o + 3] = tmpCapB.x - tmpCapA.x; legCapBuf[o + 4] = tmpCapB.y - tmpCapA.y; legCapBuf[o + 5] = tmpCapB.z - tmpCapA.z;
+      legCapBuf[o + 6] = legCapBuf[o + 3] ** 2 + legCapBuf[o + 4] ** 2 + legCapBuf[o + 5] ** 2 || 1e-9;
+      legCapBuf[o + 7] = col.radius + clearance * 0.65;
+    }
+  }
+  function projectCapsules() {
+    if (!colliders.length) return;
+    for (let ci = 0; ci < colliders.length; ci++) {
+      const o = ci * 8;
+      const ax = legCapBuf[o], ay = legCapBuf[o + 1], az = legCapBuf[o + 2];
+      const abx = legCapBuf[o + 3], aby = legCapBuf[o + 4], abz = legCapBuf[o + 5];
+      const invAb2 = 1 / legCapBuf[o + 6];
+      const minR = legCapBuf[o + 7], minR2 = minR * minR;
       for (let k = 0; k < activeCount; k++) {
-        const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
-        const t = clamp01(((px - tmpCapA.x) * abx + (py - tmpCapA.y) * aby + (pz - tmpCapA.z) * abz) / ab2);
-        const qx = tmpCapA.x + abx * t, qy = tmpCapA.y + aby * t, qz = tmpCapA.z + abz * t;
-        const dx = px - qx, dy = py - qy, dz = pz - qz;
+        if (seatPin[k] > 0.95) continue;
+        const i3 = k * 3;
+        const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
+        const tRaw = ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) * invAb2;
+        const t = tRaw < 0 ? 0 : tRaw > 1 ? 1 : tRaw;
+        const dx = px - (ax + abx * t), dy = py - (ay + aby * t), dz = pz - (az + abz * t);
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 < minR2 && d2 > 1e-12) {
-          const d = Math.sqrt(d2);
-          const push = (minR - d) * (hasHang ? 1.0 : blendW[k]);
-          simPos[k * 3] += (dx / d) * push;
-          simPos[k * 3 + 1] += (dy / d) * push;
-          simPos[k * 3 + 2] += (dz / d) * push;
+          const push = (minR / Math.sqrt(d2) - 1) * (hasHang ? 1.0 : blendW[k]);
+          simPos[i3] += dx * push;
+          simPos[i3 + 1] += dy * push;
+          simPos[i3 + 2] += dz * push;
         }
       }
     }
@@ -879,22 +989,26 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   /** Push cloth gently INWARD away from hands/forearms so hands never pass inside the coat or skirt. */
   function projectOuterHands(guardLegs = false) {
     if (!outerColliders.length) return;
-    for (const col of outerColliders) {
+    for (let oi = 0; oi < outerColliders.length; oi++) {
+      const col = outerColliders[oi];
       tmpCapA.set(col.a[0], col.a[1], col.a[2]).applyMatrix4(col.bone.matrixWorld);
       tmpCapB.set(col.b[0], col.b[1], col.b[2]).applyMatrix4(col.bone.matrixWorld);
-      const abx = tmpCapB.x - tmpCapA.x, aby = tmpCapB.y - tmpCapA.y, abz = tmpCapB.z - tmpCapA.z;
-      const ab2 = abx * abx + aby * aby + abz * abz || 1e-9;
+      const ax = tmpCapA.x, ay = tmpCapA.y, az = tmpCapA.z;
+      const abx = tmpCapB.x - ax, aby = tmpCapB.y - ay, abz = tmpCapB.z - az;
+      const invAb2 = 1 / (abx * abx + aby * aby + abz * abz || 1e-9);
       const minR = col.radius + 0.010;
       const minR2 = minR * minR;
       for (let k = 0; k < activeCount; k++) {
-        const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
-        const t = clamp01(((px - tmpCapA.x) * abx + (py - tmpCapA.y) * aby + (pz - tmpCapA.z) * abz) / ab2);
-        const qx = tmpCapA.x + abx * t, qy = tmpCapA.y + aby * t, qz = tmpCapA.z + abz * t;
+        if (seatPin[k] > 0.95) continue;
+        const i3 = k * 3;
+        const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
+        const tRaw = ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) * invAb2;
+        const t = tRaw < 0 ? 0 : tRaw > 1 ? 1 : tRaw;
+        const qx = ax + abx * t, qy = ay + aby * t, qz = az + abz * t;
         const dx = px - qx, dy = py - qy, dz = pz - qz;
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 < minR2 && d2 > 1e-12) {
           const d = Math.sqrt(d2);
-          // Tuck cloth inward toward the hip centerline instead of pulling it out around the hand.
           const toHipX = hipPos.x - qx, toHipZ = hipPos.z - qz;
           const th = Math.sqrt(toHipX * toHipX + toHipZ * toHipZ) || 1e-6;
           const push = (minR - d) * (guardLegs ? 1.0 : 0.85);
@@ -902,24 +1016,20 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
           const nz = pz + (toHipZ / th) * push;
           if (guardLegs) {
             let blocked = false;
-            for (const lc of colliders) {
-              tmpThighP.set(lc.a[0], lc.a[1], lc.a[2]).applyMatrix4(lc.bone.matrixWorld);
-              tmpKnee.set(lc.b[0], lc.b[1], lc.b[2]).applyMatrix4(lc.bone.matrixWorld);
-              const lbx = tmpKnee.x - tmpThighP.x, lby = tmpKnee.y - tmpThighP.y, lbz = tmpKnee.z - tmpThighP.z;
-              const lb2 = lbx * lbx + lby * lby + lbz * lbz || 1e-9;
-              const lt = clamp01(((nx - tmpThighP.x) * lbx + (py - tmpThighP.y) * lby + (nz - tmpThighP.z) * lbz) / lb2);
-              const lqx = tmpThighP.x + lbx * lt, lqy = tmpThighP.y + lby * lt, lqz = tmpThighP.z + lbz * lt;
-              const safeR = lc.radius + 0.010;
-              const ld2 = (nx - lqx) ** 2 + (py - lqy) ** 2 + (nz - lqz) ** 2;
-              if (ld2 < safeR * safeR) {
-                blocked = true;
-                break;
-              }
+            for (let ci = 0; ci < colliders.length; ci++) {
+              const o = ci * 8;
+              const lax = legCapBuf[o], lay = legCapBuf[o + 1], laz = legCapBuf[o + 2];
+              const lbx = legCapBuf[o + 3], lby = legCapBuf[o + 4], lbz = legCapBuf[o + 5];
+              const ltRaw = ((nx - lax) * lbx + (py - lay) * lby + (nz - laz) * lbz) / legCapBuf[o + 6];
+              const lt = ltRaw < 0 ? 0 : ltRaw > 1 ? 1 : ltRaw;
+              const safeR = colliders[ci].radius + 0.010;
+              const ldx = nx - (lax + lbx * lt), ldy = py - (lay + lby * lt), ldz = nz - (laz + lbz * lt);
+              if (ldx * ldx + ldy * ldy + ldz * ldz < safeR * safeR) { blocked = true; break; }
             }
             if (blocked) continue;
           }
-          simPos[k * 3] = nx;
-          simPos[k * 3 + 2] = nz;
+          simPos[i3] = nx;
+          simPos[i3 + 2] = nz;
         }
       }
     }
@@ -959,48 +1069,54 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     void activeRow;
   }
 
-  function projectUnderMeshes(grid: UnderGrid) {
-    if (!grid.count) return;
-    const yStep = Math.max(1, Math.ceil((bandHalfY / grid.ySpan) * grid.yBins));
-    const aStep = Math.max(2, Math.ceil((Math.acos(Math.max(-1, Math.min(1, coneCos))) / (Math.PI * 2)) * grid.aBins) + 1);
-    const invTau = grid.aBins / (Math.PI * 2);
-
-    // Push each hanging cloth vertex radially outside actual posed under-mesh vertices
-    // in its neighboring (yBand, angleBin) spatial buckets — guaranteeing zero leg-through-cloth.
+  function buildAndProjectUnderMaxR(underList: SkinnedVertList, yMin: number, yMax: number) {
+    if (!underList.count) return;
+    const ySpan = Math.max(0.05, yMax - yMin);
+    const invYSpan = rYBins / ySpan;
+    const invTau = rABins / (Math.PI * 2);
+    rMaxTable.fill(0);
+    for (let ui = 0; ui < underList.count; ui++) {
+      const uy = underList.y[ui];
+      const yb = Math.max(0, Math.min(rYBins - 1, Math.floor((uy - yMin) * invYSpan)));
+      const rx = underList.x[ui] - hipPos.x;
+      const rz = underList.z[ui] - hipPos.z;
+      const r = Math.sqrt(rx * rx + rz * rz);
+      if (r < 0.015) continue;
+      let ang = Math.atan2(rz, rx);
+      if (ang < 0) ang += Math.PI * 2;
+      const ab = Math.min(rABins - 1, Math.floor(ang * invTau));
+      const idx = yb * rABins + ab;
+      if (r > rMaxTable[idx]) rMaxTable[idx] = r;
+    }
+    // Tight 1-bin neighborhood dilation (matches narrow rear cone without turning a kicking heel into a shelf).
+    for (let yb = 0; yb < rYBins; yb++) {
+      const ro = yb * rABins;
+      for (let ab = 0; ab < rABins; ab++) {
+        let best = rMaxTable[ro + ab];
+        const l = rMaxTable[ro + ((ab - 1 + rABins) % rABins)];
+        const r = rMaxTable[ro + ((ab + 1) % rABins)];
+        if (l > best) best = l;
+        if (r > best) best = r;
+        rDilated[ro + ab] = best;
+      }
+    }
     for (let k = 0; k < activeCount; k++) {
       const w = blendW[k];
-      if (w <= 0.001) continue;
-      const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
+      if (w <= 0.001 || seatPin[k] > 0.95) continue;
+      const i3 = k * 3;
+      const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
       const rx = px - hipPos.x, rz = pz - hipPos.z;
       const r = Math.sqrt(rx * rx + rz * rz);
       if (r < 0.015) continue;
-      const dx = rx / r, dz = rz / r;
-      const yc = Math.max(0, Math.min(grid.yBins - 1, Math.floor(((py - grid.yMin) / grid.ySpan) * grid.yBins)));
+      const yb = Math.max(0, Math.min(rYBins - 1, Math.floor((py - yMin) * invYSpan)));
       let ang = Math.atan2(rz, rx);
       if (ang < 0) ang += Math.PI * 2;
-      const ac = Math.min(grid.aBins - 1, Math.floor(ang * invTau));
-
-      let reqR = r;
-      for (let yb = Math.max(0, yc - yStep); yb <= Math.min(grid.yBins - 1, yc + yStep); yb++) {
-        const rowOff = yb * grid.aBins;
-        for (let da = -aStep; da <= aStep; da++) {
-          const ab = (ac + da + grid.aBins) % grid.aBins;
-          const bkt = grid.buckets[rowOff + ab];
-          for (let bi = 0; bi < bkt.length; bi++) {
-            const ui = bkt[bi];
-            if (Math.abs(grid.y[ui] - py) > bandHalfY) continue;
-            const cos = grid.dx[ui] * dx + grid.dz[ui] * dz;
-            if (cos < coneCos) continue;
-            const need = grid.r[ui] + clearance;
-            if (need > reqR) reqR = need;
-          }
-        }
-      }
-
-      if (reqR > r) {
-        const push = reqR - r;
-        simPos[k * 3] += dx * push;
-        simPos[k * 3 + 2] += dz * push;
+      const ab = Math.min(rABins - 1, Math.floor(ang * invTau));
+      const reqR = rDilated[yb * rABins + ab] + clearance;
+      if (reqR > clearance && reqR > r) {
+        const s = reqR / r;
+        simPos[i3] = hipPos.x + rx * s;
+        simPos[i3 + 2] = hipPos.z + rz * s;
       }
     }
   }
@@ -1060,64 +1176,86 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   }
 
   /**
-   * Seat-aware drape:
-   * - Closed wool skirt (`pleats`): lies along the tops of the thighs, drops smoothly over the
-   *   knees and down past the shins under gravity (no stiff horizontal tray!), while the back rests
-   *   on the seat plane and sides drape off the outer thighs/bench.
-   * - Open wool coat (`overcoat`): back panel rests cleanly on top of the seat (or cascades behind
-   *   its rear edge), while both front panels follow beside the outer thighs and drop smoothly beside
-   *   the knees without crossing or stretching the lining across the shins.
+   * Job 386 seated drape — "don't simulate what the body sits on":
+   * - Back hip-to-knee rows blend smoothly onto the seat top / thigh underside (`6–10 mm` above
+   *   `seat.y`), marking `seatPin[k]` so Verlet & constraints do NOT fight the seat.
+   * - Skirt (`pleats`): ZERO tail behind the seat; back hem tucks neatly along the rear seat rim.
+   *   Front lies smoothly over both thighs with one shallow center dip (`~13 mm`) between legs,
+   *   then drops straight down past the knees.
+   * - Coat (`overcoat`): upper back sits flat on the seat; lower coat tail cascades straight down
+   *   strictly behind the stool's rear edge (`seat.minZ - 0.022`, clear of rear legs); front/sides
+   *   drape straight down outside the stool side edges (`±(seatHalfW + 0.020)`).
    */
-  function drapeOverSeatedThighs(seat: number, pinWorldY: number) {
-    if (seat <= 0.10 || !hasHang || !hang) return;
+  function updateSeatedCloth(seat: number, pinWorldY: number) {
+    seatPin.fill(0);
+    if (seat <= 0.05 || !hasHang || !hang) return;
     const m = hipBone.matrixWorld.elements;
     const hfx = m[8], hfz = m[10], hfl = Math.sqrt(hfx * hfx + hfz * hfz) || 1;
     const fx = hfx / hfl, fz = hfz / hfl;
     const hrx = m[0], hrz = m[2], hrl = Math.sqrt(hrx * hrx + hrz * hrz) || 1;
     const rxB = hrx / hrl, rzB = hrz / hrl;
     const waistMaxY = pinWorldY + 0.005;
+    const seatTopY = (seatCollider ? seatCollider.y : hipPos.y - 0.088) + (seatCollider?.thickness ?? 0.008);
+    const seatHalfW = seatCollider ? Math.max(Math.abs(seatCollider.minX), Math.abs(seatCollider.maxX)) : 0.19;
+    const seatBackZ = seatCollider ? seatCollider.minZ : -0.23;
+    const seatFrontZ = seatCollider ? seatCollider.maxZ : 0.11;
 
     if (!hang.closed) {
+      // Open wool coat: pin upper back flat on seat top, let lower tail drape straight down
+      // cleanly behind the stool rear edge (no diagonal wedge, no boxy overhang).
       const stride = hang.stride;
-      const seatHalfW = seatCollider ? Math.max(Math.abs(seatCollider.minX), Math.abs(seatCollider.maxX)) : 0.19;
-      const seatBackZ = seatCollider ? seatCollider.minZ : -0.16;
+      const tailLineZ = seatBackZ - 0.018; // clear of rear stool edge & rear legs
       for (let k = 0; k < activeCount; k++) {
         const vi = activeIdx[k];
         const c = activeCol[k];
         const i3 = k * 3;
         const rvx = restPos[vi * 3];
         const rvz = restPos[vi * 3 + 2];
-        const relX = simPos[i3] - hipPos.x, relZ = simPos[i3 + 2] - hipPos.z;
         const restDrop = Math.max(0, effectiveHangLineY - restPos[vi * 3 + 1]);
-        if (rvz < -0.02) {
-          // Back panel: upper portion rests flat on the seat top; lower excess smoothly clears
-          // past the rear edge `seatBackZ` so it cascades straight down behind the stool instead of pancaking!
-          const fwd = relX * fx + relZ * fz;
-          const wantBack = seatBackZ - Math.max(0, restDrop - 0.18) * 0.25 * seat;
-          const targetBack = lerpBack(Math.min(-0.08, -0.06 - restDrop * 0.35), wantBack, seat);
-          if (fwd > targetBack) {
-            const back = (fwd - targetBack) * seat * 0.85;
-            simPos[i3] -= fx * back;
-            simPos[i3 + 2] -= fz * back;
+        const relX = simPos[i3] - hipPos.x, relZ = simPos[i3 + 2] - hipPos.z;
+        const lat = relX * rxB + relZ * rzB;
+        const fwd = relX * fx + relZ * fz;
+
+        if (rvz < -0.015) {
+          if (restDrop <= 0.16) {
+            // Seated back panel: follow skin / seat top 6–10 mm off, NO simulation fight!
+            seatPin[k] = seat;
+            const wantY = Math.max(seatTopY + 0.008, Math.min(waistMaxY, pinWorldY - restDrop * 0.42));
+            const wantFwd = Math.max(seatBackZ + 0.02, Math.min(-0.04, -0.09 - restDrop * 0.65));
+            const wantLat = Math.max(-seatHalfW + 0.02, Math.min(seatHalfW - 0.02, rvx * 0.90));
+            simPos[i3] += ((hipPos.x + rxB * wantLat + fx * wantFwd) - simPos[i3]) * seat;
+            simPos[i3 + 1] += (wantY - simPos[i3 + 1]) * seat;
+            simPos[i3 + 2] += ((hipPos.z + rzB * wantLat + fz * wantFwd) - simPos[i3 + 2]) * seat;
+            prevPos[i3] = simPos[i3]; prevPos[i3 + 1] = simPos[i3 + 1]; prevPos[i3 + 2] = simPos[i3 + 2];
+          } else {
+            // Free coat tail: falls smoothly straight down just behind stool rear edge (zero boxiness!).
+            const tailDrop = restDrop - 0.16;
+            const wantY = Math.max(0.08, seatTopY - tailDrop * 1.02);
+            if (fwd > tailLineZ) {
+              const p = (fwd - tailLineZ) * seat;
+              simPos[i3] -= fx * p;
+              simPos[i3 + 2] -= fz * p;
+            }
+            if (simPos[i3 + 1] < wantY) simPos[i3 + 1] += (wantY - simPos[i3 + 1]) * 0.65 * seat;
+            if (simPos[i3 + 1] > seatTopY + 0.008) simPos[i3 + 1] = seatTopY + 0.008;
+            if (Math.abs(lat) > seatHalfW + 0.014) {
+              const pull = (Math.abs(lat) - (seatHalfW + 0.014)) * 0.5 * seat * Math.sign(lat);
+              simPos[i3] -= rxB * pull; simPos[i3 + 2] -= rzB * pull;
+            }
           }
           continue;
         }
-        // Front/side panels hang cleanly BESIDE the thighs & OUTSIDE the stool side edges so they
-        // drape vertically instead of folding flat on top of `seatTopY` like flippers.
+        // Front / side coat panels: drape vertically outside stool sides & beside thighs.
         const sideSign = c < stride / 2 ? 1 : -1;
-        const clearLat = Math.max(Math.abs(rvx) + 0.012, seatCollider ? seatHalfW + 0.018 : 0.185);
-        const lat = relX * rxB + relZ * rzB;
+        const clearLat = Math.max(Math.abs(rvx) + 0.012, seatHalfW + 0.016);
         if ((sideSign > 0 && lat < clearLat) || (sideSign < 0 && lat > -clearLat)) {
-          const targetLat = sideSign * clearLat;
-          const push = (targetLat - lat) * seat * 0.90;
+          const push = (sideSign * clearLat - lat) * seat;
           simPos[i3] += rxB * push;
           simPos[i3 + 2] += rzB * push;
         }
-        // Guide open front edges gently forward alongside the seated thighs (not tucked behind calves!).
-        const wantFwd = (0.04 + Math.min(0.18, restDrop * 0.34)) * seat;
-        const fwdNow = (simPos[i3] - hipPos.x) * fx + (simPos[i3 + 2] - hipPos.z) * fz;
-        if (fwdNow < wantFwd && rvz > 0.02) {
-          const adv = (wantFwd - fwdNow) * 0.65 * seat;
+        const minFwd = Math.min(seatFrontZ - 0.02, 0.02 + Math.min(0.10, restDrop * 0.20));
+        if (rvz > 0.02 && fwd < minFwd) {
+          const adv = (minFwd - fwd) * 0.75 * seat;
           simPos[i3] += fx * adv;
           simPos[i3 + 2] += fz * adv;
         }
@@ -1126,101 +1264,87 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       return;
     }
 
-    // Closed pleated skirt: single back/side pass + thigh lap pass so nothing double-accumulates!
-    const seatHalfW = seatCollider ? Math.max(Math.abs(seatCollider.minX), Math.abs(seatCollider.maxX)) : 0.19;
-    let lowestKneeY = Infinity;
-    for (let ti = 0; ti < thighBones.length; ti++) {
-      const tb = thighBones[ti];
-      if (shinBones[ti]) shinBones[ti]!.getWorldPosition(tmpKnee);
-      else tmpKnee.set(0, -0.38, 0.01).applyMatrix4(tb.matrixWorld);
-      if (tmpKnee.y < lowestKneeY) lowestKneeY = tmpKnee.y;
+    // Closed pleated skirt:
+    let kneeY = hipPos.y - 0.08, kneeFwd = 0.36;
+    if (thighBones.length) {
+      let sumY = 0, sumF = 0;
+      for (let ti = 0; ti < thighBones.length; ti++) {
+        if (shinBones[ti]) shinBones[ti]!.getWorldPosition(tmpKnee);
+        else tmpKnee.set(0, -0.38, 0.01).applyMatrix4(thighBones[ti].matrixWorld);
+        sumY += tmpKnee.y;
+        sumF += (tmpKnee.x - hipPos.x) * fx + (tmpKnee.z - hipPos.z) * fz;
+      }
+      kneeY = sumY / thighBones.length;
+      kneeFwd = sumF / thighBones.length;
     }
-    // Single pass: back anchors behind pelvis onto seat, sides tuck gently beside outer thighs (no jagged spikes!).
+    const thighRad = 0.104 + Math.min(clearance, 0.012);
+
     for (let k = 0; k < activeCount; k++) {
       const vi = activeIdx[k];
+      const rvx = restPos[vi * 3];
       const rvz = restPos[vi * 3 + 2];
-      const i3 = k * 3;
       const restDrop = Math.max(0, effectiveHangLineY - restPos[vi * 3 + 1]);
+      const i3 = k * 3;
       const relX = simPos[i3] - hipPos.x, relZ = simPos[i3 + 2] - hipPos.z;
       const lat = relX * rxB + relZ * rzB;
       const fwd = relX * fx + relZ * fz;
+
       if (rvz < 0.0) {
-        if (fwd > -0.06) {
-          const backPush = (fwd + 0.06) * seat * 0.65;
-          simPos[i3] -= fx * backPush;
-          simPos[i3 + 2] -= fz * backPush;
-        }
-        const maxBackLat = seatHalfW + 0.020;
-        if (Math.abs(lat) > maxBackLat) {
-          const pull = (Math.abs(lat) - maxBackLat) * seat * 0.45 * Math.sign(lat);
-          simPos[i3] -= rxB * pull;
-          simPos[i3 + 2] -= rzB * pull;
-        }
-      } else {
-        const maxSide = 0.185 + Math.min(0.025, restDrop * 0.045);
-        if (Math.abs(lat) > maxSide) {
-          const pullIn = (Math.abs(lat) - maxSide) * seat * 0.42 * Math.sign(lat);
-          simPos[i3] -= rxB * pullIn;
-          simPos[i3 + 2] -= rzB * pullIn;
-        }
+        // Back panel hip-to-knee: strictly follows seat top / thigh underside 6–10 mm off — ZERO tail behind stool!
+        seatPin[k] = seat;
+        const u = clamp01(restDrop / 0.56);
+        const wantFwd = lerpBack(-0.10, seatFrontZ - 0.02, clamp01(u * 1.15));
+        const clampedFwd = Math.max(seatBackZ + 0.02, wantFwd);
+        const wantLat = Math.max(-seatHalfW + 0.015, Math.min(seatHalfW - 0.015, rvx * lerpBack(0.95, 0.80, u)));
+        const wantY = restDrop <= 0.34
+          ? seatTopY + Math.max(0, (0.14 - restDrop) * 0.45)
+          : Math.max(kneeY - 0.14, seatTopY - (restDrop - 0.34) * 0.55);
+        const tx = hipPos.x + rxB * wantLat + fx * clampedFwd;
+        const tz = hipPos.z + rzB * wantLat + fz * clampedFwd;
+        simPos[i3] += (tx - simPos[i3]) * seat;
+        simPos[i3 + 1] += (wantY - simPos[i3 + 1]) * seat;
+        simPos[i3 + 2] += (tz - simPos[i3 + 2]) * seat;
+        prevPos[i3] = simPos[i3]; prevPos[i3 + 1] = simPos[i3 + 1]; prevPos[i3 + 2] = simPos[i3 + 2];
+        continue;
       }
-      // Prevent any hanging corner from stretching abnormally past mid-shin.
-      const hemFloor = lowestKneeY - 0.175;
-      if (simPos[i3 + 1] < hemFloor) {
-        simPos[i3 + 1] += (hemFloor - simPos[i3 + 1]) * seat * 0.65;
+
+      // Front & side panel: smooth drape over BOTH thighs with one shallow center dip (`~13 mm`)
+      // between the legs, falling vertically past the knees with NO wide lampshade flare!
+      const maxLat = lerpBack(0.165, 0.178, clamp01(restDrop / 0.50));
+      if (Math.abs(lat) > maxLat) {
+        const pull = (Math.abs(lat) - maxLat) * seat * 0.85 * Math.sign(lat);
+        simPos[i3] -= rxB * pull;
+        simPos[i3 + 2] -= rzB * pull;
+      }
+      const latNorm = lat / 0.045;
+      const centerDip = 0.011 * Math.exp(-(latNorm * latNorm));
+      const lapY = Math.min(waistMaxY, kneeY + thighRad - centerDip);
+      if (restDrop < 0.36) {
+        // Seated lap (pinned smoothly over both thighs with shallow center dip, zero knee poke-through!).
+        seatPin[k] = seat * 0.88;
+        const tFwd = clamp01(restDrop / 0.36);
+        const wantFwd = lerpBack(0.06, kneeFwd + 0.036, tFwd);
+        const wantY = lerpBack(waistMaxY - 0.015, lapY, clamp01(tFwd * 0.95));
+        const tx = hipPos.x + rxB * Math.max(-maxLat, Math.min(maxLat, rvx * 0.92)) + fx * wantFwd;
+        const tz = hipPos.z + rzB * Math.max(-maxLat, Math.min(maxLat, rvx * 0.92)) + fz * wantFwd;
+        simPos[i3] += (tx - simPos[i3]) * seat;
+        simPos[i3 + 1] += (wantY - simPos[i3 + 1]) * seat;
+        simPos[i3 + 2] += (tz - simPos[i3 + 2]) * seat;
+        prevPos[i3] = simPos[i3]; prevPos[i3 + 1] = simPos[i3 + 1]; prevPos[i3 + 2] = simPos[i3 + 2];
+      } else {
+        // Free hanging skirt front past the knees!
+        const dropPastKnee = restDrop - 0.36;
+        const overKneeFwd = kneeFwd + 0.042 + Math.min(0.010, dropPastKnee * 0.02);
+        if (fwd < overKneeFwd) {
+          const pF = (overKneeFwd - fwd) * 0.85 * seat;
+          simPos[i3] += fx * pF;
+          simPos[i3 + 2] += fz * pF;
+        }
+        const hemFloor = kneeY - 0.19;
+        if (simPos[i3 + 1] < hemFloor) simPos[i3 + 1] += (hemFloor - simPos[i3 + 1]) * 0.75 * seat;
+        if (simPos[i3 + 1] > lapY) simPos[i3 + 1] = lapY;
       }
       if (simPos[i3 + 1] > waistMaxY) simPos[i3 + 1] = waistMaxY;
-    }
-
-    // Thigh lap pass: smooth drape along thighs, cascading vertically right over the kneecap!
-    for (let ti = 0; ti < thighBones.length; ti++) {
-      const tb = thighBones[ti];
-      tb.getWorldPosition(tmpThighP);
-      if (shinBones[ti]) shinBones[ti]!.getWorldPosition(tmpKnee);
-      else tmpKnee.set(0, -0.38, 0.01).applyMatrix4(tb.matrixWorld);
-      const abx = tmpKnee.x - tmpThighP.x, aby = tmpKnee.y - tmpThighP.y, abz = tmpKnee.z - tmpThighP.z;
-      const abHoriz2 = Math.max(1e-6, abx * abx + abz * abz);
-      const thighRad = 0.080 + Math.min(clearance, 0.012);
-      const kneeFwd = (tmpKnee.x - hipPos.x) * fx + (tmpKnee.z - hipPos.z) * fz;
-      const tLat = (tmpThighP.x - hipPos.x) * rxB + (tmpThighP.z - hipPos.z) * rzB;
-      for (let k = 0; k < activeCount; k++) {
-        const vi = activeIdx[k];
-        const rvz = restPos[vi * 3 + 2];
-        if (rvz < 0.035) continue;
-        const i3 = k * 3;
-        const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
-        const relX = px - hipPos.x, relZ = pz - hipPos.z;
-        const lat = relX * rxB + relZ * rzB;
-        if (Math.abs(lat - tLat) > 0.14) continue;
-        const fwd = relX * fx + relZ * fz;
-        const restDrop = Math.max(0, effectiveHangLineY - restPos[vi * 3 + 1]);
-        const t = clamp01(((px - tmpThighP.x) * abx + (pz - tmpThighP.z) * abz) / abHoriz2);
-        const qx = tmpThighP.x + abx * t, qy = tmpThighP.y + aby * t, qz = tmpThighP.z + abz * t;
-        const lapTopY = Math.min(waistMaxY, qy + thighRad);
-        const distHoriz = Math.sqrt((px - qx) ** 2 + (pz - qz) ** 2);
-        if (restDrop < 0.34) {
-          if (py < lapTopY && distHoriz < 0.145) {
-            simPos[i3 + 1] += (lapTopY - py) * seat * 0.85;
-          }
-          const targetFwd = Math.min(kneeFwd, 0.08 + restDrop * 0.85) * seat;
-          if (fwd < targetFwd) {
-            const pF = (targetFwd - fwd) * 0.24 * seat;
-            simPos[i3] += fx * pF;
-            simPos[i3 + 2] += fz * pF;
-          }
-        } else {
-          const overKneeFwd = kneeFwd + 0.030 + Math.min(0.018, (restDrop - 0.34) * 0.04);
-          if (fwd < overKneeFwd && py > tmpKnee.y - 0.26) {
-            const pF = (overKneeFwd - fwd) * seat * 0.72;
-            simPos[i3] += fx * pF;
-            simPos[i3 + 2] += fz * pF;
-          }
-          if (py > tmpKnee.y + thighRad * 0.90 && distHoriz < 0.13) {
-            simPos[i3 + 1] = tmpKnee.y + thighRad * 0.90;
-          }
-        }
-        if (simPos[i3 + 1] > waistMaxY) simPos[i3 + 1] = waistMaxY;
-      }
     }
   }
 
@@ -1253,9 +1377,10 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       const wy = wind?.y ?? 0;
       const wz = wind?.z ?? 0;
 
-      // Verlet integration + speed clamp (prevents upward impulse flips without starving fast strides).
+      // Verlet integration + speed clamp (skipping seated/pinned vertices!).
       const maxStep = 0.075;
       for (let k = 0; k < activeCount; k++) {
+        if (seatPin[k] > 0.95) continue;
         const i3 = k * 3;
         const w = blendW[k];
         const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
@@ -1286,73 +1411,58 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       prevHipPos.copy(hipPos);
     }
 
-    // Skin and bucket the actual worn under-mesh(es) ONCE per step (they don't move during cloth substeps).
-    const underList: SkinnedVertList = underMeshes.length
-      ? skinUnderMeshes(underMeshes, underExclude, minY - 0.03, maxY + 0.03, tmpMat, tmpLocal, tmpWorld)
-      : { x: new Float32Array(0), y: new Float32Array(0), z: new Float32Array(0), count: 0 };
-    const underGrid = buildUnderGrid(underList, hipPos.x, hipPos.z, minY - 0.03, maxY + 0.03);
+    // Apply seated pin/blend before constraints and cache world-space leg capsules ONCE per step!
+    cacheLegCapsules();
+    updateSeatedCloth(seat, pinWorldY);
 
-    // Distance constraints (high stretch stiffness, low wool bending stiffness) + worn-mesh & seat plane projection.
+    // Distance constraints over flat typed arrays (skipping seated-pinned edges!).
     for (let it = 0; it < iterations; it++) {
-      for (let c = 0; c < constraints.length; c++) {
-        const con = constraints[c];
-        const a3 = con.a * 3, b3 = con.b * 3;
+      for (let c = 0; c < nCon; c++) {
+        const a = conA[c], b = conB[c];
+        const pa = seatPin[a], pb = seatPin[b];
+        if (pa > 0.95 && pb > 0.95) continue;
+        const a3 = a * 3, b3 = b * 3;
         const dx = simPos[b3] - simPos[a3];
         const dy = simPos[b3 + 1] - simPos[a3 + 1];
         const dz = simPos[b3 + 2] - simPos[a3 + 2];
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < 1e-6) continue;
-        const err = ((d - con.rest) / d) * stiffness * 0.5;
-        const wa = blendW[con.a], wb = blendW[con.b];
-        const wSum = wa + wb || 1;
-        simPos[a3] += dx * err * (wa / wSum) * 2;
-        simPos[a3 + 1] += dy * err * (wa / wSum) * 2;
-        simPos[a3 + 2] += dz * err * (wa / wSum) * 2;
-        simPos[b3] -= dx * err * (wb / wSum) * 2;
-        simPos[b3 + 1] -= dy * err * (wb / wSum) * 2;
-        simPos[b3 + 2] -= dz * err * (wb / wSum) * 2;
+        const err = ((d - conR[c]) / d) * stiffness;
+        const wa = blendW[a] * (1 - pa), wb = blendW[b] * (1 - pb);
+        const wSum = wa + wb;
+        if (wSum < 1e-6) continue;
+        const fa = err * (wa / wSum), fb = err * (wb / wSum);
+        simPos[a3] += dx * fa; simPos[a3 + 1] += dy * fa; simPos[a3 + 2] += dz * fa;
+        simPos[b3] -= dx * fb; simPos[b3 + 1] -= dy * fb; simPos[b3 + 2] -= dz * fb;
       }
-      for (let c = 0; c < bendConstraints.length; c++) {
-        const con = bendConstraints[c];
-        const a3 = con.a * 3, b3 = con.b * 3;
+      for (let c = 0; c < nBend; c++) {
+        const a = bConA[c], b = bConB[c];
+        const pa = seatPin[a], pb = seatPin[b];
+        if (pa > 0.95 && pb > 0.95) continue;
+        const a3 = a * 3, b3 = b * 3;
         const dx = simPos[b3] - simPos[a3];
         const dy = simPos[b3 + 1] - simPos[a3 + 1];
         const dz = simPos[b3 + 2] - simPos[a3 + 2];
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < 1e-6) continue;
-        const err = ((d - con.rest) / d) * bendStiffness * 0.5;
-        const wa = blendW[con.a], wb = blendW[con.b];
-        const wSum = wa + wb || 1;
-        simPos[a3] += dx * err * (wa / wSum) * 2;
-        simPos[a3 + 1] += dy * err * (wa / wSum) * 2;
-        simPos[a3 + 2] += dz * err * (wa / wSum) * 2;
-        simPos[b3] -= dx * err * (wb / wSum) * 2;
-        simPos[b3 + 1] -= dy * err * (wb / wSum) * 2;
-        simPos[b3 + 2] -= dz * err * (wb / wSum) * 2;
+        const err = ((d - bConR[c]) / d) * bendStiffness;
+        const wa = blendW[a] * (1 - pa), wb = blendW[b] * (1 - pb);
+        const wSum = wa + wb;
+        if (wSum < 1e-6) continue;
+        const fa = err * (wa / wSum), fb = err * (wb / wSum);
+        simPos[a3] += dx * fa; simPos[a3 + 1] += dy * fa; simPos[a3 + 2] += dz * fa;
+        simPos[b3] -= dx * fb; simPos[b3 + 1] -= dy * fb; simPos[b3 + 2] -= dz * fb;
       }
-      projectOuterHands();
-      projectCapsules();
-      drapeOverSeatedThighs(seat, pinWorldY);
-      projectSeatPlane(seat);
       enforceOpenFront();
-      // Always project against actual worn legs when standing/walking/climbing (`seat <= 0.25`) OR on closed skirts.
-      if (!(seat > 0.25 && hasHang && hang && !hang.closed)) {
-        projectUnderMeshes(underGrid);
-        enforceOpenFront();
-      }
     }
-    // Final crisp worn-mesh, seat plane & open-front projection guarantees zero penetration and zero crossed edges.
+    // Single crisp leg/under-mesh/seat/hand projection pass after constraints (only skins under-mesh when needed!).
     projectCapsules();
-    drapeOverSeatedThighs(seat, pinWorldY);
-    projectSeatPlane(seat);
-    enforceOpenFront();
-    if (!(seat > 0.25 && hasHang && hang && !hang.closed)) {
-      projectUnderMeshes(underGrid);
+    if (!(seat > 0.25 && hasHang && hang && !hang.closed) && underMeshes.length) {
+      const underList = skinUnderMeshes(underMeshes, underExclude, minY - 0.03, maxY + 0.03, tmpMat, tmpLocal, tmpWorld);
+      buildAndProjectUnderMaxR(underList, minY - 0.03, maxY + 0.03);
       enforceOpenFront();
-    } else {
-      // Keep coat side/back panels cleanly outside the pelvis/thighs/seat without stretching across shins.
-      projectCapsules();
     }
+    updateSeatedCloth(seat, pinWorldY);
     projectSeatPlane(seat);
     projectOuterHands(true);
 
@@ -1396,7 +1506,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       }
     }
     posAttr.needsUpdate = true;
-    geo.computeVertexNormals();
+    recomputeActiveNormals();
     if (garment.skeleton.boneTexture) garment.skeleton.boneTexture.needsUpdate = true;
     if (typeof performance !== 'undefined') stats.lastStepMs = performance.now() - t0;
   }

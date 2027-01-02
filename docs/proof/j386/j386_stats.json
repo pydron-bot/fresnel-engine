@@ -1,0 +1,698 @@
+{
+  "pleats_high": {
+    "frameP50Ms": 18.1,
+    "rows": [
+      {
+        "l": "Standing · front",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 850,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.027801890072562507,
+          "maxPenetrationM": 0,
+          "worstY": 0.8309122323989868,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 11.200000002980232
+        }
+      },
+      {
+        "l": "Standing · side",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 850,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.02714682012531977,
+          "maxPenetrationM": 0,
+          "worstY": 0.8309122323989868,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 5.299999997019768
+        }
+      },
+      {
+        "l": "Walking · side",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 1154,
+          "penetratingCount": 410,
+          "unfilteredPenetratingCount": 410,
+          "minClearanceM": -0.2336293626241529,
+          "maxPenetrationM": 0.2336293626241529,
+          "worstY": 0.44605109095573425,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 2.300000000745058
+        }
+      },
+      {
+        "l": "Sitting down (0.85s)",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 1014,
+          "penetratingCount": 45,
+          "unfilteredPenetratingCount": 45,
+          "minClearanceM": -0.25775106874812814,
+          "maxPenetrationM": 0.25775106874812814,
+          "worstY": 0.4427349269390106,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 2.2000000029802322
+        }
+      },
+      {
+        "l": "Sat · side (3.25s)",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 1190,
+          "penetratingCount": 46,
+          "unfilteredPenetratingCount": 46,
+          "minClearanceM": -0.36956771381608966,
+          "maxPenetrationM": 0.36956771381608966,
+          "worstY": 0.44288673996925354,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 1.800000000745058
+        }
+      },
+      {
+        "l": "Sat · front (3.28s)",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 1190,
+          "penetratingCount": 45,
+          "unfilteredPenetratingCount": 45,
+          "minClearanceM": -0.3078623889735083,
+          "maxPenetrationM": 0.3078623889735083,
+          "worstY": 0.4418089687824249,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 1.7000000029802322
+        }
+      },
+      {
+        "l": "Standing up (3.85s)",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 1000,
+          "penetratingCount": 101,
+          "unfilteredPenetratingCount": 101,
+          "minClearanceM": -0.1610719235226829,
+          "maxPenetrationM": 0.1610719235226829,
+          "worstY": 0.41187286376953125,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 2.5
+        }
+      },
+      {
+        "l": "Climb · step 2",
+        "m": {
+          "testedGarmentVertices": 19600,
+          "testedUnderVertices": 1840,
+          "penetratingCount": 398,
+          "unfilteredPenetratingCount": 398,
+          "minClearanceM": -0.12693843779398142,
+          "maxPenetrationM": 0.12693843779398142,
+          "worstY": 0.45567405223846436,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 2800,
+          "totalVertices": 5347,
+          "triangleCount": 10144,
+          "addedTriangles": 0,
+          "lastStepMs": 2.199999999254942
+        }
+      }
+    ],
+    "errs": []
+  },
+  "pleats_phone": {
+    "frameP50Ms": 2.2,
+    "rows": [
+      {
+        "l": "Standing · front",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 268,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.026694381559246416,
+          "maxPenetrationM": 0,
+          "worstY": 0.8308898210525513,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 3.800000000745058
+        }
+      },
+      {
+        "l": "Standing · side",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 268,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.0258168117222759,
+          "maxPenetrationM": 0,
+          "worstY": 0.8308898210525513,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 2.599999997764826
+        }
+      },
+      {
+        "l": "Walking · side",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 378,
+          "penetratingCount": 127,
+          "unfilteredPenetratingCount": 127,
+          "minClearanceM": -0.27539415331541944,
+          "maxPenetrationM": 0.27539415331541944,
+          "worstY": 0.447342187166214,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 0.6000000014901161
+        }
+      },
+      {
+        "l": "Sitting down (0.85s)",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 320,
+          "penetratingCount": 34,
+          "unfilteredPenetratingCount": 34,
+          "minClearanceM": -0.2859836509980337,
+          "maxPenetrationM": 0.2859836509980337,
+          "worstY": 0.45003700256347656,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 0.6000000014901161
+        }
+      },
+      {
+        "l": "Sat · side (3.25s)",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 434,
+          "penetratingCount": 33,
+          "unfilteredPenetratingCount": 33,
+          "minClearanceM": -0.37318371778354387,
+          "maxPenetrationM": 0.37318371778354387,
+          "worstY": 0.4507342278957367,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 0.3999999985098839
+        }
+      },
+      {
+        "l": "Sat · front (3.28s)",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 434,
+          "penetratingCount": 36,
+          "unfilteredPenetratingCount": 36,
+          "minClearanceM": -0.3541375619807986,
+          "maxPenetrationM": 0.3541375619807986,
+          "worstY": 0.4427725672721863,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 0.5
+        }
+      },
+      {
+        "l": "Standing up (3.85s)",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 318,
+          "penetratingCount": 30,
+          "unfilteredPenetratingCount": 30,
+          "minClearanceM": -0.2199294967547029,
+          "maxPenetrationM": 0.2199294967547029,
+          "worstY": 0.45989179611206055,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 0.5
+        }
+      },
+      {
+        "l": "Climb · step 2",
+        "m": {
+          "testedGarmentVertices": 3136,
+          "testedUnderVertices": 596,
+          "penetratingCount": 119,
+          "unfilteredPenetratingCount": 119,
+          "minClearanceM": -0.11881991813815307,
+          "maxPenetrationM": 0.11881991813815307,
+          "worstY": 0.5260941982269287,
+          "minFrontGapM": null,
+          "handHits": 0,
+          "hangLineY": 1.04,
+          "blendHeight": 0.08,
+          "activeVertices": 448,
+          "totalVertices": 1275,
+          "triangleCount": 2272,
+          "addedTriangles": 0,
+          "lastStepMs": 0.5999999977648258
+        }
+      }
+    ],
+    "errs": []
+  },
+  "overcoat_high": {
+    "frameP50Ms": 17.5,
+    "rows": [
+      {
+        "l": "Standing · front",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 6257,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.009590095079065691,
+          "maxPenetrationM": 0,
+          "worstY": 0.8624229431152344,
+          "minFrontGapM": 0.09696224331855774,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 12.599999997764826
+        }
+      },
+      {
+        "l": "Standing · side",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 6257,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.009694760835291277,
+          "maxPenetrationM": 0,
+          "worstY": 0.8624229431152344,
+          "minFrontGapM": 0.09888393431901932,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 3.399999998509884
+        }
+      },
+      {
+        "l": "Walking · side",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 11220,
+          "penetratingCount": 38,
+          "unfilteredPenetratingCount": 1158,
+          "minClearanceM": -0.03282408887388183,
+          "maxPenetrationM": 0.03282408887388183,
+          "worstY": 0.27560269832611084,
+          "minFrontGapM": 0.4115062526404243,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 1
+        }
+      },
+      {
+        "l": "Sitting down (0.85s)",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 11511,
+          "penetratingCount": 14,
+          "unfilteredPenetratingCount": 2917,
+          "minClearanceM": -0.011594408500194525,
+          "maxPenetrationM": 0.011594408500194525,
+          "worstY": 0.6930899620056152,
+          "minFrontGapM": 0.4115981459617615,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 1.0999999977648258
+        }
+      },
+      {
+        "l": "Sat · side (3.25s)",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 15529,
+          "penetratingCount": 128,
+          "unfilteredPenetratingCount": 4803,
+          "minClearanceM": -0.06411700593978703,
+          "maxPenetrationM": 0.06411700593978703,
+          "worstY": 0.5054678320884705,
+          "minFrontGapM": 0.41200000047683716,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 1
+        }
+      },
+      {
+        "l": "Sat · front (3.28s)",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 15529,
+          "penetratingCount": 127,
+          "unfilteredPenetratingCount": 4839,
+          "minClearanceM": -0.06417120146304905,
+          "maxPenetrationM": 0.06417120146304905,
+          "worstY": 0.5054678320884705,
+          "minFrontGapM": 0.41200000047683716,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 0.8999999985098839
+        }
+      },
+      {
+        "l": "Standing up (3.85s)",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 12035,
+          "penetratingCount": 30,
+          "unfilteredPenetratingCount": 2247,
+          "minClearanceM": -0.011747689795494148,
+          "maxPenetrationM": 0.011747689795494148,
+          "worstY": 0.7469099760055542,
+          "minFrontGapM": 0.40771788358688354,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 1
+        }
+      },
+      {
+        "l": "Climb · step 2",
+        "m": {
+          "testedGarmentVertices": 19522,
+          "testedUnderVertices": 16355,
+          "penetratingCount": 30,
+          "unfilteredPenetratingCount": 1064,
+          "minClearanceM": -0.012545782320998511,
+          "maxPenetrationM": 0.012545782320998511,
+          "worstY": 1.2104671001434326,
+          "minFrontGapM": 0.40869177993116357,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 1365,
+          "totalVertices": 8743,
+          "triangleCount": 16812,
+          "addedTriangles": 0,
+          "lastStepMs": 0.9000000022351742
+        }
+      }
+    ],
+    "errs": []
+  },
+  "overcoat_phone": {
+    "frameP50Ms": 2,
+    "rows": [
+      {
+        "l": "Standing · front",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 485,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.012309372029006838,
+          "maxPenetrationM": 0,
+          "worstY": 0.8999711275100708,
+          "minFrontGapM": 0.10550151765346527,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 2.5
+        }
+      },
+      {
+        "l": "Standing · side",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 485,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 0,
+          "minClearanceM": 0.013113599077257176,
+          "maxPenetrationM": 0,
+          "worstY": 0.887522280216217,
+          "minFrontGapM": 0.11973372846841812,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 1.7000000029802322
+        }
+      },
+      {
+        "l": "Walking · side",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 584,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 12,
+          "minClearanceM": 0.010942712479720007,
+          "maxPenetrationM": 0,
+          "worstY": 0.8187763094902039,
+          "minFrontGapM": 0.41142952689937107,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 0.19999999925494194
+        }
+      },
+      {
+        "l": "Sitting down (0.85s)",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 611,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 59,
+          "minClearanceM": 0.0117681908130646,
+          "maxPenetrationM": 0,
+          "worstY": 0.6930899620056152,
+          "minFrontGapM": 0.4117341488599777,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 0.8999999985098839
+        }
+      },
+      {
+        "l": "Sat · side (3.25s)",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 721,
+          "penetratingCount": 5,
+          "unfilteredPenetratingCount": 163,
+          "minClearanceM": -0.041201640976472886,
+          "maxPenetrationM": 0.041201640976472886,
+          "worstY": 0.5184674859046936,
+          "minFrontGapM": 0.41200000047683716,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 0.09999999776482582
+        }
+      },
+      {
+        "l": "Sat · front (3.28s)",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 721,
+          "penetratingCount": 6,
+          "unfilteredPenetratingCount": 165,
+          "minClearanceM": -0.04118946672777751,
+          "maxPenetrationM": 0.04118946672777751,
+          "worstY": 0.5184674859046936,
+          "minFrontGapM": 0.41200000047683716,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 0.10000000149011612
+        }
+      },
+      {
+        "l": "Standing up (3.85s)",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 611,
+          "penetratingCount": 0,
+          "unfilteredPenetratingCount": 44,
+          "minClearanceM": 0.0007771175154041021,
+          "maxPenetrationM": 0,
+          "worstY": 0.6568618416786194,
+          "minFrontGapM": 0.407806858420372,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 0.09999999776482582
+        }
+      },
+      {
+        "l": "Climb · step 2",
+        "m": {
+          "testedGarmentVertices": 1912,
+          "testedUnderVertices": 851,
+          "penetratingCount": 11,
+          "unfilteredPenetratingCount": 58,
+          "minClearanceM": -0.026073372200373285,
+          "maxPenetrationM": 0.026073372200373285,
+          "worstY": 1.1091086864471436,
+          "minFrontGapM": 0.40911521914027,
+          "handHits": 0,
+          "hangLineY": 0.92,
+          "blendHeight": 0.08,
+          "activeVertices": 126,
+          "totalVertices": 1367,
+          "triangleCount": 2396,
+          "addedTriangles": 0,
+          "lastStepMs": 0.09999999776482582
+        }
+      }
+    ],
+    "errs": []
+  }
+}
