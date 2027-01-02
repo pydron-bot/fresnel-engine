@@ -417,6 +417,7 @@ def build_beak(
     cere_bump=0.0,
     cere_pos=0.18,
     straight_shaft=False,
+    pouch_neck_z=None,
 ):
     """Build a closed sculpted bill matching drawing culmen, base depth, gape line, and tip hook."""
     root = np.asarray(root_pos, dtype=np.float64)
@@ -480,7 +481,16 @@ def build_beak(
             rx = hw * st * pinch
             z_feather = -0.003 * flare * max(0.0, ct)
             ry = h_top * ct if ct >= 0 else h_bot * ct
-            pos_list.append(center + fwd * z_feather + right * rx + up * ry)
+            p = center + fwd * z_feather + right * rx + up * ry
+            if pouch_neck_z is not None and pouch_depth > 0.0 and ct < -0.05 and t < 0.42:
+                # Seat the proximal gular pouch cleanly into the neck/throat so s1 (3/4) shows zero hollow gap,
+                # strictly leaving the measured bill silhouette ahead of z=0.205 untouched!
+                z_lim = float(pouch_neck_z)
+                if p[2] < 0.198:
+                    w_nf = (min(1.0, (-ct - 0.05) / 0.80) ** 0.7) * (max(0.0, 1.0 - t / 0.42) ** 1.15)
+                    z_pull = min(p[2], z_lim)
+                    p[2] = p[2] * (1.0 - w_nf) + z_pull * w_nf
+            pos_list.append(p)
             vv = 0.5 * (1.0 - ct)
             uv_list.append([u0 + t * (u1 - u0), v0 + vv * (v1 - v0)])
 
@@ -599,6 +609,8 @@ def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
     pos_list, uv_list = [], []
     # theta=0 faces +Z (front face), theta=pi/2 faces +X (left cheek/eye), theta=pi faces -Z (nape/back)
     thetas = np.linspace(0.0, 2.0 * math.pi, n_lon + 1)
+    dome_power = float(hc.get('dome_power', 2.0))
+    dome_xw = hc.get('dome_x_weight', None)
     for i, ym in enumerate(y_vals):
         if ym < dome_y0:
             cz = float(np.interp(ym, ys, cz_arr))
@@ -607,12 +619,14 @@ def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
         else:
             sin_p = np.clip((ym - dome_y0) / max(dome_h, 1e-5), 0.0, 0.996)
             cos_p = math.sqrt(max(0.0, 1.0 - sin_p * sin_p))
+            cos_px = (max(0.0, 1.0 - (sin_p ** dome_power)) ** (1.0 / dome_power)) if dome_power != 2.0 else cos_p
             mz = float(np.interp(ym, ys, hz_arr))
             mx = float(np.interp(ym, ys, hw_arr))
             # Match drawing crown fullness smoothly (zero flat top, zero pentagon, zero cyan rim!)
             ew = 0.66 if sin_p > 0.35 else 0.58
+            exw = float(dome_xw) if dome_xw is not None else ew
             hz = max(0.004, ew * (dome_r_z * cos_p) + (1.0 - ew) * mz)
-            hx = max(0.004, ew * (dome_r_x * cos_p) + (1.0 - ew) * mx)
+            hx = max(0.004, exw * (dome_r_x * cos_px) + (1.0 - exw) * mx)
             cz = 0.55 * dome_cz + 0.45 * float(np.interp(ym, ys, cz_arr))
         # UV v: 0 at crown top, 1 at neck base (generous space on face/eye!)
         v_frac = 1.0 - (ym - y_bot_cut) / max(y_top - y_bot_cut, 1e-5)
@@ -2594,6 +2608,7 @@ def _beak_kwargs(bcfg, is_far=False):
         cere_bump=float(bcfg.get('cere_bump', 0.0)),
         cere_pos=float(bcfg.get('cere_pos', 0.18)),
         straight_shaft=bool(bcfg.get('straight_shaft', False)),
+        pouch_neck_z=bcfg.get('pouch_neck_z', None),
     )
 
 

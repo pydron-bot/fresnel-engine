@@ -55,7 +55,9 @@
     "beak_clamp_z": 0.115,
     "beak_clamp_y": 0.252,
     "brow_peak_y": 0.244,
-    "dome_y0": 0.244
+    "dome_y0": 0.244,
+    "dome_power": 3.4,
+    "dome_x_weight": 0.90
   },
   "stand_neck_y": [0.180, 0.220],
   "head_bake": {
@@ -88,7 +90,7 @@
   "stand_beak": {
     "root": [0.0, 0.241, 0.113],
     "tip": [0.0, 0.2315, 0.136],
-    "base_w": 0.0105,
+    "base_w": 0.0168,
     "base_h": 0.0188,
     "droop": 0.001,
     "flare_amp": 0.05,
@@ -126,7 +128,7 @@
   "fly_beak": {
     "root": [0.0, 0.200, 0.146],
     "tip": [0.0, 0.191, 0.170],
-    "base_w": 0.0105,
+    "base_w": 0.0160,
     "base_h": 0.0184,
     "droop": 0.001,
     "flare_amp": 0.05,
