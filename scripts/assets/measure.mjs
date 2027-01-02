@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { launchGpuBrowser } from '../headless-gpu.mjs';
-import { root, cache } from './inventory.mjs';
+import { root, cache, inGroup, selectedGroup } from './inventory.mjs';
+const group = selectedGroup();
 const js = (
   await build({
     entryPoints: ['scripts/assets/rig.mjs'],
@@ -16,8 +17,9 @@ const js = (
   })
 ).outputFiles[0].contents;
 const rows = JSON.parse(readFileSync(join(cache, 'models.json'))).filter(
-  (r) => r.first && r.gzip - r.rounded > 10000,
+  (r) => inGroup(r, group) && r.gzip - r.rounded > 10000,
 );
+if (!rows.length) throw Error('No candidate models for group ' + group + '. Run inventory.mjs first.');
 const data = new Map();
 const hashes = {};
 for (const { name } of rows)
@@ -42,11 +44,12 @@ const server = createServer((req, res) => {
   } else res.writeHead(404).end();
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const prefix = group === 'first' ? '' : group + '-';
 const browser = await launchGpuBrowser('vulkan');
 try {
   for (const mode of ['phone', 'webgl', 'webgpu']) {
     if (mode === 'phone' && process.argv.includes('--visual-only')) continue;
-    const report = join(cache, mode + '.json'),
+    const report = join(cache, prefix + mode + '.json'),
       results = {};
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
