@@ -55,7 +55,7 @@ const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 40
 // character from the chest down, and still did from the side once a stumble carried it behind the wall's line),
 // slightly right of centre. Phones start closer.
 if (isCompactLab()) camera.position.set(1.8, 4.3, 5.8);
-else camera.position.set(2.2, 5.4, 7.8);
+else camera.position.set(1.5, 3.4, 5.2);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
