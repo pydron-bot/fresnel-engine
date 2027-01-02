@@ -83,6 +83,9 @@ export const GROUPS: Group[] = [
         what: 'Darkens creases, corners and contact points where ambient light can\'t reach, worked out from the depth buffer each frame (ground-truth AO). Grounds objects; without it things look pasted on.',
         seen: 'SSAO / HDAO / HBAO+ in GTA V, RDR2; GTAO in many modern games.', cost: 'high',
         costWhy: 'Many depth samples per pixel plus a denoise blur.' },
+      { key: 'quarterAo', label: 'Quarter-size AO', kind: 'toggle',
+        what: 'Runs GTAO and its bilateral denoise at quarter resolution using a packed quarter-size depth+normal buffer, then depth-guided 4-tap bilateral upsample to full resolution. Off by default.',
+        seen: 'Half/quarter-res AO with joint bilateral upsample.', cost: 'low' },
       { key: 'aoModel', label: 'AO bounce model', kind: 'select', options: ['interreflection', 'classic'],
         what: 'Compares CoD WWII coloured multi-bounce interreflection AO A / (1 − ρ(1 − A)) (which preserves warm stone & grass bounce inside crevices instead of turning shadows muddy black) against classic scalar AO multiplication.',
         seen: 'Call of Duty: WWII, Unreal Engine GTAO multi-bounce.', cost: 'free' },
@@ -537,7 +540,7 @@ export type Settings = Record<string, number | boolean | string>;
 
 export const DEFAULTS: Settings = {
   hour: 17.6, timeFlow: false, rain: 0.35, wind: 1, season: 'Summer', weather: 'Manual', snowCover: 0, autoRotate: true,
-  pbr: true, ibl: true, probe: 'scene, baked', shadows: 'soft (PCF)', csm: false, ao: true, aoModel: 'interreflection', specOcc: 'cone intersection', giMode: 'SSGI + probes', giEncoding: 'SH L2', giLeak: 'Chebyshev + volumes', giFrozen: false, probeRefit: true, worldAo: true, lamps: true, lampShadows: 'off', shadowLod: true, cascadeStagger: false, lodLights: true,
+  pbr: true, ibl: true, probe: 'scene, baked', shadows: 'soft (PCF)', csm: false, ao: true, quarterAo: false, aoModel: 'interreflection', specOcc: 'cone intersection', giMode: 'SSGI + probes', giEncoding: 'SH L2', giLeak: 'Chebyshev + volumes', giFrozen: false, probeRefit: true, worldAo: true, lamps: true, lampShadows: 'off', shadowLod: true, cascadeStagger: false, lodLights: true,
   areaLights: true, sphereSpec: 'N·H Newton', festoonLights: 'clustered', terrainShadows: true, contactShadows: true,
   sky: true, atmosphere: 'physical (Hillaire)', rayleighSpace: 'LMS', clouds: 'volumetric', cloudPreset: 'Fair-weather cumulus', cloudCoverage: 0.54, cloudType: 0.76, cloudDensity: 1.15, cloudSilver: 1.35, cloudCirrus: 0.55, cloudAltitude: 1350, cloudPhase: 'Horizon (Nubis)', cloudNoise: 'Alligator (Nubis³)', cloudShadows: true, cloudFly: false,
   fog: true, froxelFog: true, farFog: true, froxelPhase: 'Cornette-Shanks', campfireSmoke: true, fluidSmoke: true, smokeShadows: 'moment', volumetric: false, volQuality: 'half res + history', godrays: true, flare: true,
