@@ -7,17 +7,19 @@ import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { WaterTypeName } from 'fresnel-engine/experimental';
-import { WaterOnLens, WaterSpecks } from 'fresnel-engine/experimental';
+import { CALM_MIRROR_MAX_STATE, WaterOnLens, WaterSpecks } from 'fresnel-engine/experimental';
 import { BuoyantHull } from 'fresnel-engine/vehicles';
-import { backendFromUrl, bindViewportResize, createAgxGradeUniforms, EngineLoop, RendererRecovery, recoveryStores, tierFromUrlOrDevice, yieldToPaint } from '../../../src/index';
+import { backendFromUrl, bindViewportResize, createAgxGradeUniforms, EngineLoop, inSteps, RendererRecovery, recoveryStores, tierFromUrlOrDevice, yieldToPaint } from '../../../src/index';
 import { agxGradeNode, CloudSheet, createWorldQuery, FoamField, GamePipeline, GameSky } from '../../../src/webgpu';
+import { compileAhead } from '../../../src/webgpu/core/compileAhead';
 import { gpuIdle } from '../../../src/webgpu/core/gpuIdle';
+import { seaTextureSteps } from '../../../src/webgpu/water/stormSea';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
 import { BUOYS, SIZE } from './bay';
 import { Models } from './models';
 import { PLACES, type Movers, type Place, type PlaceId, type View } from './places';
-import { Afloat, AMOUNTS, buildings, Dolphins, ground, life, sea, trees, uBelow, uSkyLight, uSun, uSunLight, uTime, WIND } from './scenery';
+import { Afloat, AMOUNTS, buildings, Dolphins, ground, life, prebakeCoastAsync, sea, sliceRest, treesAsync, uBelow, uSkyLight, uSun, uSunLight, uTime, WIND } from './scenery';
 
 const load = startLoading('open-water', [STAGE.renderer, STAGE.assets, STAGE.scene, STAGE.shaders, STAGE.warm]);
 const params = new URLSearchParams(location.search), tier = tierFromUrlOrDevice(), n = AMOUNTS[tier], still = params.has('still');
@@ -80,13 +82,15 @@ await yieldToPaint();
 buildings(scene, models, n);
 life(scene, n);
 await yieldToPaint();
-const wood = trees(scene, pipeline.renderer, n);
+const wood = await treesAsync(scene, pipeline.renderer, n);
 await yieldToPaint();
 
-// The new water, and the sea as it was, to compare. Same waves, same clock.
+// The new water, and the sea as it was, to compare. Same waves, same clock, one shared coast bake.
 const canMirror = (tier === 'high' || tier === 'ultra') && pipeline.isWebGPU;
+await inSteps(seaTextureSteps(), sliceRest(40));
+const prebakedCoast = await prebakeCoastAsync(n.coast, 40);
 const foam = new FoamField({ span: 170, resolution: n.foam });
-const water = sea(pipeline.renderer, tier, n, foam, false, canMirror), plain = sea(pipeline.renderer, tier, n, foam, true, false);
+const water = sea(pipeline.renderer, tier, n, foam, false, canMirror, prebakedCoast), plain = sea(pipeline.renderer, tier, n, foam, true, false, prebakedCoast);
 plain.sea.setColors(0x06324a, 0x1f8f96, 0xb9ab84);
 scene.add(water.group, plain.group);
 const specks = new WaterSpecks(n.specks);
@@ -123,9 +127,34 @@ const movers: Movers = { boat: { x: 0, y: 0, z: 0, yaw: 0 }, trawler: { x: trawl
 
 const HOURS = { dawn: 6.6, morning: 9, noon: 12, golden: 17.35, dusk: 18.35, night: 21.5 };
 const SEAS = { calm: 0.04, breeze: 0.3, rough: 0.62, storm: 1 };
+const startPlain = params.get('water') === 'plain';
+const startBelow = place.id === 'below';
+const startNeedsMirror = canMirror && !startPlain && place.sea < CALM_MIRROR_MAX_STATE;
+let mirrorWarmed = false;
+let othersReady = false;
+let deferredReady: Promise<void> = Promise.resolve();
+let waterSwitchGen = 0;
+const applyWaterVisibility = (useNew: boolean): void => {
+  water.group.visible = useNew;
+  plain.group.visible = !useNew;
+};
 const measure = meter(pipeline);
 const lab = createLab('open-water', [
-  { kind: 'select', id: 'water', label: 'Water', value: 'new', options: [{ value: 'new', label: 'New' }, { value: 'plain', label: 'As it was' }], onChange: (v) => { water.group.visible = v === 'new'; plain.group.visible = !water.group.visible; } },
+  { kind: 'select', id: 'water', label: 'Water', value: 'new', options: [{ value: 'new', label: 'New' }, { value: 'plain', label: 'As it was' }], onChange: (v) => {
+    const useNew = v === 'new';
+    const needsDeferred = !othersReady && (startPlain ? useNew : !useNew);
+    const gen = ++waterSwitchGen;
+    if (!needsDeferred) {
+      applyWaterVisibility(useNew);
+      return;
+    }
+    dark = 1;
+    shade.style.opacity = '1';
+    shade.style.visibility = 'visible';
+    void deferredReady.then(() => {
+      if (gen === waterSwitchGen) applyWaterVisibility(useNew);
+    });
+  } },
   ...(canMirror ? [{ kind: 'toggle' as const, id: 'reflect', label: 'Reflections', value: true, onChange: (v: boolean) => { water.setMirror(v); } }] : []),
   { kind: 'select', id: 'hour', label: 'Time of day', value: 'place', options: [{ value: 'place', label: 'Each place its own' }, { value: 'dawn', label: 'Sunrise' }, { value: 'morning', label: 'Morning' }, { value: 'noon', label: 'Noon' }, { value: 'golden', label: 'Late afternoon' }, { value: 'dusk', label: 'Sunset' }, { value: 'night', label: 'Night' }], onChange: (v) => { hour = HOURS[v as keyof typeof HOURS] ?? NaN; settle(); } },
   { kind: 'select', id: 'sea', label: 'Sea', value: 'place', options: [{ value: 'place', label: 'Each place its own' }, { value: 'calm', label: 'Calm' }, { value: 'breeze', label: 'Breeze' }, { value: 'rough', label: 'Rough' }, { value: 'storm', label: 'Storm' }], onChange: (v) => { state = SEAS[v as keyof typeof SEAS] ?? NaN; settle(3); } },
@@ -334,18 +363,55 @@ function live(dt: number, drawn: boolean): void {
   dolphins.mesh.visible = close;
   foam.update(dt, hull.renderPosition.x, hull.renderPosition.z);
 }
+/** Advance the water/foam/dolphins for `before`: skip redundant KelvinWakeField overwrites until the final tick. */
+function stepBefore(dt: number, updateWake: boolean): void {
+  for (let i = 0; i < 4; i++) steer(1 / 60);
+  move(dt, 1);
+  if (updateWake) {
+    live(dt, false);
+    return;
+  }
+  const close = place.id === 'boat' || camera.position.distanceToSquared(hull.renderPosition) < 260 * 260;
+  water.sea.update(dt, camera.position);
+  water.spray?.update(dt, water.sea.time, water.sea.state);
+  plain.sea.time = water.sea.time;
+  plain.update(null, 0, camera, null);
+  if (close) {
+    churn.x = hull.renderPosition.x;
+    churn.z = hull.renderPosition.z;
+    churn.yaw = hull.renderYaw;
+    churn.speed = hull.speed * Math.min(1, hull.wet * 1.4);
+    churn.thrust = hull.propWet ? Math.abs(hull.power) : 0;
+    foam.wake(churn, dt);
+    dolphins.update(water.sea.time, movers.boat, seaAt.heightAt);
+    for (const p of dolphins.splashes) if (p) {
+      foam.splash(p.x, p.z, 1.3, 0.8);
+      water.spray?.burst(p.x, seaAt.heightAt(p.x, p.z), p.z, Math.sin(hull.yaw), Math.cos(hull.yaw), 5, 0.42);
+    }
+  }
+  dolphins.mesh.visible = close;
+  foam.update(dt, hull.renderPosition.x, hull.renderPosition.z);
+}
 /** The boat has been here for a while: its wake lies behind it. */
 function before(seconds: number): void {
-  for (let t = 0; t < seconds; t += 1 / 15) {
-    for (let i = 0; i < 4; i++) steer(1 / 60);
-    move(1 / 15, 1);
-    live(1 / 15, false);
+  const dt = 1 / 15, ticks = Math.ceil(seconds / dt);
+  for (let i = 0; i < ticks; i++) stepBefore(dt, i === ticks - 1);
+}
+/** Same as {@link before}, sliced with yields so startup never stalls the main thread. */
+async function beforeAsync(seconds: number, budgetMs = 40): Promise<void> {
+  const dt = 1 / 15, ticks = Math.ceil(seconds / dt), rest = sliceRest(budgetMs);
+  for (let i = 0; i < ticks; i++) {
+    stepBefore(dt, i === ticks - 1);
+    if (i + 1 < ticks) {
+      const wait = rest();
+      if (wait) await wait;
+    }
   }
 }
 
 function frame(dt: number, alpha: number): void {
   since += dt;
-  if (touring && !next && since > place.stay) go(PLACES[(PLACES.indexOf(place) + 1) % PLACES.length]);
+  if (touring && !next && since > place.stay && othersReady) go(PLACES[(PLACES.indexOf(place) + 1) % PLACES.length]);
   if (next) {
     dark = Math.min(1, dark + dt * 3.2);
     if (dark === 1) arrive();
@@ -423,22 +489,21 @@ lab.addOverlay(bar);
 lab.apply();
 settle();
 mark();
-// A few seconds of sea, so that the boat is under way and has a wake.
-before(9);
+// A few seconds of sea, so that the boat is under way and has a wake (sliced so load never blocks).
+await beforeAsync(9, 40);
 await load.step('shaders');
 // Pace the sky's PMREM light bake and flush it before compiling shaders so neither piles behind the other.
 await sky.prepareEnvironment(yieldToPaint);
 await gpuIdle(pipeline.renderer);
-{
-  // Both seas and all four places' things are made now, not when they are first seen.
-  const shown = [water.group.visible, plain.group.visible];
-  await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true, sliceMs: 40 });
-  [water.group.visible, plain.group.visible] = shown;
-}
-await gpuIdle(pipeline.renderer);
+// Prepare only the opening sea and place before opening; warm the other sea, spray, specks and calm mirror behind the picture.
+applyWaterVisibility(!startPlain);
+specks.mesh.visible = startBelow;
+await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: false, batches: 2, frames: 1, sliceMs: 40 });
 frame(1 / 60, 1);
-if (canMirror) water.renderMirror(pipeline.renderer, scene, camera, { hide: [plain.group, specks.mesh], force: true });
-await gpuIdle(pipeline.renderer);
+if (startNeedsMirror) {
+  water.renderMirror(pipeline.renderer, scene, camera, { hide: [plain.group, specks.mesh], force: true });
+  mirrorWarmed = true;
+}
 dark = 1;
 since = 0;
 loop = new EngineLoop({ fixedStep: 1 / 60, onFixedUpdate: steer, onRender: show });
@@ -447,6 +512,26 @@ else if (!still) loop.start();
 else show(1 / 60, 1, 16);
 void load.done();
 
+// Warm the inactive sea, spray, underwater specks and deferred calm mirror behind the opening picture (well inside the 12 s stay).
+deferredReady = (async () => {
+  await new Promise<void>((res) => setTimeout(res, 0));
+  if (pipeline.failed) return;
+  if (canMirror && !mirrorWarmed) {
+    await compileAhead(pipeline.renderer, () => {
+      water.renderMirror(pipeline.renderer, scene, camera, { hide: [plain.group, specks.mesh], force: true });
+    });
+    mirrorWarmed = true;
+  }
+  const deferred: THREE.Object3D[] = [startPlain ? water.group : plain.group];
+  if (water.spray) deferred.push(water.spray.mesh);
+  if (!startBelow) deferred.push(specks.mesh);
+  await pipeline.warmObjects(deferred);
+  othersReady = true;
+})().catch((err) => {
+  console.warn('[open-water] background warm failed:', err);
+  othersReady = true;
+});
+
 // For scripts that look at the page. (Some passes are drawn once a browser frame, so each picture waits for its own.)
 const drawn = (dt: number): Promise<void> => new Promise((done) => requestAnimationFrame(() => {
   show(dt, 1, 16);
@@ -454,10 +539,14 @@ const drawn = (dt: number): Promise<void> => new Promise((done) => requestAnimat
 }));
 const forScripts = {
   ready: true, tier, backend: pipeline.backendName, pipeline, water, plain, camera, lab, sky, grade, eye, SIZE,
-  stats: () => ({ frames, backend: pipeline.backendName, place: place.id, since, touring, ...pipeline.stats, fps, under: lens.under, depth: lens.depth, mirrorDraws: water.mirrorDraws, mirrorWeight: water.mirrorWeight, failed: pipeline.failed }),
+  stats: () => ({ frames, backend: pipeline.backendName, place: place.id, since, touring, ...pipeline.stats, fps, under: lens.under, depth: lens.depth, mirrorDraws: water.mirrorDraws, mirrorWeight: water.mirrorWeight, othersReady, failed: pipeline.failed }),
   /** Go to a place and a moment in it, a little of the sea before it. */
-  at: (id: PlaceId, t = 0) => {
-    next = PLACES.find((p) => p.id === id)!;
+  at: async (id: PlaceId, t = 0) => {
+    const target = PLACES.find((p) => p.id === id)!;
+    if (!othersReady && (id === 'below' || (canMirror && target.sea < CALM_MIRROR_MAX_STATE && !mirrorWarmed))) {
+      await deferredReady;
+    }
+    next = target;
     touring = false;
     arrive();
     dark = 0;

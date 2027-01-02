@@ -457,13 +457,24 @@ function packQuad(tiles: [RawTile, RawTile, RawTile, RawTile], prefix: string): 
   return { albedo: mkTex(alb, full, `${prefix}-alb`, true, false), normal: mkTex(nrm, full, `${prefix}-nrm`, false, false), data: mkTex(dat, full, `${prefix}-dat`, false, false) };
 }
 
-export function buildBiomeTextureLibrary(barkSize = 256, leafSize = 256): BiomeTextureLibrary {
-  const palmBark = allAtOnce(bakeBiomeBark('palm', barkSize));
-  const pineBark = allAtOnce(bakeBiomeBark('pine', barkSize));
-  const snagBark = allAtOnce(bakeBiomeBark('snag', barkSize));
-  const leafAtlas = packQuad([allAtOnce(bakeBiomeTile('palm', leafSize)), allAtOnce(bakeBiomeTile('fanPalm', leafSize)), allAtOnce(bakeBiomeTile('pine', leafSize)), allAtOnce(bakeBiomeTile('tropical', leafSize))], 'biome:leaf-atlas');
+/** Step-by-step version of {@link buildBiomeTextureLibrary} so callers can yield between texture-bake slices. */
+export function* buildBiomeTextureLibrarySteps(barkSize = 256, leafSize = 256): Steps<BiomeTextureLibrary> {
+  const palmBark = yield* bakeBiomeBark('palm', barkSize);
+  const pineBark = yield* bakeBiomeBark('pine', barkSize);
+  const snagBark = yield* bakeBiomeBark('snag', barkSize);
+  const leafAtlas = packQuad([
+    yield* bakeBiomeTile('palm', leafSize),
+    yield* bakeBiomeTile('fanPalm', leafSize),
+    yield* bakeBiomeTile('pine', leafSize),
+    yield* bakeBiomeTile('tropical', leafSize),
+  ], 'biome:leaf-atlas');
   const uSize = Math.max(128, Math.round(leafSize * 0.75));
-  const underAtlas = packQuad([allAtOnce(bakeBiomeTile('sagebrush', uSize)), allAtOnce(bakeBiomeTile('palmSkirt', uSize)), allAtOnce(bakeBiomeTile('pinFlowers', uSize)), allAtOnce(bakeBiomeTile('agave', uSize))], 'biome:under-atlas');
+  const underAtlas = packQuad([
+    yield* bakeBiomeTile('sagebrush', uSize),
+    yield* bakeBiomeTile('palmSkirt', uSize),
+    yield* bakeBiomeTile('pinFlowers', uSize),
+    yield* bakeBiomeTile('agave', uSize),
+  ], 'biome:under-atlas');
   const allTextures = [
     palmBark.albedo, palmBark.normal, palmBark.roughness, pineBark.albedo, pineBark.normal, pineBark.roughness,
     snagBark.albedo, snagBark.normal, snagBark.roughness, leafAtlas.albedo, leafAtlas.normal, leafAtlas.data,
@@ -471,6 +482,10 @@ export function buildBiomeTextureLibrary(barkSize = 256, leafSize = 256): BiomeT
   ];
   const vramBytes = allTextures.reduce((sum, t) => sum + Math.round(t.image.width * t.image.height * 4 * (4 / 3)), 0);
   return { palmBark, pineBark, snagBark, leafAtlas, underAtlas, vramBytes, allTextures, dispose() { for (const t of allTextures) t.dispose(); } };
+}
+
+export function buildBiomeTextureLibrary(barkSize = 256, leafSize = 256): BiomeTextureLibrary {
+  return allAtOnce(buildBiomeTextureLibrarySteps(barkSize, leafSize));
 }
 
 function remapQuad(geo: THREE.BufferGeometry, q: readonly [number, number]): void {

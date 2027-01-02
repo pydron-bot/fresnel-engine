@@ -2,8 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { attribute, clamp, float, mix, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { causticWebNode, OpenWaterPro, type OpenWaterProOptions, type SprayBarrier } from 'fresnel-engine/experimental';
-import { TerrainSystem, type QualityTier } from '../../../src/index';
-import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, FoamField, type BiomeLayout, type BiomeSystem } from '../../../src/webgpu';
+import { inSteps, TerrainSystem, yieldToPaint, type QualityTier } from '../../../src/index';
+import { buildBiomeSystem, buildBiomeTextureLibrarySteps, buildWind, FoamField, type BiomeLayout, type BiomeSystem } from '../../../src/webgpu';
 import { fx, fxNoise } from '../../../src/webgpu/core/shaderfx';
 import * as B from './bay';
 import { Dolphins, fish, uSkyLight, uSunLight, uTime, weed } from './life';
@@ -52,9 +52,76 @@ const random = (seed: number) => (): number => {
 export const uBelow = uniform(0);
 export const uSun = uniform(new THREE.Vector3(0, 1, 0));
 
+/** Yield to the browser at most once per `budgetMs` so sliced work stays smooth without adding unnecessary frame waits. */
+export function sliceRest(budgetMs = 40): () => Promise<void> | void {
+  let start = performance.now();
+  return () => {
+    if (performance.now() - start < budgetMs) return;
+    return yieldToPaint().then(() => { start = performance.now(); });
+  };
+}
+
+/** Bake the shared coast texture once in row slices, yielding every `budgetMs` so both seas reuse it without doubling work. */
+export async function prebakeCoastAsync(
+  res: number,
+  budgetMs = 40,
+): Promise<{ res: number; coast: Float32Array; half: Uint16Array }> {
+  const coast = new Float32Array(res * res * 2);
+  const half = new Uint16Array(res * res * 4);
+  const cell = B.SIZE / res;
+  const halfZero = 0;
+  const halfOne = THREE.DataUtils.toHalfFloat(1);
+  let sliceStart = performance.now();
+  for (let j = 0; j < res; j++) {
+    const z = (j + 0.5) * cell - B.SIZE / 2;
+    const row = j * res;
+    for (let i = 0; i < res; i++) {
+      const x = (i + 0.5) * cell - B.SIZE / 2;
+      const depth = THREE.MathUtils.clamp(B.depthAt(x, z), -8, 24);
+      const shelter = THREE.MathUtils.clamp(B.shelterAt(x, z), 0, 1);
+      const o = row + i;
+      coast[o * 2] = depth;
+      coast[o * 2 + 1] = shelter;
+      half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
+      half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
+      half[o * 4 + 2] = halfZero;
+      half[o * 4 + 3] = halfOne;
+    }
+    if (j + 1 < res && performance.now() - sliceStart >= budgetMs) {
+      await yieldToPaint();
+      sliceStart = performance.now();
+    }
+  }
+  return { res, coast, half };
+}
+
 export function ground(scene: THREE.Scene, n: Amounts): TerrainSystem {
+  const stride = n.ground + 1;
+  const cachedH = new Float32Array(stride * stride).fill(NaN);
+  const cachedR = new Float32Array(stride * stride).fill(NaN);
+  const gridIndex = (x: number, z: number): number => {
+    const gx = ((x / B.SIZE) + 0.5) * n.ground;
+    const gz = ((z / B.SIZE) + 0.5) * n.ground;
+    const ix = Math.round(gx), iz = Math.round(gz);
+    if (ix < 0 || ix > n.ground || iz < 0 || iz > n.ground || Math.abs(gx - ix) > 1e-3 || Math.abs(gz - iz) > 1e-3) return -1;
+    return iz * stride + ix;
+  };
+  const heightAt = (x: number, z: number): number => {
+    const k = gridIndex(x, z);
+    if (k < 0) return B.heightAt(x, z);
+    let h = cachedH[k];
+    if (Number.isNaN(h)) cachedH[k] = h = B.heightAt(x, z);
+    return h;
+  };
+  const rockAt = (x: number, z: number): number => {
+    const k = gridIndex(x, z);
+    if (k < 0) return B.rockAt(x, z);
+    let r = cachedR[k];
+    if (Number.isNaN(r)) cachedR[k] = r = B.rockAt(x, z);
+    return r;
+  };
   const terrain = new TerrainSystem(scene, {
-    size: B.SIZE, segments: n.ground, waterLevel: 0, heightAt: B.heightAt, rockAt: B.rockAt, floor: -19, snowLine: null,
+    size: B.SIZE, segments: n.ground, waterLevel: 0, heightAt, rockAt, floor: -19, snowLine: null,
     palette: { bed: 0xd9cba4, shore: 0xe6d3a8, grass: 0x46552a, meadow: 0x666a38, rock: 0x6a6259 },
   });
   const place = terrain.mesh.geometry.getAttribute('position'), colour = terrain.mesh.geometry.getAttribute('color'), c = new THREE.Color();
@@ -62,7 +129,7 @@ export function ground(scene: THREE.Scene, n: Amounts): TerrainSystem {
   for (let i = 0; i < place.count; i++) {
     const x = place.getX(i), z = place.getZ(i), s = B.sandAt(x, z), y = place.getY(i);
     // Grass holds on slopes that are not the bare edge of the heads.
-    const green = Math.min(1, Math.max(0, (y - 3) / 3)) * (1 - B.rockAt(x, z)) * Math.min(1, Math.max(0, (normal.getY(i) - 0.62) / 0.14));
+    const green = Math.min(1, Math.max(0, (y - 3) / 3)) * (1 - rockAt(x, z)) * Math.min(1, Math.max(0, (normal.getY(i) - 0.62) / 0.14));
     if (green > 0) {
       c.fromBufferAttribute(colour, i).lerp(grass, green * 0.85);
       colour.setXYZ(i, c.r, c.g, c.b);
@@ -139,7 +206,7 @@ export function life(scene: THREE.Scene, n: Amounts): void {
   scene.add(weed(spots));
 }
 
-export function trees(scene: THREE.Scene, renderer: THREE.WebGPURenderer, n: Amounts): { system: BiomeSystem; wind: ReturnType<typeof buildWind> } {
+export async function treesAsync(scene: THREE.Scene, renderer: THREE.WebGPURenderer, n: Amounts): Promise<{ system: BiomeSystem; wind: ReturnType<typeof buildWind> }> {
   const wind = buildWind(), rand = random(77), layout: BiomeLayout = { trees: [], sagebrush: [], tropical: [], agave: [], boulders: [] };
   const a = THREE.MathUtils.degToRad(WIND);
   wind.setDirection?.(Math.cos(a), Math.sin(a));
@@ -154,15 +221,24 @@ export function trees(scene: THREE.Scene, renderer: THREE.WebGPURenderer, n: Amo
     const scale = 0.62 + rand() * 0.5;
     layout.trees.push({ x, y: h - 0.35 - Math.max(0, slope - 0.15) * 0.75, z, rotY: rand() * 6.3, scaleXZ: scale, scaleY: scale * (0.86 + rand() * 0.28), species: 'pine', leanX: 0.02, leanZ: -0.03, seed: rand() });
   }
-  const system = buildBiomeSystem(layout, wind, buildBiomeTextureLibrary(n.clouds ? 256 : 128, n.leaf), renderer);
+  const lib = await inSteps(buildBiomeTextureLibrarySteps(n.clouds ? 256 : 128, n.leaf), sliceRest(40));
+  const system = buildBiomeSystem(layout, wind, lib, renderer);
   if (!n.clouds) system.group.traverse((o) => { o.castShadow = false; });
   scene.add(system.group);
   return { system, wind };
 }
 
-export function sea(renderer: THREE.WebGPURenderer, tier: QualityTier, n: Amounts, foam: FoamField, plain: boolean, mirror = false): OpenWaterPro {
+export function sea(
+  renderer: THREE.WebGPURenderer,
+  tier: QualityTier,
+  n: Amounts,
+  foam: FoamField,
+  plain: boolean,
+  mirror = false,
+  prebakedCoast?: { res: number; coast: Float32Array; half: Uint16Array },
+): OpenWaterPro {
   const options: OpenWaterProOptions = {
-    tier, baselineOnly: plain, windAngle: WIND, depthAt: B.depthAt, shelterAt: B.shelterAt, coastSize: B.SIZE, coastResolution: n.coast, clipLand: true, softShore: true, surfScale: plain ? 0.8 : 0.55,
+    tier, baselineOnly: plain, windAngle: WIND, depthAt: B.depthAt, shelterAt: B.shelterAt, coastSize: B.SIZE, coastResolution: n.coast, prebakedCoast, clipLand: true, softShore: true, surfScale: plain ? 0.8 : 0.55,
     mesh: { ...n.sea, foam, radius: 1600, lamps: 0 }, ...(plain ? {} : { waterType: 'lagoon' as const, barriers: barriers(), ...(mirror ? { mirror: true } : {}) }),
   };
   return new OpenWaterPro(renderer, options);

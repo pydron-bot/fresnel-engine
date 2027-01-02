@@ -42,16 +42,27 @@ export function heightAt(x: number, z: number): number {
   // From the beach's edge: more is further up the sand, less further out.
   const beach = Math.hypot(x - BAY.x, Math.min(0, z - BAY.z)) - BAY.r - Math.max(0, z - BAY.z) * 0.8;
   const sand = sandAt(x, z);
-  const rock = land < 0 ? Math.max(-24, land * 0.5) : smooth(0, 13, land) * 9 + smooth(5, 90, land) * 15 + fbm(x / 26, z / 26) * 4 * smooth(6, 40, land);
-  const slope = beach < 0 ? Math.max(-26, beach * (0.052 + 0.026 * smooth(-4, -40, beach)) + 2.3 * smooth(-38, -88, beach)) + noise(x / 9, z / 9) * 0.07 * smooth(-4, -24, beach) : beach * 0.062 + smooth(20, 52, beach) * 3.5;
-  const h = lerp(rock, land > -8 || beach < 40 ? slope : rock, sand);
-  // The sea bed far out: a gentle floor, so that it can be looked at and is not endless.
-  return Math.max(-22 + fbm(x / 60, z / 60) * 2, h);
+  const useSlope = sand > 0 && (land > -8 || beach < 40);
+  const rock = sand >= 1 && useSlope
+    ? 0
+    : land < 0
+      ? Math.max(-24, land * 0.5)
+      : smooth(0, 13, land) * 9 + smooth(5, 90, land) * 15 + (land > 6 ? fbm(x / 26, z / 26) * 4 * smooth(6, 40, land) : 0);
+  const slope = !useSlope
+    ? 0
+    : beach < 0
+      ? Math.max(-26, beach * (0.052 + 0.026 * smooth(-4, -40, beach)) + 2.3 * smooth(-38, -88, beach)) + (beach < -4 ? noise(x / 9, z / 9) * 0.07 * smooth(-4, -24, beach) : 0)
+      : beach * 0.062 + smooth(20, 52, beach) * 3.5;
+  const h = !useSlope ? rock : sand >= 1 ? slope : lerp(rock, slope, sand);
+  // The sea bed far out: a gentle floor, so that it can be looked at and is not endless. (`-22 + fbm * 2 <= -20` always.)
+  return h > -20 ? h : Math.max(-22 + fbm(x / 60, z / 60) * 2, h);
 }
 
 /** Bare rock, 0 … 1: the heads' edges. */
 export function rockAt(x: number, z: number): number {
-  const s = sandAt(x, z), h = heightAt(x, z);
+  const s = sandAt(x, z);
+  if (s >= 1) return 0;
+  const h = heightAt(x, z);
   return (1 - s) * smooth(9.5, 5, h + fbm(x / 11, z / 11) * 3);
 }
 
@@ -68,6 +79,11 @@ export const STACKS: readonly (Placed & { name: string; r: number })[] = [
   { name: 'stack_a', x: 214, z: 152, yaw: 0.4, scale: 1.25, r: 8.5 }, { name: 'stack_b', x: 244, z: 118, yaw: 1.9, scale: 1, r: 9 },
   { name: 'stack_c', x: 176, z: 158, yaw: 0.7, scale: 1.1, r: 6 }, { name: 'stack_b', x: -262, z: 116, yaw: 2.6, scale: 1.3, r: 12 }, { name: 'stack_a', x: -226, z: 128, yaw: 4.1, scale: 0.9, r: 6.5 },
 ];
+const STACK_BOUNDS = STACKS.map((s) => {
+  const r = s.r * 0.85;
+  const maxD = r + 8;
+  return { x: s.x, z: s.z, r, maxD2: maxD * maxD };
+});
 export const BUOYS: readonly (Placed & { name: string })[] = [
   { name: 'buoy_port', x: -46, z: 238, yaw: 0.2 }, { name: 'buoy_starboard', x: 74, z: 246, yaw: 1.1 }, { name: 'buoy_port', x: 38, z: 392, yaw: 2 },
 ];
@@ -77,8 +93,12 @@ export const WRECK: Placed = { x: 16, z: 84, yaw: 0.9 };
 /** Depth for the sea's map of the coast: the stacks count as ground, so that foam gathers round them. */
 export function depthAt(x: number, z: number): number {
   let d = -heightAt(x, z);
-  for (const s of STACKS) {
-    const edge = Math.hypot(x - s.x, z - s.z) - s.r * 0.85;
+  for (let i = 0; i < STACK_BOUNDS.length; i++) {
+    const s = STACK_BOUNDS[i];
+    const dx = x - s.x, dz = z - s.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= s.maxD2) continue;
+    const edge = Math.sqrt(d2) - s.r;
     if (edge < 8) d = Math.min(d, Math.max(-2.2, edge * 0.42));
   }
   return d;

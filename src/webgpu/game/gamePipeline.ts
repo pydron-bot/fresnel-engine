@@ -39,7 +39,7 @@ import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import { gpuLagOf, type GpuLag } from '../core/gpuLag';
 import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { GpuTimer } from '../core/timing';
-import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
+import { createWorldQuery, holdShadows, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, buildPostSteps, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import {
   configureHdrCanvas,
@@ -1832,6 +1832,105 @@ export class GamePipeline {
     } else if (this.applyOverlayEl) {
       this.applyOverlayEl.style.display = 'none';
     }
+  }
+
+  /**
+   * Compile pipelines for deferred objects (kept hidden during initial {@link prewarm}) against the live `scenePass`
+   * target without issuing GPU draws or pausing live rendering. Safe to call behind the opening picture.
+   */
+  async warmObjects(objects: readonly THREE.Object3D[]): Promise<void> {
+    if (this.disposed || this.inPrewarm || !this.post || objects.length === 0) return;
+    const sceneRT = (this.post.scenePass as unknown as { renderTarget?: THREE.RenderTarget }).renderTarget;
+    if (!sceneRT) return;
+    type Handle = (...a: unknown[]) => void;
+    interface R {
+      _renderObjectDirect?: Handle;
+      _currentRenderContext: unknown;
+      _objects?: { get(...a: unknown[]): { drawRange: unknown; group: unknown } };
+      _nodes?: { updateBefore(ro: unknown): void; updateForRender(ro: unknown): void; updateAfter(ro: unknown): void };
+      _geometries?: { updateForRender(ro: unknown): void };
+      _bindings?: { updateForRender(ro: unknown): void };
+      _pipelines?: { getForRender(ro: unknown, promises: Promise<unknown>[]): unknown };
+    }
+    const r = this.renderer as unknown as R;
+    if (typeof r._renderObjectDirect !== 'function' || !r._objects || !r._pipelines || !r._nodes || !r._geometries || !r._bindings) return;
+    const targets = new Set<THREE.Object3D>();
+    const undo: (() => void)[] = [];
+    for (const root of objects) {
+      for (let p: THREE.Object3D | null = root; p && p !== this.scene; p = p.parent) {
+        if (!p.visible) {
+          const obj = p;
+          obj.visible = true;
+          undo.push(() => { obj.visible = false; });
+        }
+      }
+      root.traverse((o) => {
+        if (o.userData?.noPrewarm) return;
+        targets.add(o);
+        const m = o as THREE.Mesh;
+        if (!o.visible) {
+          o.visible = true;
+          undo.push(() => { o.visible = false; });
+        }
+        if ((m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) && o.frustumCulled) {
+          o.frustumCulled = false;
+          undo.push(() => { o.frustumCulled = true; });
+        }
+        const im = o as THREE.InstancedMesh;
+        if (im.isInstancedMesh && im.count === 0) {
+          im.count = 1;
+          undo.push(() => { im.count = 0; });
+        }
+        const geo = m.geometry;
+        if (geo && geo.drawRange.count === 0 && (m.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints)) {
+          const start = geo.drawRange.start;
+          const avail = (geo.index ? geo.index.count : (geo.attributes.position?.count ?? 0)) - start;
+          const step = m.isMesh ? 3 : 1;
+          const next = avail >= step ? Math.min(avail - (avail % step), m.isMesh ? 6 : 1) : 0;
+          if (next > 0) {
+            geo.setDrawRange(start, next);
+            undo.push(() => { geo.setDrawRange(start, 0); });
+          }
+        }
+      });
+    }
+    const promises: Promise<unknown>[] = [];
+    const own = Object.prototype.hasOwnProperty.call(r, '_renderObjectDirect');
+    const previous = r._renderObjectDirect;
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevAutoClear = this.renderer.autoClear;
+    const undoShadows = holdShadows(this.scene);
+    r._renderObjectDirect = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
+      if (!targets.has(object as THREE.Object3D)) return;
+      const ro = this._objects!.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
+      ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
+      ro.group = group;
+      this._nodes!.updateBefore(ro);
+      this._geometries!.updateForRender(ro);
+      this._nodes!.updateForRender(ro);
+      this._bindings!.updateForRender(ro);
+      this._pipelines!.getForRender(ro, promises);
+      this._nodes!.updateAfter(ro);
+    };
+    setPostPrewarming(true);
+    try {
+      this.advanceNodeFrame();
+      this.renderer.autoClear = false;
+      this.renderer.setRenderTarget(sceneRT);
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      setPostPrewarming(false);
+      this.renderer.autoClear = prevAutoClear;
+      this.renderer.setRenderTarget(prevTarget);
+      undoShadows();
+      if (own) r._renderObjectDirect = previous;
+      else delete r._renderObjectDirect;
+      for (let i = undo.length - 1; i >= 0; i--) undo[i]();
+    }
+    if (promises.length === 0) return;
+    const settled = Promise.allSettled(promises);
+    while (!this.links.check(RECORD_SLICE_MS)) await new Promise<void>((res) => setTimeout(res, 0));
+    await settled;
   }
 
   /**
