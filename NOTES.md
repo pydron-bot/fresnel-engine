@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 04:03 UTC · newest · 434 made exact: sizes measured from the game's cars
+## 2027-01-02 04:05 UTC · newest · 434: the grip and the step moved to where the cars have something
+
+In the game's vans there is nothing at [0.54, 1.32, 0.28]: a hand there would hold air. So for `exitVan.json`:
+- **Right (inner) hand:** on the near rim of the steering wheel, x 0.12, y seat + 0.44, z 0.43, until the hips are out of the door.
+- **Left (outer) hand:** on the roof's edge over the door, x 0.56, y seat + 1.00, z 0.05, from the turn outwards until the first shoe is on the street.
+- **Step** at x **0.47** (not 0.56), height seat − 0.43 as written below.
+Everything else as in the note below. `origin/wip/train-129:scripts/motion/board-van.ts` has the getting-in with the same places once I push it (within the hour).
+
+## 2027-01-02 04:03 UTC · 434 made exact: sizes measured from the game's cars
 
 I measured every car in Curbside. The tall ones somebody can climb into have seats from **0.72 to 0.96 m** (pickup 0.72/0.84, SUV 0.84/0.90, van 0.90/0.96), roofs 1.86–2.16 m. So for **434** please:
 
