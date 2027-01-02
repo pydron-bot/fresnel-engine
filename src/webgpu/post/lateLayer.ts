@@ -35,6 +35,17 @@ export interface LateLayer {
    */
   readonly sceneColor: N | null;
   /**
+   * When `sceneColor` is non-null, whether any active effect needs it this frame. Returning false lets the post
+   * chain shrink its scene-colour copy to 1×1 without rebuilding pipelines (zero cost when idle). Defaults to true.
+   */
+  readonly sceneColorNeeded?: boolean;
+  /**
+   * Whether the late pass allocates its own hardware depth attachment. Built-in effects (`EffectsSystem`, `LensFlares`,
+   * `FireVolume`) set `depthTest: false, depthWrite: false` and read `sceneDepth` manually; defaults to true so
+   * pre-baked shader books targeting depth-attached passes keep matching without extra compiles.
+   */
+  readonly needsDepthBuffer?: boolean;
+  /**
    * Texture node whose `a` is how much of the sky shows through the drawn clouds (1: clear), for lights that stand in
    * the sky. The chain points it at this frame's volumetric clouds, or at a clear sky where it draws none.
    */
@@ -76,7 +87,7 @@ export class LateLayerPassNode extends THREE.PassNode {
   private readonly isPrewarming: () => boolean;
 
   constructor(layer: LateLayer, camera: THREE.Camera, isPrewarming: () => boolean) {
-    super(THREE.PassNode.COLOR, layer.scene, camera, { samples: 0 });
+    super(THREE.PassNode.COLOR, layer.scene, camera, { samples: 0, depthBuffer: layer.needsDepthBuffer !== false });
     this.layer = layer;
     this.isPrewarming = isPrewarming;
     (this as N).diagName = 'late layer';

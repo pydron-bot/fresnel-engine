@@ -49,6 +49,7 @@ export interface SliceInputs {
   /** The field pool, and the boxes and their page tables (VolumeLighting). */
   fields: GPUTexture;
   smokeField: GPUTexture;
+  velocityField: GPUTexture;
   pages: GPUTexture;
   boxes: GPUTexture;
   lighting: GPUTexture;
@@ -146,6 +147,7 @@ export class VolumeSlices {
           { binding: 7, resource: inputs.pages.createView() },
           { binding: 8, resource: inputs.boxes.createView() },
           { binding: 9, resource: inputs.smokeField.createView() },
+          { binding: 10, resource: inputs.velocityField.createView() },
         ],
       }),
     );

@@ -106,6 +106,49 @@ fn fireProField(
   return fireProSample(fields, linearSampler, pages, box, shift, clamp(position, lo, hi));
 }
 
+// Smooth 1.5-voxel taper to zero at both the outer box's open faces and any missing-neighbor
+// active brick face (leaves y <= 0 ground face open so flames sit flush on the emitter/car).
+// Interior voxels skip all page-table lookups.
+fn fireProEdgeFade(
+  pages: texture_2d<f32>,
+  box: FireProBox,
+  shift: u32,
+  cell: vec3f
+) -> f32 {
+  let size = f32(1u << shift);
+  let lo = vec3f(box.origin) * size;
+  let hi = vec3f(box.origin + box.size) * size;
+  let dLowY = select(cell.y - lo.y, 1e3, lo.y <= 0.01);
+  let dBox = min(min(cell.x - lo.x, min(dLowY, cell.z - lo.z)), min(hi.x - cell.x, min(hi.y - cell.y, hi.z - cell.z)));
+  let margin = 1.5;
+  let boxMargin = 3.5;
+  var fade = clamp(dBox / boxMargin, 0.0, 1.0);
+  if fade <= 0.0 {
+    return 0.0;
+  }
+  let brick = vec3i(floor(cell)) >> vec3u(shift);
+  let local = cell - vec3f(brick) * size;
+  if local.x < margin && fireProPage(pages, box, brick + vec3i(-1, 0, 0)) < 0 {
+    fade = min(fade, clamp(local.x / margin, 0.0, 1.0));
+  }
+  if local.x > size - margin && fireProPage(pages, box, brick + vec3i(1, 0, 0)) < 0 {
+    fade = min(fade, clamp((size - local.x) / margin, 0.0, 1.0));
+  }
+  if local.y < margin && brick.y > 0 && fireProPage(pages, box, brick + vec3i(0, -1, 0)) < 0 {
+    fade = min(fade, clamp(local.y / margin, 0.0, 1.0));
+  }
+  if local.y > size - margin && fireProPage(pages, box, brick + vec3i(0, 1, 0)) < 0 {
+    fade = min(fade, clamp((size - local.y) / margin, 0.0, 1.0));
+  }
+  if local.z < margin && fireProPage(pages, box, brick + vec3i(0, 0, -1)) < 0 {
+    fade = min(fade, clamp(local.z / margin, 0.0, 1.0));
+  }
+  if local.z > size - margin && fireProPage(pages, box, brick + vec3i(0, 0, 1)) < 0 {
+    fade = min(fade, clamp((size - local.z) / margin, 0.0, 1.0));
+  }
+  return fade * fade * (3.0 - 2.0 * fade);
+}
+
 // Field and smoke pools share slots. Their dimensions identify the smoke lattice.
 fn fireProPoolShift(fieldWidth: u32, width: u32, shift: u32) -> u32 {
   let slots = fieldWidth / ((1u << shift) + 1u);

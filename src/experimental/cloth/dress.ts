@@ -802,6 +802,82 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     lastStepMs: 0,
   };
 
+  const nCon = constraints.length;
+  const conA = new Int32Array(nCon);
+  const conB = new Int32Array(nCon);
+  const conR = new Float32Array(nCon);
+  for (let i = 0; i < nCon; i++) {
+    conA[i] = constraints[i].a;
+    conB[i] = constraints[i].b;
+    conR[i] = constraints[i].rest;
+  }
+  const nBend = bendConstraints.length;
+  const bConA = new Int32Array(nBend);
+  const bConB = new Int32Array(nBend);
+  const bConR = new Float32Array(nBend);
+  for (let i = 0; i < nBend; i++) {
+    bConA[i] = bendConstraints[i].a;
+    bConB[i] = bendConstraints[i].b;
+    bConR[i] = bendConstraints[i].rest;
+  }
+
+  // Precompute active triangle subset so normal updates skip static sleeves/collar/chest.
+  const activeMask = new Uint8Array(totalVerts);
+  for (let k = 0; k < activeCount; k++) activeMask[activeIdx[k]] = 1;
+  const activeTriList: number[] = [];
+  if (geo.index) {
+    const idx = geo.index;
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      if (activeMask[a] || activeMask[b] || activeMask[c]) activeTriList.push(a, b, c);
+    }
+  }
+  const activeTris = new Int32Array(activeTriList);
+  const normAttr = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  const seenNV = new Uint8Array(totalVerts);
+  const normVerts: number[] = [];
+  for (let i = 0; i < activeTris.length; i++) {
+    const v = activeTris[i];
+    if (!seenNV[v]) {
+      seenNV[v] = 1;
+      normVerts.push(v);
+    }
+  }
+  const activeNormVerts = new Int32Array(normVerts);
+  function recomputeActiveNormals() {
+    if (!normAttr || activeTris.length === 0) {
+      geo.computeVertexNormals();
+      return;
+    }
+    const pArr = posAttr.array as Float32Array;
+    const nArr = normAttr.array as Float32Array;
+    for (let i = 0; i < activeNormVerts.length; i++) {
+      const o = activeNormVerts[i] * 3;
+      nArr[o] = 0; nArr[o + 1] = 0; nArr[o + 2] = 0;
+    }
+    for (let t = 0; t < activeTris.length; t += 3) {
+      const a = activeTris[t] * 3, b = activeTris[t + 1] * 3, c = activeTris[t + 2] * 3;
+      const ax = pArr[a], ay = pArr[a + 1], az = pArr[a + 2];
+      const e1x = pArr[b] - ax, e1y = pArr[b + 1] - ay, e1z = pArr[b + 2] - az;
+      const e2x = pArr[c] - ax, e2y = pArr[c + 1] - ay, e2z = pArr[c + 2] - az;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      nArr[a] += nx; nArr[a + 1] += ny; nArr[a + 2] += nz;
+      nArr[b] += nx; nArr[b + 1] += ny; nArr[b + 2] += nz;
+      nArr[c] += nx; nArr[c + 1] += ny; nArr[c + 2] += nz;
+    }
+    for (let i = 0; i < activeNormVerts.length; i++) {
+      const o = activeNormVerts[i] * 3;
+      const len = Math.sqrt(nArr[o] * nArr[o] + nArr[o + 1] * nArr[o + 1] + nArr[o + 2] * nArr[o + 2]);
+      if (len > 1e-12) {
+        const inv = 1 / len;
+        nArr[o] *= inv; nArr[o + 1] *= inv; nArr[o + 2] *= inv;
+      }
+    }
+    normAttr.needsUpdate = true;
+  }
+
   let pinWorldY = 0;
 
   // Precompute static under-mesh indices and reuse typed buffers + 384 bucket arrays across every step.
@@ -870,20 +946,44 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       const pos = mesh.geometry.attributes.position;
       const si = mesh.geometry.attributes.skinIndex;
       const sw = mesh.geometry.attributes.skinWeight;
-      const mw = mesh.matrixWorld;
+      const pArr = pos.array as Float32Array;
+      const siArr = si.array as Uint16Array | Float32Array;
+      const swArr = sw.array as Float32Array;
+      const bindM = mesh.bindMatrix.elements;
+      const bindI = mesh.bindMatrixInverse.elements;
+      const mwe = mesh.matrixWorld.elements;
       const vw = uc.vertWorld;
-      for (let i = 0; i < uc.vertIds.length; i++) {
-        const vi = uc.vertIds[i];
-        skinPointInto(bm, mesh.bindMatrix, mesh.bindMatrixInverse, si, sw, vi, pos.getX(vi), pos.getY(vi), pos.getZ(vi), tmpMat, tmpLocal);
-        tmpWorld.copy(tmpLocal).applyMatrix4(mw);
-        const o3 = vi * 3;
-        vw[o3] = tmpWorld.x;
-        vw[o3 + 1] = tmpWorld.y;
-        vw[o3 + 2] = tmpWorld.z;
-        if (tmpWorld.y >= yMin && tmpWorld.y <= yMax) {
-          underX[count] = tmpWorld.x;
-          underY[count] = tmpWorld.y;
-          underZ[count] = tmpWorld.z;
+      const vIds = uc.vertIds;
+      for (let i = 0; i < vIds.length; i++) {
+        const vi = vIds[i];
+        const i3 = vi * 3;
+        const i4 = vi * 4;
+        const px = pArr[i3], py = pArr[i3 + 1], pz = pArr[i3 + 2];
+        const bx = bindM[0] * px + bindM[4] * py + bindM[8] * pz + bindM[12];
+        const by = bindM[1] * px + bindM[5] * py + bindM[9] * pz + bindM[13];
+        const bz = bindM[2] * px + bindM[6] * py + bindM[10] * pz + bindM[14];
+        let sx = 0, sy = 0, sz = 0;
+        for (let k = 0; k < 4; k++) {
+          const w = swArr[i4 + k];
+          if (w === 0) continue;
+          const o = siArr[i4 + k] * 16;
+          sx += (bm[o] * bx + bm[o + 4] * by + bm[o + 8] * bz + bm[o + 12]) * w;
+          sy += (bm[o + 1] * bx + bm[o + 5] * by + bm[o + 9] * bz + bm[o + 13]) * w;
+          sz += (bm[o + 2] * bx + bm[o + 6] * by + bm[o + 10] * bz + bm[o + 14]) * w;
+        }
+        const lx = bindI[0] * sx + bindI[4] * sy + bindI[8] * sz + bindI[12];
+        const ly = bindI[1] * sx + bindI[5] * sy + bindI[9] * sz + bindI[13];
+        const lz = bindI[2] * sx + bindI[6] * sy + bindI[10] * sz + bindI[14];
+        const wx = mwe[0] * lx + mwe[4] * ly + mwe[8] * lz + mwe[12];
+        const wy = mwe[1] * lx + mwe[5] * ly + mwe[9] * lz + mwe[13];
+        const wz = mwe[2] * lx + mwe[6] * ly + mwe[10] * lz + mwe[14];
+        vw[i3] = wx;
+        vw[i3 + 1] = wy;
+        vw[i3 + 2] = wz;
+        if (wy >= yMin && wy <= yMax) {
+          underX[count] = wx;
+          underY[count] = wy;
+          underZ[count] = wz;
           count++;
         }
       }
@@ -1433,71 +1533,57 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       prevHipPos.copy(hipPos);
     }
 
-    // Skin and bucket the actual worn under-mesh(es) ONCE per step using precomputed indices and pooled buffers.
-    const underGrid = underCaches.length
-      ? fillUnderGrid(hipPos.x, hipPos.z, minY - 0.03, maxY + 0.03)
-      : (pooledGrid.count = 0, pooledGrid);
-
-    // Distance constraints (high stretch stiffness, low wool bending stiffness) + worn-mesh & seat plane projection.
+    // Distance constraints over flat typed arrays (zero JS object indirection).
     for (let it = 0; it < iterations; it++) {
-      for (let c = 0; c < constraints.length; c++) {
-        const con = constraints[c];
-        const a3 = con.a * 3, b3 = con.b * 3;
+      for (let c = 0; c < nCon; c++) {
+        const a = conA[c], b = conB[c];
+        const a3 = a * 3, b3 = b * 3;
         const dx = simPos[b3] - simPos[a3];
         const dy = simPos[b3 + 1] - simPos[a3 + 1];
         const dz = simPos[b3 + 2] - simPos[a3 + 2];
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < 1e-6) continue;
-        const err = ((d - con.rest) / d) * stiffness * 0.5;
-        const wa = blendW[con.a], wb = blendW[con.b];
+        const err = ((d - conR[c]) / d) * stiffness;
+        const wa = blendW[a], wb = blendW[b];
         const wSum = wa + wb || 1;
-        simPos[a3] += dx * err * (wa / wSum) * 2;
-        simPos[a3 + 1] += dy * err * (wa / wSum) * 2;
-        simPos[a3 + 2] += dz * err * (wa / wSum) * 2;
-        simPos[b3] -= dx * err * (wb / wSum) * 2;
-        simPos[b3 + 1] -= dy * err * (wb / wSum) * 2;
-        simPos[b3 + 2] -= dz * err * (wb / wSum) * 2;
+        const fa = err * (wa / wSum), fb = err * (wb / wSum);
+        simPos[a3] += dx * fa;
+        simPos[a3 + 1] += dy * fa;
+        simPos[a3 + 2] += dz * fa;
+        simPos[b3] -= dx * fb;
+        simPos[b3 + 1] -= dy * fb;
+        simPos[b3 + 2] -= dz * fb;
       }
-      for (let c = 0; c < bendConstraints.length; c++) {
-        const con = bendConstraints[c];
-        const a3 = con.a * 3, b3 = con.b * 3;
+      for (let c = 0; c < nBend; c++) {
+        const a = bConA[c], b = bConB[c];
+        const a3 = a * 3, b3 = b * 3;
         const dx = simPos[b3] - simPos[a3];
         const dy = simPos[b3 + 1] - simPos[a3 + 1];
         const dz = simPos[b3 + 2] - simPos[a3 + 2];
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < 1e-6) continue;
-        const err = ((d - con.rest) / d) * bendStiffness * 0.5;
-        const wa = blendW[con.a], wb = blendW[con.b];
+        const err = ((d - bConR[c]) / d) * bendStiffness;
+        const wa = blendW[a], wb = blendW[b];
         const wSum = wa + wb || 1;
-        simPos[a3] += dx * err * (wa / wSum) * 2;
-        simPos[a3 + 1] += dy * err * (wa / wSum) * 2;
-        simPos[a3 + 2] += dz * err * (wa / wSum) * 2;
-        simPos[b3] -= dx * err * (wb / wSum) * 2;
-        simPos[b3 + 1] -= dy * err * (wb / wSum) * 2;
-        simPos[b3 + 2] -= dz * err * (wb / wSum) * 2;
+        const fa = err * (wa / wSum), fb = err * (wb / wSum);
+        simPos[a3] += dx * fa;
+        simPos[a3 + 1] += dy * fa;
+        simPos[a3 + 2] += dz * fa;
+        simPos[b3] -= dx * fb;
+        simPos[b3 + 1] -= dy * fb;
+        simPos[b3 + 2] -= dz * fb;
       }
-      projectOuterHands();
-      projectCapsules();
-      drapeOverSeatedThighs(seat, pinWorldY);
-      projectSeatPlane(seat);
       enforceOpenFront();
-      // Always project against actual worn legs when standing/walking/climbing (`seat <= 0.25`) OR on closed skirts.
-      if (!(seat > 0.25 && hasHang && hang && !hang.closed)) {
-        projectUnderMeshes(underGrid);
-        enforceOpenFront();
-      }
     }
-    // Final crisp worn-mesh, seat plane & open-front projection guarantees zero penetration and zero crossed edges.
+    // Single crisp worn-mesh, capsule, seat plane & open-front projection pass after constraints.
     projectCapsules();
     drapeOverSeatedThighs(seat, pinWorldY);
     projectSeatPlane(seat);
     enforceOpenFront();
-    if (!(seat > 0.25 && hasHang && hang && !hang.closed)) {
+    if (!(seat > 0.25 && hasHang && hang && !hang.closed) && underCaches.length) {
+      const underGrid = fillUnderGrid(hipPos.x, hipPos.z, minY - 0.03, maxY + 0.03);
       projectUnderMeshes(underGrid);
       enforceOpenFront();
-    } else {
-      // Keep coat side/back panels cleanly outside the pelvis/thighs/seat without stretching across shins.
-      projectCapsules();
     }
     projectSeatPlane(seat);
     projectOuterHands(true);
@@ -1542,7 +1628,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       }
     }
     posAttr.needsUpdate = true;
-    geo.computeVertexNormals();
+    recomputeActiveNormals();
     if (garment.skeleton.boneTexture) garment.skeleton.boneTexture.needsUpdate = true;
     if (typeof performance !== 'undefined') stats.lastStepMs = performance.now() - t0;
   }

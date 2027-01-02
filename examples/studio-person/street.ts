@@ -667,27 +667,29 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   const legCaps = allCaps.filter((c) => /thigh|shin/.test(c.bone.name));
   const handCaps = allCaps.filter((c) => /lowerArm|hand/.test(c.bone.name));
   const isPhone = level !== 0;
-  // Compact studio stool geometry & collider (`38 × 36 cm`, top at `seatTopY ≈ 0.47 m`)
-  // so skirt/coat back rests on top and cascades behind/beside instead of pancaking flat.
+  // Compact studio stool (`38 × 34 cm`, top at `seatTopY ≈ 0.47 m`), standing behind her
+  // from frame 0 (`z = -0.26`) so she sits back onto it; collider scaled with `group.scale` (Job 431 mend).
   const seatedHipY = dims.offsets.hips.y - 0.36;
   const seatTopY = seatedHipY - 0.088;
+  const benchCenterZ = -0.26;
+  const seatedHipZ = -0.20;
   const sx = group.scale.x, sy = group.scale.y, sz = group.scale.z;
   const seatCollider = {
     y: seatTopY * sy,
     minX: -0.19 * sx,
     maxX: 0.19 * sx,
-    minZ: -0.16 * sz,
-    maxZ: 0.20 * sz,
-    thickness: outfit === 'overcoat' ? 0.012 : 0.010,
+    minZ: (benchCenterZ - 0.17 - seatedHipZ) * sz,
+    maxZ: (benchCenterZ + 0.17 - seatedHipZ) * sz,
+    thickness: 0.008,
   };
-  const benchGeo = new T.BoxGeometry(0.38, 0.036, 0.36);
+  const benchGeo = new T.BoxGeometry(0.38, 0.036, 0.34);
   const benchMat = new T.MeshStandardMaterial({ color: 0xc8beb2, roughness: 0.88, metalness: 0.0 });
   const benchMesh = new T.Mesh(benchGeo, benchMat);
   benchMesh.name = 'Studio bench';
-  benchMesh.position.set(0, seatTopY - 0.018, -0.04 + 0.02);
-  benchMesh.visible = false;
+  benchMesh.position.set(0, seatTopY - 0.018, benchCenterZ);
+  benchMesh.visible = true;
   const legGeo = new T.BoxGeometry(0.036, seatTopY - 0.036, 0.036);
-  for (const [lx, lz] of [[-0.15, -0.14], [0.15, -0.14], [-0.15, 0.14], [0.15, 0.14]] as const) {
+  for (const [lx, lz] of [[-0.15, -0.13], [0.15, -0.13], [-0.15, 0.13], [0.15, 0.13]] as const) {
     const leg = new T.Mesh(legGeo, benchMat);
     leg.position.set(lx, -0.018 - (seatTopY - 0.036) * 0.5, lz);
     benchMesh.add(leg);
@@ -710,7 +712,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
         bendStiffness: outfit === 'overcoat' ? 0.12 : 0.18,
         gravity: 9.81,
         gravityScale: 0.85,
-        iterations: 4,
+        iterations: 2,
       })
     : clothOptIn && jerseyMesh
       ? dressPerson(jerseyMesh, {
@@ -849,7 +851,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       else u = 0;
       const s = u * u * (3 - 2 * u);
       const restY = dims.offsets.hips.y;
-      rig.bones.hips.position.set(0, lerp(restY, restY - 0.36, s), lerp(0, -0.04, s));
+      rig.bones.hips.position.set(0, lerp(restY, restY - 0.36, s), lerp(0, seatedHipZ, s));
       rig.bones.hips.rotation.set(0, 0, 0);
       rig.bones.spine.rotation.set(lerp(0, 0.09, s), 0, 0);
       rig.bones.chest.rotation.set(lerp(0, -0.04, s), 0, 0);
@@ -864,7 +866,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       rig.bones.lowerArmL.rotation.set(lerp(0, -0.78, s), 0, 0);
       rig.bones.lowerArmR.rotation.set(lerp(0, -0.78, s), 0, 0);
     } else mixer.setTime(seconds);
-    benchMesh.visible = mode === 'Sit' && (outfit === 'pleats' || outfit === 'overcoat');
+    benchMesh.visible = (mode === 'Sit' || mode === 'Rest') && (outfit === 'pleats' || outfit === 'overcoat');
     elapsed = seconds;
     group.updateMatrixWorld(true);
     skeleton.update();

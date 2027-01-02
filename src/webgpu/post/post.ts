@@ -1125,6 +1125,7 @@ export function* buildPostSteps(
 
   // ---- ambient occlusion: three's half-res GTAO + half-res separable bilateral denoiser (~19× fewer fetches than full-res DenoiseNode).
   let aoNode: ReturnType<typeof ao> | null = null;
+  let aoTexNode: N = null;
   if (aoOn) {
     aoNode = own(ao(depthOf(), normal!, camera));
     aoNode.resolutionScale = 0.5;
@@ -1132,7 +1133,8 @@ export function* buildPostSteps(
     aoNode.distanceExponent.value = 1;
     aoNode.thickness.value = 1;
     aoNode.scale.value = 1.2;
-    const aoValue = (own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uNear, uFar, uCamWorld, uUnderWater, world.waterY)) as N).r;
+    const aoBilat = own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uNear, uFar, uCamWorld, uUnderWater, world.waterY)) as N;
+    const aoValue = aoBilat.r;
     if (view === 'AO only') {
       color = vec4(vec3(aoValue), 1);
     } else if (batchE?.gi) {
@@ -1155,6 +1157,7 @@ export function* buildPostSteps(
         return vec4(c0.mul(occ), c.a);
       })();
     } else {
+      aoTexNode = aoBilat;
       color = vec4(color.rgb.mul(aoValue), color.a);
     }
   }
@@ -1681,6 +1684,8 @@ export function* buildPostSteps(
   /** 6.17.3: motion blur's texture pass (full size only while the blur is on). */
   yield 'post: clouds and fog';
   let mbSrc: { renderTarget: THREE.RenderTarget } | null = null;
+  let lateSrc: { renderTarget: THREE.RenderTarget } | null = null;
+  const uLateColorOn = uniform(1);
   const movers = moversOn ? own(new MoverVelocity(scene, camera, outputOpts.movers!, () => { installPrePassSlim(); return unlit(); }, outputOpts.spareMover)) : null;
   // ---- temporal anti-aliasing / temporal upsampling (TAAU): Halton jitter + native-resolution velocity history
   let taaNode: ReturnType<typeof traa> | null = null;
@@ -1745,26 +1750,71 @@ export function* buildPostSteps(
       if (cloudsNode) cloudsNode.followOutput(late.sceneClouds);
       else late.sceneClouds.value = clearSkyTexture();
     }
+    // When nothing between scenePass and late changes the image (apart from idle motion blur / smoke / underwater),
+    // shrinking `late layer: scene colour` to 1×1 while no effect reads it (`sceneColorNeeded === false`) skips a
+    // full-screen HDR copy without rebuilding pipelines. Phone/Low/Medium have `sceneColor === null` (untouched).
+    const directColorAt: ((at: N) => N) | null =
+      !ssrOn && !giOn && !batchE?.terrainShadow && !vsmPagesOn && !contactNode
+      && !restirOn && !extraLightsOn && !burleySssOn && !cloudsOn && !formation && !volStandalone
+      && !froxelOn && !s.fog && !taaOn && !taauOn && !fluidVelocityView
+      && (!aoOn || !!aoTexNode)
+        ? (at: N) => {
+            const c = sceneColor.sample(at);
+            const lit = aoTexNode ? vec4(c.rgb.mul(aoTexNode.sample(at).r), c.a) : c;
+            return finite(lit, cap);
+          }
+        : null;
     if (late.sceneColor) {
       const src = own(copyOf(color, 'late layer: scene colour')) as N;
       late.sceneColor.value = src.value;
+      if (directColorAt) lateSrc = src;
       color = src;
     }
     const latePass = own(new LateLayerPassNode(late, camera, () => warming.on));
     const lt = latePass.getTextureNode('output') as N;
     const on = latePass.uOn;
     const base = color;
-    color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
-    if (late.sceneColor) {
-      // The layer's texture is read only while it drew this frame (a uniform's branch: uniform control flow).
+    if (lateSrc && directColorAt) {
+      const direct = directColorAt;
+      color = Fn(() => {
+        const c = vec4(0).toVar();
+        If(uLateColorOn.greaterThan(0), () => {
+          c.assign(base.sample(screenUV));
+        }).Else(() => {
+          c.assign(direct(screenUV));
+        });
+        If(on.greaterThan(0), () => {
+          const l = lt.sample(screenUV);
+          c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
+        });
+        return c;
+      })();
       lateAt = (at: N) => {
-        const c = vec4(base.sample(at)).toVar();
+        const c = vec4(0).toVar();
+        If(uLateColorOn.greaterThan(0), () => {
+          c.assign(base.sample(at));
+        }).Else(() => {
+          c.assign(direct(at));
+        });
         If(on.greaterThan(0), () => {
           const l = lt.sample(at);
           c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
         });
         return c;
       };
+    } else {
+      color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
+      if (late.sceneColor) {
+        // The layer's texture is read only while it drew this frame (a uniform's branch: uniform control flow).
+        lateAt = (at: N) => {
+          const c = vec4(base.sample(at)).toVar();
+          If(on.greaterThan(0), () => {
+            const l = lt.sample(at);
+            c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
+          });
+          return c;
+        };
+      }
     }
   }
   const lateComposite = color;
@@ -2164,6 +2214,19 @@ export function* buildPostSteps(
         if (uMotion.value > 0 || warmingUp()) rt.viewport.set(0, 0, rt.width, rt.height);
         else rt.viewport.set(0, 0, 1, 1);
       }
+      if (lateSrc && late) {
+        const need = (late.sceneColorNeeded ?? true)
+          || (motionOn && uMotion.value > 0)
+          || (uSmokeOn.value > 0)
+          || (uUnderWater.value > 0.001)
+          || (!!s.horizonHaze && uHorizonHaze.value > 0.001)
+          || (!!s.godrays && uGodStrength.value > 0.001)
+          || warmingUp();
+        const rt = lateSrc.renderTarget;
+        if (need) rt.viewport.set(0, 0, rt.width, rt.height);
+        else rt.viewport.set(0, 0, 1, 1);
+        uLateColorOn.value = need ? 1 : 0;
+      }
       sceneScale = f.renderScale;
       uSsrStrength.value = Math.max(0, Math.min(1, f.ssrStrength ?? 1));
       if (thresholdBloom) {
@@ -2178,6 +2241,19 @@ export function* buildPostSteps(
       // so WebGPU command encoders stay flat (critical for Safari / iPadOS WebGPU stability!).
       frameSeq++;
       if (!warming.on) liveFrames++;
+      if (lateSrc && late) {
+        const need = (late.sceneColorNeeded ?? true)
+          || (motionOn && uMotion.value > 0)
+          || (uSmokeOn.value > 0)
+          || (uUnderWater.value > 0.001)
+          || (!!s.horizonHaze && uHorizonHaze.value > 0.001)
+          || (!!s.godrays && uGodStrength.value > 0.001)
+          || warmingUp();
+        const rt = lateSrc.renderTarget;
+        if (need) rt.viewport.set(0, 0, rt.width, rt.height);
+        else rt.viewport.set(0, 0, 1, 1);
+        uLateColorOn.value = need ? 1 : 0;
+      }
       // When TAAU is active, apply 16-sample Halton(2, 3) sub-pixel projection jitter for scene/prePass, then restore.
       const savedM8 = camera.projectionMatrix.elements[8];
       const savedM9 = camera.projectionMatrix.elements[9];

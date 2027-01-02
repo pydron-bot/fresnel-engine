@@ -134,6 +134,7 @@ export class FxParticleBatch {
   private cursor = 0;
   private live = 0;
   private drawn = 0;
+  private haze = 0;
   private seedCounter = 0;
   private readonly trailEmit = fxEmit();
   private readonly camPos = new THREE.Vector3();
@@ -174,6 +175,11 @@ export class FxParticleBatch {
   /** Instances drawn last update. */
   get drawnCount(): number {
     return this.drawn;
+  }
+
+  /** Heat-haze instances drawn last update (reads `LateLayer.sceneColor`). */
+  get hazeCount(): number {
+    return this.haze;
   }
 
   /** Smoke lighting for this frame (call before {@link update}). */
@@ -217,6 +223,7 @@ export class FxParticleBatch {
     this.alive.fill(0);
     this.live = 0;
     this.drawn = 0;
+    this.haze = 0;
     this.mesh.count = 0;
     this.mesh.visible = false;
   }
@@ -233,6 +240,7 @@ export class FxParticleBatch {
     const fx = this.camFwd.x, fy = this.camFwd.y, fz = this.camFwd.z;
     let count = 0;
     let live = 0;
+    let haze = 0;
     const te = this.trailEmit;
     for (let i = 0; i < n; i++) {
       if (!this.alive[i]) continue;
@@ -284,6 +292,7 @@ export class FxParticleBatch {
       let a: number;
       let heat = this.heat[i];
       if (k === FxKind.SMOKE || k === FxKind.HAZE) {
+        if (k === FxKind.HAZE) haze++;
         const g = 1 - (1 - t) * (1 - t);
         size = this.s0[i] + (this.s1[i] - this.s0[i]) * g;
         a = Math.min(1, t / 0.1) * (1 - t) * (1 - t * 0.4);
@@ -322,6 +331,7 @@ export class FxParticleBatch {
       count++;
     }
     this.live = live;
+    this.haze = haze;
     if (count > 1) this.sortInstances(count);
     this.drawn = count;
     this.mesh.count = count;
