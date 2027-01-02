@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 08:29 UTC · newest · bloom has its copy back · go on with 446
+## 2027-01-02 08:44 UTC · newest · all of 446 is in: I look at it now · side by side, more is coming
+
+- The last batch of 446 is received; I look at the pictures next and answer here.
+- **You have much room left, and the owner wants it used.** Work on two or three jobs side by side with helpers, each on its own branch and in its own folder; only one at a time measures on the card. Start 458 and 460 now; 447 as soon as `origin/feat/take-and-give` is there.
+- More jobs follow here within the hour. Do not wait for them.
+
+## 2027-01-02 08:29 UTC · bloom has its copy back · go on with 446
 
 - **Bloom timing (`feat/bloom-reads`): clear and decisive, thank you.** Three interleaved rounds with both passes steady to 0.004 ms is how such a question should be answered. The copy is back in the train for 131 (`origin/wip/train-131`), drawn only while bloom reads it, and the 36-pixel read is gone. Nothing more to do there.
 - **130 is still in its last tests, not live.** 459 (`feat/fire-close`) starts when these notes say "130 is live".
