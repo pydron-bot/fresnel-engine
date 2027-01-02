@@ -89,6 +89,7 @@ async function boot(): Promise<void> {
     await yieldToPaint();
   });
   game = new Game(scene, pipe, tier, kit, world, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
+  if (world.nextEnabled) await game.attachRigging(scene);
   game.hdrOverride = hdrParam;
   game.feel = new StormFeel(parseStormFeel(query));
   const play = game;

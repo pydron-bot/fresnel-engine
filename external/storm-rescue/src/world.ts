@@ -6,8 +6,9 @@ import {
   buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, seaFoamTexture, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp, type StormSeaProExtension,
 } from 'fresnel-engine/webgpu';
 import {
-  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, ShoreSprayEmitter, WATER_TYPES, type SprayBarrier,
+  applyBreakerFoam, applyShorePhysics, DEFAULT_FFT_HIGH_CASCADES, DEFAULT_FFT_ULTRA_CASCADES, FftWaveCascades, shadeWaterOptics, WATER_TYPES,
 } from 'fresnel-engine/experimental';
+import type { ShoreSprayEmitter, SprayBarrier } from 'fresnel-engine/experimental';
 import { assemble, createCoastalGlass, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
 import { lightCone } from './lights';
@@ -195,25 +196,9 @@ export class World {
 
     let spray: ShoreSprayEmitter | null = null;
     if (nextEnabled) {
-      const barriers: SprayBarrier[] = [];
-      for (const arm of L.BREAKWATERS) {
-        const outSign = Math.sign(arm[0].x) || 1;
-        for (let i = 0; i < arm.length - 1; i++) {
-          const a = arm[i], b = arm[i + 1];
-          const dx = b.x - a.x, dz = b.z - a.z;
-          const len = Math.hypot(dx, dz) || 1;
-          const nx = (dz / len) * outSign, nz = (-dx / len) * outSign;
-          const steps = Math.max(1, Math.round(len / 18));
-          for (let k = 0; k < steps; k++) {
-            const t = (k + 0.5) / steps;
-            barriers.push({ x: a.x + dx * t + nx * 3.5, z: a.z + dz * t + nz * 3.5, nx, nz, height: 0.4, width: 10 });
-          }
-        }
-      }
-      for (const s of L.STACKS.slice(0, 6)) {
-        barriers.push({ x: s.x, z: s.z + s.r * 0.9, nx: 0, nz: 1, height: 0.35, width: s.r });
-      }
-      spray = new ShoreSprayEmitter(barriers, tier.name === 'phone' ? 80 : 160);
+      const { ShoreSprayEmitter: SprayCtor } = await import('fresnel-engine/experimental');
+      const barriers = stormSprayBarriers();
+      spray = new SprayCtor(barriers, tier.name === 'phone' ? 80 : 160);
       const tmpS = { height: 0, normal: new THREE.Vector3(), foam: 0 };
       spray.setWaveSampler((x, z) => sea.sample(x, z, tmpS).height, 0);
       scene.add(spray.mesh);
@@ -588,13 +573,13 @@ export class World {
   }
 
   private poseWreck(): void {
-    this.wreck.visible = this.wreckGone < 1;
-    if (!this.wreck.visible) return;
     const g = this.wreckGone;
     const surge = this.sea.sample(L.TRAWLER.x, L.TRAWLER.z + 8, this.sample).height;
     const grind = Math.sin(uTime.value * 0.9) * 0.012;
+    // Always move the wreck transform even once gone so any attached rig/sail sinks cleanly with it.
     this.wreck.position.set(this.wreckHome.x + g * 9, this.wreckHome.y + surge * 0.16 - g * g * 11, this.wreckHome.z + g * 14);
     this.wreck.rotation.set(-0.13 + surge * 0.015 - g * 0.55, L.TRAWLER.yaw, 0.3 + surge * 0.03 + grind + g * 0.5);
+    this.wreck.visible = g < 1;
   }
 
   /** The nearest lamps get a reflection; there are only a few to go round. */
@@ -612,6 +597,32 @@ export class World {
   get lightAt(): THREE.Vector3 {
     return this.lightTop;
   }
+}
+
+/**
+ * Seaward spray barriers placed in open surging water right in front of the outer breakwater rock face (`14 m`)
+ * and on the windward wet apron of the outer sea stacks (`1.45 * r`).
+ */
+export function stormSprayBarriers(): SprayBarrier[] {
+  const barriers: SprayBarrier[] = [];
+  for (const arm of L.BREAKWATERS) {
+    const outSign = Math.sign(arm[0].x) || 1;
+    for (let i = 0; i < arm.length - 1; i++) {
+      const a = arm[i], b = arm[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = (dz / len) * outSign, nz = (-dx / len) * outSign;
+      const steps = Math.max(1, Math.round(len / 18));
+      for (let k = 0; k < steps; k++) {
+        const t = (k + 0.5) / steps;
+        barriers.push({ x: a.x + dx * t + nx * 14.0, z: a.z + dz * t + nz * 14.0, nx, nz, height: 0.5, width: 12 });
+      }
+    }
+  }
+  for (const s of L.STACKS.slice(0, 6)) {
+    barriers.push({ x: s.x + WIND.x * s.r * 1.45, z: s.z + WIND.z * s.r * 1.45, nx: WIND.x, nz: WIND.z, height: 0.45, width: s.r * 1.2 });
+  }
+  return barriers;
 }
 
 const NO_BOAT = new THREE.Vector4();
