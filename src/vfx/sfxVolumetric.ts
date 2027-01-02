@@ -85,6 +85,7 @@ export interface SfxVolumetricHeroOptions {
  */
 export class SfxVolumetricHero implements LateLayerExtra {
   readonly mesh: THREE.Mesh;
+  readonly sceneColorNeeded = false;
   readonly uCenter = uniform(new THREE.Vector3(0, 0, 0));
   readonly uScale = uniform(9.5);
   readonly uAge = uniform(0);

@@ -128,19 +128,21 @@ try {
   }
   await page.evaluate(() => { window.P.fps = 60; });
   // Every vehicle: in, out at once, in and off, out and away.
+  // (Nobody in a hurry is out of a car in 1.5 s, and a stroll of a second later clear of its door: `FILMED` and `STROLLS` in doors.ts.)
+  const OUT = 2.7;
   const all = await page.evaluate(() => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); return ['compact', 'sedan', 'taxi', 'sports', 'muscle', 'limo', 'police', 'police_suv', 'wagon', 'van', 'pickup', 'ambulance', 'swat', 'firetruck', 'garbage_truck', 'tow_truck', 'ice_cream_van', 'logging_truck', 'snowplough', 'rv', 'bus', 'scooter', 'cop_bike', 'atv', 'snowmobile']; });
   const used = [];
   for (const [i, arch] of all.entries()) {
     await page.evaluate(([arch, fps]) => { const d = window.curbsideDemo; if (d.onFoot) d.toggleOnFoot(); d.applyArchetypeVehicle(arch); window.P.fps = fps; window.P.last = null; d.playerBody.elsewhere(); }, [arch, i % 4 === 3 ? 20 : 60]);
     await play(`${arch}: sit`, 0.3);
     await key('KeyE');
-    await play(`${arch}: out`, 1.6);
+    await play(`${arch}: out`, OUT);
     if ((await settled(`${arch}: out`)).foot !== true) continue;
     await key('KeyE');
     await play(`${arch}: in`, 0.4);
     const step = await page.evaluate(() => window.curbsideDemo.playerBody.cars.step);
     if (step !== 'none') used.push(arch);
-    if (i % 3 === 0) { await key('KeyE'); await play(`${arch}: broken off`, 1.6); await settled(`${arch}: broken off`); await key('KeyE'); }
+    if (i % 3 === 0) { await key('KeyE'); await play(`${arch}: broken off`, OUT); await settled(`${arch}: broken off`); await key('KeyE'); }
     if (i % 3 === 1) await hold('KeyW', `${arch}: off at once`, 0.5);
     await play(`${arch}: in the seat`, 2.6);
     await settled(`${arch}: in`);

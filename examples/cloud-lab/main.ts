@@ -1191,6 +1191,8 @@ addEventListener('resize', () => {
 // GPU time per frame (timestamp queries), split into sections: the cloud passes (march + resolve), the cloud maps
 // (ground shadow / sun light map / distance field, rebuilt inside sky.update) and the rest.
 const gpu = new GpuTimer(renderer);
+/** The whole frame: what the pipeline draws (the clouds among it), and the maps and the cached sky made before it. */
+const frameGpuMs = () => (pipeline.gpuTimer?.total ?? 0) + (gpu.ms.get('cloud maps') ?? 0) + (gpu.ms.get('cached sky') ?? 0);
 let wrappedNode: VolumetricCloudsNode | null = null;
 function wrapCloudNode(): void {
   const node = pipeline.postNodes.clouds as VolumetricCloudsNode | null;
@@ -1248,10 +1250,10 @@ function updateStats(): void {
   ];
   if (gpu.supported) {
     const c = gpu.ms.get(cloudMode === 'cached3d' ? 'cached sky' : 'clouds'), m = gpu.ms.get('cloud maps'), ff = pipeline.postNodes.farFog ? gpu.ms.get('far fog') : 0;
-    lines.push(`GPU     ${fmtMs(gpu.total)} ms per frame`);
+    lines.push(`GPU     ${fmtMs(frameGpuMs())} ms per frame`);
     lines.push(`  clouds      ${fmtMs(c)} ms (${cloudMode})`);
     if (pipeline.postNodes.farFog) lines.push(`  far fog     ${fmtMs(ff)} ms (half res, 16 steps)`);
-    lines.push(`  rest        ${fmtMs(Math.max(0, gpu.total - (c ?? 0) - (ff ?? 0)))} ms (scene, sky, post)`);
+    lines.push(`  rest        ${fmtMs(Math.max(0, frameGpuMs() - (c ?? 0) - (ff ?? 0)))} ms (scene, sky, post)`);
     lines.push(`  cloud maps  ${fmtMs(m)} ms per update (shadow / light / SDF / sky probes, not every frame)`);
   } else {
     lines.push('GPU     timestamps unavailable here (use ⏱ Measure)');
@@ -1520,10 +1522,10 @@ requestAnimationFrame(frame);
   getCachedSkyError: () => cachedSkyLoadErr,
   getGpuTimes: () => ({
     supported: gpu.supported,
-    totalMs: gpu.total,
+    totalMs: frameGpuMs(),
     sections: Object.fromEntries(gpu.ms.entries()),
   }),
-  clearGpuTimes: () => { gpu.ms.clear(); gpu.total = 0; },
+  clearGpuTimes: () => { gpu.ms.clear(); gpu.total = 0; if (pipeline.gpuTimer) pipeline.gpuTimer.total = 0; },
   measureCachedSky: async (rounds = 3) => {
     const inst = cachedSky;
     if (!inst) return null;

@@ -213,6 +213,7 @@ export class LensFlares implements LateLayer {
   readonly scene = new THREE.Scene();
   readonly sceneDepth: N;
   readonly sceneColor = null;
+  readonly sceneColorNeeded = false;
   readonly sceneClouds?: N;
   readonly resolutionScale: number;
   readonly mesh: THREE.Mesh;

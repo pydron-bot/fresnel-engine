@@ -26,6 +26,7 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     private emitters = 0;
     voxelSize: number;
     thinning = 0;
+    readonly backlog = 0;
     load = 0;
     resets = 0;
     maxVoxels: number;

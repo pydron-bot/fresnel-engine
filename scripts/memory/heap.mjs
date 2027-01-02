@@ -65,7 +65,8 @@ export function snapshotReader() {
 // V8 emits a synthetic internal edge from the WeakMap's table and another
 // from its key. Neither alone keeps a value alive. Ordinary context slots
 // are strong edges, including slots read only by a sibling closure.
-const pair = /part of key \(.*?@(\d+)\) -> value .*?pair in WeakMap \(table @(\d+)\)/;
+// (A name may be a whole shader with line breaks.)
+const pair = /part of key \(.*?@(\d+)\) -> value .*?pair in WeakMap \(table @(\d+)\)/s;
 export function shortestPaths({ snapshot: { meta }, nodes, edges, strings }, marker) {
   const nf = meta.node_fields,
     ef = meta.edge_fields,

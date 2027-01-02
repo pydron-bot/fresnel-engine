@@ -43,14 +43,20 @@ fn fireProEmission(
   if all(source == vec3f(0)) {
     return vec3f(0);
   }
-  // Heat is normalized VFX state. A saturating response retains gradients in
-  // concentrated sources; the temperature setting is the asymptotic ceiling.
+  // Heat is normalized VFX state; combining heat and flame life spreads the Planck LUT from
+  // almost white at the hot foot/core (~3900-4400 K), through orange (~2000 K), to dark red tips (~950 K).
   let heat = max(0.0, field.y);
-  let kelvin = 800.0 + heat / (heat + 2.0) * (fire.w - 800.0);
+  let life = clamp(field.z, 0.0, 1.0);
+  let tipFactor = smoothstep(0.06, 0.88, life);
+  let energy = clamp(pow(heat / (heat + 1.15), 1.35) * (0.42 + 0.78 * tipFactor), 0.0, 1.0);
+  let kelvin = 850.0 + energy * (fire.w - 850.0);
   let size = f32(textureDimensions(lut).x);
   let coordinate = (clamp((kelvin - 500.0) / 9500.0, 0.0, 1.0) * (size - 1.0) + .5) / size;
   let spectrum = textureSampleLevel(lut, linearSampler, vec2f(coordinate, .5), 0);
-  let thermal = spectrum.rgb * exp2(clamp(spectrum.a, -24.0, 10.0));
+  // Preserve steep Planck falloff below 1800 K so cool outer smoke stays charcoal (no pink halo)
+  // while keeping distant 20 m orange flames strong and compressing positive HDR above 1800 K.
+  let logRad = select(spectrum.a * 0.50, spectrum.a * 0.19, spectrum.a > 0.0);
+  let thermal = spectrum.rgb * exp2(clamp(logRad, -12.0, 2.2));
   // White retains the natural spectrum. Saturated artist colors progressively
   // replace its chromaticity, without claiming to model chemical line spectra.
   let tintPeak = max(fire.x, max(fire.y, fire.z));

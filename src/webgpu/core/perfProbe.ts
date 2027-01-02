@@ -24,7 +24,7 @@
  * render submission. Counters since start and since {@link markWarm} ("after warm-up") are what
  * `DebugDiagnostics` and `GameBenchmark` report.
  */
-import type * as THREE from 'three/webgpu';
+import * as THREE from 'three/webgpu';
 import {
   addHitch,
   emptyHitchCounts,
@@ -133,15 +133,148 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 
 const registry = new WeakMap<object, PerfProbe>();
 
-type Info = { _getTextureMemorySize?(t: object): number };
-/** Bytes of a texture (three's estimate) or a buffer. */
-function bytesOf(renderer: THREE.WebGPURenderer, of: unknown, kind: 'textures' | 'buffers'): number {
-  if (kind === 'buffers') return (of as { array?: { byteLength?: number }; data?: { array?: { byteLength?: number } } } | null)?.array?.byteLength ?? 0;
+interface TexSizeOptions {
+  width?: number;
+  height?: number;
+  depth?: number;
+  levels?: number;
+}
+interface TexSizeEntry {
+  w: number;
+  h: number;
+  d: number;
+  levels: number;
+  fmt: number;
+  type: number;
+  bytes: number;
+}
+interface TexImage {
+  width?: number;
+  height?: number;
+  depth?: number;
+  videoWidth?: number;
+  videoHeight?: number;
+  displayWidth?: number;
+  displayHeight?: number;
+  offsetWidth?: number;
+  offsetHeight?: number;
+  data?: { byteLength?: number } | null;
+  image?: TexImage;
+  mipmaps?: TexMip[];
+}
+type TexMip = { byteLength?: number; data?: { byteLength?: number } | null };
+interface TexLike {
+  format?: number;
+  type?: number;
+  generateMipmaps?: boolean;
+  isCompressedTexture?: boolean;
+  isCompressedCubeTexture?: boolean;
+  isCubeTexture?: boolean;
+  isData3DTexture?: boolean;
+  is3DTexture?: boolean;
+  isHTMLTexture?: boolean;
+  isRenderTargetTexture?: boolean;
+  mipmaps?: TexMip[];
+  image?: TexImage | TexImage[] | null;
+}
+const texSizeCache = new WeakMap<object, TexSizeEntry>();
+
+/** The picture that gives a texture its size: a cube's first face, and what a face made of a texture holds. */
+function firstImage(t: TexLike): TexImage | null {
+  const image = Array.isArray(t.image) ? t.image[0] : t.image;
+  return image?.image ?? image ?? null;
+}
+
+/** The levels three makes of a texture when nobody says. A compressed cube keeps its own on its faces. */
+function levelsOf(t: TexLike, w: number, h: number): number {
+  const mips = (t.isCompressedCubeTexture && Array.isArray(t.image) ? t.image[0]?.mipmaps : t.mipmaps)?.length ?? 0;
+  // (The mipmaps of a plain cube leave out its largest level.)
+  if (mips > 0) return t.isCubeTexture && !t.isCompressedTexture && !t.isRenderTargetTexture ? mips + 1 : mips;
+  return t.generateMipmaps && !t.isCompressedTexture ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1;
+}
+
+/** Bytes of a compressed texture, by its blocks. A format three doesn't know counts as the data it holds. */
+function compressedBytes(t: TexLike, w: number, h: number, d: number, levels: number, fmt: number, type: number): number {
+  let bytes = 0;
   try {
-    return (renderer.info as unknown as Info | undefined)?._getTextureMemorySize?.(of as object) || 0;
+    for (let i = 0; i < levels; i++) {
+      bytes += THREE.TextureUtils.getByteLength(
+        Math.max(1, w >> i), Math.max(1, h >> i), fmt as THREE.CompressedPixelFormat, type as THREE.TextureDataType,
+      ) * d;
+    }
+    return bytes;
   } catch {
-    return 0;
+    bytes = 0;
+    const faces = Array.isArray(t.image) ? t.image : [t];
+    for (const face of faces) for (const m of face.mipmaps ?? []) bytes += m.byteLength ?? m.data?.byteLength ?? 0;
+    return bytes;
   }
+}
+
+/**
+ * Estimated GPU memory of a texture in bytes, with its mipmaps, faces and layers, counted as three's renderer counts it.
+ * The size comes from the texture's image; `options` (three's own upload options) replaces what it names. A texture
+ * whose image isn't there yet is 0. Nothing is uploaded or changed. The last answer is kept per texture.
+ */
+export function estimateTextureBytes(tex: unknown, options?: TexSizeOptions): number {
+  const t = tex as TexLike | null;
+  if (!t || typeof t !== 'object') return 0;
+  let w = options?.width;
+  let h = options?.height;
+  let d = options?.depth;
+  if (w === undefined || h === undefined || d === undefined) {
+    const image = firstImage(t);
+    w ??= (t.isHTMLTexture ? image?.offsetWidth : image?.videoWidth ?? image?.displayWidth ?? image?.width) ?? 0;
+    h ??= (t.isHTMLTexture ? image?.offsetHeight : image?.videoHeight ?? image?.displayHeight ?? image?.height) ?? 0;
+    d ??= t.isCubeTexture ? 6 : image?.depth || 1;
+  }
+  // (Not `<= 0`: a size that is no number is no size either.)
+  if (!(w > 0 && h > 0 && d > 0)) return firstImage(t)?.data?.byteLength ?? 0;
+  const levels = Math.max(1, options?.levels ?? levelsOf(t, w, h));
+  const fmt = t.format ?? THREE.RGBAFormat;
+  const type = t.type ?? THREE.UnsignedByteType;
+  const cached = texSizeCache.get(t);
+  if (
+    cached &&
+    cached.w === w &&
+    cached.h === h &&
+    cached.d === d &&
+    cached.levels === levels &&
+    cached.fmt === fmt &&
+    cached.type === type
+  ) {
+    return cached.bytes;
+  }
+  let bytes = 0;
+  if (t.isCompressedTexture) {
+    bytes = compressedBytes(t, w, h, d, levels, fmt, type);
+  } else {
+    let bytesPerChannel = 1;
+    if (type === THREE.ShortType || type === THREE.UnsignedShortType || type === THREE.HalfFloatType) bytesPerChannel = 2;
+    else if (type === THREE.IntType || type === THREE.UnsignedIntType || type === THREE.FloatType) bytesPerChannel = 4;
+    let channels = 4;
+    if (fmt === THREE.AlphaFormat || fmt === THREE.RedFormat || fmt === THREE.RedIntegerFormat || fmt === THREE.DepthFormat || fmt === THREE.DepthStencilFormat) channels = 1;
+    else if (fmt === THREE.RGFormat || fmt === THREE.RGIntegerFormat) channels = 2;
+    else if (fmt === THREE.RGBFormat || fmt === THREE.RGBIntegerFormat) channels = 3;
+    let bpp = bytesPerChannel * channels;
+    if (type === THREE.UnsignedShort4444Type || type === THREE.UnsignedShort5551Type) bpp = 2;
+    else if (type === THREE.UnsignedInt248Type || type === THREE.UnsignedInt5999Type || type === THREE.UnsignedInt101111Type) bpp = 4;
+    const is3D = t.isData3DTexture === true || t.is3DTexture === true;
+    for (let i = 0; i < levels; i++) {
+      const lw = Math.max(1, w >> i);
+      const lh = Math.max(1, h >> i);
+      const ld = is3D ? Math.max(1, d >> i) : d;
+      bytes += lw * lh * ld * bpp;
+    }
+  }
+  texSizeCache.set(t, { w, h, d, levels, fmt, type, bytes });
+  return bytes;
+}
+
+/** Bytes of a texture (cached estimate) or a buffer. */
+function bytesOf(_renderer: THREE.WebGPURenderer, of: unknown, kind: 'textures' | 'buffers', options?: TexSizeOptions): number {
+  if (kind === 'buffers') return (of as { array?: { byteLength?: number }; data?: { array?: { byteLength?: number } } } | null)?.array?.byteLength ?? 0;
+  return estimateTextureBytes(of, options);
 }
 
 type LabelObj = { name?: string; type?: string; parent?: LabelObj | null };
@@ -692,7 +825,9 @@ export class PerfProbe {
       probe.tot[kind]++;
       probe.tot.uploadMs += ms;
       probe.win[kind]++;
-      if (filled || (args[0] as { isRenderTargetTexture?: boolean } | null)?.isRenderTargetTexture) probe.win.uploadBytes += bytesOf(probe.renderer, args[0], kind);
+      if (filled || (args[0] as { isRenderTargetTexture?: boolean } | null)?.isRenderTargetTexture) {
+        probe.win.uploadBytes += bytesOf(probe.renderer, args[0], kind, args[1] as TexSizeOptions | undefined);
+      }
       probe.win.uploadMs += ms;
       return r;
     };

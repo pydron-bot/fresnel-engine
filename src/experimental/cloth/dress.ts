@@ -92,6 +92,11 @@ export interface DressPersonOptions {
   gravityScale?: number;
   /** Constraint iterations per substep. Default `3`. */
   iterations?: number;
+  /**
+   * Look for legs as far down as the cloth hangs now, not only as far as its skinned pose reaches: keeps a
+   * long, sagging hem off a heel that kicks up behind a runner. Default `false`.
+   */
+  legsToHem?: boolean;
   /** Max actor-root translation per step (m) treated as continuous motion before snapping. Default `0.65`. */
   teleportThreshold?: number;
 }
@@ -289,6 +294,27 @@ function applyInv3x3(m: Float64Array, dx: number, dy: number, dz: number, out: T
     (c02 * dx + c12 * dy + c22 * dz) * inv,
   );
   return true;
+}
+
+/**
+ * Reads an attribute as a plain `size`-per-vertex array. A tightly packed float or integer attribute
+ * is its own array; an interleaved, normalized or half-float one is unpacked, again whenever it changes.
+ */
+function plainValues(mesh: THREE.Mesh, name: string, size: number): () => ArrayLike<number> {
+  let from: unknown = null, version = -1;
+  let copy = new Float32Array(0);
+  return () => {
+    const at = mesh.geometry.attributes[name] as THREE.BufferAttribute & { isFloat16BufferAttribute?: boolean; data?: THREE.InterleavedBuffer };
+    if (!at.data && !at.normalized && !at.isFloat16BufferAttribute && at.itemSize === size) return at.array;
+    const v = at.data ? at.data.version : at.version;
+    if (from === at && version === v) return copy;
+    from = at;
+    version = v;
+    if (copy.length !== at.count * size) copy = new Float32Array(at.count * size);
+    const own = Math.min(size, at.itemSize);
+    for (let i = 0; i < at.count; i++) for (let k = 0; k < own; k++) copy[i * size + k] = at.getComponent(i, k);
+    return copy;
+  };
 }
 
 interface SkinnedVertList {
@@ -652,6 +678,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   const gravity = opts.gravity ?? 9.81;
   const gravityScale = opts.gravityScale ?? (hasHang ? 1.0 : 0.25);
   const iterations = Math.max(1, Math.min(8, opts.iterations ?? 3));
+  const legsToHem = opts.legsToHem ?? false;
   const teleportThreshold = opts.teleportThreshold ?? 0.65;
 
   const totalVerts = posAttr.count;
@@ -802,6 +829,113 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     lastStepMs: 0,
   };
 
+  const nCon = constraints.length;
+  const conA = new Int32Array(nCon);
+  const conB = new Int32Array(nCon);
+  const conR = new Float32Array(nCon);
+  for (let i = 0; i < nCon; i++) {
+    conA[i] = constraints[i].a;
+    conB[i] = constraints[i].b;
+    conR[i] = constraints[i].rest;
+  }
+  const nBend = bendConstraints.length;
+  const bConA = new Int32Array(nBend);
+  const bConB = new Int32Array(nBend);
+  const bConR = new Float32Array(nBend);
+  for (let i = 0; i < nBend; i++) {
+    bConA[i] = bendConstraints[i].a;
+    bConB[i] = bendConstraints[i].b;
+    bConR[i] = bendConstraints[i].rest;
+  }
+
+  // Normals: only triangles with a moving corner (shell or lining) change. What the still triangles
+  // add to their shared corners is summed once, after a reset.
+  const moves = new Uint8Array(totalVerts);
+  for (let k = 0; k < activeCount; k++) {
+    moves[activeIdx[k]] = 1;
+    if (liningIdx[k] >= 0) moves[liningIdx[k]] = 1;
+  }
+  const movingTriList: number[] = [];
+  const stillTriList: number[] = [];
+  const normVertList: number[] = [];
+  const normSlot = new Int32Array(totalVerts).fill(-1);
+  if (geo.index) {
+    const idx = geo.index;
+    for (let t = 0; t + 2 < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      if (!moves[a] && !moves[b] && !moves[c]) continue;
+      for (const v of [a, b, c]) {
+        if (normSlot[v] < 0) normSlot[v] = normVertList.push(v) - 1;
+        movingTriList.push(normSlot[v]);
+      }
+    }
+    for (let t = 0; t + 2 < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      if (moves[a] || moves[b] || moves[c]) continue;
+      if (normSlot[a] >= 0 || normSlot[b] >= 0 || normSlot[c] >= 0) stillTriList.push(a, b, c);
+    }
+  }
+  const normVerts = new Int32Array(normVertList);
+  const movingTris = new Int32Array(movingTriList); // slots into normVerts
+  const normPos = new Float64Array(normVerts.length * 3);
+  const normSum = new Float64Array(normVerts.length * 3);
+  const stillSum = new Float64Array(normVerts.length * 3);
+  let normalsFresh = false;
+
+  function sumStillNormals() {
+    stillSum.fill(0);
+    const p = posAttr.array;
+    for (let t = 0; t < stillTriList.length; t += 3) {
+      const a = stillTriList[t] * 3, b = stillTriList[t + 1] * 3, c = stillTriList[t + 2] * 3;
+      const e1x = p[b] - p[a], e1y = p[b + 1] - p[a + 1], e1z = p[b + 2] - p[a + 2];
+      const e2x = p[c] - p[a], e2y = p[c + 1] - p[a + 1], e2z = p[c + 2] - p[a + 2];
+      for (let k = 0; k < 3; k++) {
+        const o = normSlot[stillTriList[t + k]] * 3;
+        if (o < 0) continue;
+        stillSum[o] += e1y * e2z - e1z * e2y;
+        stillSum[o + 1] += e1z * e2x - e1x * e2z;
+        stillSum[o + 2] += e1x * e2y - e1y * e2x;
+      }
+    }
+  }
+
+  /** Same result as `computeVertexNormals`, without walking the sleeves, chest and collar every step. */
+  function updateNormals() {
+    const at = geo.attributes.normal as THREE.BufferAttribute | undefined;
+    const plain = at && at.array instanceof Float32Array && at.itemSize === 3 && !('data' in at);
+    if (!plain || !normalsFresh || !movingTris.length) {
+      geo.computeVertexNormals();
+      sumStillNormals();
+      normalsFresh = true;
+      return;
+    }
+    const p = posAttr.array, n = at.array;
+    for (let i = 0, o = 0; i < normVerts.length; i++, o += 3) {
+      const v = normVerts[i] * 3;
+      normPos[o] = p[v]; normPos[o + 1] = p[v + 1]; normPos[o + 2] = p[v + 2];
+    }
+    normSum.set(stillSum);
+    for (let t = 0; t < movingTris.length; t += 3) {
+      const a = movingTris[t] * 3, b = movingTris[t + 1] * 3, c = movingTris[t + 2] * 3;
+      const ax = normPos[a], ay = normPos[a + 1], az = normPos[a + 2];
+      const e1x = normPos[b] - ax, e1y = normPos[b + 1] - ay, e1z = normPos[b + 2] - az;
+      const e2x = normPos[c] - ax, e2y = normPos[c + 1] - ay, e2z = normPos[c + 2] - az;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      normSum[a] += nx; normSum[a + 1] += ny; normSum[a + 2] += nz;
+      normSum[b] += nx; normSum[b + 1] += ny; normSum[b + 2] += nz;
+      normSum[c] += nx; normSum[c + 1] += ny; normSum[c + 2] += nz;
+    }
+    for (let i = 0, o = 0; i < normVerts.length; i++, o += 3) {
+      const v = normVerts[i] * 3;
+      const x = normSum[o], y = normSum[o + 1], z = normSum[o + 2];
+      const inv = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      n[v] = x * inv; n[v + 1] = y * inv; n[v + 2] = z * inv;
+    }
+    at.needsUpdate = true;
+  }
+
   let pinWorldY = 0;
 
   // Precompute static under-mesh indices and reuse typed buffers + 384 bucket arrays across every step.
@@ -810,6 +944,9 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     vertIds: Int32Array;
     triIds: Int32Array;
     vertWorld: Float32Array;
+    position: () => ArrayLike<number>;
+    skinIndex: () => ArrayLike<number>;
+    skinWeight: () => ArrayLike<number>;
   }
   const underCaches: CachedUnderMesh[] = [];
   let underMaxVerts = 0;
@@ -840,6 +977,9 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       vertIds: new Int32Array(vList),
       triIds: new Int32Array(tList),
       vertWorld: new Float32Array(pos.count * 3),
+      position: plainValues(mesh, 'position', 3),
+      skinIndex: plainValues(mesh, 'skinIndex', 4),
+      skinWeight: plainValues(mesh, 'skinWeight', 4),
     });
     underMaxVerts += vList.length + tList.length / 3;
   }
@@ -867,23 +1007,44 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       if (mesh.skeleton.boneTexture) mesh.skeleton.boneTexture.needsUpdate = true;
       const bm = mesh.skeleton.boneMatrices;
       if (!bm) continue;
-      const pos = mesh.geometry.attributes.position;
-      const si = mesh.geometry.attributes.skinIndex;
-      const sw = mesh.geometry.attributes.skinWeight;
-      const mw = mesh.matrixWorld;
+      const pArr = uc.position();
+      const siArr = uc.skinIndex();
+      const swArr = uc.skinWeight();
+      const bindM = mesh.bindMatrix.elements;
+      const bindI = mesh.bindMatrixInverse.elements;
+      const mwe = mesh.matrixWorld.elements;
       const vw = uc.vertWorld;
-      for (let i = 0; i < uc.vertIds.length; i++) {
-        const vi = uc.vertIds[i];
-        skinPointInto(bm, mesh.bindMatrix, mesh.bindMatrixInverse, si, sw, vi, pos.getX(vi), pos.getY(vi), pos.getZ(vi), tmpMat, tmpLocal);
-        tmpWorld.copy(tmpLocal).applyMatrix4(mw);
-        const o3 = vi * 3;
-        vw[o3] = tmpWorld.x;
-        vw[o3 + 1] = tmpWorld.y;
-        vw[o3 + 2] = tmpWorld.z;
-        if (tmpWorld.y >= yMin && tmpWorld.y <= yMax) {
-          underX[count] = tmpWorld.x;
-          underY[count] = tmpWorld.y;
-          underZ[count] = tmpWorld.z;
+      const vIds = uc.vertIds;
+      for (let i = 0; i < vIds.length; i++) {
+        const vi = vIds[i];
+        const i3 = vi * 3;
+        const i4 = vi * 4;
+        const px = pArr[i3], py = pArr[i3 + 1], pz = pArr[i3 + 2];
+        const bx = bindM[0] * px + bindM[4] * py + bindM[8] * pz + bindM[12];
+        const by = bindM[1] * px + bindM[5] * py + bindM[9] * pz + bindM[13];
+        const bz = bindM[2] * px + bindM[6] * py + bindM[10] * pz + bindM[14];
+        let sx = 0, sy = 0, sz = 0;
+        for (let k = 0; k < 4; k++) {
+          const w = swArr[i4 + k];
+          if (w === 0) continue;
+          const o = siArr[i4 + k] * 16;
+          sx += (bm[o] * bx + bm[o + 4] * by + bm[o + 8] * bz + bm[o + 12]) * w;
+          sy += (bm[o + 1] * bx + bm[o + 5] * by + bm[o + 9] * bz + bm[o + 13]) * w;
+          sz += (bm[o + 2] * bx + bm[o + 6] * by + bm[o + 10] * bz + bm[o + 14]) * w;
+        }
+        const lx = bindI[0] * sx + bindI[4] * sy + bindI[8] * sz + bindI[12];
+        const ly = bindI[1] * sx + bindI[5] * sy + bindI[9] * sz + bindI[13];
+        const lz = bindI[2] * sx + bindI[6] * sy + bindI[10] * sz + bindI[14];
+        const wx = mwe[0] * lx + mwe[4] * ly + mwe[8] * lz + mwe[12];
+        const wy = mwe[1] * lx + mwe[5] * ly + mwe[9] * lz + mwe[13];
+        const wz = mwe[2] * lx + mwe[6] * ly + mwe[10] * lz + mwe[14];
+        vw[i3] = wx;
+        vw[i3 + 1] = wy;
+        vw[i3 + 2] = wz;
+        if (wy >= yMin && wy <= yMax) {
+          underX[count] = wx;
+          underY[count] = wy;
+          underZ[count] = wz;
           count++;
         }
       }
@@ -985,6 +1146,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
 
   function reset() {
     // Restore original bind pose first so computeTargets measures the un-displaced garment.
+    normalsFresh = false;
     (posAttr.array as Float32Array).set(restPos);
     posAttr.needsUpdate = true;
     if (origNorm && geo.attributes.normal) {
@@ -1433,71 +1595,65 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       prevHipPos.copy(hipPos);
     }
 
-    // Skin and bucket the actual worn under-mesh(es) ONCE per step using precomputed indices and pooled buffers.
-    const underGrid = underCaches.length
-      ? fillUnderGrid(hipPos.x, hipPos.z, minY - 0.03, maxY + 0.03)
-      : (pooledGrid.count = 0, pooledGrid);
-
-    // Distance constraints (high stretch stiffness, low wool bending stiffness) + worn-mesh & seat plane projection.
+    // Distance constraints over flat typed arrays (zero JS object indirection).
     for (let it = 0; it < iterations; it++) {
-      for (let c = 0; c < constraints.length; c++) {
-        const con = constraints[c];
-        const a3 = con.a * 3, b3 = con.b * 3;
+      for (let c = 0; c < nCon; c++) {
+        const a = conA[c], b = conB[c];
+        const a3 = a * 3, b3 = b * 3;
         const dx = simPos[b3] - simPos[a3];
         const dy = simPos[b3 + 1] - simPos[a3 + 1];
         const dz = simPos[b3 + 2] - simPos[a3 + 2];
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < 1e-6) continue;
-        const err = ((d - con.rest) / d) * stiffness * 0.5;
-        const wa = blendW[con.a], wb = blendW[con.b];
+        const err = ((d - conR[c]) / d) * stiffness;
+        const wa = blendW[a], wb = blendW[b];
         const wSum = wa + wb || 1;
-        simPos[a3] += dx * err * (wa / wSum) * 2;
-        simPos[a3 + 1] += dy * err * (wa / wSum) * 2;
-        simPos[a3 + 2] += dz * err * (wa / wSum) * 2;
-        simPos[b3] -= dx * err * (wb / wSum) * 2;
-        simPos[b3 + 1] -= dy * err * (wb / wSum) * 2;
-        simPos[b3 + 2] -= dz * err * (wb / wSum) * 2;
+        const fa = err * (wa / wSum), fb = err * (wb / wSum);
+        simPos[a3] += dx * fa;
+        simPos[a3 + 1] += dy * fa;
+        simPos[a3 + 2] += dz * fa;
+        simPos[b3] -= dx * fb;
+        simPos[b3 + 1] -= dy * fb;
+        simPos[b3 + 2] -= dz * fb;
       }
-      for (let c = 0; c < bendConstraints.length; c++) {
-        const con = bendConstraints[c];
-        const a3 = con.a * 3, b3 = con.b * 3;
+      for (let c = 0; c < nBend; c++) {
+        const a = bConA[c], b = bConB[c];
+        const a3 = a * 3, b3 = b * 3;
         const dx = simPos[b3] - simPos[a3];
         const dy = simPos[b3 + 1] - simPos[a3 + 1];
         const dz = simPos[b3 + 2] - simPos[a3 + 2];
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < 1e-6) continue;
-        const err = ((d - con.rest) / d) * bendStiffness * 0.5;
-        const wa = blendW[con.a], wb = blendW[con.b];
+        const err = ((d - bConR[c]) / d) * bendStiffness;
+        const wa = blendW[a], wb = blendW[b];
         const wSum = wa + wb || 1;
-        simPos[a3] += dx * err * (wa / wSum) * 2;
-        simPos[a3 + 1] += dy * err * (wa / wSum) * 2;
-        simPos[a3 + 2] += dz * err * (wa / wSum) * 2;
-        simPos[b3] -= dx * err * (wb / wSum) * 2;
-        simPos[b3 + 1] -= dy * err * (wb / wSum) * 2;
-        simPos[b3 + 2] -= dz * err * (wb / wSum) * 2;
+        const fa = err * (wa / wSum), fb = err * (wb / wSum);
+        simPos[a3] += dx * fa;
+        simPos[a3 + 1] += dy * fa;
+        simPos[a3 + 2] += dz * fa;
+        simPos[b3] -= dx * fb;
+        simPos[b3 + 1] -= dy * fb;
+        simPos[b3 + 2] -= dz * fb;
       }
-      projectOuterHands();
-      projectCapsules();
-      drapeOverSeatedThighs(seat, pinWorldY);
-      projectSeatPlane(seat);
       enforceOpenFront();
-      // Always project against actual worn legs when standing/walking/climbing (`seat <= 0.25`) OR on closed skirts.
-      if (!(seat > 0.25 && hasHang && hang && !hang.closed)) {
-        projectUnderMeshes(underGrid);
-        enforceOpenFront();
-      }
     }
-    // Final crisp worn-mesh, seat plane & open-front projection guarantees zero penetration and zero crossed edges.
+    // Single crisp worn-mesh, capsule, seat plane & open-front projection pass after constraints.
     projectCapsules();
     drapeOverSeatedThighs(seat, pinWorldY);
     projectSeatPlane(seat);
     enforceOpenFront();
-    if (!(seat > 0.25 && hasHang && hang && !hang.closed)) {
+    if (!(seat > 0.25 && hasHang && hang && !hang.closed) && underCaches.length) {
+      let low = minY - 0.03, high = maxY + 0.03;
+      if (legsToHem) {
+        for (let k = 0; k < activeCount; k++) {
+          const y = simPos[k * 3 + 1];
+          if (y - bandHalfY < low) low = y - bandHalfY;
+          if (y + bandHalfY > high) high = y + bandHalfY;
+        }
+      }
+      const underGrid = fillUnderGrid(hipPos.x, hipPos.z, low, high);
       projectUnderMeshes(underGrid);
       enforceOpenFront();
-    } else {
-      // Keep coat side/back panels cleanly outside the pelvis/thighs/seat without stretching across shins.
-      projectCapsules();
     }
     projectSeatPlane(seat);
     projectOuterHands(true);
@@ -1542,7 +1698,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       }
     }
     posAttr.needsUpdate = true;
-    geo.computeVertexNormals();
+    updateNormals();
     if (garment.skeleton.boneTexture) garment.skeleton.boneTexture.needsUpdate = true;
     if (typeof performance !== 'undefined') stats.lastStepMs = performance.now() - t0;
   }
@@ -1593,6 +1749,7 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   }
 
   function dispose() {
+    normalsFresh = false;
     (posAttr.array as Float32Array).set(restPos);
     posAttr.needsUpdate = true;
     if (origNorm && geo.attributes.normal) {

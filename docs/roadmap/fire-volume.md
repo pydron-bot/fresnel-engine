@@ -45,6 +45,7 @@ If WebGPU or `texture-formats-tier1` is unavailable, `FireVolume.create(...)` re
 - **Voxels keep their size on the screen.** Up to 24 m they are `voxelSize` (default 0.12 m) wide, beyond it 1.5 times that (`fireVoxelScale`): 3.4 times fewer for the same smoke. The ceiling below goes down with the square of it, to 114,000. Larger ones were tried and are no good: at 0.27 m the flames of a car don't rise, they stand around it as a ball of smoke. Neither are fewer ray steps in them: the smoke gets grainy. A zoomed camera counts as near. The size can only change while nothing burns. A fire lit far away keeps its voxels when the camera comes close: going over to the particles until the volume is empty shows much more than the voxels do. A blast close by gets fine ones at once, behind its flash.
 - **`maxVoxels` (default `256_000`) is the ceiling for all fires and explosions together.** One explosion of 1.6 m fills it after about two seconds; a second one shares it. At the ceiling there is no voxel left for smoke that spreads on.
 - **What burns on stays a plume.** A burning car makes smoke for ever: left alone it filled the ceiling after two and a half seconds and stood there as a box. The fuller the voxels are, the sooner its smoke now thins out (`plumeStrain`): it settles at about 155,000 voxels, drifts with the wind and is refused next to no brick. A blast, which is over by itself, keeps its smoke.
+- **A blast's smoke ends.** It stays full for 4.5 s, then thins out gently. Once the burst is over (after 9 s at scale 1) and no fire is lit, what is left loses more with every second (`CLEARING`), so that the grid empties and the solver rests. Worked out without the air that mixes in, which only shortens it, smoke of density 0.5 to 8 is gone 13 to 19 s after the blast. What a fire leaves once it is out goes the same way. The ceiling mostly ends it sooner: counted with the real solver on a software GPU at the feature page's settings (48,000 voxels of 0.22 m), a lone blast's smoke hid 42 m² at 1.5 s, 16 m² at 4 s and next to nothing at 5 s, and the grid was empty at 6 s.
 - **Smoke fades before its voxels end.** The drawn smoke fades to nothing over the last brick before one that is not there, so it doesn't end upright, like a wall, where the ceiling is reached. Thin smoke has faded, too, by the time the solver gives up its brick (`SMOKE_CUTOFF`).
 - `maxVolumetricFires` (default `3`) selects the nearest burning fires to the camera (with `swapHysteresisMeters = 2.5 m` hysteresis to prevent thrashing). The rest burn in `fallback` too.
 - `maxBursts` (default `1`) explosions younger than four seconds share the ceiling. `trigger(...)` answers `-1` when there is no room (`canTrigger` says so beforehand): draw that blast with particles.
@@ -55,11 +56,12 @@ If WebGPU or `texture-formats-tier1` is unavailable, `FireVolume.create(...)` re
 
 The volume doesn't watch the frame time. The game stops asking for it: `stop()` the fires and light particles instead. Curbside does so while the pipeline's governor holds anything back (`CurbsideFx.ease`), and tries the volume again after 20 s of play at full quality, then 40 s, up to 320 s.
 
-## Frame rates below 60 fps
+## Frame rates and the solver's clock
 
 Upstream Fire Pro steps `1/60 s` once per `update()` and drops excess time, causing fire to run at half speed at 30 fps. `FireVolume` defaults to `timeMode: 'realtime'`:
 
-- Between `30` and `60 fps`, each frame runs **1** step with `dt` scaled up to `maxStepDt = 1/30 s` (supported by `FluidSimulation.step`), keeping combustion at real-time speed with **zero extra GPU step cost**.
+- From about `54 fps` up the solver steps 30 to 38 times a second (`simHz`, default and least `30`), on the last frame before it would owe more than one step; what is over waits for the next one. The ray march runs every frame.
+- Between `30` and about `54 fps`, each frame runs **1** step with `dt` scaled up to `1/30 s`, the most `FluidSimulation.step` takes. Fire and smoke keep to real time at every rate from `30 fps` up (`tests/fireVolumeTime.test.ts`).
 - Below `30 fps`, `maxSubsteps` (default `1`) caps GPU work per frame and records excess in `stats().droppedTime`; set `maxSubsteps: 2` if exact playback speed below 30 fps matters more than frame-time bounding.
 - Set `timeMode: 'slow'` to restore upstream fixed `1/60 s` single-step behavior.
 

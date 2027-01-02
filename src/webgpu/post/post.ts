@@ -12,7 +12,7 @@
 import { warming } from '../core/warming';
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, fract, getViewPosition, If, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
+  abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, floor, fract, getViewPosition, If, int, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
   output, pass, perspectiveDepthToViewZ, pow, renderOutput, screenCoordinate, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxNoise } from '../core/shaderfx';
@@ -176,7 +176,7 @@ export interface DeferredLight {
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
-export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'horizonHaze', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
+export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'quarterAo', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'horizonHaze', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
 
 const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; sat: number; contrast: number }> = {
   off: { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1, contrast: 1 },
@@ -325,11 +325,14 @@ class HalfResLightNode extends THREE.Node {
 
 class BilateralAoNode extends THREE.Node {
   static get type(): string { return 'BilateralAoNode'; }
+  private readonly rtDN: THREE.RenderTarget | null;
   private readonly rtH: THREE.RenderTarget;
   private readonly rtV: THREE.RenderTarget;
+  private readonly matDN: THREE.NodeMaterial | null;
   private readonly matH = new THREE.NodeMaterial();
   private readonly matV = new THREE.NodeMaterial();
   private readonly texel = uniform(new THREE.Vector2(1, 1));
+  private readonly qSize = uniform(new THREE.Vector2(1, 1));
   private readonly size = new THREE.Vector2();
   private lastW = 0;
   private lastH = 0;
@@ -345,17 +348,28 @@ class BilateralAoNode extends THREE.Node {
     private readonly uCamWorld: N,
     private readonly uUnderWater: N,
     private readonly waterY: number,
+    private readonly quarter = false,
   ) {
     super('vec4');
-    const makeRt = (name: string) => {
+    const makeRt = (name: string, nearest = false) => {
       const r = new THREE.RenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: false });
-      r.texture.minFilter = r.texture.magFilter = THREE.LinearFilter;
+      r.texture.minFilter = r.texture.magFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter;
       r.texture.generateMipmaps = false;
       r.texture.name = name;
       return r;
     };
-    this.rtH = makeRt('AO denoise H');
-    this.rtV = makeRt('AO denoise V');
+    if (quarter) {
+      this.rtDN = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+      this.rtDN.texture.minFilter = this.rtDN.texture.magFilter = THREE.NearestFilter;
+      this.rtDN.texture.generateMipmaps = false;
+      this.rtDN.texture.name = 'AO quarter depth+normal';
+      this.matDN = new THREE.NodeMaterial();
+    } else {
+      this.rtDN = null;
+      this.matDN = null;
+    }
+    this.rtH = makeRt('AO denoise H', quarter);
+    this.rtV = makeRt('AO denoise V', quarter);
     this.updateBeforeType = THREE.NodeUpdateType.FRAME;
   }
 
@@ -363,16 +377,24 @@ class BilateralAoNode extends THREE.Node {
     const renderer = frame.renderer as THREE.Renderer;
     postState = THREE.RendererUtils.resetRendererState(renderer, postState);
     renderer.getDrawingBufferSize(this.size);
-    const w = Math.max(1, Math.round(this.size.x * 0.5));
-    const h = Math.max(1, Math.round(this.size.y * 0.5));
+    const scale = this.quarter ? 0.25 : 0.5;
+    const w = Math.max(1, Math.round(this.size.x * scale));
+    const h = Math.max(1, Math.round(this.size.y * scale));
     if (w !== this.lastW || h !== this.lastH) {
       this.lastW = w;
       this.lastH = h;
+      if (this.rtDN) this.rtDN.setSize(w, h);
       this.rtH.setSize(w, h);
       this.rtV.setSize(w, h);
     }
     this.texel.value.set(1 / w, 1 / h);
+    this.qSize.value.set(w, h);
     renderer.autoClear = false;
+    if (this.rtDN && this.matDN) {
+      postQuad.material = this.matDN;
+      renderer.setRenderTarget(this.rtDN);
+      postQuad.render(renderer);
+    }
     postQuad.material = this.matH;
     renderer.setRenderTarget(this.rtH);
     postQuad.render(renderer);
@@ -387,59 +409,171 @@ class BilateralAoNode extends THREE.Node {
     if (!this.built) {
       this.built = true;
       const shared = context((builder as N).getSharedContext());
-      const makePass = (srcTex: N, dx: number, dy: number) => Fn(() => {
-        const p0 = screenUV.toVar();
-        const d0 = this.depthTex.sample(p0).r.toVar();
-        const rawC0 = srcTex.sample(p0).level(float(0)).r;
-        // Guard against NaN from Three's GTAONode unclamped acos(cosHorizons) at grazing/distant depths!
-        const c0 = select(rawC0.equal(rawC0), clamp(rawC0, 0.0, 1.0), float(1.0)).toVar();
-        const n0 = this.normalTex.sample(p0).level(float(0)).rgb.toVar();
-        const vp0 = getViewPosition(p0, select(d0.greaterThanEqual(1), float(0.9999), d0), this.uProjInv).toVar();
-        const z0 = vp0.z.toVar();
-        const sum = c0.mul(0.28).toVar();
-        const wSum = float(0.28).toVar();
-        const stepUv = vec2(this.texel.x.mul(dx), this.texel.y.mul(dy)).toVar();
-        If(d0.lessThan(0.9995).and(z0.negate().lessThan(60.0)), () => {
-          for (const [k, gw] of [[-2, 0.12], [-1, 0.24], [1, 0.24], [2, 0.12]] as const) {
-            const p = clamp(p0.add(stepUv.mul(k)), 0.001, 0.999);
-            const rawS = srcTex.sample(p).level(float(0)).r;
-            const s = select(rawS.equal(rawS), clamp(rawS, 0.0, 1.0), float(1.0));
+      if (this.quarter && this.rtDN && this.matDN) {
+        const dnTex = texture(this.rtDN.texture);
+        // Downsample full-res depth+normal once to 1/4 res, picking the nearest valid sample of a 2×2 tap pattern
+        // so thin poles, cars, and people keep their foreground depth and matching normal instead of dropping out.
+        this.matDN.contextNode = shared;
+        this.matDN.fragmentNode = Fn(() => {
+          const p0 = screenUV.toVar();
+          const off = this.texel.mul(0.25).toVar();
+          const bestD = float(1.0).toVar();
+          const bestN = vec3(0.0, 0.0, 0.0).toVar();
+          for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+            const p = clamp(p0.add(vec2(off.x.mul(ox), off.y.mul(oy))), 0.001, 0.999);
             const d = this.depthTex.sample(p).r;
             const n = this.normalTex.sample(p).level(float(0)).rgb;
-            const z = perspectiveDepthToViewZ(select(d.greaterThanEqual(1), float(0.9999), d), this.uNear, this.uFar);
-            const dz = abs(z.sub(z0)).div(max(z0.negate().mul(0.06), 0.12));
-            const wD = exp(dz.mul(dz).negate());
-            const wN = pow(max(dot(n0, n), 0), 4.0);
-            const w = float(gw).mul(wD).mul(wN).mul(step(d, float(0.99999)));
-            sum.addAssign(s.mul(w));
-            wSum.addAssign(w);
+            const take = d.lessThan(bestD);
+            bestD.assign(select(take, d, bestD));
+            bestN.assign(select(take, n, bestN));
           }
+          const isSky = bestD.greaterThanEqual(0.9995).or(dot(bestN, bestN).lessThan(0.01));
+          const zNeg = perspectiveDepthToViewZ(select(bestD.greaterThanEqual(1.0), float(0.9999), bestD), this.uNear, this.uFar).negate();
+          return vec4(select(isSky, vec3(0.0), bestN), select(isSky, float(65000.0), clamp(zNeg, 0.0, 65000.0)));
+        })();
+        this.matDN.needsUpdate = true;
+
+        const makeQuarterPass = (srcTex: N, dx: number, dy: number) => Fn(() => {
+          const p0 = screenUV.toVar();
+          const dn0 = dnTex.sample(p0).level(float(0)).toVar();
+          const n0 = dn0.rgb;
+          const zNeg0 = dn0.a;
+          const rawC0 = srcTex.sample(p0).level(float(0)).r;
+          const c0 = select(rawC0.equal(rawC0), clamp(rawC0, 0.0, 1.0), float(1.0)).toVar();
+          const sum = c0.mul(0.28).toVar();
+          const wSum = float(0.28).toVar();
+          const stepUv = vec2(this.texel.x.mul(dx), this.texel.y.mul(dy)).toVar();
+          const valid = zNeg0.lessThan(60.0).and(dot(n0, n0).greaterThanEqual(0.01));
+          If(valid, () => {
+            for (const [k, gw] of [[-2, 0.12], [-1, 0.24], [1, 0.24], [2, 0.12]] as const) {
+              const p = clamp(p0.add(stepUv.mul(k)), 0.001, 0.999);
+              const rawS = srcTex.sample(p).level(float(0)).r;
+              const s = select(rawS.equal(rawS), clamp(rawS, 0.0, 1.0), float(1.0));
+              const dn = dnTex.sample(p).level(float(0));
+              const zNeg = dn.a;
+              const n = dn.rgb;
+              const dz = abs(zNeg.sub(zNeg0)).div(max(zNeg0.mul(0.06), 0.12));
+              const wD = exp(dz.mul(dz).negate());
+              const wN = pow(max(dot(n0, n), 0.0), 4.0);
+              const w = float(gw).mul(wD).mul(wN).mul(step(zNeg, float(60000.0)));
+              sum.addAssign(s.mul(w));
+              wSum.addAssign(w);
+            }
+          });
+          const rawOut = clamp(sum.div(max(wSum, 1e-4)), 0.18, 1.0);
+          const distFade = smoothstep(30.0, 60.0, zNeg0);
+          // Lakebed guard using the quarter-res depth+normal without touching full-res buffers during denoise.
+          const vp0 = getViewPosition(p0, float(0.5), this.uProjInv).toVar();
+          const scaleZ = zNeg0.div(max(vp0.z.negate(), 1e-4));
+          const wp0 = this.uCamWorld.mul(vec4(vp0.mul(scaleZ), 1.0)).xyz;
+          const underLakeMask = float(1.0).sub(smoothstep(float(this.waterY).sub(0.08), float(this.waterY).add(0.10), wp0.y))
+            .mul(float(1.0).sub(this.uUnderWater));
+          const fadedOut = mix(rawOut, float(1.0), max(distFade, underLakeMask));
+          const aoOut = select(zNeg0.greaterThanEqual(60000.0).or(dot(n0, n0).lessThan(0.01)), float(1.0), fadedOut);
+          return vec4(aoOut, aoOut, aoOut, 1.0);
         });
-        const rawOut = clamp(sum.div(max(wSum, 1e-4)), 0.18, 1.0);
-        // Fade screen-space GTAO smoothly out over 30–60 m (worldAo covers macro terrain occlusion beyond 30 m;
-        // at >60 m a 0.6 m GTAO radius is sub-pixel and 24-bit depth quantization causes dark distance bands!).
-        const distFade = smoothstep(30.0, 60.0, z0.negate());
-        // When camera is above water, don't apply lakebed GTAO on top of NO_DEPTH water surface reflections!
-        const wp0 = this.uCamWorld.mul(vec4(vp0, 1.0)).xyz;
-        const underLakeMask = float(1.0).sub(smoothstep(float(this.waterY).sub(0.08), float(this.waterY).add(0.10), wp0.y))
-          .mul(float(1.0).sub(this.uUnderWater));
-        const fadedOut = mix(rawOut, float(1.0), max(distFade, underLakeMask));
-        const aoOut = select(d0.greaterThanEqual(0.9995).or(dot(n0, n0).lessThan(0.01)), float(1), fadedOut);
-        return vec4(aoOut, aoOut, aoOut, 1);
-      });
-      this.matH.contextNode = shared;
-      this.matH.fragmentNode = makePass(this.aoTex, 1, 0)();
-      this.matH.needsUpdate = true;
-      this.matV.contextNode = shared;
-      this.matV.fragmentNode = makePass(texture(this.rtH.texture), 0, 1)();
-      this.matV.needsUpdate = true;
+        this.matH.contextNode = shared;
+        this.matH.fragmentNode = makeQuarterPass(this.aoTex, 1, 0)();
+        this.matH.needsUpdate = true;
+        this.matV.contextNode = shared;
+        this.matV.fragmentNode = makeQuarterPass(texture(this.rtH.texture), 0, 1)();
+        this.matV.needsUpdate = true;
+      } else {
+        const makePass = (srcTex: N, dx: number, dy: number) => Fn(() => {
+          const p0 = screenUV.toVar();
+          const d0 = this.depthTex.sample(p0).r.toVar();
+          const rawC0 = srcTex.sample(p0).level(float(0)).r;
+          // Guard against NaN from Three's GTAONode unclamped acos(cosHorizons) at grazing/distant depths!
+          const c0 = select(rawC0.equal(rawC0), clamp(rawC0, 0.0, 1.0), float(1.0)).toVar();
+          const n0 = this.normalTex.sample(p0).level(float(0)).rgb.toVar();
+          const vp0 = getViewPosition(p0, select(d0.greaterThanEqual(1), float(0.9999), d0), this.uProjInv).toVar();
+          const z0 = vp0.z.toVar();
+          const sum = c0.mul(0.28).toVar();
+          const wSum = float(0.28).toVar();
+          const stepUv = vec2(this.texel.x.mul(dx), this.texel.y.mul(dy)).toVar();
+          If(d0.lessThan(0.9995).and(z0.negate().lessThan(60.0)), () => {
+            for (const [k, gw] of [[-2, 0.12], [-1, 0.24], [1, 0.24], [2, 0.12]] as const) {
+              const p = clamp(p0.add(stepUv.mul(k)), 0.001, 0.999);
+              const rawS = srcTex.sample(p).level(float(0)).r;
+              const s = select(rawS.equal(rawS), clamp(rawS, 0.0, 1.0), float(1.0));
+              const d = this.depthTex.sample(p).r;
+              const n = this.normalTex.sample(p).level(float(0)).rgb;
+              const z = perspectiveDepthToViewZ(select(d.greaterThanEqual(1), float(0.9999), d), this.uNear, this.uFar);
+              const dz = abs(z.sub(z0)).div(max(z0.negate().mul(0.06), 0.12));
+              const wD = exp(dz.mul(dz).negate());
+              const wN = pow(max(dot(n0, n), 0), 4.0);
+              const w = float(gw).mul(wD).mul(wN).mul(step(d, float(0.99999)));
+              sum.addAssign(s.mul(w));
+              wSum.addAssign(w);
+            }
+          });
+          const rawOut = clamp(sum.div(max(wSum, 1e-4)), 0.18, 1.0);
+          // Fade screen-space GTAO smoothly out over 30–60 m (worldAo covers macro terrain occlusion beyond 30 m;
+          // at >60 m a 0.6 m GTAO radius is sub-pixel and 24-bit depth quantization causes dark distance bands!).
+          const distFade = smoothstep(30.0, 60.0, z0.negate());
+          // When camera is above water, don't apply lakebed GTAO on top of NO_DEPTH water surface reflections!
+          const wp0 = this.uCamWorld.mul(vec4(vp0, 1.0)).xyz;
+          const underLakeMask = float(1.0).sub(smoothstep(float(this.waterY).sub(0.08), float(this.waterY).add(0.10), wp0.y))
+            .mul(float(1.0).sub(this.uUnderWater));
+          const fadedOut = mix(rawOut, float(1.0), max(distFade, underLakeMask));
+          const aoOut = select(d0.greaterThanEqual(0.9995).or(dot(n0, n0).lessThan(0.01)), float(1), fadedOut);
+          return vec4(aoOut, aoOut, aoOut, 1);
+        });
+        this.matH.contextNode = shared;
+        this.matH.fragmentNode = makePass(this.aoTex, 1, 0)();
+        this.matH.needsUpdate = true;
+        this.matV.contextNode = shared;
+        this.matV.fragmentNode = makePass(texture(this.rtH.texture), 0, 1)();
+        this.matV.needsUpdate = true;
+      }
     }
-    return texture(this.rtV.texture, screenUV);
+    if (!this.quarter || !this.rtDN) return texture(this.rtV.texture, screenUV);
+    const dnTex = texture(this.rtDN.texture);
+    const aoV = texture(this.rtV.texture);
+    // One depth-guided 4-tap bilateral upsample reading full-res depth once + quarter-res depth+AO (no full-res normal fetches).
+    return Fn(() => {
+      const p0 = screenUV.toVar();
+      const d0 = this.depthTex.sample(p0).r.toVar();
+      const z0 = perspectiveDepthToViewZ(select(d0.greaterThanEqual(1.0), float(0.9999), d0), this.uNear, this.uFar).negate().toVar();
+      const qCoord = p0.mul(this.qSize).sub(0.5);
+      const qBase = floor(qCoord);
+      const f = qCoord.sub(qBase);
+      const u0 = clamp(qBase.add(0.5).mul(this.texel), 0.001, 0.999).toVar();
+      const u1 = clamp(qBase.add(1.5).mul(this.texel), 0.001, 0.999).toVar();
+      const sigma = max(z0.mul(0.04), 0.08).toVar();
+      const sum = float(0.0).toVar();
+      const wSum = float(0.0).toVar();
+      const bestDiff = float(1e9).toVar();
+      const bestAo = float(1.0).toVar();
+      const taps: [N, N][] = [
+        [vec2(u0.x, u0.y), float(1.0).sub(f.x).mul(float(1.0).sub(f.y))],
+        [vec2(u1.x, u0.y), f.x.mul(float(1.0).sub(f.y))],
+        [vec2(u0.x, u1.y), float(1.0).sub(f.x).mul(f.y)],
+        [vec2(u1.x, u1.y), f.x.mul(f.y)],
+      ];
+      for (const [uvT, bW] of taps) {
+        const zQ = dnTex.sample(uvT).level(float(0)).a;
+        const aQ = aoV.sample(uvT).level(float(0)).r;
+        const diff = abs(zQ.sub(z0));
+        const dz = diff.div(sigma);
+        const w = bW.mul(exp(dz.mul(dz).negate())).mul(step(zQ, float(60000.0)));
+        sum.addAssign(aQ.mul(w));
+        wSum.addAssign(w);
+        const nearer = diff.lessThan(bestDiff);
+        bestDiff.assign(select(nearer, diff, bestDiff));
+        bestAo.assign(select(nearer, aQ, bestAo));
+      }
+      const up = select(wSum.greaterThan(1e-4), sum.div(max(wSum, 1e-4)), bestAo);
+      const outAo = select(d0.greaterThanEqual(0.9995).or(z0.greaterThanEqual(60.0)), float(1.0), clamp(up, 0.18, 1.0));
+      return vec4(outAo, outAo, outAo, 1.0);
+    })();
   }
 
   dispose(): void {
+    this.rtDN?.dispose();
     this.rtH.dispose();
     this.rtV.dispose();
+    this.matDN?.dispose();
     this.matH.dispose();
     this.matV.dispose();
     super.dispose();
@@ -1123,16 +1257,21 @@ export function* buildPostSteps(
     })();
   }
 
-  // ---- ambient occlusion: three's half-res GTAO + half-res separable bilateral denoiser (~19× fewer fetches than full-res DenoiseNode).
+  // ---- ambient occlusion: half-res GTAO + half-res separable bilateral denoiser (or opt-in quarter-res packed depth+normal + 4-tap bilateral upsample).
   let aoNode: ReturnType<typeof ao> | null = null;
+  let aoTexNode: N = null;
+  let aoDenoise: BilateralAoNode | null = null;
   if (aoOn) {
+    const quarterAo = !!s.quarterAo;
     aoNode = own(ao(depthOf(), normal!, camera));
-    aoNode.resolutionScale = 0.5;
+    aoNode.resolutionScale = quarterAo ? 0.25 : 0.5;
     aoNode.radius.value = 0.6;
     aoNode.distanceExponent.value = 1;
     aoNode.thickness.value = 1;
     aoNode.scale.value = 1.2;
-    const aoValue = (own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uNear, uFar, uCamWorld, uUnderWater, world.waterY)) as N).r;
+    aoDenoise = own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uNear, uFar, uCamWorld, uUnderWater, world.waterY, quarterAo));
+    const aoBilat = aoDenoise as N;
+    const aoValue = aoBilat.r;
     if (view === 'AO only') {
       color = vec4(vec3(aoValue), 1);
     } else if (batchE?.gi) {
@@ -1155,6 +1294,8 @@ export function* buildPostSteps(
         return vec4(c0.mul(occ), c.a);
       })();
     } else {
+      // A quarter-size one is brought up by depth in the picture itself: nothing may read its texture as it is.
+      if (!quarterAo) aoTexNode = aoBilat;
       color = vec4(color.rgb.mul(aoValue), color.a);
     }
   }
@@ -1681,6 +1822,26 @@ export function* buildPostSteps(
   /** 6.17.3: motion blur's texture pass (full size only while the blur is on). */
   yield 'post: clouds and fog';
   let mbSrc: { renderTarget: THREE.RenderTarget } | null = null;
+  let lateSrc: { renderTarget: THREE.RenderTarget } | null = null;
+  const uLateColorOn = uniform(1);
+  /** Bloom reads the late layer's copy of the picture, so it is drawn every frame. */
+  let bloomReadsCopy = false;
+  /** The late layer's copy of the picture: whole while something reads it, else one pixel. */
+  const holdLateCopy = (): void => {
+    if (lateSrc && late) {
+      const need = bloomReadsCopy || (late.sceneColorNeeded ?? true)
+        || (motionOn && uMotion.value > 0)
+        || (uSmokeOn.value > 0)
+        || (uUnderWater.value > 0.001)
+        || (!!s.horizonHaze && uHorizonHaze.value > 0.001)
+        || (!!s.godrays && uGodStrength.value > 0.001)
+        || warmingUp();
+      const rt = lateSrc.renderTarget;
+      if (need) rt.viewport.set(0, 0, rt.width, rt.height);
+      else rt.viewport.set(0, 0, 1, 1);
+      uLateColorOn.value = need ? 1 : 0;
+    }
+  };
   const movers = moversOn ? own(new MoverVelocity(scene, camera, outputOpts.movers!, () => { installPrePassSlim(); return unlit(); }, outputOpts.spareMover)) : null;
   // ---- temporal anti-aliasing / temporal upsampling (TAAU): Halton jitter + native-resolution velocity history
   let taaNode: ReturnType<typeof traa> | null = null;
@@ -1745,18 +1906,47 @@ export function* buildPostSteps(
       if (cloudsNode) cloudsNode.followOutput(late.sceneClouds);
       else late.sceneClouds.value = clearSkyTexture();
     }
+    // When nothing between scenePass and late changes the image (apart from idle motion blur / smoke / underwater),
+    // shrinking `late layer: scene colour` to 1×1 while no effect reads it (`sceneColorNeeded === false`) skips a
+    // full-screen HDR copy without rebuilding pipelines. Phone/Low/Medium have `sceneColor === null` (untouched).
+    const directColorAt: ((at: N) => N) | null =
+      !ssrOn && !giOn && !batchE?.terrainShadow && !vsmPagesOn && !contactNode
+      && !restirOn && !extraLightsOn && !burleySssOn && !cloudsOn && !formation && !volStandalone
+      && !froxelOn && !s.fog && !taaOn && !taauOn && !fluidVelocityView
+      && (!aoOn || !!aoTexNode)
+        ? (at: N) => {
+            const c = sceneColor.sample(at);
+            const lit = aoTexNode ? vec4(c.rgb.mul(aoTexNode.sample(at).r), c.a) : c;
+            return finite(lit, cap);
+          }
+        : null;
     if (late.sceneColor) {
       const src = own(copyOf(color, 'late layer: scene colour')) as N;
       late.sceneColor.value = src.value;
+      if (directColorAt) lateSrc = src;
       color = src;
     }
     const latePass = own(new LateLayerPassNode(late, camera, () => warming.on));
     const lt = latePass.getTextureNode('output') as N;
     const on = latePass.uOn;
     const base = color;
-    color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
-    if (late.sceneColor) {
-      // The layer's texture is read only while it drew this frame (a uniform's branch: uniform control flow).
+    if (lateSrc && directColorAt) {
+      const direct = directColorAt;
+      color = Fn(() => {
+        const c = vec4(0).toVar();
+        If(uLateColorOn.greaterThan(0), () => {
+          c.assign(base.sample(screenUV));
+        }).Else(() => {
+          c.assign(direct(screenUV));
+        });
+        If(on.greaterThan(0), () => {
+          const l = lt.sample(screenUV);
+          c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
+        });
+        return c;
+      })();
+      // Always from the copy, which bloom keeps drawn (`lateNeeded`): its taps fall between pixels, where `direct` would
+      // blend first and clamp after. Working out every clamped pixel instead cost more than the copy (P1000: +0.14 ms).
       lateAt = (at: N) => {
         const c = vec4(base.sample(at)).toVar();
         If(on.greaterThan(0), () => {
@@ -1765,6 +1955,19 @@ export function* buildPostSteps(
         });
         return c;
       };
+    } else {
+      color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
+      if (late.sceneColor) {
+        // The layer's texture is read only while it drew this frame (a uniform's branch: uniform control flow).
+        lateAt = (at: N) => {
+          const c = vec4(base.sample(at)).toVar();
+          If(on.greaterThan(0), () => {
+            const l = lt.sample(at);
+            c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
+          });
+          return c;
+        };
+      }
     }
   }
   const lateComposite = color;
@@ -1796,6 +1999,7 @@ export function* buildPostSteps(
     // them, not a full-resolution copy of it. Local tone mapping wants that copy (its blur base), so keeps it.
     const sampleSource = lateAt && color === lateComposite && localToneMode === 'off' && !baseDetailView ? lateAt : undefined;
     energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource));
+    bloomReadsCopy = !!sampleSource;
     energyBloomNode.skipClears = noClears;
     color = energyBloomNode as unknown as N;
   }
@@ -2044,7 +2248,7 @@ export function* buildPostSteps(
   return {
     pipeline,
     scenePass,
-    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, movers, motion: uMotion, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
+    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, aoDenoise, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, movers, motion: uMotion, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
     update(f) {
       uProj.value.copy(camera.projectionMatrix);
       uViewMat.value.copy(camera.matrixWorldInverse);
@@ -2164,6 +2368,7 @@ export function* buildPostSteps(
         if (uMotion.value > 0 || warmingUp()) rt.viewport.set(0, 0, rt.width, rt.height);
         else rt.viewport.set(0, 0, 1, 1);
       }
+      holdLateCopy();
       sceneScale = f.renderScale;
       uSsrStrength.value = Math.max(0, Math.min(1, f.ssrStrength ?? 1));
       if (thresholdBloom) {
@@ -2178,6 +2383,7 @@ export function* buildPostSteps(
       // so WebGPU command encoders stay flat (critical for Safari / iPadOS WebGPU stability!).
       frameSeq++;
       if (!warming.on) liveFrames++;
+      holdLateCopy();
       // When TAAU is active, apply 16-sample Halton(2, 3) sub-pixel projection jitter for scene/prePass, then restore.
       const savedM8 = camera.projectionMatrix.elements[8];
       const savedM9 = camera.projectionMatrix.elements[9];

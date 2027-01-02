@@ -197,8 +197,9 @@
     <div id="paused" hidden></div>
     <script>
       (function () {
-        var el = document.getElementById('cs-loader-label');
+        // Looked up as it is needed: a label kept here holds the first town's whole page, and with it the town, after it is left.
         function showLoadFail() {
+          var el = document.getElementById('cs-loader-label');
           var loader = document.getElementById('cs-loader');
           if (!el || !loader || loader.classList.contains('done') || document.getElementById('cs-net-reload')) return;
           // After a restart the mist of the crossing lies over the loading screen: the card would be behind it.

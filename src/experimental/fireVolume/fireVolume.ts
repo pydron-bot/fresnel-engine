@@ -32,16 +32,16 @@ import type { SimulationOptions, Vec3 } from './library/options';
 
 /** Default global volumetric fire budget tuned for desktop `ultra` WebGPU tiers. */
 export const FIRE_VOLUME_DEFAULT_BUDGET = {
-  /** World-space voxel edge in meters (0.16 m ≈ 2.4× fewer voxels than 0.12 m, cutting Ultra burn cost cleanly). */
-  voxelSize: 0.16,
-  /** Field cells per sparse brick side (8 or 16). */
+  /** World-space voxel edge in meters (0.20 m covers ~1.95× more volume per voxel than 0.16 m, cutting Ultra burn cost sharply). */
+  voxelSize: 0.20,
+  /** Field cells per sparse brick side (8 gives soft plume boundaries and smooth rising flames). */
   brickSize: 8 as 8 | 16,
-  /** The most voxels ALL active fires and bursts take together: a blast fills them, and a second shares them with it. */
+  /** The most voxels ALL active fires and bursts take together (128k at 0.20 m covers 1,024 m³ physical plume!). */
   maxVoxels: 128_000,
   /** Maximum continuous fires assigned to the volumetric solver at once (rest use `FireFx`). */
   maxVolumetricFires: 3,
-  /** Maximum camera raymarch steps inside active brick boxes. */
-  raySteps: 28,
+  /** Maximum camera raymarch steps inside active brick boxes (trilinear 1-tap steps). */
+  raySteps: 44,
   /** Half-resolution depth-sliced raymarch (screen-rect culled to the active boxes). */
   halfResolution: true,
   /** Hysteresis margin in meters so nearly equidistant fires do not thrash between solvers. */
@@ -80,16 +80,23 @@ export function plumeStrain(load: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** How long a blast stays thick & dark before post-blast thinning reclaims its bricks, s. */
+/** How long a blast stays at full peak before gentle post-blast thinning starts, s. */
 export const FIRE_VOLUME_BURST_SECONDS = 4.5;
 /** Nothing burning for this long: the screen-sized memory is given back, s. */
 const TRIM_AFTER = 10;
 /** Seconds in which a fire goes over from the particles to the volume or back. */
 const SWAP_SECONDS = 0.8;
 /** The smoke of what burns on loses up to this much more a second, the fuller the voxels are. */
-const PLUME_THINNING = 1.6;
-/** After a blast passes `FIRE_VOLUME_BURST_SECONDS`, thin lingering sub-visible smoke so bricks return immediately. */
-const POST_BLAST_THINNING = 1.75;
+const PLUME_THINNING = 0.65;
+/** After a blast passes `FIRE_VOLUME_BURST_SECONDS`, fade gradually so dark billowing smoke stays visible past 11+ s. */
+const POST_BLAST_THINNING = 0.22;
+/** Once the burst is over and no fire is lit, the smoke loses this much more with every second, up to `MOST_CLEARING`: the grid empties. */
+const CLEARING = 0.03;
+const MOST_CLEARING = 1.5;
+/** The largest solver step, s. */
+const MOST_STEP = 1 / 30;
+/** A solver step may come this much late, s: what is over waits for the next one. */
+const STEP_SLACK = 0.004;
 /** A blast spreads to about this many times its radius: room is made for it at once. */
 const BURST_SPREAD = 2.2;
 /** Largest burst the solver takes, m. */
@@ -159,6 +166,11 @@ export interface FireVolumeOptions {
    * with compiled before its first fire (`EffectsSystem.compileAhead`).
    */
   compileAtOnce?: number;
+  /**
+   * About how often the fluid solver steps in Hz (default `30`, the least, for a step is at most 1/30 s; up to `60`), on
+   * whole frames: every frame below that rate. `timeMode: 'slow'` always steps at 60. The camera raymarch stays full frame rate.
+   */
+  simHz?: number;
   /** Called once if the underlying WebGPU device is lost and resources are released. */
   onDeviceLost?: (reason: string) => void;
 }
@@ -384,11 +396,18 @@ export class FireVolume {
   private readonly extra: LateLayerExtra;
   /** Seconds since anything burned (Infinity: the memory is given back). */
   private idle = Infinity;
+  private readonly simInterval: number;
+  private readonly slow: boolean;
+  /** Seconds the solver is behind, and whether what burns next is to be seen at once. */
+  private simAccum = 0;
+  private stepNow = true;
+  /** Seconds since the last burst was over and no fire was lit. */
+  private quiet = 0;
   private rainSent = -1;
   private readonly smokeOut = new THREE.Color();
-  private readonly baseBrightness = 1.15;
-  private readonly baseSootGlow = 0.22;
-  private readonly baseSmokeDensity = 14.5;
+  private readonly baseBrightness = 1.45;
+  private readonly baseSootGlow = 0.28;
+  private readonly baseSmokeDensity = 8.6;
 
   private constructor(options: FireVolumeOptions) {
     this.renderer = options.renderer;
@@ -403,6 +422,9 @@ export class FireVolume {
     this.maxVoxels = options.maxVoxels ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVoxels;
     this.onDeviceLost = options.onDeviceLost;
     this.maxBursts = Math.max(1, Math.round(options.maxBursts ?? 1));
+    // ('slow' steps 1/60 s at a time: any rarer and it would be slow at 60 fps, too.)
+    this.slow = options.timeMode === 'slow';
+    this.simInterval = 1 / Math.max(30, Math.min(60, options.simHz ?? 30));
     this.layer = options.lateLayer ?? null;
     const maxFires = Math.max(1, Math.round(options.maxFires ?? 16));
     this.fires = Array.from({ length: maxFires }, () => ({
@@ -432,15 +454,15 @@ export class FireVolume {
         color: '#ffffff',
         brightness: this.baseBrightness,
         opacity: 1.05,
-        temperature: 2450,
+        temperature: 4400,
         sootGlow: this.baseSootGlow,
       },
       smoke: {
-        dissipation: 0.11,
-        color: '#1f2228',
+        dissipation: 0.045,
+        color: '#181a1f',
         density: this.baseSmokeDensity,
-        scattering: 0.22,
-        shadowDensity: 8.5,
+        scattering: 0.28,
+        shadowDensity: 6.2,
       },
       motion: {
         buoyancy: 5.2,
@@ -460,7 +482,7 @@ export class FireVolume {
       },
       rendering: {
         lightingDivisor: 4,
-        filter: 'quadratic',
+        filter: 'trilinear',
         raySteps: options.raySteps ?? FIRE_VOLUME_DEFAULT_BUDGET.raySteps,
         halfResolution: options.halfResolution ?? FIRE_VOLUME_DEFAULT_BUDGET.halfResolution,
       },
@@ -474,6 +496,7 @@ export class FireVolume {
     const drawn = (): boolean => !this.disposed && this.sim.hasActiveBricks;
     this.extra = {
       get active() { return drawn(); },
+      sceneColorNeeded: false,
       drawCalls: 1,
       update: (dt, camera) => this.update(dt, camera),
       forPrewarm: () => this.forPrewarm(),
@@ -797,13 +820,6 @@ export class FireVolume {
       for (const h of volSet) near = Math.min(near, this.distance(this.fires[h].x, this.fires[h].y, this.fires[h].z));
       this.fit(near);
     }
-    // Keep blast smoke dark & full for FIRE_VOLUME_BURST_SECONDS (4.5 s), then thin promptly so empty bricks reclaim at once.
-    const hasAgedBurst = !this.blasting && this.bursts.length > 0;
-    this.sim.thin(
-      this.blasting
-        ? 0
-        : Math.max(PLUME_THINNING * plumeStrain(this.sim.load), hasAgedBurst ? POST_BLAST_THINNING : 0),
-    );
     const swap = dt / SWAP_SECONDS;
     for (const c of candidates) {
       const f = this.fires[c.handle];
@@ -896,6 +912,17 @@ export class FireVolume {
       }
     }
 
+    // Keep blast smoke dark & full for FIRE_VOLUME_BURST_SECONDS (4.5 s), then thin it gently, and sooner and sooner once
+    // nothing makes any more: what dissipation alone takes would keep the solver and the march busy for up to a minute.
+    const fed = this.bursts.length > 0 || this.fires.some((f) => f.emitter);
+    this.quiet = fed ? 0 : this.quiet + dt;
+    const aged = this.bursts.length > 0 || !fed;
+    this.sim.thin(
+      this.blasting
+        ? 0
+        : Math.max(PLUME_THINNING * plumeStrain(this.sim.load), aged ? Math.min(MOST_CLEARING, POST_BLAST_THINNING + CLEARING * this.quiet) : 0),
+    );
+
     // 3. Age explosion bursts.
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const b = this.bursts[i];
@@ -903,15 +930,26 @@ export class FireVolume {
       if (b.lifeLeft <= 0) this.bursts.splice(i, 1);
     }
 
-    // 4. Only step the fluid solver when something burns or active bricks remain.
+    // 4. Step the fluid solver at `simHz` (default 30 Hz) while camera raymarch runs every frame: on the last frame before
+    // more would be owed than goes into a step, so that no time is lost.
     if (dt > 0 && this.active) {
-      // Subtle wind turbulence keeps flames lively even on calm days.
-      const wSpeed = Math.hypot(this.windX, this.windZ);
-      this.turbForce?.configure({ strength: 2.6 + Math.min(2.6, wSpeed * 0.22), scale: 4.5 });
-      this.sim.update(dt);
+      this.simAccum = this.stepNow ? Math.max(dt, MOST_STEP) : this.simAccum + dt;
+      // ('slow' is not held back: the solver itself waits until a step is owed.)
+      if (this.stepNow || this.slow || this.sim.backlog + this.simAccum + dt > this.simInterval + STEP_SLACK) {
+        this.stepNow = false;
+        // (A slow frame goes to the solver whole: it takes what it can, and counts what it drops.)
+        const stepDt = this.slow || dt > MOST_STEP ? this.simAccum : Math.min(this.simAccum, MOST_STEP);
+        this.simAccum -= stepDt;
+        const wSpeed = Math.hypot(this.windX, this.windZ);
+        this.turbForce?.configure({ strength: 2.6 + Math.min(2.6, wSpeed * 0.22), scale: 4.5 });
+        this.sim.update(stepDt);
+      }
       this.idle = 0;
-    } else if (!this.active && this.idle < TRIM_AFTER && (this.idle += dt) >= TRIM_AFTER) {
-      this.sim.trim();
+    } else if (!this.active) {
+      this.stepNow = true;
+      if (this.idle < TRIM_AFTER && (this.idle += dt) >= TRIM_AFTER) {
+        this.sim.trim();
+      }
     }
   }
 

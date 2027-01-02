@@ -8,6 +8,8 @@ import * as THREE from 'three/webgpu';
 interface TimerBackend {
   isWebGPUBackend?: boolean;
   disjoint?: unknown;
+  /** Whether the device was given timestamp queries. */
+  hasTimestamp?: boolean;
   beginTimer?: () => unknown;
   endTimer?: (m: unknown) => Promise<{ start: number | null; end: number | null; delta: number } | null>;
 }
@@ -51,7 +53,7 @@ export class GpuTimer {
 
   constructor(private renderer: THREE.WebGPURenderer) {
     const b = renderer.backend as unknown as TimerBackend;
-    this.supported = typeof b?.beginTimer === 'function' && typeof b?.endTimer === 'function' && (!!b.isWebGPUBackend || !!b.disjoint);
+    this.supported = typeof b?.beginTimer === 'function' && typeof b?.endTimer === 'function' && (b.isWebGPUBackend ? b.hasTimestamp !== false : !!b.disjoint);
     this.timer = new THREE.GPUTimer(renderer);
   }
 

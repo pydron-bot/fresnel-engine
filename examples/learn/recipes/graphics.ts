@@ -24,6 +24,18 @@ export async function bindings() {
   }
 }
 
+/** What textures take on the graphics card, before any of them is uploaded: a cube is six faces, mipmaps add a third. */
+export function textureMemory() {
+  const face = { width: 256, height: 256 };
+  const picture = new t.Texture(face);
+  const sky = new t.CubeTexture([face, face, face, face, face, face]);
+  const glow = new t.DataTexture(new Uint16Array(64 * 64 * 4), 64, 64, t.RGBAFormat, t.HalfFloatType);
+  const all = { picture, sky, glow };
+  const bytes = Object.entries(all).map(([name, one]) => [name, g.estimateTextureBytes(one)] as const);
+  for (const one of Object.values(all)) one.dispose();
+  return Object.fromEntries(bytes);
+}
+
 /** Inspect a second world's empty resource books before putting anything into it. */
 export async function worlds() {
   const { renderer } = await g.createGpuRenderer({ forceWebGL: true });

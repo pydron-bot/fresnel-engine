@@ -132,6 +132,7 @@ A change to a shader can mean a compile. Apply a group of choices together and w
 | `particles` | true |
 | `pathTraceRef` | off |
 | `pbr` | true |
+| `quarterAo` | false |
 | `rain` | 0.35 |
 | `rayleighSpace` | LMS |
 | `season` | Summer |

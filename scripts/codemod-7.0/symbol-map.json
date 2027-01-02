@@ -2444,6 +2444,7 @@
       "emptyPerfCounters": "fresnel-engine/webgpu",
       "encodeAzimuthCell": "fresnel-engine/webgpu",
       "encodeFblt": "fresnel-engine/webgpu",
+      "estimateTextureBytes": "fresnel-engine/webgpu",
       "evalAgxGradeCpu": "fresnel-engine/webgpu",
       "evalDistantDetailFactor": "fresnel-engine/webgpu",
       "evalDryingThresholdCpu": "fresnel-engine/webgpu",

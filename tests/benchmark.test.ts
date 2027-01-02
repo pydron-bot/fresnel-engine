@@ -131,7 +131,9 @@ describe('hitch attribution', () => {
       createTexture() {}, updateTexture() {}, createAttribute() {},
     };
     let ready = () => {};
-    const info = { _getTextureMemorySize: () => 4e6 };
+    const info = {};
+    const tex4mb = { isRenderTargetTexture: true, image: { width: 1000, height: 1000 } };
+    const plainTex4mb = { image: { width: 1000, height: 1000 } };
     const probe = PerfProbe.attach({ backend, info, _nodes: {} } as unknown as Parameters<typeof PerfProbe.attach>[0], { autoWarmFrames: 1e9 });
     const hitches: HitchRecord[] = [];
     probe.onHitch((h) => hitches.push(h));
@@ -145,9 +147,9 @@ describe('hitch attribution', () => {
     for (let t = 20; t < 1000; t += 20) tick.call(probe, at(t));
     probe.background(() => {
       backend.createRenderPipeline({ material: { name: 'Comets' }, object: { name: 'sky' } }, []);
-      backend.createTexture(...([{ isRenderTargetTexture: true }] as unknown as []));
-      backend.createTexture(...([{}] as unknown as []));
-      backend.updateTexture(...([{}] as unknown as []));
+      backend.createTexture(...([tex4mb] as unknown as []));
+      backend.createTexture(...([plainTex4mb] as unknown as []));
+      backend.updateTexture(...([plainTex4mb] as unknown as []));
       backend.createAttribute(...([{ array: new Float32Array(250_000) }] as unknown as []));
     });
     frame(at(1000));
