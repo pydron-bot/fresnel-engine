@@ -2,7 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 429 Complete (`feat/lathe-sea-1`) · Starting `366` (`feat/one-world-study`)
+## 2027-01-02 — Job 366 Complete (`feat/one-world-study`) · Starting `386` (`feat/clothes-four`)
+
+- **Job 366 complete & pushed (`feat/one-world-study`, `docs/roadmap/one-world-study.md`, `0` Curbside/src edits):**
+  - Built standalone `examples/one-world-study/` slicing real `city.json` (`1,405` lots, `7,788` props) and `sterling.json` (`77` lots, `88` props, `8` piers) into `256 × 256 m` cells joined by a `1,536 m` coastal highway (`39` cells total, `3,020 m` driven at **`130 km/h` / `36.1 m/s`** on Quadro P1000, `0` errors across all 5 runs).
+  - **`stream` (`r=2`, `4 ms`, WebGPU):** `16.7 / 16.8 / 16.8 ms` p50/p95/p99, **`0 / 24` pop-in** inside `fogFar = 340 m`, `2` stalls > 50 ms, `1` boot upload (`1,550 ms`), `24` max cells, `292` geoms / `466` tex / `217.8 MB` heap, `18` boot / `5` drive pipelines.
+  - **`stream` (`r=1`, `4 ms`, WebGPU / WebGL 2):** `16.7 / 16.8 ms`, `18 / 24` popped in (`240–248 m` < `340 m`), `15.3 ms` (WebGPU) / `28.0 ms` (WebGL 2) max single step, `9` max cells, `169` geoms / `282` tex / `115 MB` heap.
+  - **`sync` (`r=1`, WebGPU):** `8` stalls > 100 ms (`185 ms` max stream). **`all` (`39` cells upfront, WebGPU):** `2,766.5 ms` boot upload, `427` geoms / `682` tex / `325.3 MB` heap for just 2 of 7 towns.
+  - **Key finding:** `MapCityBuilder` allocates `20+` fresh materials and `~20–24` textures per cell (with `126–186` textures still live on the Coastal Highway with `3` cells left vs geoms dropping `169 → 19`). Full 6-step shippable roadmap + trade-offs in `docs/roadmap/one-world-study.md`.
+- **Next:** **`386` (`feat/clothes-four`) → `367` (`feat/fire-smoke-2`) → `377` (`feat/frame-bill`) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 429 Complete (`feat/lathe-sea-1`) · Starting `366` (`feat/one-world-study`)
 
 - **Job 429 complete & pushed (`feat/lathe-sea-1`, `docs/roadmap/lathe-sea.md`):**
   - Carved `dolphin`, `humpback`, and `shark` from `feat/lathe-drawings-5` with `flat.py` (`dolphin` `span=0.24` → `0.62 m`, `humpback` `span=0.33` → `4.62 m`; `shark` keeps vertical tail fin), new `scripts/lathe/sea_belly.py` (neutral-pale belly lift only, excluding flippers and dark flanks/pleats), and `pack.py` (`2048`/`1024` WebP, `Swim` clip preserved — also fills ~33% black UV gutters so dorsal seam lines disappear). Zero game models replaced; all renders Quadro P1000 WebGPU (`0` console errors).
