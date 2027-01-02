@@ -995,6 +995,17 @@ export function* buildPostSteps(
     occ.active = occWanted && !!prePass;
     occ.debug = String(s.view) === 'occlusion culling';
   }
+  // Job 443 (feat/depth-once): reuse prePass's depth attachment directly in scenePass (`depthLoadOp: 'load'`,
+  // default `LessEqualDepth`) so hidden opaque pixels behind prePass are rejected by early-Z before shading.
+  // Skipped for MSAA 4× (mismatched sample counts) and debug overrides.
+  let sharedDepth = false;
+  if (prePass && s.aa !== 'MSAA 4×' && final) {
+    const oldDepth = scenePass.renderTarget.depthTexture;
+    scenePass.renderTarget.depthTexture = prePass.renderTarget.depthTexture;
+    scenePass.autoClearDepth = false;
+    oldDepth?.dispose();
+    sharedDepth = true;
+  }
   if (view === 'wireframe') scenePass.overrideMaterial = own(new THREE.MeshBasicNodeMaterial({ color: 0x9fe8ff, wireframe: true }));
 
   yield 'post: passes';
@@ -2297,6 +2308,7 @@ export function* buildPostSteps(
       liveFrames = WARM_FRAMES;
     },
     dispose() {
+      if (sharedDepth) scenePass.renderTarget.depthTexture = null;
       dropRenderObjects(renderer, owned);
       for (const n of owned) {
         n.dispose();
