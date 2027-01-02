@@ -43,7 +43,7 @@ const MOST_LEAN = 0.15;
 const HURRY_FROM = 0.6;
 /** How fast the body goes after where the game has it, m/s; and from a car when there is no hurry. */
 const RUNS_AFTER = 6;
-const WALKS_AFTER = 2.6;
+const WALKS_AFTER = 2;
 
 /** What the arms can hold, and what they do once, by the names the weapons have for them. */
 const HOLDS = { aim: 'Aim', aimboth: 'AimBoth', aimrocket: 'AimRocket' } as const;

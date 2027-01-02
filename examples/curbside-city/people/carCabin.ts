@@ -13,24 +13,29 @@ export type Piece = readonly number[];
 // As dark as it is in there: daylight on them makes up the rest.
 const FLOOR = [0.008, 0.008, 0.01] as const, WALL = [0.014, 0.015, 0.018] as const, SEAT = [0.03, 0.055, 0.095] as const, EDGE = [0.06, 0.08, 0.12] as const, DASH = [0.01, 0.01, 0.012] as const, RIM = [0.004, 0.004, 0.005] as const;
 
-/** What of a polygon (corners of `n` numbers, height at 1 and length at 2) is outside a convex piece. */
+/** A polygon (corners of any count of numbers) cut in two by how far each corner is over a line: what is under it, and what is over it. */
+function split(poly: number[][], far: readonly number[]): [under: number[][], over: number[][]] {
+  const under: number[][] = [], over: number[][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const j = (i + 1) % poly.length, a = far[i], b = far[j];
+    if (a <= 0) under.push(poly[i]);
+    if (a >= 0) over.push(poly[i]);
+    if ((a < 0 && b > 0) || (a > 0 && b < 0)) {
+      const k = a / (a - b), cut = poly[i].map((v, c) => v + (poly[j][c] - v) * k);
+      under.push(cut);
+      over.push(cut);
+    }
+  }
+  return [under, over];
+}
+
+/** What of a polygon (height at 1 and length at 2) is outside a convex piece. */
 function outside(poly: number[][], piece: Piece, turn: number, into: number[][][]): void {
   let rest = poly;
   for (let e = 0; e < 4 && rest.length > 2; e++) {
     const ay = piece[e * 2], az = piece[e * 2 + 1], f = ((e + 1) % 4) * 2, by = piece[f] - ay, bz = piece[f + 1] - az;
     if (Math.abs(by) + Math.abs(bz) < 1e-9) continue;
-    const far = rest.map((p) => turn * (bz * (p[1] - ay) - by * (p[2] - az)));
-    const out: number[][] = [], within: number[][] = [];
-    for (let i = 0; i < rest.length; i++) {
-      const j = (i + 1) % rest.length, a = far[i], b = far[j];
-      if (a <= 0) out.push(rest[i]);
-      if (a >= 0) within.push(rest[i]);
-      if ((a < 0 && b > 0) || (a > 0 && b < 0)) {
-        const k = a / (a - b), cut = rest[i].map((v, c) => v + (rest[j][c] - v) * k);
-        out.push(cut);
-        within.push(cut);
-      }
-    }
+    const [out, within] = split(rest, rest.map((p) => turn * (bz * (p[1] - ay) - by * (p[2] - az))));
     if (out.length > 2) into.push(out);
     rest = within;
   }
@@ -52,16 +57,21 @@ export function openCabin(from: THREE.BufferGeometry, d: DoorPlace, hole: readon
   /** What stays as it is, from one corner to another: nearly all of the car. */
   const stays: number[] = [];
   const own = (k: string): { array: ArrayLike<number>; step: number; off: number } => flat[names.indexOf(k)], at0 = own('position'), kinds = own('aPartKind'), looks = own('aPartColor'), hub = own('aWheelPivot');
+  let tray = false;
   const whole = (t: number): boolean => {
-    let in0 = Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    let in0 = Infinity, in1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let v = t; v < t + 3; v++) {
       const o = v * at0.step + at0.off, x = at0.array[o] * d.side, y = at0.array[o + 1], z = at0.array[o + 2];
       if (x < in0) in0 = x;
+      if (x > in1) in1 = x;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
       if (z < z0) z0 = z;
       if (z > z1) z1 = z;
     }
+    // Level with the windows' edge the model is shut from side to side: whoever gets in would go through that.
+    tray = y1 - y0 < 0.03 && y0 > d.belt - 0.12 && y1 < d.belt + 0.03 && in0 < 0.05 && in1 > d.out * 0.5 && z1 > d.rear && z0 < d.front;
+    if (tray) return false;
     if (y1 <= d.bottom || y0 >= d.top || z1 <= d.rear - 0.1 || z0 >= d.front + 0.1 || in0 < d.out * 0.25) return true;
     // The side itself and the ledge within it; the seats, the roof, the wheels and the other side stay as they are.
     const shell = kinds.array[t * kinds.step + kinds.off] !== CAR_PART_KIND.other || looks.array[t * looks.step + looks.off] < 0.005;
@@ -73,7 +83,19 @@ export function openCabin(from: THREE.BufferGeometry, d: DoorPlace, hole: readon
       else stays.push(t, t + 3);
       continue;
     }
-    const tri = [first(t), first(t + 1), first(t + 2)], ys = tri.map((p) => p[1]), zs = tri.map((p) => p[2]), y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const tri = [first(t), first(t + 1), first(t + 2)];
+    if (tray) {
+      // It stays behind the seat, ahead of the door, and on the other side.
+      let rest: number[][] = tri;
+      for (const far of [(p: number[]) => p[2] - d.rear, (p: number[]) => d.front - p[2], (p: number[]) => p[0] * d.side - 0.06]) {
+        const [keep, over] = split(rest, rest.map(far));
+        for (let i = 1; i + 1 < keep.length; i++) { put(keep[0]); put(keep[i]); put(keep[i + 1]); }
+        rest = over;
+        if (rest.length < 3) break;
+      }
+      continue;
+    }
+    const ys = tri.map((p) => p[1]), zs = tri.map((p) => p[2]), y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = Math.min(...zs), z1 = Math.max(...zs);
     let polys: number[][][] = [tri];
     for (let h = 0; h < hole.length; h++) {
       const q = hole[h], low = Math.min(q[0], q[2], q[4], q[6]), high = Math.max(q[0], q[2], q[4], q[6]), back = Math.min(q[1], q[3], q[5], q[7]), ahead = Math.max(q[1], q[3], q[5], q[7]);

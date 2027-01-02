@@ -103,8 +103,9 @@ const HURRIES = 3.5;
 const HURRIED = 0.08;
 /** They then go as soon as both shoes are on the street. */
 const SOON = 0.8;
-/** And away from the open door at this speed, m/s. */
-const STROLLS = 1.9;
+/** And away from the open door at this speed, m/s; in a hurry (times how much faster) at this. */
+const STROLLS = 1.5;
+const STRIDES = 2.1;
 /** With room between its edge and the arm, m. */
 const ASIDE = 0.12;
 const filmAt = ({ way }: Film, u: number, c: 0 | 1 | 2): number => {
@@ -541,7 +542,7 @@ export class InAndOut {
     if (this.off >= 0) {
       // Straight away from the car, until the door can swing behind them.
       const p = this.place!, on = this.off / FILMED, x = seat.x * side + filmAt(film, on, 0) - p.out, z0 = seat.z + filmAt(film, on, 2) - p.front, z = z0 - ASIDE, far = p.front - p.rear + CLEAR;
-      const go = Math.max(0, Math.sqrt(Math.max(0, far * far - z * z)) - x), k = (this.time - this.off) / Math.max(0.05, go / STROLLS);
+      const go = Math.max(0, Math.sqrt(Math.max(0, far * far - z * z)) - x), k = (this.time - this.off) / Math.max(0.05, go / (this.rate > 2 ? STRIDES : STROLLS));
       if (k >= 1) return this.out(body);
       s.x = side * (p.out + x + go * smooth(0, 0, 1, 1, 1, k));
       s.z = p.front + z0 - ASIDE * ease(k);

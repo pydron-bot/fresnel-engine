@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.123.0] - 2027-01-02 — In and out like people do
+
+- Getting out of a car: one leg out, the head ducked under the roof, up, the other leg, and a walk away from the door before it shuts. Somebody in a hurry does all that three times as fast: move the stick or aim.
+- Vans, pickups and police trucks are climbed into and out of: a foot on the step, a hand on the wheel and one on the roof's edge. Their cabins are really open too, with a step in the doorway. Buses, campers, ambulances, trucks and the lowest sports cars stay as they were.
+- An open door no longer shows a strip of the car's side by the front wheel, nor a shelf across the doorway at the height of the windows.
+- When the game can't be loaded, a card says so and offers to load it again.
+
 ## [0.122.3] - 2027-01-01 — Be the dock worker
 
 - To try in Port Sterling, on the web page only: `?visit=1&me=worker` makes the dock worker the player.

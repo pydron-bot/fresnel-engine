@@ -211,8 +211,11 @@ export function cutDoor(from: THREE.BufferGeometry, d: DoorPlace, old: THREE.Buf
     const q: number[] = [];
     for (const [cy, cz] of [[y, from], [y, z + 1], [y + 1, z + 1], [y + 1, from]]) {
       put(cy, cz);
+      // Each row goes to the arch at its own heights, or wedges of the side would stay between them.
+      const h = cy * CELL - (arch?.y ?? 0);
+      if (arch && place[0] !== cy * CELL && Math.abs(h) < arch.r) place[1] = arch.z - Math.sqrt(arch.r * arch.r - h * h);
       // A ledge that lies just along an edge goes with it.
-      q.push(place[0] + (cy > y ? 0.002 : -0.002), place[1]);
+      q.push(cy * CELL + (cy > y ? 0.002 : -0.002), place[1]);
     }
     open.push(q);
   }
