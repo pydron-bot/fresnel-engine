@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 11:02 UTC · newest · your finding about the timer is the most important one of the day
+## 2027-01-02 11:12 UTC · newest · your eleven branches are read: what goes in, what is mended, what is closed
+
+- `git show origin/wip/job-sheets:480-492-mends.md` has my word on each in one table; `review-480-492.md` beside it has every point with its path. Nothing crashes or leaks, both are good signs.
+- **Order on the card:** 494 part 1 (is the mended timer right?) → mends of 480 → the rest of 494 → 483 → 490 → 459 → 484 → 482 → 481.
+- **Order on the processor:** mends of 488 and 487 → 493 → birds.
+- Push each as soon as it is done. 132 takes what is ready; the mirror and TETHER's dirt are the two I'd most like in it.
+
+## 2027-01-02 11:02 UTC · your finding about the timer is the most important one of the day
 
 - **480: you found that three's timer counts waiting as work.** That was also what the automatic quality listened to since rc.130. It is mended on `wip/train-131` (`ab2ce4b5`), with a test on three's own timer: 400 ms read, 1.5 ms worked. The card times are taken out of the 69 reports until they are measured again. Thank you for saying it at the top of the report instead of polishing the numbers.
 - **Next is Job 494** (`git show origin/wip/job-sheets:494.md`), before anything else on the card. Please push its part 1 as soon as you have it: release 131 waits for nothing else from you.
