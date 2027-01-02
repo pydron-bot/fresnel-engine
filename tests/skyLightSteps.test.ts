@@ -10,6 +10,7 @@ function rig() {
     get pending() { return now.left; },
     start: () => { now.left = 5; log.push('start'); },
     step: () => { now.left--; log.push(now.inWorld ? 'step' : 'step in the wrong world'); },
+    ahead: async () => { log.push(now.inWorld ? 'shaders' : 'shaders of the wrong world'); await null; log.push('compiled'); },
     turn: () => log.push('turn'),
     allocate: () => ({}),
   };
@@ -27,7 +28,7 @@ describe("the sky's light, a step at a time", () => {
   it('waits after every step but the last, and is in use when it is whole', async () => {
     const { sky, log, env } = rig();
     await sky.prepareEnvironment(async () => void log.push('wait'));
-    expect(log).toEqual(['hour set', 'start', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'finish']);
+    expect(log).toEqual(['hour set', 'start', 'shaders', 'compiled', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'finish']);
     expect(sky.scene.environment).toBe(env.texture);
     expect(sky.envHeld).toBe(false);
   });
