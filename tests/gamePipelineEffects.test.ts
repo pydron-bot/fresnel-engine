@@ -130,6 +130,35 @@ describe('per-tier drawing-buffer limits', () => {
     expect(done.slice(1)).toEqual(['resize 840×390', 'draw', 'decide', 'resize 840×390', 'draw', 'decide']);
   });
 
+  it('times what it draws, and the governor hears the card (nothing started the timer from 9.0.0-rc.114 to rc.129)', async () => {
+    const done: string[] = [], heard: (number | null)[] = [];
+    const backend = {
+      isWebGPUBackend: true,
+      beginTimer: () => { done.push('begin'); return {}; },
+      endTimer: async () => { done.push('end'); return { start: 0, end: 9, delta: 9 }; },
+    };
+    const fake: any = Object.assign(Object.create(gpu.GamePipeline.prototype), {
+      settings: {}, dirty: false, frame: {}, overrides: { apply() {}, restore() {} }, instanceCuller: { begin() {}, end() {} },
+      inInternalRender: false, gpuTimer: new gpu.GpuTimer({ backend, _initialized: true } as never),
+      post: { update() {}, render: () => done.push('draw') },
+      governor: { enabled: true, budget: { ssrScale: 1, motionBlurScale: 1, lodBias: 1, distantShadingBias: 0 }, sample: (s: { gpuMs: number | null }) => heard.push(s.gpuMs) },
+    });
+    fake.renderFrame(1 / 60);
+    await Promise.resolve();
+    await Promise.resolve();
+    fake.renderFrame(1 / 60);
+    expect(done).toEqual(['begin', 'draw', 'end', 'begin', 'draw', 'end']);
+    expect(heard).toEqual([null, 9]);
+    // A warm-up is nobody's frame, and who didn't ask has no queries.
+    fake.inInternalRender = true;
+    fake.renderFrame(1 / 60);
+    fake.inInternalRender = false;
+    fake.gpuTimer.setEnabled(false);
+    fake.renderFrame(1 / 60);
+    expect(done.slice(6)).toEqual(['draw', 'draw']);
+    expect(heard.at(-1)).toBeNull();
+  });
+
   it('fades the reflections with the governor, and tells it nothing during a warm-up', () => {
     const budget = { ssrScale: 1, motionBlurScale: 1, lodBias: 1, distantShadingBias: 0 };
     const fake: any = Object.assign(Object.create(gpu.GamePipeline.prototype), {

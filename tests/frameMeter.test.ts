@@ -43,6 +43,10 @@ describe('frame meter', () => {
     expect(timer.enabled).toBe(false);
     expect(resolveTimestampsAsync).not.toHaveBeenCalled();
   });
+  it('says it cannot where the device was given no timestamp queries (iPhone)', () => {
+    const backend = { isWebGPUBackend: true, hasTimestamp: false, beginTimer: () => null, endTimer: async () => null };
+    expect(new GpuTimer({ backend } as unknown as WebGPURenderer).supported).toBe(false);
+  });
   it('ignores pending samples across off/on and emits raw values independent of smoothing', async () => {
     let resolveFirst!: (v: { start: number; end: number; delta: number }) => void;
     const endTimer = vi
