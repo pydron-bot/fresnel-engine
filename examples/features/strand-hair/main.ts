@@ -25,6 +25,7 @@ import {
   type HairColliders, type HairColorKind, type HairCutKind, type HairLod, type ScalpRoot, type V3,
 } from '../../../src/experimental/strandHair';
 import { watchGraphics } from '../graphicsStopped';
+import { measuring, meter } from '../compare/measure';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -574,10 +575,10 @@ window.addEventListener('resize', () => {
 syncBtns();
 
 let frame = 0;
-const t0 = performance.now();
+const t0 = measuring ? 0 : performance.now();
 let last = t0;
-function step(): void {
-  const f0 = performance.now();
+function step(ms?: number): void {
+  const f0 = measuring && ms !== undefined ? ms : performance.now();
   // The hair goes by the clock, not by the screen's rate. A tab that slept goes on from where it was.
   const dt = Math.min(0.05, Math.max(0, (f0 - last) * 0.001));
   last = f0;
@@ -653,6 +654,7 @@ function step(): void {
       controls.update();
     },
   };
-  requestAnimationFrame(step);
+  if (!measuring) requestAnimationFrame(step);
 }
-requestAnimationFrame(step);
+if (measuring) meter({ renderer })!(step);
+else requestAnimationFrame(step);
