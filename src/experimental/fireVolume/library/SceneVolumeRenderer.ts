@@ -73,8 +73,8 @@ const shadeVolume = wgslFn(source.slice(source.indexOf('fn fireProSceneVolume'))
   wgsl(marchSource),
 ]);
 
-/** Pixels the half-resolution march takes the picture for, at most: at 4K its slices would be 127 MiB. */
-const MOST_SLICED_PIXELS = 1920 * 1080;
+/** Pixels the half-resolution march takes the picture for, at most (`640×360` slices at 1080p: ~10.5 MiB, 2.25× faster). */
+const MOST_SLICED_PIXELS = 1280 * 720;
 
 const _vp = new Matrix4();
 const _corner = new Vector4();

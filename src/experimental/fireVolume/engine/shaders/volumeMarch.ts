@@ -9,7 +9,7 @@ export const volumeMarchWgsl = /* wgsl */ `// Camera raymarch shared by the full
 // brick and the number of boxes.
 // Samples per voxel along a ray, unless the ray's length in the boxes needs more than
 // \`raySteps\` of them.
-const FIRE_PRO_STEP_VOXELS: f32 = .5;
+const FIRE_PRO_STEP_VOXELS: f32 = .65;
 fn min3(v: vec3f) -> f32 {
   return min(v.x, min(v.y, v.z));
 }
@@ -93,15 +93,9 @@ fn fireProSceneDistance(
   return min(exit, dot(hit.xyz / hit.w - ray.origin, ray.direction));
 }
 
-// Per-pixel noise in [0, 1) that offsets each sample inside its interval.
-fn fireProJitter(pixel: vec2u, time: f32) -> f32 {
-  var seed = vec3u(pixel, u32(time * 60.0)) * 1664525u + 1013904223u;
-  seed.x += seed.y * seed.z;
-  seed.y += seed.z * seed.x;
-  seed.z += seed.x * seed.y;
-  seed ^= seed >> vec3u(16u);
-  seed.x += seed.y * seed.z;
-  return f32(seed.x >> 8u) / 16777216.0;
+// Smooth midpoint sample offset in [0, 1): zero temporal flicker and zero diagonal halftone dots.
+fn fireProJitter(_pixel: vec2u, _time: f32) -> f32 {
+  return 0.5;
 }
 
 // Source radiance (scattering + emission) and extinction of one visible sample at \`cell\`,

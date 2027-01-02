@@ -126,7 +126,7 @@ const lab = createLab('fire-volume', [
     ],
   },
   // (From 40 m on the fire is particles, and nothing of the volume is worked out or kept.)
-  { kind: 'slider', id: 'distance', label: 'Distance', min: 8, max: 100, step: 1, value: distance, unit: ' m', onInput: lookFrom },
+  { kind: 'slider', id: 'distance', label: 'Distance', min: 2, max: 100, step: 1, value: distance, unit: ' m', onInput: lookFrom },
   { kind: 'section', label: 'Environment' },
   { kind: 'slider', id: 'hour', label: 'Time of day', min: 0, max: 24, step: 0.25, value: dayHour, unit: ' h', onInput: (v: number) => { dayHour = v; syncEnv(); } },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 14, step: 0.5, value: windStrength, unit: ' m/s', onInput: (v: number) => { windStrength = v; syncEnv(); } },
