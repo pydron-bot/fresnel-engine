@@ -1,0 +1,28 @@
+[
+  {
+    "label": "feature_webgpu",
+    "backend": "WebGPU",
+    "stats": "Woman 1 (long auburn) · strands · GPU vertex tex (20 KB)\n160 guides → 9980 strands · 179,640 tris\nsim: 6.30 ms · upload: 0.100 ms · frame: 8.60 ms",
+    "tris": 369117,
+    "strandTris": 179640,
+    "errs": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]
+  },
+  {
+    "label": "feature_curly_webgpu",
+    "backend": "WebGPU",
+    "stats": "Woman 2 (curly dark brown) · strands · GPU vertex tex (20 KB)\n160 guides → 9980 strands · 179,640 tris\nsim: 2.40 ms · upload: 1.000 ms · frame: 4.90 ms",
+    "tris": 369117,
+    "strandTris": 179640,
+    "errs": []
+  },
+  {
+    "label": "feature_webgl",
+    "backend": "WebGL2",
+    "stats": "Woman 1 (long auburn) · strands · GPU vertex tex (20 KB)\n160 guides → 9980 strands · 179,640 tris\nsim: 2.20 ms · upload: 0.000 ms · frame: 3.50 ms",
+    "tris": 369117,
+    "strandTris": 179640,
+    "errs": []
+  }
+]

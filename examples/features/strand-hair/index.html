@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Real Strand Hair on Measured Body — Fresnel Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1d222b; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; width: 295px; background: rgba(12, 16, 24, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 10px 12px;
+      backdrop-filter: blur(10px); z-index: 10; font-variant-numeric: tabular-nums;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    #stats { color: #94a3b8; font-size: 10.5px; margin-top: 3px; line-height: 1.4; font-family: ui-monospace, monospace; }
+    .row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+    button, select {
+      background: rgba(30, 41, 59, 0.9); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .sl { display: grid; grid-template-columns: 76px 1fr 44px; gap: 6px; align-items: center; margin-top: 6px; font-size: 11px; }
+    .sl input { accent-color: #38bdf8; width: 100%; }
+    .sl span { text-align: right; color: #94a3b8; }
+    @media (max-width: 560px) {
+      #panel { width: calc(100vw - 24px); top: auto; bottom: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Real Strand Hair <span id="backend" style="color:#38bdf8"></span></h1>
+    <div id="stats">loading Meta MHR measured body…</div>
+    <div class="row">
+      <select id="cutSel">
+        <option value="long">Long layered</option>
+        <option value="bob">Shoulder bob</option>
+        <option value="parted">Short parted</option>
+        <option value="curly">Curly</option>
+      </select>
+      <select id="colSel">
+        <option value="dark_brown">Dark Brown</option>
+        <option value="auburn">Auburn</option>
+        <option value="blonde">Blonde</option>
+        <option value="black">Black</option>
+        <option value="silver">Silver</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="lodStrands" class="active">Strands</button>
+      <button id="lodRibbons">Ribbons (Phone)</button>
+      <button id="lodLocks">Locks (Far)</button>
+      <button id="motionBtn" class="active">Head Motion</button>
+    </div>
+    <div class="sl"><label>Wind</label><input id="windSl" type="range" min="0" max="14" step="0.5" value="1.5" /><span id="windVal">1.5 m/s</span></div>
+    <div class="sl"><label>Wetness</label><input id="wetSl" type="range" min="0" max="1" step="0.05" value="0" /><span id="wetVal">0%</span></div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

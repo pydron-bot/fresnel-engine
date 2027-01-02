@@ -1,0 +1,110 @@
+[
+  {
+    "label": "high_1m_rest",
+    "cpuMedMs": 0,
+    "baseGpuMedMs": 3.421,
+    "totalGpuMedMs": 7.629,
+    "hairGpuMs": 4.208,
+    "sleeping": true,
+    "tris": 179640,
+    "strands": 9980,
+    "texBytes": 56320,
+    "geoBytes": 20518880
+  },
+  {
+    "label": "high_1m_wind",
+    "cpuMedMs": 5.9,
+    "baseGpuMedMs": 3.754,
+    "totalGpuMedMs": 8.233,
+    "hairGpuMs": 4.479,
+    "sleeping": false,
+    "tris": 179640,
+    "strands": 9980,
+    "texBytes": 56320,
+    "geoBytes": 20518880
+  },
+  {
+    "label": "high_3m_rest",
+    "cpuMedMs": 0,
+    "baseGpuMedMs": 2.854,
+    "totalGpuMedMs": 3.925,
+    "hairGpuMs": 1.071,
+    "sleeping": true,
+    "tris": 179640,
+    "strands": 9980,
+    "texBytes": 56320,
+    "geoBytes": 20518880
+  },
+  {
+    "label": "high_1m_noshadow",
+    "cpuMedMs": 0,
+    "baseGpuMedMs": 3.613,
+    "totalGpuMedMs": 8.021,
+    "hairGpuMs": 4.408,
+    "sleeping": true,
+    "tris": 179640,
+    "strands": 9980,
+    "texBytes": 56320,
+    "geoBytes": 20518880
+  },
+  {
+    "label": "high_2m_rest",
+    "cpuMedMs": 0,
+    "baseGpuMedMs": 2.788,
+    "totalGpuMedMs": 4.871,
+    "hairGpuMs": 2.083,
+    "sleeping": true,
+    "tris": 179640,
+    "strands": 9980,
+    "texBytes": 56320,
+    "geoBytes": 20518880
+  },
+  {
+    "label": "ultra_1m_rest",
+    "cpuMedMs": 0,
+    "baseGpuMedMs": 3.479,
+    "totalGpuMedMs": 9.446,
+    "hairGpuMs": 5.967,
+    "sleeping": true,
+    "tris": 438680,
+    "strands": 19940,
+    "texBytes": 56320,
+    "geoBytes": 49291680
+  },
+  {
+    "label": "phone_1m_rest",
+    "cpuMedMs": 0,
+    "baseGpuMedMs": 1.788,
+    "totalGpuMedMs": 2.913,
+    "hairGpuMs": 1.125,
+    "sleeping": true,
+    "tris": 27900,
+    "strands": 2790,
+    "texBytes": 56320,
+    "geoBytes": 3414960
+  },
+  {
+    "label": "phone_1m_wind",
+    "cpuMedMs": 5.9,
+    "baseGpuMedMs": 2.513,
+    "totalGpuMedMs": 3.538,
+    "hairGpuMs": 1.025,
+    "sleeping": false,
+    "tris": 27900,
+    "strands": 2790,
+    "texBytes": 56320,
+    "geoBytes": 3414960
+  },
+  {
+    "label": "high_1m_rest_webgl",
+    "cpuMedMs": 0,
+    "baseGpuMedMs": 0.15,
+    "totalGpuMedMs": 0.275,
+    "hairGpuMs": 0.125,
+    "sleeping": true,
+    "tris": 179640,
+    "strands": 9980,
+    "texBytes": 56320,
+    "geoBytes": 20518880
+  }
+]

@@ -2070,6 +2070,7 @@
     "stitchHighland": "function",
     "storm": "namespace",
     "stormFrontRain": "function",
+    "strandHair": "namespace",
     "streetFrontage": "function",
     "stride": "value",
     "surfaceKey": "function",

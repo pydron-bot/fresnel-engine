@@ -789,6 +789,29 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
     keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z', 'lens flare', 'glare', 'sun', 'headlights'],
   },
   {
+    slug: 'measured-body',
+    title: 'A measured body (trial)',
+    summary: 'The same fall on three bodies: today\'s, and one from Meta\'s Momentum Human Rig without and with its corrections. And ten builds pushed alike.',
+    area: 'Physics & Characters',
+    layer: 'kit:characters',
+    icon: '🧍',
+    tint: 'linear-gradient(135deg,#3a4c5e,#6b4a36)',
+    about: [
+      'A trial, not a part of the engine yet. One file gives a skeleton of 127 joints, a closed skin of 2,461 points and 45 numbers for build, head and hands. The page hangs it on the 21 parts of <a href="../active-ragdoll/index.html">DMS</a>.',
+      'Weights, inertia and thickness of each part come from the shape itself: the inside is filled with small cubes and each goes with the bones its skin goes with. So a heavy and a slim person fall differently.',
+      'Where a joint bends, the plain blend of bones loses flesh. The 32 corrections that matter most in the poses DMS reaches put it back.',
+    ],
+    cost: [
+      ['One person', '1 draw, 4,918 triangles, 127 bones, 32 morph targets'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const model = new BodyModel(await (await fetch('human.body')).arrayBuffer());
+const person = new MeasuredPerson(model, { height: 1.9, weight: -1 });
+const rig = new ArticulatedHumanoid(undefined, undefined, measuresFor(person, measure(person)));`,
+    docs: [{ label: 'The plan', href: GH + 'docs/roadmap/production-plan.md' }],
+    keywords: ['body', 'dms', 'ragdoll', 'mhr', 'momentum', 'human', 'build', 'skinning', 'corrective', 'blend shapes'],
+  },
+  {
     slug: 'active-ragdoll',
     title: 'Active ragdolls & DMS',
     summary: 'Verlet active ragdolls with tier-capped crowd pools plus a 15-body XPBD Dynamic Motion Synthesis stack: SIMBICON balance, stumbling, wound-reach, ledge grabs, taser/fire and physical get-up.',
@@ -1444,6 +1467,31 @@ trail.stampCar(car.x, car.z, car.yaw, wheels, dt); // wheels: four { x, z }
 meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, car.x, car.z, car.yaw);`,
     docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
     keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
+  },
+  {
+    slug: 'strand-hair',
+    title: 'Real strand hair',
+    summary: '128 simulated guide strands lead 1,600 fine strands (or 240 phone ribbons / 64 far locks) draped over Meta’s measured body with wind, wet clumping, and Marschner hair shine.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '💇',
+    tint: 'linear-gradient(135deg,#3d251e,#8c5230)',
+    about: [
+      'Grows roots directly out of the measured cranial scalp (`feat/dms-body`) and collides every strand against the head ellipsoid, neck, chest, and shoulders.',
+      'Combines pure TypeScript Position-Based Verlet guide simulation (gravity, head turn/nod inertia, gusty wind, wetness clumping) with the engine’s Kajiya-Kay + Marschner <code>FurLightingModel</code> for shifted white root highlights, hair-colored sheen, and backlit rim glow.',
+      'Switches live between <b>Strands</b> (1,600 tapered ribbons), <b>Ribbons</b> (240 phone-budget cards), and <b>Locks</b> (64 far-distance solid locks).',
+    ],
+    cost: [
+      ['Simulated guides', '128 strands × 8 segments (Verlet PBD, 3 passes)'],
+      ['Strands LOD (High/Ultra)', '1,600 strands (~19,200 tris)'],
+      ['Ribbons LOD (Phone max)', '240 ribbons (~2,400 tris)'],
+      ['Locks LOD (Far)', '64 locks (~512 tris)'],
+    ],
+    snippet: `import { StrandHairSim, StrandHairMesh, HAIR_PRESETS } from 'fresnel-engine/experimental';
+
+const sim = new StrandHairSim(scalpRoots, { preset: 'loose', guideCount: 220, segments: 16 });
+const hair = new StrandHairMesh(sim, 'high', 'chestnut');`,
+    keywords: ['hair', 'strands', 'melanin', 'marschner', 'fur', 'physics', 'wet', 'wind', 'ponytail', 'coily'],
   },
   {
     slug: 'materials',
