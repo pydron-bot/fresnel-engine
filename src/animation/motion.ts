@@ -5,7 +5,7 @@
  * Built once for a skeleton and shared by everybody who has it. No renderer.
  */
 import { AnimationClip, QuaternionKeyframeTrack, VectorKeyframeTrack, type KeyframeTrack } from 'three';
-import { bakeTrack, type BakedTrack } from './bakedTrack';
+import { bakeTrack, evenKeys, type BakedTrack } from './bakedTrack';
 import { ANIM_STRIDE, easeInOut, quatHeading, quatMulInv, quatNlerp, quatYaw, wrapAngle, type AnimPose, type AnimSkeleton } from './pose';
 
 const S = ANIM_STRIDE;
@@ -129,6 +129,8 @@ const FINEST = 120;
 
 /** The same track with evenly spaced keys on all of its own, if there is such a spacing: baking then loses none. */
 function evenly(t: KeyframeTrack, duration: number): KeyframeTrack {
+  // Already so: taking them one by one again gives the same keys, and took most of a library's time.
+  if (evenKeys(t, duration)) return t;
   if (t.times.length < 3 || t.times[0] < 0 || t.times[t.times.length - 1] > duration + 1e-5) return t;
   for (let n = t.times.length - 1; n <= duration * FINEST; n++) {
     if (!t.times.every((k) => Math.abs((k / duration) * n - Math.round((k / duration) * n)) < 1e-3)) continue;

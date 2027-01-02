@@ -782,23 +782,77 @@ describe('a car door', () => {
   });
 
   it('is left behind when something pushes the car away', () => {
-    const c = car('coachwork sedan'), s = new Seen();
-    s.actor.position.set(2.5, 0, 0);
-    s.actor.resetInterpolation();
-    s.body.elsewhere();
-    s.body.getOut(c, 2.5, 0, () => true);
-    let last: THREE.Vector3 | null = null, fast = 0, t = 0;
-    s.go(FILMED + 1, () => {
-      t += 1 / 60;
-      // As soon as there is a shoe on the street.
-      if (t > FILMED * 0.4 && t < FILMED * 0.4 + 0.3) c.root.position.x -= 0.35;
-      const hips = s.at('hips');
-      if (last) fast = Math.max(fast, hips.distanceTo(last) * 60);
-      last = hips;
-    });
-    expect(fast).toBeLessThan(13);
-    expect(s.body.cars.at).toBeNull();
-    expect(Math.hypot(s.body.character.x - 2.5, s.body.character.z)).toBeLessThan(0.01);
+    // As soon as there is a shoe on the street, and while they walk off.
+    for (const from of [FILMED * 0.4, FILMED + 0.1]) {
+      const c = car('coachwork sedan'), s = new Seen();
+      s.actor.position.set(2.5, 0, 0);
+      s.actor.resetInterpolation();
+      s.body.elsewhere();
+      s.body.getOut(c, 2.5, 0, () => true);
+      let last: THREE.Vector3 | null = null, fast = 0, t = 0, dragged = 0;
+      s.go(FILMED + 1.3, () => {
+        t += 1 / 60;
+        const pushed = t > from && t < from + 0.3, hips = s.at('hips');
+        if (last) fast = Math.max(fast, hips.distanceTo(last) * 60);
+        if (last && pushed) dragged = Math.max(dragged, last.x - hips.x);
+        last = hips;
+        if (pushed) c.root.position.x -= 0.35;
+      });
+      expect(fast, `from ${from}`).toBeLessThan(13);
+      // The car goes by 0.35 m a frame, and they don't go along.
+      expect(dragged, `from ${from}`).toBeLessThan(0.1);
+      expect(s.body.cars.at).toBeNull();
+      expect(Math.hypot(s.body.character.x - 2.5, s.body.character.z)).toBeLessThan(0.01);
+    }
+  });
+
+  it('is left as smoothly by whoever begins to hurry on the way', () => {
+    for (const name of ['coachwork sedan', 'coachwork van']) for (let from = 0.3; from < FILMED + 0.8; from += 0.15) {
+      const c = car(name), s = new Seen();
+      s.actor.position.set(2.5, 0, 0);
+      s.actor.resetInterpolation();
+      s.body.elsewhere();
+      s.body.getOut(c, 2.5, 0, () => true);
+      let last: THREE.Vector3 | null = null, fast = 0, when = 0, t = 0;
+      s.go(FILMED + 1.6, () => {
+        t += 1 / 60;
+        if (t > from) s.stick.moveY = 1;
+        const hips = s.at('hips');
+        if (last && hips.distanceTo(last) * 60 > fast) {
+          fast = hips.distanceTo(last) * 60;
+          when = t;
+        }
+        last = hips;
+      });
+      expect(fast, `${name}, stick at ${from.toFixed(2)}, at ${when.toFixed(2)}`).toBeLessThan(14);
+    }
+  });
+
+  it('has them sink down where they are arrested, and back in the seat after a second thought', () => {
+    for (const from of [0.1, 0.4, 0.8, 1.3]) for (const again of [false, true]) {
+      const c = car('coachwork sedan'), s = new Seen();
+      s.actor.position.set(2.5, 0, 0);
+      s.actor.resetInterpolation();
+      s.body.elsewhere();
+      s.body.getOut(c, 2.5, 0, () => true);
+      s.go(from);
+      let last = s.at('hips'), fast = 0, far = 0, seen = 0;
+      if (again) s.body.getIn(c, () => true);
+      else s.now.kneels = true;
+      for (let i = 0; i < 90 && (!again || s.body.entering); i++) s.go(1 / 60, () => {
+        const hips = s.at('hips');
+        seen++;
+        if (!again || s.body.entering) fast = Math.max(fast, hips.distanceTo(last) * 60);
+        far = Math.max(far, hips.x);
+        last = hips;
+      });
+      expect(fast, `${again ? 'in again' : 'arrest'} at ${from}`).toBeLessThan(14);
+      // No shoe on the street yet: they never leave the car.
+      if (again && from < 0.5) {
+        expect(seen).toBeLessThan(40);
+        expect(far).toBeLessThan(1);
+      }
+    }
   });
 
   it('shuts when nobody is to be seen any more half way out', () => {

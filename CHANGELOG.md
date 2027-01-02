@@ -5,7 +5,7 @@
 ### In and out like people do
 
 **Curbside City 0.123.0**
-- Getting out of a car follows a filmed motion now: one leg out, the head ducked under the roof, up, the other leg, and a walk away from the door before it shuts. Nobody is held up: with the stick or while aiming it all goes three times as fast.
+- Getting out of a car follows a filmed motion now: one leg out, the head ducked under the roof, up, the other leg, and a walk away from the door before it shuts. Nobody is held up: with the stick or while aiming it all goes more than three times as fast. Pressing E again at once goes straight back into the seat.
 - Vans, pickups and police trucks are climbed into and out of, with a foot on the step, a hand on the wheel and one on the roof's edge. Their cabins are really open, with a step in the doorway.
 - `scripts/motion/exit-low-car.ts` and `board-van.ts` make these motions from measurements: no shoe slides, and no arm spins when it reaches overhead.
 - When the game can't be loaded, a card says so and offers to load it again.
@@ -24,8 +24,13 @@
 
 ### When graphics fail
 
-- Eight feature pages, the night drive and Curbside say so when the computer takes the graphics away, also while they are still loading.
+- The feature pages, the night drive and Curbside say so when the computer takes the graphics away, also while they are still loading.
 - Browsers whose WebGL 2 can't draw into float pictures get a plain sentence in place of a black page (`hasWebGL2FloatRenderTarget`).
+
+- A failed start of Curbside shows its card also over the mist of a crossing, and the night drive falls silent when its picture stops.
+
+**For your own game**
+- `AnimLibrary` takes clips whose keys are evenly spaced as they are. Curbside's set for the player is built in a third of the time.
 
 **Carved models**
 - The dock worker's hands have the color of his own skin.

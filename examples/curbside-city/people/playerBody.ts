@@ -237,8 +237,12 @@ export class PlayerBody {
   /** Whether they are on their way into a car, and still to be seen. */
   get entering(): boolean { return this.cars.step === 'run' || this.cars.step === 'door'; }
 
+  /** Whether they are on their way out and still in the car: the hands hold on to it. */
+  get leaving(): boolean { return this.cars.step === 'out' && !this.character.feet; }
+
   /** Into a car the game already has them in. `free`: whether somebody can stand at a place. */
   getIn(car: Car, free: (x: number, z: number) => boolean): void {
+    if (!this.fresh && this.cars.at === car.root && this.cars.again(this)) return;
     this.cars.stop(this);
     if (this.fresh || this.character.driven || this.state === 'water') return;
     const c = this.character, { tipAhead, tipLeft, twist } = c;
@@ -300,6 +304,12 @@ export class PlayerBody {
     this.animator.go(side > 0 ? 'boardleft' : 'boardright', { fade: up ? 0 : 0.08, at: up ? 1 : 0 });
   }
 
+  /** Down in a car's seat, from half way up. */
+  settle(side: 1 | -1): void {
+    this.animator.set('board', 1);
+    this.animator.go(side > 0 ? 'boardleft' : 'boardright', { fade: 0.1, at: 1 });
+  }
+
   /** How fast they get out, 1: as in the clip. */
   pace(rate: number): void {
     this.animator.set('film', rate);
@@ -355,8 +365,12 @@ export class PlayerBody {
     this.cars.swing(dt);
     if (dt <= 0 && !this.fresh) return;
     if (this.cars.step !== 'none') {
-      if (now.led || now.seat || now.kneels) this.cars.stop(this);
-      else if (this.cars.step === 'out') {
+      if (now.led || now.seat || now.kneels) {
+        const out = this.cars.step === 'out';
+        this.cars.stop(this);
+        // Arrested half way out: they sink to their knees on the way there, not in one frame.
+        if (out && !now.led && !now.seat) this.behind(this.was.x, this.was.z);
+      } else if (this.cars.step === 'out') {
         // Whoever moves the stick or aims is not kept waiting.
         const goes = dt > 0 ? Math.hypot(now.x - this.was.x, now.z - this.was.z) / dt : 0;
         const hurry = now.aims || goes > HURRY_FROM, out = this.cars.goOut(dt, this, hurry);

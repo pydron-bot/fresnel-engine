@@ -93,6 +93,9 @@ describe('Job 378 — rough-day recovery mends', () => {
     const html = fs.readFileSync(path.resolve(process.cwd(), 'examples/curbside-city/index.html'), 'utf8');
     expect(html).toContain('Could not load the game. Check your connection and reload.');
     expect(html).toContain("t.tagName === 'SCRIPT'");
+    // A style sheet that fails does not stop the game, and the mist of a crossing would cover the words.
+    expect(html).not.toContain("t.tagName === 'LINK'");
+    expect(html).toContain('if (mist) mist.remove();');
     expect(html).toContain('location.reload()');
     vi.restoreAllMocks();
   });

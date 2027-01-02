@@ -97,6 +97,8 @@ if (!hasWebGL2FloatRenderTarget(renderer)) {
 
 // Guard against lost WebGPU device (including reason "destroyed") / WebGL 2 context loss.
 let graphicsGone = false;
+/** Ends the sound with the picture: nothing turns the engine down any more once the frames have stopped. */
+let hush = (): void => {};
 {
   let leaving = false;
   addEventListener('pagehide', () => (leaving = true));
@@ -104,6 +106,7 @@ let graphicsGone = false;
   const stopForLoss = (why: string) => {
     if (leaving || graphicsGone) return;
     graphicsGone = true;
+    hush();
     showRendererLost(document, {
       title: 'The graphics stopped',
       text: 'The browser took the graphics back from this page. Load it again to continue driving.',
@@ -426,6 +429,8 @@ const sound = new NightSound(service, {
   on: params.get('sound') === '0' ? false : undefined,
 });
 document.getElementById('menuSound')!.append(document.getElementById('soundbox')!);
+hush = () => sound.dispose();
+if (graphicsGone) hush();
 driving.onEvent = (e) => sound.onEvent(e);
 (window as unknown as { __nightSound: NightSound }).__nightSound = sound;
 const travelLane = (way: 'wb' | 'eb'): number => (way === 'wb' ? 1.83 : -1.83);

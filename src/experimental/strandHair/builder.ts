@@ -106,6 +106,16 @@ export function createHairDepthShadowPass(size = 256): HairDepthShadowPass {
       dm.colorNode = vec4(positionView.z.negate(), float(1.0), float(0.0), float(1.0));
       hairDepthMats.set(mesh, dm);
       hairDepthMatList.push(dm);
+      // One pass serves many heads of hair, one after the other: what belongs to this one goes with it.
+      const made = dm;
+      const release = () => {
+        srcMat?.removeEventListener('dispose', release);
+        hairDepthMats.delete(mesh);
+        const at = hairDepthMatList.indexOf(made);
+        if (at >= 0) hairDepthMatList.splice(at, 1);
+        made.dispose();
+      };
+      srcMat?.addEventListener('dispose', release);
     }
     return dm;
   };
@@ -141,6 +151,8 @@ export function createHairDepthShadowPass(size = 256): HairDepthShadowPass {
     uEnabled,
     uMelanin,
     update(renderer, scene, camera, lightDirWorld, hairMeshes, headMeshes = []) {
+      // `lookAt` leaves the matrices as they were before the turn.
+      camera.updateWorldMatrix(true, false);
       tmpLView.copy(lightDirWorld).normalize().transformDirection(camera.matrixWorldInverse);
       const lx = tmpLView.x;
       // Negate ly because screenUV has its origin at the top in Three.js r188.

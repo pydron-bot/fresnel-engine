@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { watchPageHidden } from '../../core/lightingHealth';
-import { hasRecentRecovery, recoveryStores, type RecoveryStores } from '../../core/rendererRecovery';
+import { hasRecentRecovery, NO_FLOAT_RT_MESSAGE, recoveryStores, type RecoveryStores } from '../../core/rendererRecovery';
 import { installAttributeUploadSkip } from './attributeUploads';
 import { installDfgGuard, watchDfgTable } from './dfgGuard';
 import { installFlatSwizzles } from './flatSwizzles';
@@ -189,8 +189,7 @@ export async function releaseGpuRenderer(renderer: THREE.WebGPURenderer): Promis
   }
 }
 
-export const NO_FLOAT_RT_MESSAGE =
-  'This browser’s WebGL 2 graphics cannot draw to floating-point textures, so this page cannot render here.';
+export { NO_FLOAT_RT_MESSAGE };
 
 /**
  * Returns false only when a live WebGL 2 backend lacks both `EXT_color_buffer_float` and

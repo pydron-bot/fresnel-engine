@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { showNotLoaded } from '../examples/curbside-city/notLoaded';
+import { NO_FLOAT_RT_MESSAGE } from '../src/core/rendererRecovery';
 
 /** As much of a page as the card touches. */
 function page(onLine = true) {
@@ -28,6 +29,14 @@ describe('a town that cannot start', () => {
     expect(p.words()).toContain('no internet connection');
     p.on.online();
     expect(again).toHaveBeenCalledOnce();
+  });
+
+  it('offers no second try to a browser that can never draw it', () => {
+    const p = page(false);
+    showNotLoaded(p as Any, 'Palmera', Error(NO_FLOAT_RT_MESSAGE), vi.fn());
+    expect(p.words()).toContain('Graphics not supported');
+    expect(p.words()).not.toMatch(/TRY AGAIN|connection/);
+    expect(p.on.online).toBeUndefined();
   });
 
   it('leaves the word to the card of lost graphics', () => {

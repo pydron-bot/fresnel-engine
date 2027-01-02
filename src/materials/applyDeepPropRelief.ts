@@ -23,6 +23,7 @@ import {
   createTileSheetTexture, createWeightMapTexture, detailBitangentSign, estimateObjectMetersPerUv, geomCotangentFrame,
 } from './applySkinDetail';
 import type { SkinMaterialKind, SkinMaterialSlot, TileSheetData, WeightMapData } from './types';
+import { turnRows } from './turnRows';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -133,6 +134,8 @@ export function buildPropHeightTexture(
     }
   }
   const hRgba = deriveHeightFromNormalMap(nBuf ?? fallbackN, size, iterations, aBuf, aBuf ? size : undefined);
+  // A picture that is turned over on upload has its first row at the top; the height's rows are read from the first up.
+  if ((normalTex ?? albedoTex)?.flipY) turnRows(hRgba, size);
   const tex = new THREE.DataTexture(hRgba, size, size, THREE.RGBAFormat);
   tex.wrapS = normalTex?.wrapS ?? THREE.ClampToEdgeWrapping;
   tex.wrapT = normalTex?.wrapT ?? THREE.ClampToEdgeWrapping;
@@ -264,8 +267,9 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
         continue;
       }
       const origNodeMat = m as THREE.MeshStandardNodeMaterial;
-      if (origNodeMat.colorNode || origNodeMat.emissiveNode) {
-        console.warn(`[applyDeepPropRelief] Skipping material "${m.name}": existing custom colorNode/emissiveNode.`);
+      const own = (['colorNode', 'emissiveNode', 'normalNode', 'roughnessNode', 'metalnessNode', 'aoNode'] as const).filter((n) => origNodeMat[n]);
+      if (own.length) {
+        console.warn(`[applyDeepPropRelief] Skipping material "${m.name}": existing custom ${own.join('/')}.`);
         skippedMaterialCount += 1;
         continue;
       }
@@ -318,10 +322,6 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
         aoMapIntensity: origStd.aoMapIntensity ?? 1.0,
       });
       pomMat.userData = { ...origStd.userData };
-      if (origNodeMat.normalNode) pomMat.normalNode = origNodeMat.normalNode;
-      if (origNodeMat.roughnessNode) pomMat.roughnessNode = origNodeMat.roughnessNode;
-      if (origNodeMat.metalnessNode) pomMat.metalnessNode = origNodeMat.metalnessNode;
-      if (origNodeMat.aoNode) pomMat.aoNode = origNodeMat.aoNode;
       if (origNodeMat.opacityNode) pomMat.opacityNode = origNodeMat.opacityNode;
 
       const mapTex = origStd.map;

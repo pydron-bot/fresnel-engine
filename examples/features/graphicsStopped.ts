@@ -4,7 +4,8 @@
  * address, so loading again comes back to the same setup.
  */
 import type { WebGPURenderer } from 'three/webgpu';
-import { showRendererLost } from '../../src/core/rendererRecovery';
+import { NO_FLOAT_RT_MESSAGE, showRendererLost } from '../../src/core/rendererRecovery';
+import { hasWebGL2FloatRenderTarget } from '../../src/webgpu/core/renderer';
 
 /** The card, with one way on. Any number of calls show one card. */
 export function graphicsStopped(why: string): void {
@@ -16,11 +17,23 @@ export function graphicsStopped(why: string): void {
   });
 }
 
-/** For a page that makes its own `WebGPURenderer`: call it once `init()` is done (also attaches safely if called before `init()`). */
+/** For a browser that can't draw the page at all: the reason, and no button, since loading again changes nothing. */
+export function graphicsMissing(why: string): void {
+  showRendererLost(document, { title: 'Graphics not supported', text: why, why: '', actions: [] });
+}
+
+/** For a page that makes its own `WebGPURenderer`: call it once `init()` is done (also attaches safely if called before `init()`).
+ * Throws, after a card, where WebGL 2 can't draw into float pictures: such a page would stay black. */
 export function watchGraphics(
   renderer: Pick<WebGPURenderer, 'onDeviceLost' | 'backend'> & { init?: () => Promise<unknown> },
   stopped: (why: string) => void = graphicsStopped,
 ): void {
+  const able = () => {
+    if (hasWebGL2FloatRenderTarget(renderer)) return;
+    graphicsMissing(NO_FLOAT_RT_MESSAGE);
+    throw new Error(NO_FLOAT_RT_MESSAGE);
+  };
+  able();
   let leaving = false, told = false, attached = false;
   addEventListener('pagehide', () => (leaving = true));
   addEventListener('pageshow', () => (leaving = false));
@@ -48,6 +61,7 @@ export function watchGraphics(
     renderer.init = async () => {
       const out = await origInit();
       attachDevice();
+      able();
       return out;
     };
   }

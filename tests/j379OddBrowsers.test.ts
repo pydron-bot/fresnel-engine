@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hasWebGL2FloatRenderTarget, NO_FLOAT_RT_MESSAGE } from '../src/webgpu/core/renderer';
+import { watchGraphics } from '../examples/features/graphicsStopped';
 
 describe('Job 379 — odd browser capability guards', () => {
   it('allows WebGPU backends unconditionally', () => {
@@ -32,6 +33,19 @@ describe('Job 379 — odd browser capability guards', () => {
     };
     expect(hasWebGL2FloatRenderTarget(noFloat as never)).toBe(false);
     expect(NO_FLOAT_RT_MESSAGE).toContain('floating-point textures');
+  });
+
+  it('stops a feature page with a card that has no button', () => {
+    const shown: { id?: string; children: unknown[] }[] = [];
+    const element = () => ({ style: {}, children: [] as unknown[], setAttribute() {}, addEventListener() {}, append(...c: unknown[]) { this.children.push(...c); }, appendChild(c: unknown) { this.children.push(c); } });
+    vi.stubGlobal('document', { body: { appendChild: (e: never) => void shown.push(e) }, createElement: element, getElementById: () => null });
+    vi.stubGlobal('addEventListener', () => {});
+    const renderer = { onDeviceLost: () => {}, backend: { isWebGPUBackend: false, gl: { getExtension: () => null } } };
+    expect(() => watchGraphics(renderer as never)).toThrow(NO_FLOAT_RT_MESSAGE);
+    expect(shown).toHaveLength(1);
+    expect(JSON.stringify(shown)).toContain('Graphics not supported');
+    expect(JSON.stringify(shown)).not.toContain('Load again');
+    vi.unstubAllGlobals();
   });
 
   it('stays safe on Node mocks lacking a gl context', () => {

@@ -268,6 +268,8 @@ interface Body {
   readonly character: AnimCharacter;
   /** Into the seat or up out of it through the left door or the right, `film`: as in this clip, with a seat that is this low, 0 … 1; or on its feet. */
   board(side: Side, up: boolean, film?: { kind: FilmKind; low: number }): void;
+  /** Down in the seat behind this door. */
+  settle(side: Side): void;
   /** How fast it does that. */
   pace(rate: number): void;
   feet(speed: number): void;
@@ -312,6 +314,8 @@ export class InAndOut {
   private rate = 1;
   /** When they were out of the seat as in the clip and walked off, or -1. */
   private off = -1;
+  /** How much of that walk is behind them, 0 … 1. */
+  private walked = 0;
   /** They got out by the door that still stands open, this long ago, s; below 0: nobody did. */
   private left = -1;
   private gone = false;
@@ -359,7 +363,19 @@ export class InAndOut {
     c.place(this.seat(), this.frame);
     this.rate = 1;
     this.off = -1;
+    this.walked = 0;
     body.board(side, true, this.filmed('out'));
+    return true;
+  }
+
+  /** In again after all, straight back into the seat. False once a shoe is on the street: then it is the whole way. */
+  again(body: Body): boolean {
+    if (this.step !== 'out' || body.character.feet) return false;
+    this.step = 'door';
+    this.boards = true;
+    this.hurry = 0;
+    this.wants = 0;
+    body.settle(this.place!.side);
     return true;
   }
 
@@ -537,12 +553,21 @@ export class InAndOut {
     this.time += dt * this.rate;
     const u = this.time / FILMED, up = 1 - filmUp(film, u), seat = this.seat();
     this.look();
+    if (u >= film.mark && was.distanceTo(this.frame.position) > AT_REST * dt) {
+      // Something pushes the car away: whoever has a foot on the street stays there.
+      this.stop(body);
+      return false;
+    }
     // (In a hurry the last of straightening up is done on the way.)
-    if (this.off < 0 && (u >= 1 || (this.rate > 2 && u > SOON))) this.off = this.time;
+    const walks = this.off >= 0;
+    if (!walks && (u >= 1 || (this.rate > 2 && u > SOON))) this.off = this.time;
     if (this.off >= 0) {
       // Straight away from the car, until the door can swing behind them.
       const p = this.place!, on = this.off / FILMED, x = seat.x * side + filmAt(film, on, 0) - p.out, z0 = seat.z + filmAt(film, on, 2) - p.front, z = z0 - ASIDE, far = p.front - p.rear + CLEAR;
-      const go = Math.max(0, Math.sqrt(Math.max(0, far * far - z * z)) - x), k = (this.time - this.off) / Math.max(0.05, go / (this.rate > 2 ? STRIDES : STROLLS));
+      const go = Math.max(0, Math.sqrt(Math.max(0, far * far - z * z)) - x);
+      // (Step by step: who begins to hurry goes on from where they are.)
+      if (walks) this.walked += (dt * this.rate) / Math.max(0.05, go / (this.rate > 2 ? STRIDES : STROLLS));
+      const k = this.walked;
       if (k >= 1) return this.out(body);
       s.x = side * (p.out + x + go * smooth(0, 0, 1, 1, 1, k));
       s.z = p.front + z0 - ASIDE * ease(k);
@@ -554,10 +579,6 @@ export class InAndOut {
       if (dt > 0) body.feet(Math.hypot(s.x - c.x, s.z - c.z) / dt);
       c.carry(s);
       return true;
-    }
-    if (u >= film.mark && was.distanceTo(this.frame.position) > AT_REST * dt) {
-      this.stop(body);
-      return false;
     }
     if (u > 0.06) this.wants = OPEN;
     s.x = seat.x + side * filmAt(film, u, 0);

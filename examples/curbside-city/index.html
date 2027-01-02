@@ -199,7 +199,11 @@
       (function () {
         var el = document.getElementById('cs-loader-label');
         function showLoadFail() {
-          if (!el || document.getElementById('cs-net-reload')) return;
+          var loader = document.getElementById('cs-loader');
+          if (!el || !loader || loader.classList.contains('done') || document.getElementById('cs-net-reload')) return;
+          // After a restart the mist of the crossing lies over the loading screen: the card would be behind it.
+          var mist = document.getElementById('crossing-mist');
+          if (mist) mist.remove();
           el.textContent = 'Could not load the game. Check your connection and reload.';
           var b = document.createElement('button');
           b.id = 'cs-net-reload';
@@ -211,7 +215,7 @@
         }
         window.addEventListener('error', function (ev) {
           var t = ev && ev.target;
-          if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet')) && document.getElementById('cs-loader')) showLoadFail();
+          if (t && t.tagName === 'SCRIPT') showLoadFail();
         }, true);
       })();
     </script>

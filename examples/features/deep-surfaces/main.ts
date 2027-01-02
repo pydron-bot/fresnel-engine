@@ -24,8 +24,6 @@ import { buildVehicle } from '../../../src/experimental/vehicles';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
 import { buildHyperSpeciesGeometry, createHyperTreeMaterial } from '../../../src/webgpu/foliage/hyperTrees';
 import { watchGraphics } from '../graphicsStopped';
-import { hasWebGL2FloatRenderTarget, NO_FLOAT_RT_MESSAGE } from '../../../src/webgpu/core/renderer';
-import { showRendererLost } from '../../../src/core/rendererRecovery';
 
 const params = new URLSearchParams(location.search);
 let currentMode: DeepSurfaceMode =
@@ -44,15 +42,6 @@ renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
 watchGraphics(renderer);
-if (!hasWebGL2FloatRenderTarget(renderer)) {
-  showRendererLost(document, {
-    title: 'Graphics not supported',
-    text: NO_FLOAT_RT_MESSAGE,
-    why: 'Missing EXT_color_buffer_float / EXT_color_buffer_half_float',
-    actions: [],
-  });
-  throw new Error(NO_FLOAT_RT_MESSAGE);
-}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfa078);

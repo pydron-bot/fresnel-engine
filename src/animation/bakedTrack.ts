@@ -23,7 +23,8 @@ function maxStepCos(v: Float32Array): number {
   return worst;
 }
 
-function evenKeys(t: THREE.KeyframeTrack, duration: number): boolean {
+/** Whether the keys lie evenly over the whole clip already. */
+export function evenKeys(t: THREE.KeyframeTrack, duration: number): boolean {
   const k = t.times;
   const n = k.length;
   if (n < 2 || t.getInterpolation() !== THREE.InterpolateLinear || k[0] !== 0 || Math.abs(k[n - 1] - duration) > 1e-5) {

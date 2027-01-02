@@ -221,6 +221,10 @@ function writeTime(stores: RecoveryStores, key: string, v: number): void {
   }
 }
 
+/** What a browser is told whose WebGL 2 can't draw into float pictures. Loading again changes nothing. */
+export const NO_FLOAT_RT_MESSAGE =
+  'This browser’s WebGL 2 graphics cannot draw to floating-point textures, so this page cannot render here.';
+
 export interface RendererLostCard {
   title: string;
   text: string;

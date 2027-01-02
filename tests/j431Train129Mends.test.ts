@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import { CpuEffectRunner } from '../src/experimental/effects';
 import { dressPerson } from '../src/experimental/cloth';
-import { applyDeepPropRelief, applySkinMicroDetail } from '../src/materials';
+import { applyDeepPropRelief, applySkinMicroDetail, buildPropHeightTexture } from '../src/materials';
 import {
   buildTetherHitSparksEffect,
   buildTetherShieldBurstEffect,
@@ -123,7 +124,8 @@ with tempfile.TemporaryDirectory() as td:
     im = np.asarray(Image.open(io.BytesIO(raw[b+v['byteOffset']:b+v['byteOffset']+v['byteLength']])).convert('RGB'), dtype=np.float32)
     print(float((im[..., 2] / 255.0 * 2.0 - 1.0).mean()))
 `], { cwd: ROOT, encoding: 'utf8' });
-      expect(Number(out.trim())).toBeGreaterThan(0.8);
+      // The baker reports what it made before that.
+      expect(Number(out.trim().split('\n').pop())).toBeGreaterThan(0.8);
     }
   });
 
@@ -199,6 +201,10 @@ with tempfile.TemporaryDirectory() as td:
     const hCustom = applyDeepPropRelief(customMesh, { enabled: true, tier: 'high', heightTex: hTex });
     expect(hCustom.applied).toBe(false);
     expect(hCustom.skippedMaterialCount).toBe(1);
+    // As `applySkinMicroDetail` leaves a material: its grain is a node, and would be lost.
+    const grained = new THREE.MeshStandardNodeMaterial({ map });
+    grained.normalNode = vec3(0, 0, 1) as never;
+    expect(applyDeepPropRelief(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), grained), { enabled: true, tier: 'high', heightTex: hTex }).skippedMaterialCount).toBe(1);
     warnSpy.mockRestore();
 
     // Item 18 on applySkinMicroDetail: second handle shares live strengthUniform and keeps textures alive until last dispose.
@@ -213,6 +219,22 @@ with tempfile.TemporaryDirectory() as td:
     expect((skinMat as unknown as THREE.MeshStandardNodeMaterial).normalNode).toBeTruthy();
     dsB.dispose();
     expect((skinMat as unknown as THREE.MeshStandardNodeMaterial).normalNode).toBeUndefined();
+  });
+
+  it('turns the height over with a picture that is turned over on upload', () => {
+    const size = 8, dark = new Uint8Array(size * size * 4).fill(255);
+    for (let y = 0; y < 2; y++) for (let x = 0; x < size; x++) dark.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3);
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data: { buffer: dark.slice().buffer } }) }) }) });
+    const of = (flipY: boolean) => {
+      const t = new THREE.Texture({} as never);
+      t.flipY = flipY;
+      return buildPropHeightTexture(null, t, size, 4).image.data as Uint8Array;
+    };
+    const as = of(false), over = of(true);
+    vi.unstubAllGlobals();
+    const row = (d: Uint8Array, y: number) => [...d.subarray(y * size * 4, (y + 1) * size * 4)];
+    expect(row(as, 0)).not.toEqual(row(as, size - 1));
+    for (let y = 0; y < size; y++) expect(row(over, y)).toEqual(row(as, size - 1 - y));
   });
 
   it('Item 19 & 20: TETHER ?next=1 effects play once on CPU without fixed-y=0.02 bounce jump', () => {

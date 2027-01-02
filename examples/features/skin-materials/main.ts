@@ -17,6 +17,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { turnRows } from '../../../src/materials/turnRows';
 import { watchGraphics } from '../graphicsStopped';
 import {
   applyDeepPropRelief,
@@ -56,7 +57,6 @@ const renderer = new THREE.WebGPURenderer({
   forceWebGL,
   powerPreference: 'high-performance',
 });
-watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'phone' ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -64,6 +64,7 @@ renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x283140);
@@ -227,6 +228,8 @@ const wmData = buildWeightMap({
   ormHeight: 512,
   classify: WEIGHT_CLASSIFIERS[kind] ?? WEIGHT_CLASSIFIERS.boat,
 });
+// The slab's pictures are turned over on upload, a GLB's are not: the weights go the way the color goes.
+if (firstMat?.map?.flipY) turnRows(wmData.rgba, 512);
 const wmTex = createWeightMapTexture(wmData);
 const mPerUv = estimateObjectMetersPerUv(modelRoot);
 const propHeightTex = hasSkinned ? null : buildPropHeightTexture(firstMat?.normalMap ?? null, firstMat?.map ?? null, 512, 24);
