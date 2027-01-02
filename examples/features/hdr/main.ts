@@ -36,7 +36,9 @@ const hdrView = params.get('hdrview') === '1';
 const splitDisabled = params.get('split') === '0';
 const initialSplitX = (() => {
   if (splitDisabled) return 0;
-  const raw = Number(params.get('splitX'));
+  const rawParam = params.get('splitX');
+  if (rawParam === null || rawParam.trim() === '') return 0.5;
+  const raw = Number(rawParam);
   return Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0.5;
 })();
 const initialTime: HdrTimeOfDay = params.get('time') === 'night' ? 'night' : 'day';
