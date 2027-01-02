@@ -261,7 +261,8 @@ export class StormRigging {
     this.syncRescueLine();
 
     const sea = this.world.now.sea;
-    const windSpeed = 4.2 + sea * 19.5;
+    const bp = this.boat.hull.renderPosition;
+    const windSpeed = (4.2 + sea * 19.5) * (1 + this.world.gustAt(bp.x, bp.z) * 0.85);
     this.windVec.x = WIND.x * windSpeed;
     this.windVec.z = WIND.z * windSpeed;
     this.ropeSim.setWind(this.windVec.x, this.windVec.z);

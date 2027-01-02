@@ -74,7 +74,9 @@ export class Effects {
     this.spindrift(dt, world, n.sea);
     this.chimneys(dt, world);
     for (let i = this.flares.length - 1; i >= 0; i--) this.burn(this.flares[i], dt, world, i);
-    const blow = 2 + n.sea * 9;
+    const bp = boat.hull.renderPosition;
+    const gustBoat = world.gustAt(bp.x, bp.z);
+    const blow = (2 + n.sea * 9) * (1 + gustBoat * 0.85);
     this.particles.update(dt, WIND.x * blow * 0.5, WIND.z * blow * 0.5);
     this.weather.drive({ rain: n.rain, snow: 0, wetness: 0, cover: 0 });
     this.weather.update(dt, this.eye, WIND.x * blow, WIND.z * blow, { night: world.dusk, heightPx, fovDeg: camera.fov });
@@ -152,8 +154,10 @@ export class Effects {
       const x = this.eye.x + Math.cos(a) * r, z = this.eye.z + Math.sin(a) * r;
       const s = world.sea.sample(x, z, this.sample);
       if (s.foam < 0.35 || heightAt(x, z) > -1.5) continue;
+      const g = world.gustAt(x, z);
+      const driftScale = (5 + Math.random() * 6) * sea * (1 + g * 0.85);
       this.particles.emit({
-        x, y: s.height + 0.15, z, vx: WIND.x * (5 + Math.random() * 6) * sea, vy: 0.7 + Math.random(), vz: WIND.z * (5 + Math.random() * 6) * sea,
+        x, y: s.height + 0.15, z, vx: WIND.x * driftScale, vy: 0.7 + Math.random(), vz: WIND.z * driftScale,
         gravity: 3, drag: 0.4, life: 0.8 + Math.random() * 0.8, sizeStart: 0.5, sizeEnd: 2.6, rgb: this.spray, alpha: 0.2 * sea, spinSpeed: 0.6,
       });
     }
@@ -177,8 +181,9 @@ export class Effects {
     f.age += dt;
     const up = Math.min(1, f.age / 1.6);
     f.y = 3 + 74 * (1 - (1 - up) ** 2) - Math.max(0, f.age - 1.6) * 2.6;
-    f.x += WIND.x * dt * (f.age > 1.6 ? 3 : 1);
-    f.z += WIND.z * dt * (f.age > 1.6 ? 3 : 1);
+    const gustFlare = 1 + world.gustAt(f.x, f.z) * 0.85;
+    f.x += WIND.x * dt * (f.age > 1.6 ? 3 : 1) * gustFlare;
+    f.z += WIND.z * dt * (f.age > 1.6 ? 3 : 1) * gustFlare;
     f.lamp.position.set(f.x, f.y, f.z);
     if (Math.random() < dt * (up < 1 ? 60 : 12)) {
       this.particles.emit({ x: f.x, y: f.y, z: f.z, vy: -1.5, gravity: 1.5, drag: 0.5, life: 1.1, sizeStart: 0.7, sizeEnd: 0.1, colorStart: 0xffb090, colorEnd: 0xff2a10, alpha: 0.9, additive: true });

@@ -12,6 +12,8 @@ export interface Outside {
   sea: number;
   dusk: number;
   rain: number;
+  /** Optional visual squall gust `[0..1]` (`?squall=1`; omitted/0 keeps wind constant). */
+  gust?: number;
   /** Height of the water. */
   water(x: number, z: number): number;
 }
@@ -274,7 +276,7 @@ class Gull implements Pose {
   }
 
   private fly(dt: number, o: Outside, boat: BoatAt): void {
-    const f = FLOCKS[this.flock], home = this.home(boat), blow = breeze(o.sea, this.y);
+    const f = FLOCKS[this.flock], home = this.home(boat), blow = breeze(o.sea, this.y, o.gust);
     const wx = WIND.x * blow, wz = WIND.z * blow;
     this.left -= dt;
     if (this.hiding && this.errand !== 'seat') this.left = Math.min(this.left, 1.5);
@@ -484,7 +486,7 @@ class Gull implements Pose {
     this.up = (y - this.y) / dt;
     this.x = x; this.y = y; this.z = z;
     const pace = Math.hypot(vx, vz), end = landing ? clamp((k - 0.62) / 0.38, 0, 1) : 0;
-    const head = Math.atan2(vx, vz), want = landing ? head + wrap(this.lookYaw - head) * end : Math.atan2(a.w[0] - WIND.x * breeze(o.sea, y), a.w[2] - WIND.z * breeze(o.sea, y));
+    const head = Math.atan2(vx, vz), want = landing ? head + wrap(this.lookYaw - head) * end : Math.atan2(a.w[0] - WIND.x * breeze(o.sea, y, o.gust), a.w[2] - WIND.z * breeze(o.sea, y, o.gust));
     this.face(dt, want, 7);
     this.turnWing(dt, clamp(this.yawPace * pace * 0.07, -0.6, 0.6));
     this.effort += ((landing ? 0.25 + 0.75 * clamp((k - 0.35) * 2.4, 0, 1) : 1) - this.effort) * ease(dt, 0.16);
@@ -494,7 +496,7 @@ class Gull implements Pose {
     if (k < 1) return;
     if (landing) return this.settle();
     this.mode = 'fly';
-    const blow = breeze(o.sea, y);
+    const blow = breeze(o.sea, y, o.gust);
     this.speed = Math.hypot(a.w[0] - WIND.x * blow, a.w[2] - WIND.z * blow);
     this.ground = Math.max(0, heightAt(this.x, this.z));
     this.high = this.y + this.between(2, 6);
@@ -540,7 +542,7 @@ class Gull implements Pose {
     const dx = this.x - boat.x, dz = this.z - boat.z, d = Math.hypot(dx, dz) || 1, coming = (dx * boat.vx + dz * boat.vz) / d;
     const scared = d < 5 + coming * 1.6 && coming > 1.4;
     if (!scared && (this.hiding || this.left > 0)) return;
-    const blow = breeze(o.sea, this.y + 3), v = 7.6 + blow * 0.35;
+    const blow = breeze(o.sea, this.y + 3, o.gust), v = 7.6 + blow * 0.35;
     let best = -9;
     for (let i = -5; i <= 5; i++) {
       const a = UPWIND + i * 0.32, sx = Math.sin(a), sz = Math.cos(a);
@@ -559,7 +561,7 @@ class Gull implements Pose {
 }
 
 /** Metres a second of wind at height `y`: less down among the waves. */
-const breeze = (sea: number, y: number): number => (1.6 + sea * 9) * clamp(0.55 + y * 0.03, 0.55, 1);
+const breeze = (sea: number, y: number, gust = 0): number => (1.6 + sea * 9) * (1 + gust * 0.75) * clamp(0.55 + y * 0.03, 0.55, 1);
 /** 0 a fine day … 1 no weather for birds. */
 const grim = (o: Outside): number => Math.max(o.sea, o.rain * 0.9, o.dusk * 0.74);
 

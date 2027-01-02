@@ -542,7 +542,7 @@ export class Game {
     const pDt = this.feel?.flags.hitPause ? this.feel.takePresentationDt(dt) : dt;
     boat.present(pDt, alpha, looking);
     rig.update(pDt, width / Math.max(1, height), boat, world, story.active ?? (looking && looking.kind === 'pickup' ? looking : null));
-    world.present(dt, rig.camera);
+    world.present(dt, rig.camera, boat.hull.renderPosition);
     const hp = this.hdrOverride;
     const hdrStrengthNow = hp === 'full' || hp === '1' || hp === 'force'
       ? 1

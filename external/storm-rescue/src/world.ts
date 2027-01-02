@@ -14,7 +14,7 @@ import * as L from './layout';
 import { lightCone } from './lights';
 import { grade } from './look';
 import type { Tier } from './tiers';
-import { WIND, WIND_ANGLE } from './wind';
+import { gust, WIND, WIND_ANGLE } from './wind';
 
 const random = (seed: number): (() => number) => {
   let a = seed;
@@ -56,6 +56,8 @@ export class World {
   readonly fft: FftWaveCascades | null;
   readonly waterProActive: boolean;
   readonly nextEnabled: boolean;
+  /** Opt-in `?squall=1` traveling visual wind gust (off by default). */
+  readonly squallEnabled: boolean;
   readonly spray: ShoreSprayEmitter | null;
   readonly foam: FoamField;
   readonly terrain: TerrainSystem;
@@ -131,6 +133,7 @@ export class World {
 
     const q = new URLSearchParams(location.search);
     const nextEnabled = q.get('next') === '1';
+    const squallEnabled = q.get('squall') === '1';
     const isGpu = Boolean((pipeline.renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend);
     const usePro = (tier.name === 'high' || tier.name === 'ultra') && isGpu && q.get('waterPro') !== '0';
     const terrain = new TerrainSystem(scene, {
@@ -203,7 +206,7 @@ export class World {
       spray.setWaveSampler((x, z) => sea.sample(x, z, tmpS).height, 0);
       scene.add(spray.mesh);
     }
-    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea, fft, waterProActive: usePro, nextEnabled, spray });
+    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea, fft, waterProActive: usePro, nextEnabled, squallEnabled, spray });
     await step(1);
     return world;
   }
@@ -213,7 +216,7 @@ export class World {
     readonly pipeline: GamePipeline,
     kit: Kit,
     private readonly tier: Tier,
-    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea; fft: FftWaveCascades | null; waterProActive: boolean; nextEnabled: boolean; spray: ShoreSprayEmitter | null },
+    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea; fft: FftWaveCascades | null; waterProActive: boolean; nextEnabled: boolean; squallEnabled: boolean; spray: ShoreSprayEmitter | null },
   ) {
     this.sky = parts.sky;
     this.sheet = parts.sheet;
@@ -223,6 +226,7 @@ export class World {
     this.fft = parts.fft;
     this.waterProActive = parts.waterProActive;
     this.nextEnabled = parts.nextEnabled;
+    this.squallEnabled = parts.squallEnabled;
     this.spray = parts.spray;
 
     const paint = paintMaterial(tier.name === 'phone' ? 'phone' : tier.engine, true);
@@ -464,8 +468,13 @@ export class World {
     return h < 12 ? smooth(6.5 - h, 0, 0.6) : smooth(h, 17.1, 18.1);
   }
 
+  /** Visual squall gust `[0..1]` at `(x, z)`; always `0` when `?squall=1` is off. */
+  gustAt(x: number, z: number): number {
+    return this.squallEnabled ? gust(uTime.value, x, z, this.now.sea) : 0;
+  }
+
   /** Draw this moment: everything that floats, the sky's light on the sea, the trees near enough to matter. */
-  present(dt: number, camera: THREE.PerspectiveCamera): void {
+  present(dt: number, camera: THREE.PerspectiveCamera, boatPos?: { x: number; z: number }): void {
     const n = this.now, s = this.sky, dusk = this.dusk;
     uTime.value += dt;
     this.terrain.setWetness(uWet.value);
@@ -539,7 +548,10 @@ export class World {
     this.lightWater(camera.position, dusk);
 
     this.treesWait -= dt;
-    this.wind.update(dt, uTime.value, 0.7 + n.sea * 1.6, camera, NO_BOAT);
+    const gx = boatPos ? boatPos.x : camera.position.x;
+    const gz = boatPos ? boatPos.z : camera.position.z;
+    const treeWind = (0.7 + n.sea * 1.6) * (1 + this.gustAt(gx, gz) * 0.9);
+    this.wind.update(dt, uTime.value, treeWind, camera, NO_BOAT);
     if (this.treesWait <= 0) {
       this.treesWait = 0.12;
       this.trees.update(camera, { season: 'Autumn', sunDir: s.lightDir, sunColor: s.sunColor, windAnim: true, snow: 0, wetness: uWet.value, sssStrength: 0.7, gameBudget: true, lodBias: this.tier.name === 'phone' ? 0.7 : 1.3 });

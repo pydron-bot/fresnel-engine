@@ -135,6 +135,8 @@ async function boot(): Promise<void> {
       get renderScale() { return pipe.governor.budget.renderScale; },
       get waterPro() { return world.waterProActive; },
       get next() { return world.nextEnabled; },
+      get squall() { return world.squallEnabled; },
+      gustAt: (x: number, z: number) => world.gustAt(x, z),
       get rigging() { return play.rigging?.state ?? null; },
       get hdr() { return pipe.hdr; },
       get feel() { return play.feel?.state ?? null; },

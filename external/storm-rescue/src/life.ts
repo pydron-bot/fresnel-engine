@@ -152,7 +152,7 @@ export class Life {
 
   update(dt: number, boat: Boat): void {
     const h = boat.hull, now = this.world.now, o = this.outside, at = this.boatAt;
-    o.sea = now.sea; o.rain = now.rain; o.dusk = this.world.dusk;
+    o.sea = now.sea; o.rain = now.rain; o.dusk = this.world.dusk; o.gust = this.world.gustAt(h.renderPosition.x, h.renderPosition.z);
     at.x = h.renderPosition.x; at.z = h.renderPosition.z; at.vx = h.velocity.x; at.vz = h.velocity.z;
     this.gulls.update(dt, o, at);
     this.gulls.birds.forEach((b, i) => {
