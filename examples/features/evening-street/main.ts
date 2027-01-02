@@ -218,6 +218,8 @@ const hemi = new THREE.HemisphereLight(0x7695cc, 0x302e32, 0.56);
 const keySky = new THREE.DirectionalLight(0x90aed9, 0.32);
 keySky.position.set(16, 24, 20);
 keySky.castShadow = true;
+keySky.shadow.autoUpdate = false;
+keySky.shadow.needsUpdate = true;
 keySky.shadow.mapSize.set(1024, 1024);
 keySky.shadow.camera.near = 2;
 keySky.shadow.camera.far = 75;
@@ -819,7 +821,8 @@ scene.add(new THREE.Mesh(mergeStatic(wDGeos), winDarkMat));
 
 // Bar storefront glass: screen-space refraction on Balanced/Detailed, Beer-Lambert Fresnel on Phone
 let refractSize = detail === 'detailed' ? 640 : detail === 'balanced' ? 512 : 256;
-const refractRT = new THREE.RenderTarget(refractSize, refractSize, {
+const refractH = () => Math.max(180, Math.round(refractSize * (window.innerHeight / Math.max(1, window.innerWidth))));
+const refractRT = new THREE.RenderTarget(refractSize, refractH(), {
   depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
 });
 const barGlassMatRefract = makeOpticalGlassMaterial('clear_soda', glassU, {
@@ -1005,8 +1008,12 @@ sedanGroup.add(sedanNearMesh, sedanCloseSub);
 sedanGroup.position.set(-3.4, 0.0, -3.5);
 scene.add(sedanGroup);
 
-const suvBuilt = buildVehicle('suv', { seed: 28, paintHex: 0x384d44 }, { lod: 'close' });
 const suvGroup = new THREE.Group();
+const suvNearBuilt = buildVehicle('suv', { seed: 28, paintHex: 0x384d44 }, { lod: 'near' });
+const suvNearMesh = new THREE.Mesh(makeGeoFromArrays(suvNearBuilt.combined), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.32 }));
+suvNearMesh.castShadow = suvNearMesh.receiveShadow = true;
+const suvBuilt = buildVehicle('suv', { seed: 28, paintHex: 0x384d44 }, { lod: 'close' });
+const suvCloseSub = new THREE.Group();
 const suvCloseMats: Record<CloseMaterialRole, THREE.Material> = {
   ...CLOSE_MATS,
   paint: new THREE.MeshPhysicalMaterial({ color: 0x384d44, metalness: 0.28, roughness: 0.36, clearcoat: 0.65, clearcoatRoughness: 0.16 }),
@@ -1016,11 +1023,12 @@ if (suvBuilt.closeParts) {
     if (!arr) continue;
     const m = new THREE.Mesh(makeGeoFromArrays(arr), suvCloseMats[role as CloseMaterialRole]);
     m.castShadow = m.receiveShadow = true;
-    suvGroup.add(m);
+    suvCloseSub.add(m);
   }
 } else {
-  suvGroup.add(new THREE.Mesh(makeGeoFromArrays(suvBuilt.combined), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.32 })));
+  suvCloseSub.add(new THREE.Mesh(makeGeoFromArrays(suvBuilt.combined), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.32 })));
 }
+suvGroup.add(suvNearMesh, suvCloseSub);
 suvGroup.position.set(3.4, 0.0, -11.5);
 suvGroup.rotation.y = Math.PI;
 scene.add(suvGroup);
@@ -1029,6 +1037,8 @@ const syncCarLod = () => {
   const useClose = detail === 'detailed';
   sedanCloseSub.visible = useClose;
   sedanNearMesh.visible = !useClose;
+  suvCloseSub.visible = useClose;
+  suvNearMesh.visible = !useClose;
 };
 syncCarLod();
 
@@ -1131,12 +1141,13 @@ const applyDetail = (next: DetailLevel) => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.shadowMap.enabled = detail === 'detailed';
+  if (detail === 'detailed') keySky.shadow.needsUpdate = true;
   deepU.setMode(isPhone() ? 'shade' : 'pom');
   portals.setTier(isPhone() ? 'phone' : 'high');
   const nextRefr = detail === 'detailed' ? 640 : detail === 'balanced' ? 512 : 256;
   if (nextRefr !== refractSize) {
     refractSize = nextRefr;
-    refractRT.setSize(refractSize, refractSize);
+    refractRT.setSize(refractSize, refractH());
   }
   roadReflectRT.setSize(roadReflW(), roadReflH());
   const treeLodIdx = detail === 'phone' ? 1 : 0;
@@ -1154,6 +1165,7 @@ const onResize = () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.fov = usePortraitFraming() ? 56 : 45;
   camera.updateProjectionMatrix();
+  refractRT.setSize(refractSize, refractH());
   roadReflectRT.setSize(roadReflW(), roadReflH());
   passesDirty = true;
   doorDirty = true;

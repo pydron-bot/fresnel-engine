@@ -91,6 +91,8 @@ scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x334155, 1.45));
 const key = new THREE.DirectionalLight(0xfff4e0, 2.5);
 key.position.set(6, 10, 8);
 key.castShadow = true;
+key.shadow.autoUpdate = false;
+key.shadow.needsUpdate = true;
 key.shadow.mapSize.set(1024, 1024);
 scene.add(key);
 const rim = new THREE.DirectionalLight(0x9ec5ff, 1.1);
@@ -172,11 +174,14 @@ function buildShapeGeo(
 }
 
 const shardShape = new THREE.BoxGeometry(0.16, 0.08, 0.14);
+let scopeKey = '';
 function rebuildItems(): void {
   for (const item of items) item.mesh.geometry.dispose();
   while (itemGroup.children.length) itemGroup.remove(itemGroup.children[0]);
   items.length = 0;
   labelsEl.innerHTML = '';
+  key.shadow.needsUpdate = true;
+  scopeKey = '';
 
   const cols = 4;
   for (let i = 0; i < MATERIAL_ACOUSTICS.length; i++) {
@@ -276,6 +281,7 @@ function triggerItem(rec: ItemRec, kind: ExcitationKind = currentAction, hitPos 
     rec.shardGroup = sg;
     rec.mesh.visible = false;
     itemGroup.add(sg);
+    key.shadow.needsUpdate = true;
   }
   rec.wobble = 1.0;
   lastStats = `${rec.label} (${currentSize}${lenScale < 1 ? ' half' : ''}, ${kind}) · ${materialAware ? 'AFTER' : 'BEFORE'} · ${outputProfile} · f₀=${tel.fundamentalHz} Hz · mode=${measuredHz} Hz · voices ${tel.activeVoices}/${MAX_MATERIAL_VOICES} · CPU ${tel.cpuMs} ms`;
@@ -511,6 +517,7 @@ function loop(stamp: number): void {
           itemGroup.remove(rec.shardGroup);
           rec.shardGroup = null;
         }
+        key.shadow.needsUpdate = true;
       }
     }
     tmpV.set(rec.basePos.x, rec.baseY + rec.dropY + 0.56, rec.basePos.z).project(camera);
@@ -522,7 +529,14 @@ function loop(stamp: number): void {
     }
   }
 
-  drawScope();
+  const nextScopeKey = `${materialAware}|${outputProfile}|${halfPlank}|${lastActionSpec.recipeId}|${lastActionSpec.size}|${lastActionSpec.shape}`;
+  if (nextScopeKey !== scopeKey) {
+    scopeKey = nextScopeKey;
+    drawScope();
+  }
+  if (items.some((r) => r.dropY > 0 || r.dropVel !== 0 || r.wobble > 0.01)) {
+    key.shadow.needsUpdate = true;
+  }
   controls.update();
   renderer.render(scene, camera);
   frames++;

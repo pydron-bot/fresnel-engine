@@ -28,7 +28,7 @@ let thicknessMul = 1.15;
 let autoSweep = false;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.0 : 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -219,10 +219,15 @@ const bottlePts = [
 const bottleGeo = new THREE.LatheGeometry(bottlePts, 24);
 
 // Live offscreen backdrop RT so bottles, crystal prism, goblet, frosted tumbler & panes genuinely bend the brick & bar lights!
-const barBgRT = new THREE.RenderTarget(isPhone ? 512 : 1024, isPhone ? 288 : 576, {
+const barBgW = () => Math.min(isPhone ? 480 : 960, Math.max(256, window.innerWidth));
+const barBgH = () => Math.min(isPhone ? 270 : 540, Math.max(144, window.innerHeight));
+const barBgRT = new THREE.RenderTarget(barBgW(), barBgH(), {
   type: THREE.HalfFloatType, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
 });
 barBgRT.texture.generateMipmaps = false;
+let barBgDirty = true;
+const prevBarCamPos = new THREE.Vector3(NaN, NaN, NaN);
+const prevBarTarget = new THREE.Vector3(NaN, NaN, NaN);
 const glassMeshes: THREE.Object3D[] = [];
 
 const sodaBottle = new THREE.Mesh(bottleGeo, makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.95, isDoubleSide: true, refractTex: barBgRT.texture, refractStrength: 0.055, refractChroma: 0.004, dispersionGain: 0.14 }));
@@ -345,6 +350,7 @@ function frameShelf(): void {
 }
 function applyScene(id: GlassSceneId): void {
   currentScene = id;
+  if (id === 'bar') barBgDirty = true;
   frameShelf();
   if (id === 'bar') {
     camera.position.set(0.3, 1.85, 5.1);
@@ -370,6 +376,7 @@ btnOpt.onclick = () => {
   opticalOn = !opticalOn;
   u.uOptical.value = opticalOn ? 1 : 0;
   causticsGroup.visible = opticalOn;
+  if (opticalOn) barBgDirty = true;
   btnOpt.textContent = opticalOn ? 'After: Optical' : 'Before: Plain';
   btnOpt.className = opticalOn ? 'on' : '';
   applyScene(currentScene);
@@ -396,12 +403,18 @@ function tick(nowArg?: number): void {
   }
   controls.update();
   const active = currentScene === 'bar' ? barScene : currentScene === 'stained' ? stainedScene : lakeScene;
-  if (currentScene === 'bar') {
-    for (const gm of glassMeshes) gm.visible = false;
-    renderer.setRenderTarget(barBgRT);
-    renderer.render(barScene, camera);
-    renderer.setRenderTarget(null);
-    for (const gm of glassMeshes) gm.visible = true;
+  if (currentScene === 'bar' && opticalOn) {
+    const camMoved = prevBarCamPos.distanceToSquared(camera.position) > 1e-8 || prevBarTarget.distanceToSquared(controls.target) > 1e-8;
+    if (barBgDirty || camMoved) {
+      barBgDirty = false;
+      prevBarCamPos.copy(camera.position);
+      prevBarTarget.copy(controls.target);
+      for (const gm of glassMeshes) gm.visible = false;
+      renderer.setRenderTarget(barBgRT);
+      renderer.render(barScene, camera);
+      renderer.setRenderTarget(null);
+      for (const gm of glassMeshes) gm.visible = true;
+    }
   }
   renderer.render(active, camera);
   frames++;
@@ -413,13 +426,15 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
   frameShelf();
+  barBgRT.setSize(barBgW(), barBgH());
+  barBgDirty = true;
   renderer.setSize(w, h);
 });
 
 const win = window as unknown as Record<string, unknown>;
 win.__glSet = (opts: Partial<{ scene: GlassSceneId; optical: boolean; sun: number; thickness: number }>) => {
   autoSweep = false;
-  if (opts.optical !== undefined) { opticalOn = opts.optical; u.uOptical.value = opticalOn ? 1 : 0; causticsGroup.visible = opticalOn; btnOpt.textContent = opticalOn ? 'After: Optical' : 'Before: Plain'; btnOpt.className = opticalOn ? 'on' : ''; }
+  if (opts.optical !== undefined) { opticalOn = opts.optical; u.uOptical.value = opticalOn ? 1 : 0; causticsGroup.visible = opticalOn; if (opticalOn) barBgDirty = true; btnOpt.textContent = opticalOn ? 'After: Optical' : 'Before: Plain'; btnOpt.className = opticalOn ? 'on' : ''; }
   if (opts.sun !== undefined) { sunAngleDeg = opts.sun; sunSlider.value = String(sunAngleDeg); sunLbl.textContent = `${sunAngleDeg}°`; updateSun(); }
   if (opts.thickness !== undefined) { thicknessMul = opts.thickness; thSlider.value = String(thicknessMul); thLbl.textContent = `${thicknessMul.toFixed(2)}×`; u.uThickness.value = thicknessMul; }
   if (opts.scene) applyScene(opts.scene);

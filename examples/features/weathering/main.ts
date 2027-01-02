@@ -34,7 +34,7 @@ let rainOverride: number | null = null;
 let autoPlay = false;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.0 : 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
@@ -70,6 +70,8 @@ const sunDirVec = new THREE.Vector3(0.70, 0.56, 0.44).normalize();
 const sun = new THREE.DirectionalLight(0xfff1d6, 3.1);
 sun.position.copy(sunDirVec).multiplyScalar(42);
 sun.castShadow = true;
+sun.shadow.autoUpdate = false;
+sun.shadow.needsUpdate = true;
 sun.shadow.mapSize.set(isPhone ? 1024 : 2048, isPhone ? 1024 : 2048);
 sun.shadow.camera.left = -24;
 sun.shadow.camera.right = 24;
@@ -507,12 +509,18 @@ const statsEl = document.getElementById('stats') as HTMLDivElement;
 const btnRain = document.getElementById('btnRain') as HTMLButtonElement;
 const btnPlay = document.getElementById('btnPlay') as HTMLButtonElement;
 
+let lastAgedFlat = ageYears >= 25;
 function applyState(): void {
   const p = computeWeatheringProfile(ageYears, climate, {
     rainWash: rainOverride ?? undefined,
     sunDir: [sunDirVec.x, sunDirVec.y, sunDirVec.z],
   });
   wx.applyProfile(p);
+  const agedFlat = ageYears >= 25;
+  if (agedFlat !== lastAgedFlat) {
+    lastAgedFlat = agedFlat;
+    sun.shadow.needsUpdate = true;
+  }
   ageSlider.value = String(Math.round(ageYears));
   ageLbl.textContent = `${Math.round(ageYears)} yrs`;
   document.querySelectorAll('[data-age]').forEach((el) => {

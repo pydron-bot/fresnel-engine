@@ -17,6 +17,8 @@ const stage = one('main'),
   pad = one('#pad'),
   status = one('#status');
 const params = new URLSearchParams(location.search);
+const urlTier = params.get('tier');
+const lowTier = urlTier === 'phone' || urlTier === 'low';
 let kind: Interior = params.has('motel') ? 'motel' : 'diner';
 let seed = Number(params.get('seed') ?? 17) >>> 0;
 let p = floorPlan(kind, seed),
@@ -150,7 +152,7 @@ function box(r: Rectangle, base: number, h: number, color: string) {
 let contents: ReturnType<typeof interior> | undefined;
 function build() {
   contents?.dispose();
-  contents = interior(p, matchMedia('(pointer: coarse)').matches || stage.clientWidth < 600);
+  contents = interior(p, lowTier || matchMedia('(pointer: coarse)').matches || stage.clientWidth < 600);
   scene.add(contents.group);
   boxes.traverse((o) => {
     if (o instanceof T.Mesh) o.dispatchEvent({ type: 'dispose' } as never);
@@ -231,7 +233,7 @@ function step(dt: number) {
 }
 async function init() {
   await renderer.init();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, lowTier ? 1.0 : 1.6));
   const canvas = renderer.domElement;
   stage.prepend(canvas);
   canvas.onpointerdown = (e) => {

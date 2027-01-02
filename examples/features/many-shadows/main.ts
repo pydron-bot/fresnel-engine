@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, dot, float, Fn, mix, normalWorld, positionWorld, pow, smoothstep, uv, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { measuring, meter } from '../compare/measure';
 import {
   createManyShadowsSystem,
@@ -28,7 +29,7 @@ let freezeTraffic = params.get('freeze') === '1';
 let showAtlas = params.get('atlas') === '1';
 
 const renderer = new THREE.WebGPURenderer({ antialias: currentTier !== 'phone', powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentTier === 'phone' ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentTier === 'phone' ? 1.0 : 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.25;
@@ -235,6 +236,28 @@ const vehicleBodyMat = shadowSys.makeReceiverMaterial({
 });
 
 // ── Roadway, sidewalks, crosswalk stripes & low silhouettes framing the corridor ──
+function mergeStaticGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const norm = geos.map((g) => {
+    const out = g.index ? g.toNonIndexed() : g.clone();
+    if (!out.attributes.normal) out.computeVertexNormals();
+    if (!out.attributes.uv) out.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(out.attributes.position.count * 2), 2));
+    return out;
+  });
+  const merged = mergeGeometries(norm, false);
+  norm.forEach((g) => g.dispose());
+  geos.forEach((g) => g.dispose());
+  if (!merged) throw new Error('Failed to merge static geometries');
+  return merged;
+}
+function placeGeo(geo: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.BufferGeometry {
+  geo.applyMatrix4(new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
+    new THREE.Vector3(1, 1, 1),
+  ));
+  return geo;
+}
+
 const hideFromShadow: THREE.Object3D[] = [skyDome];
 const ROAD_LEN = 160;
 const ROAD_W = 14.4;
@@ -243,61 +266,59 @@ road.rotation.x = -Math.PI / 2;
 scene.add(road);
 hideFromShadow.push(road);
 
+const swGeos: THREE.BufferGeometry[] = [];
+const curbGeos: THREE.BufferGeometry[] = [];
+const bldgGeos: THREE.BufferGeometry[] = [];
 for (const s of [-1, 1]) {
-  const sw = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.18, ROAD_LEN), sidewalkMat);
-  sw.position.set(s * (ROAD_W * 0.5 + 2.8), 0.09, 0);
-  scene.add(sw);
-  hideFromShadow.push(sw);
-
-  const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, ROAD_LEN), curbMat);
-  curb.position.set(s * (ROAD_W * 0.5 + 0.12), 0.11, 0);
-  scene.add(curb);
-  hideFromShadow.push(curb);
+  swGeos.push(placeGeo(new THREE.BoxGeometry(5.6, 0.18, ROAD_LEN), s * (ROAD_W * 0.5 + 2.8), 0.09, 0));
+  curbGeos.push(placeGeo(new THREE.BoxGeometry(0.28, 0.22, ROAD_LEN), s * (ROAD_W * 0.5 + 0.12), 0.11, 0));
 
   // Setback dark city blocks / apartments with warm lit window grids framing both sides of the street
   for (let z = -70; z <= 70; z += 18) {
     const h = 8.5 + ((Math.abs(z * 7 + s * 13) % 5) * 3.0);
-    const blk = new THREE.Mesh(new THREE.BoxGeometry(8, h, 14.5), buildingMat);
-    blk.position.set(s * (ROAD_W * 0.5 + 9.8), h * 0.5, z);
-    scene.add(blk);
-    hideFromShadow.push(blk);
+    bldgGeos.push(placeGeo(new THREE.BoxGeometry(8, h, 14.5), s * (ROAD_W * 0.5 + 9.8), h * 0.5, z));
   }
 }
+const swMerged = new THREE.Mesh(mergeStaticGeos(swGeos), sidewalkMat);
+const curbMerged = new THREE.Mesh(mergeStaticGeos(curbGeos), curbMat);
+const bldgMerged = new THREE.Mesh(mergeStaticGeos(bldgGeos), buildingMat);
+scene.add(swMerged, curbMerged, bldgMerged);
+hideFromShadow.push(swMerged, curbMerged, bldgMerged);
 
 // White foreground crosswalk stripes — huge visual win for crisp diagonal shadows!
 const stripeMat = shadowSys.makeReceiverMaterial({ color: 0xe6ebf4, roughness: 0.58, specular: 0.28, ambient: [0.02, 0.026, 0.044] });
+const stripeGeos: THREE.BufferGeometry[] = [];
 for (let x = -6.0; x <= 6.0; x += 1.5) {
-  const st = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 3.2), stripeMat);
-  st.rotation.x = -Math.PI / 2;
-  st.position.set(x, 0.012, 8.5);
-  scene.add(st);
-  hideFromShadow.push(st);
+  stripeGeos.push(placeGeo(new THREE.PlaneGeometry(0.72, 3.2), x, 0.012, 8.5, -Math.PI / 2));
 }
+const stripeMerged = new THREE.Mesh(mergeStaticGeos(stripeGeos), stripeMat);
+scene.add(stripeMerged);
+hideFromShadow.push(stripeMerged);
 
 // Center median Jersey barrier segments with crosswalk gap + foreground bollards (contact-hardening heroes!)
-const barrierGeo = new THREE.BoxGeometry(0.58, 0.92, 5.2);
+const barrierGeos: THREE.BufferGeometry[] = [];
 for (let z = -66; z <= 66; z += 7.2) {
   if (Math.abs(z - 8.5) < 6.2) continue; // crosswalk opening
-  const b = new THREE.Mesh(barrierGeo, barrierMat);
-  b.position.set(0, 0.46, z);
-  scene.add(b);
+  barrierGeos.push(placeGeo(new THREE.BoxGeometry(0.58, 0.92, 5.2), 0, 0.46, z));
 }
-const bollardGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.08, 10);
-const bollardCapGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.12, 10);
+scene.add(new THREE.Mesh(mergeStaticGeos(barrierGeos), barrierMat));
+
 const bollardBandMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.15, 0.55) });
+const bollardGeos: THREE.BufferGeometry[] = [];
+const bollardCapGeos: THREE.BufferGeometry[] = [];
 for (const [bx, bz] of [
   [-0.5, 4.5], [0.5, 4.5], [-0.5, 12.5], [0.5, 12.5],
   [-7.55, 5.5], [-7.55, 8.5], [-7.55, 11.5],
   [7.55, 5.5], [7.55, 8.5], [7.55, 11.5],
   [-7.55, -3.5], [7.55, -3.5], [-7.55, -11.5], [7.55, -11.5],
 ]) {
-  const p = new THREE.Mesh(bollardGeo, bollardMat);
-  p.position.set(bx, 0.54, bz);
-  scene.add(p);
-  const c = new THREE.Mesh(bollardCapGeo, bollardBandMat);
-  c.position.set(bx, 0.88, bz);
-  scene.add(c);
+  bollardGeos.push(placeGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.08, 10), bx, 0.54, bz));
+  bollardCapGeos.push(placeGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.12, 10), bx, 0.88, bz));
 }
+scene.add(
+  new THREE.Mesh(mergeStaticGeos(bollardGeos), bollardMat),
+  new THREE.Mesh(mergeStaticGeos(bollardCapGeos), bollardBandMat),
+);
 
 // 2 pedestrians standing by the crosswalk casting dramatic long headlight & lamp shadows!
 const pedDims = humanoidDims({ height: 1.0 });
@@ -338,17 +359,17 @@ for (const [px, pz, ry, jacketIdx] of pedSpecs) {
 
 // ── 40 Overhead Street Lamps (20 left, 20 right = 40 static shadowed lights!) ──
 const staticLampLights: ShadowedLightDesc[] = [];
-const poleGeo = new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8);
-const armGeo = new THREE.BoxGeometry(2.5, 0.12, 0.14);
-const headGeo = new THREE.BoxGeometry(0.85, 0.16, 0.38);
-const lensGeo = new THREE.PlaneGeometry(0.76, 0.28);
 const warmLensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 2.55, 1.05), side: THREE.DoubleSide });
 const coolLensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 3.85, 4.4), side: THREE.DoubleSide });
 const warmPoolTex = makeRadialPoolTexture('rgba(255, 178, 86, 0.32)');
 const coolPoolTex = makeRadialPoolTexture('rgba(210, 232, 255, 0.28)');
-const poolGeo = new THREE.PlaneGeometry(13.5, 13.5);
 const warmPoolMat = new THREE.MeshBasicMaterial({ map: warmPoolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.24 });
 const coolPoolMat = new THREE.MeshBasicMaterial({ map: coolPoolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.18 });
+const poleGeos: THREE.BufferGeometry[] = [];
+const warmLensGeos: THREE.BufferGeometry[] = [];
+const coolLensGeos: THREE.BufferGeometry[] = [];
+const warmPoolGeos: THREE.BufferGeometry[] = [];
+const coolPoolGeos: THREE.BufferGeometry[] = [];
 
 let nextLightId = 1;
 for (let i = 0; i < 20; i++) {
@@ -358,29 +379,16 @@ for (let i = 0; i < 20; i++) {
     const armX = side * 6.0;
     const isCool = Math.abs(z - 8.5) < 12; // crisp cool-white LED at the crosswalk for warm/cool shadow contrast!
 
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.set(px, 3.8, z);
-    scene.add(pole);
-    const arm = new THREE.Mesh(armGeo, poleMat);
-    arm.position.set(px - side * 1.25, 7.55, z);
-    scene.add(arm);
-    const head = new THREE.Mesh(headGeo, poleMat);
-    head.position.set(armX, 7.52, z);
-    scene.add(head);
-
-    const lens = new THREE.Mesh(lensGeo, isCool ? coolLensMat : warmLensMat);
-    lens.rotation.x = Math.PI / 2;
-    lens.position.set(armX, 7.42, z);
-    scene.add(lens);
-    hideFromShadow.push(lens);
+    poleGeos.push(
+      placeGeo(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8), px, 3.8, z),
+      placeGeo(new THREE.BoxGeometry(2.5, 0.12, 0.14), px - side * 1.25, 7.55, z),
+      placeGeo(new THREE.BoxGeometry(0.85, 0.16, 0.38), armX, 7.52, z),
+    );
+    (isCool ? coolLensGeos : warmLensGeos).push(placeGeo(new THREE.PlaneGeometry(0.76, 0.28), armX, 7.42, z, Math.PI / 2));
 
     // Unshadowed ground glow ONLY on far distant lamps (`|z - 8| > 22`) so foreground shadows stay razor-deep!
     if (Math.abs(z - 8.5) > 22) {
-      const pool = new THREE.Mesh(poolGeo, isCool ? coolPoolMat : warmPoolMat);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(armX * 0.65, 0.02, z);
-      scene.add(pool);
-      hideFromShadow.push(pool);
+      (isCool ? coolPoolGeos : warmPoolGeos).push(placeGeo(new THREE.PlaneGeometry(13.5, 13.5), armX * 0.65, 0.02, z, -Math.PI / 2));
     }
 
     staticLampLights.push({
@@ -395,6 +403,23 @@ for (let i = 0; i < 20; i++) {
       isMoving: false,
     });
   }
+}
+scene.add(new THREE.Mesh(mergeStaticGeos(poleGeos), poleMat));
+if (warmLensGeos.length) {
+  const m = new THREE.Mesh(mergeStaticGeos(warmLensGeos), warmLensMat);
+  scene.add(m); hideFromShadow.push(m);
+}
+if (coolLensGeos.length) {
+  const m = new THREE.Mesh(mergeStaticGeos(coolLensGeos), coolLensMat);
+  scene.add(m); hideFromShadow.push(m);
+}
+if (warmPoolGeos.length) {
+  const m = new THREE.Mesh(mergeStaticGeos(warmPoolGeos), warmPoolMat);
+  scene.add(m); hideFromShadow.push(m);
+}
+if (coolPoolGeos.length) {
+  const m = new THREE.Mesh(mergeStaticGeos(coolPoolGeos), coolPoolMat);
+  scene.add(m); hideFromShadow.push(m);
 }
 
 // ── 5 Real Job 151 Curved Spline Vehicles (10 moving headlights => 50 shadowed lights total!) ──

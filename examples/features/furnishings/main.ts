@@ -75,6 +75,8 @@ const key = new THREE.DirectionalLight(0xfff0d6, 2.25);
 key.position.set(5.5, 8.2, 6.4);
 if (!phoneMode) {
   key.castShadow = true;
+  key.shadow.autoUpdate = false;
+  key.shadow.needsUpdate = true;
   key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 25 });
   key.shadow.bias = -0.0006;
@@ -277,6 +279,7 @@ function showStage(target: FurnishingKind | 'rooms'): void {
       stageTris += built.tris;
     }
     controls.update();
+    if (!phoneMode) key.shadow.needsUpdate = true;
     statsEl.textContent = `Rooms Vignette (30 kinds, 33 pieces)\ntotal tris: ${stageTris.toLocaleString()}`;
     return;
   }
@@ -314,6 +317,7 @@ function showStage(target: FurnishingKind | 'rooms'): void {
   camera.position.set(dist * 0.16, camY, dist);
   controls.target.set(0, cy, wallMounted ? -0.4 : 0);
   controls.update();
+  if (!phoneMode) key.shadow.needsUpdate = true;
   statsEl.textContent = `${target.replace('_', ' ')} × 3 seeds (${SEEDS.join(', ')})\nstyles: ${b0.style} · ${b1.style} · ${b2.style}\ntris (3×): ${stageTris.toLocaleString()}`;
 }
 

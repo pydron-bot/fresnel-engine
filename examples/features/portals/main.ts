@@ -26,7 +26,7 @@ let currentWorld: 'snow' | 'beach' = params.get('world') === 'beach' ? 'beach' :
 let currentView: 'door' | 'mirrors' | 'cctv' = params.get('view') === 'mirrors' ? 'mirrors' : params.get('view') === 'cctv' ? 'cctv' : 'door';
 
 const renderer = new THREE.WebGPURenderer({ antialias: tier !== 'phone', powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'phone' ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'phone' ? 1.0 : 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
@@ -69,6 +69,8 @@ snowScene.add(new THREE.HemisphereLight(0xaac8f0, 0x3b4f78, 0.85));
 const snowSun = new THREE.DirectionalLight(0xffe9c8, 3.1);
 snowSun.position.set(18, 13, 12);
 snowSun.castShadow = true;
+snowSun.shadow.autoUpdate = false;
+snowSun.shadow.needsUpdate = true;
 snowSun.shadow.mapSize.set(tier === 'phone' ? 1024 : 2048, tier === 'phone' ? 1024 : 2048);
 snowSun.shadow.camera.left = -22; snowSun.shadow.camera.right = 22;
 snowSun.shadow.camera.top = 18; snowSun.shadow.camera.bottom = -18;

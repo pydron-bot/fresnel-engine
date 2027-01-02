@@ -810,6 +810,8 @@ const tmpDir = new THREE.Vector3();
 const upVec = new THREE.Vector3(0, 1, 0);
 const fBasePos = (flagGeo.attributes.position as THREE.BufferAttribute).array.slice() as Float32Array;
 const axisTmp = new THREE.Vector3();
+const fogCalmCol = new THREE.Color(0x9cb4c2);
+const fogStormCol = new THREE.Color(0x4c584e);
 let simT = measuring ? 16.6 : 0, lastMs = measuring ? 0 : performance.now(), frames = 0;
 
 if (wantCollapsed) triggerRoofCollapse(true);
@@ -836,8 +838,7 @@ function loop(stamp: number): void {
 
   const k = intensity;
   stormU.value = k;
-  const fogCol = new THREE.Color().lerpColors(new THREE.Color(0x9cb4c2), new THREE.Color(0x4c584e), Math.min(1, k * 1.1));
-  fog.color.copy(fogCol);
+  fog.color.lerpColors(fogCalmCol, fogStormCol, Math.min(1, k * 1.1));
   fog.density = 0.0045 + k * 0.0055;
   sun.intensity = 2.05 - k * 0.92;
   hemi.intensity = 1.40 - k * 0.32;
