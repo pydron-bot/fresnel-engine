@@ -2,6 +2,37 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 450: the last hitches in Curbside (2027-01-02)
+
+**Ready for review: 3b83d20c0**, `feat/last-hitches`, from `origin/wip/train-129` (56257d9f). No shader of Curbside changed: the shader book still fits 100 %.
+
+Measured on the Quadro P1000 in Chromium, on a machine that other agents used at the same time. Three runs each, before → after. The iPhone and the RTX 5070 are not here: what I say about them is what I expect.
+
+| Report | What ran at that moment | What is done | Before → after |
+|---|---|---|---|
+| iPhone, first touch, 130 to 147 ms | The audio context, the wind's noise and the mixer, all in the touch; the cars' noise, an engine and the town's sounds in the next frame | Made behind the title, and kept for the page. The touch only turns the sound on and resumes the context | The touch (processor slowed 4 times): 77, 87, 100 → 2, 5, 2 ms. Longest task after it: 228, 227, 194 → 183, 183, 175 ms |
+| iPhone, entering Palmera and Low Key, "post rebuild" | That name was wrong (Job 357 put it right). What held the page was steps of getting ready, and the hand-over | See the next two rows | Hand-over, phone tier: Sterling to Palmera 41, 46, 49 → 31, 36, 37 ms; City to Low Key 40, 42, 54 → 29, 29, 30 ms |
+| RTX 5070, Ultra, Sterling to Palmera, 389 ms, "palmera: signs" | All signs painted in one step, and handed to a GPU process that was busy compiling: a canvas kept on the GPU waits for it (5.6 to 5.9 s for one 2048 canvas beside 40 compiling shaders) | Four names a step. Every canvas a texture is made from stays in the page's memory (`src/core/paper.ts`). Pictures are unpacked beside the page (new `pictureLoader`): 113 to 137 → 3 ms for a 2048 WebP, every byte the same | Longest step: 64, 53, 59 → 43, 53, 46 ms. Hand-over: 37, 38, 41 → 27, 24, 24 ms |
+| RTX 5070, Low Key (-245, -77), 148 ms, one pipeline made in play | Two places can do this, and I can't tell which one it was. (1) Getting the next town ready on Ultra drew its sky for the reflections at once, and its pipeline compiled in that frame, on each road I tried. (2) The first spike strip laid had materials of its own, without the street light the prewarmed one has | (1) Compiled beside the game first (`EnvironmentBake.ahead`). (2) One set of materials for all strips | Pipelines made at once in play: 1 → 0 in both cases |
+| RTX 5070, Palmera (-160, -544), up to 63 ms of script | Several things that can fall into one frame: a fanfare's drums and chords made when it plays (17 ms), two cells of ground cover (12 ms), a car put down again asking about a whole dead-end road | The fanfares' drums are made behind the title, and their chords kept; one full cell of cover a frame; the cars of the road are asked about last, and the cars land in the same places | **Not shown to be gone.** Worst frame of script here: 43, 49, 51 → 41, 44, 61 ms. That was before the fanfares and the cover were changed, and the load of the machine is as large as the difference |
+
+Found on the way: the player's animations were made in one piece of 60 ms, whenever a town was got ready. Now a few at a time.
+
+**What I ran:** `npm run typecheck`; `scripts/reliability-curbside.mjs` passed on WebGPU and WebGL 2; `scripts/travel-probe.mjs` over all roads both ways, every leg arrived and nothing compiled in play; `npm run test:learning`; whole suite: 7,442 passed, 4 failed, 1 skipped. Three of the four were mine (the stand-in for the sky's bake did not know the new step, twice, and `symbol-map.json` was old): put right, and those files pass. The fourth (`apiSurface`, a development warning) fails because this machine sets `NODE_ENV=production`; without it, it passes. I did not run the whole suite again after that. The new tests for the strip, the cover, the cars and the pictures were run on the old code too, and fail there. The ones for the sky, the drums and the early sound call functions that did not exist, so that says nothing for them.
+
+**Changed on purpose, please look:**
+
+- The arrival fanfare starts 120 ms later, so that it isn't made in the frame of the hand-over. `travel-probe.mjs` counted it at the hand-over; it now counts it a little later, still exactly one.
+- A laid spike strip is lit by the street lamps like everything else. Before it wasn't, so at night it is a little brighter. I have no pictures of that.
+- With the sound on, the audio context is made before the first touch. Browsers keep it asleep until then. **Whether the sound starts with the first touch on an iPhone has to be tried on one.**
+- New and public: `pictureLoader`, `musicDrumSteps`, `AudioBus.prepare`, `CarEngineAudio.prepare`. Recipes in `examples/learn/recipes/loading.ts`.
+
+**Not good yet:**
+
+- After the first touch the longest task is still 175 to 183 ms at 4 times slowed down. Ordinary frames there take 75 to 110. The largest single piece I found is the hall of the first music: giving the browser its echo takes 96 ms in one go.
+- City to Low Key on the phone tier got no better on the way: longest step 23, 26, 31 → 31, 31, 47 ms, and 30, 26 → 29, 36 in two later pairs. What is longest there is the building of single shaders (`curbside-island-walls`), which I didn't touch.
+- On Ultra 7 to 18 steps on the road to Palmera still take over 30 ms (15 and 14 before), nearly all of them single shaders.
+
 ## Job 8: replication (2026-12-25)
 
 `feat/replication`, from `origin/main` (fd528305). [Guide](replication.md), `src/experimental/net/`, exported from `fresnel-engine/experimental`. TETHER is untouched, and so is the older `SceneReplicator`.
