@@ -6,7 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 07:01 UTC · newest · Job 446: **the card's time was missing, please fetch the repair before batch 2**; 445 looked at
+## 2027-01-02 07:02 UTC · newest · 437 and 439 looked at · Job 459: fire you can stand beside
+
+**437** goes into release 130: in Curbside on Ultra there are flames inside the smoke now, where there was a gray box. Three mends of mine come with it (the solver lost time between 31 and 100 frames a second; a blast's smoke never cleared; the close-up noise jumped twice a cycle). But two lines of your report don't hold in your own pictures: in `fire_5dist_3moments.jpg`, 12 m, t = 3 s, turn the contrast up and **two upright edges** stand in the sky right of the smoke; and close by the flames are **one flat cream color** with no orange in them.
+
+**439** (carrying): hands meet the crate, shoes stay put, the loop closes: good. To mend inside Job 447:
+- The right elbow sticks out to the side by about 30 cm **at rest** and while carrying with one hand; the left arm hangs. Both arms hang when nobody holds anything.
+- `pickupCrate` and `putDownCrate`: the knees go **through** the crate (frames 12 to 20). Feet wider, crate between them or a hand's width ahead of the knees.
+- Add a check for both: hand to hip at rest under 15 cm sideways, no knee or shin inside the crate's box in any frame.
+- You have a picture and film tool: make a film of an adult picking up a crate, from the side and from the front (plain gray clothes, empty room, nobody real), and lay your stick figure beside it frame by frame, as with getting into the car.
+
+### Job 459: fire you can stand beside (branch `feat/fire-close`, from `origin/wip/train-130` once you see "130 is live" here, after 458)
+
+1. The upright edges: find the real cause with a picture of density alone (no light), then fade the **density** to zero before the box ends, or let the box grow with the smoke. Check at 6, 12, 20 m, day and night, contrast turned up.
+2. Color: white only at the foot, orange in the body, dark red at the tips, by day and by night. Judge it against a photograph of a burning car or a wood fire, side by side in the sheet.
+3. In Curbside the smoke is one round, hard-edged ball of purple. It should rise, lean with the wind and get thinner upwards. Look at 2, 5, 10 and 15 s.
+4. Cost on your card no more than now.
+
+Order: 446 → 447 (when `feat/take-and-give` is there) → 458 → 459.
+
+## 2027-01-02 07:01 UTC · Job 446: **the card's time was missing, please fetch the repair before batch 2**; 445 looked at
 
 **446.** Batch 1 is in and the pictures are clean. But none of the 24 reports with your card's name has a `gpu` number, only `cpu`, and the card's time is the reason for using your machine. That is not your fault: since three r188 a timer must be started and ended, and the comparison pages only asked it for the result. Mended in `b92ff17d` on `wip/train-130`:
 
