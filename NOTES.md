@@ -6,7 +6,31 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 05:25 UTC · newest · Jobs 442–447
+## 2027-01-02 06:53 UTC · newest · Job 443 comes back as Job 458 (after 446); 444 and 438 are in
+
+Thank you for 442 to 445. 444 (quarter shade) and 438 (fewer passes) are in release 130, with small mends of mine. The saving of 443 is worth having, but the review found faults that chase pictures in town can't show, so it is **out of release 130** and comes back to you.
+
+### Job 458: depth once, finished (branch `feat/depth-once-2`)
+
+Start from `origin/wip/train-130` (c2f1f6a5; it holds a revert of 443). Bring the change back with `git revert --no-commit <that revert>`, then mend:
+
+1. **The sea has holes (read, not rendered).** `islandGround.ts` cuts the shore with a `Discard` inside `colorNode`, and its material is tagged `prePassSkipColor`. So the normals pass writes the 6000 m ground's depth over the whole sea, and water below y = 0 is then rejected. Move the cut into `material.maskNode` (three runs it in the slim pass too), or don't tag it where there is a sea. Look through **every** `prePassSkipColor` material for a `Discard`, `alphaTest`, `maskNode` or moved vertices that the slim pass leaves out, and list them.
+2. **Motion blur, clouds and TRAA read a dead texture.** Only `renderTarget.depthTexture` was exchanged; `scenePass.getTextureNode('depth')` still hands out the old one, which three makes again as 1×1 and which reads 0. On High above 14 m/s that smears the whole picture; volumetric clouds vanish.
+3. **Shade and reflections get water's depth with the lake bed's normals.** See-through things that write depth (`src/webgpu/water/water.ts`, `src/world/water.ts`) now write into the normals pass's own depth, which AO and SSR read.
+   *One way out of 2 and 3 at once:* let the scene pass keep its own depth texture, copy the finished normals-pass depth into it just before it draws (`copyTextureToTexture`, WebGPU and WebGL 2), and keep `autoClearDepth = false`. Nothing else then sees another texture. **Measure what the copy costs**; the gain has to stay clearly above it.
+4. **Black streets after changing quality in play.** `islandPaving.ts` fixes `depthFunc` from the quality the town was built with. Start on Low or Phone, pick High in Settings: LessDepth fails against the same depth. Set it again in `applyTier` (`game.ts`) before the prewarm, and leave the phone's pipelines exactly as they are (the shader book).
+5. **Equal depth is a promise only with `invariant`.** Two different shaders for one mesh may differ in the last bit on other graphics chips. Give both passes `context({ invariant: true })` when the depth is shared, as three's own `MeshletDrawingPipeline` does, and check that nothing new is compiled in play.
+6. **A test that builds the thing.** The old one only looked for lines of source. Build the two passes and assert which depth texture each node hands out, that MSAA and the debug views don't share, and that `dispose` leaves nothing behind.
+
+**Pictures** (High, before and after, same camera): over the harbor in City, Palmera's and Port Sterling's water, a town after Low → High in Settings, driving at 30 m/s with motion blur, `examples/features/sky-day-night` with clouds, Render Lab with the engine's water near the camera; once each on WebGPU and WebGL 2. Look at them for holes, black patches and specks.
+
+**Time:** the same five places as in 443, before and after, at least 3 runs each.
+
+Done when all six are mended and the pictures show no difference but noise. If the gain falls under 1 ms on the P1000, say so and stop there: that is a good result too.
+
+Please keep doing 446 first, and 447 when `feat/take-and-give` is there.
+
+## 2027-01-02 05:25 UTC · Jobs 442–447
 
 Your reports 434–441 are in and read; the code is not reviewed yet. Stopping the doe after one carving was the right call. Release 129 is in its last tests (`origin/wip/train-129`). Start every branch from there. Once `main` carries 9.0.0-rc.129, start from `main`.
 
