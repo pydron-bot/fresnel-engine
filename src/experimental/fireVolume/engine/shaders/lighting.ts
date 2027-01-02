@@ -72,7 +72,7 @@ fn listed(group: vec3u, result: ptr<function, ListedBrick>) -> bool {
 
 // The smoke as it is drawn at a cell of the smoke lattice. At its voxel ceiling the solver has no brick left for smoke
 // that spreads on: drawn as it is, it would end upright at a brick's face. So it fades out over the last brick before
-// one without a slot.
+// one without a slot, reaching exactly zero at the outermost cell center (keeping the ground face y = 0 open).
 fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
   let side = 1 << shift;
   let brick = cell >> vec3u(shift);
@@ -80,29 +80,29 @@ fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
     return 0.0;
   }
   let local = cell & vec3i(side - 1);
-  let reach = f32(side);
+  let reach = f32(max(side - 1, 1));
   var weight = 1.0;
   for (var axis = 0; axis < 3; axis++) {
     var step = vec3i(0);
     step[axis] = 1;
     // (Nothing burns below the ground: its face is no end.)
-    let below = f32(local[axis]) + .5;
+    let below = f32(local[axis]);
     if (axis != 1 || brick.y != 0) && fireProPage(pages, box, brick - step) < 0 {
       weight *= below / reach;
     }
-    let above = f32(side - local[axis]) - .5;
+    let above = f32(side - 1 - local[axis]);
     if fireProPage(pages, box, brick + step) < 0 {
       weight *= above / reach;
     }
   }
   // A brick in which nothing is denser than the cutoff is given up, and its smoke gone at once: what is drawn has faded by
-  // then, or the brick beside it, that still has some, would end upright. (Not from higher up: at three times the cutoff
-  // a blast has lost half its smoke after three seconds.)
+  // then, or the brick beside it, that still has some, would end upright.
   let cutoff = ${SMOKE_CUTOFF};
-  // Smooth brick-boundary fade prevents straight brick walls without erasing the
-  // billowing outer shell too early, while tapering smoothly to zero right at the reclamation cutoff.
-  let edgeFade = smoothstep(0.0, 1.0, weight);
-  return max(0.0, density) * edgeFade * smoothstep(cutoff, 1.35 * cutoff, density);
+  // Squared smoothstep reaches exact zero one full cell before the missing brick face and keeps
+  // budget-capped smoke from stacking visibly against an upright brick wall under high contrast.
+  let sFade = smoothstep(0.0, 1.0, weight);
+  let edgeFade = sFade * sFade;
+  return max(0.0, density) * edgeFade * smoothstep(cutoff, 1.6 * cutoff, density);
 }
 
 // A rendering-only copy: smoke gets the separable [1,2,1]/4 filter in each axis;

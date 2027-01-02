@@ -188,6 +188,40 @@ interface BurstSmokeHandover {
   acc: number;
 }
 
+/** Pure profile for Curbside's rising blast-smoke plume over 2..15 s (height rises, leans with wind, thins upwards). */
+export function curbsidePlumeProfile(age: number, scale: number, windX: number, windZ: number): {
+  dx: number;
+  dy: number;
+  dz: number;
+  size: number;
+  darkness: number;
+  alpha: number;
+  vy: number;
+} {
+  const t = Math.max(0, age);
+  const progress = Math.max(0, Math.min(1, (t - 2) / 13));
+  return {
+    dx: windX * t * 0.85,
+    dy: (2.6 + t * 0.65) * scale,
+    dz: windZ * t * 0.85,
+    size: (2.4 + t * 0.24) * scale,
+    darkness: 0.76 - progress * 0.42,
+    alpha: 0.66 * (1 - progress * 0.78),
+    vy: 1.55 + progress * 0.5,
+  };
+}
+
+/** Desaturate cobalt sky-zenith colour toward neutral warm-grey so Curbside's violet grade never turns smoke purple. */
+export function neutralizeCurbsideSmokeSky(sky: THREE.Color, out: THREE.Color): THREE.Color {
+  const lum = sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722;
+  const keep = 0.08;
+  return out.setRGB(
+    sky.r * keep + lum * (1 - keep) * 1.04,
+    sky.g * keep + lum * (1 - keep) * 1.0,
+    sky.b * keep + lum * (1 - keep) * 0.92,
+  );
+}
+
 /** Curbside's effects on the engine's `EffectsSystem` + SFX Lab flipbooks. */
 export class CurbsideFx implements CurbsideFxSink {
   readonly system: EffectsSystem;
@@ -200,6 +234,7 @@ export class CurbsideFx implements CurbsideFxSink {
   private readonly handovers: BurstSmokeHandover[] = [];
   private readonly e = fxEmit();
   private readonly col = new THREE.Color();
+  private readonly smokeSky = new THREE.Color();
   /** The camera's position at the last frame (sizes the muzzle flash near the eye). */
   private readonly eye = new THREE.Vector3(0, 1e4, 0);
   private volume: FireVolume | null = null;
@@ -327,7 +362,7 @@ export class CurbsideFx implements CurbsideFxSink {
   carExplosion(x: number, y: number, z: number, paintHex: number, chain: number): void {
     this.col.setHex(paintHex);
     const gain = this.plume.burst('car', x, y, z, 1, chain);
-    if (this.volumeBlast(x, y + 0.15, z, { scale: 1.0, radius: 1.65, outwardSpeed: 10.2, heat: 4.6, smoke: 0.95, fuel: 1.15, lightRadius: 24 })) {
+    if (this.volumeBlast(x, y + 0.15, z, { scale: 1.0, radius: 1.65, outwardSpeed: 6.8, heat: 5.2, smoke: 0.72, fuel: 1.15, lightRadius: 24 })) {
       // Job 103: keep crisp 0.4 s ignition flash/sparks/light, let volume rise out of it, then hand off to smoke sprites around +5..12 s.
       this.system.flipbooks!.spawn('explosion', x, y + 0.25, z, {
         size: 6.4, alpha: gain * 0.92, rotation: (this.rand() - 0.5) * 0.38,
@@ -351,7 +386,7 @@ export class CurbsideFx implements CurbsideFxSink {
     const s = Math.max(0.4, radius / 9);
     const air = kind === 'heli';
     const gain = this.plume.burst(kind, x, y, z, s, 1);
-    if (this.volumeBlast(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s, radius: 1.5, outwardSpeed: 9.4 * Math.sqrt(s), heat: 4.4, smoke: 0.90, fuel: 1.1 })) {
+    if (this.volumeBlast(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s, radius: 1.5, outwardSpeed: 6.4 * Math.sqrt(s), heat: 5.0, smoke: 0.68, fuel: 1.1 })) {
       this.system.flipbooks!.spawn('explosion', x, y + (air ? -2.25 : 0.15) * s, z, {
         size: 6.1 * s, alpha: gain * 0.90, rotation: (this.rand() - 0.5) * 0.38,
         hdrBoost: CURBSIDE_FLIPBOOK_LOOK.explosion, frameStart: 5, frameEnd: 43, fps: 95,
@@ -535,34 +570,35 @@ export class CurbsideFx implements CurbsideFxSink {
   frame(dt: number, camera: THREE.Camera, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, night: number, windX: number, windZ: number, rain: number): void {
     camera.getWorldPosition(this.eye);
     this.plume.step(dt, night);
-    this.system.setLighting(sunDir, sunColor, skyColor, night);
+    const smokeSky = neutralizeCurbsideSmokeSky(skyColor, this.smokeSky);
+    this.system.setLighting(sunDir, sunColor, smokeSky, night);
     this.system.setWind(windX, windZ);
     this.system.setRain(rain);
     if (this.volume) {
       this.volumeLight;
-      this.volume.setLighting(sunDir, sunColor, skyColor, night);
+      this.volume.setLighting(sunDir, sunColor, smokeSky, night);
       this.volume.setWind(windX, windZ);
       this.volume.setRain(rain);
-      this.volume.setFog(skyColor, 0.002 + rain * 0.008, 12);
-      // Seamless handover from dissipating volumetric blast plume to lingering wind-drifted smoke sprites (+4.4..12 s).
+      this.volume.setFog(smokeSky, 0.002 + rain * 0.008, 12);
+      // Seamless handover from dissipating volumetric blast plume to lingering wind-drifted smoke sprites (+4.2..15.5 s).
       const density = this.system.settings.density;
       for (let i = this.handovers.length - 1; i >= 0; i--) {
         const b = this.handovers[i];
         b.age += dt;
-        if (b.age >= 4.4 && b.age <= 12.0) {
-          const fade = Math.min(1, (b.age - 4.4) / 1.4) * Math.max(0, 1 - (b.age - 9.0) / 3.0);
-          const rate = (2.8 * fade + 1.2) * density;
+        if (b.age >= 4.2 && b.age <= 15.5) {
+          const fade = Math.min(1, (b.age - 4.2) / 1.4) * Math.max(0, 1 - (b.age - 10.0) / 5.5);
+          const rate = (2.8 * fade + 0.65) * density;
           b.acc += dt * rate;
           while (b.acc >= 1) {
             b.acc -= 1;
-            const driftT = Math.min(6.0, b.age * 0.72);
-            const sx = b.x + windX * driftT * 0.75 + (this.rand() - 0.5) * 2.2 * b.scale;
-            const sz = b.z + windZ * driftT * 0.75 + (this.rand() - 0.5) * 2.2 * b.scale;
-            const sy = b.y + (3.2 + Math.min(4.8, b.age * 0.45)) * b.scale;
-            this.system.smoke.puff(sx, sy, sz, (3.0 + b.age * 0.32) * b.scale, 0.78, 5.2, 1.35);
+            const plume = curbsidePlumeProfile(b.age, b.scale, windX, windZ);
+            const sx = b.x + plume.dx + (this.rand() - 0.5) * 1.9 * b.scale;
+            const sz = b.z + plume.dz + (this.rand() - 0.5) * 1.9 * b.scale;
+            const sy = b.y + plume.dy;
+            this.system.smoke.puff(sx, sy, sz, plume.size, plume.darkness, 4.8, plume.vy, plume.alpha);
           }
         }
-        if (b.age > 12.0) this.handovers.splice(i, 1);
+        if (b.age > 15.5) this.handovers.splice(i, 1);
       }
     }
     // (The volume is in the layer, and burns on with it.)

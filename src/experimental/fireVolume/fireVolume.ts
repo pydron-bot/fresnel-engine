@@ -326,8 +326,21 @@ function watchDevice(device: GPUDevice, watch: LossWatch): void {
   }).catch(() => {});
 }
 
+/**
+ * Neutralize saturated sky-zenith ambient colors (e.g., cobalt blue sky) before lighting soot smoke
+ * so AgX shadow/midtone grades never shift dark smoke purple while preserving perceived brightness.
+ */
+export function neutralizeSmokeAmbient(rgb: readonly [number, number, number]): [number, number, number] {
+  const lum = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+  const keep = 0.08;
+  const r = rgb[0] * keep + lum * (1 - keep) * 1.04;
+  const g = rgb[1] * keep + lum * (1 - keep) * 1.0;
+  const b = rgb[2] * keep + lum * (1 - keep) * 0.92;
+  return [r, g, b];
+}
+
 const _tmpColor = new THREE.Color();
-const _smokeBase = new THREE.Color('#24272c');
+const _smokeBase = new THREE.Color('#262626');
 const _steamCol = new THREE.Color('#d8dfe6');
 
 /**
@@ -380,6 +393,7 @@ export class FireVolume {
   private readonly onDeviceLost?: (reason: string) => void;
   private readonly device: GPUDevice;
   private windForce: Force | null = null;
+  private liftForce: Force | null = null;
   private turbForce: Force | null = null;
   private explosionHandle: Explosion | null = null;
   private windX = 0;
@@ -407,7 +421,7 @@ export class FireVolume {
   private readonly smokeOut = new THREE.Color();
   private readonly baseBrightness = 1.45;
   private readonly baseSootGlow = 0.28;
-  private readonly baseSmokeDensity = 8.6;
+  private readonly baseSmokeDensity = 5.2;
 
   private constructor(options: FireVolumeOptions) {
     this.renderer = options.renderer;
@@ -459,16 +473,16 @@ export class FireVolume {
       },
       smoke: {
         dissipation: 0.045,
-        color: '#181a1f',
+        color: '#222222',
         density: this.baseSmokeDensity,
-        scattering: 0.28,
-        shadowDensity: 6.2,
+        scattering: 0.35,
+        shadowDensity: 4.2,
       },
       motion: {
-        buoyancy: 5.2,
-        smokeWeight: 0.14,
+        buoyancy: 7.6,
+        smokeWeight: 0.0,
         damping: 0.06,
-        vorticity: 8.6,
+        vorticity: 9.2,
       },
       fuel: {
         enabled: options.fuelEnabled !== false,
@@ -509,7 +523,9 @@ export class FireVolume {
   private async init(compileAtOnce?: number): Promise<void> {
     await this.sim.initialize(this.renderer, compileAtOnce);
     if (this.disposed) return;
-    this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.9 });
+    this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.6 });
+    // Gentle residual upward thermal drift so cooled smoke keeps rising instead of stalling on the ground.
+    this.liftForce = this.sim.addForce({ type: 'wind', direction: [0, 1, 0], strength: 1.6 });
     this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 4.4, scale: 3.4 });
     this.explosionHandle = this.sim.addExplosion({
       radius: 0.7,
@@ -710,12 +726,12 @@ export class FireVolume {
     if (!this.windForce || this.disposed) return;
     const speed = Math.hypot(wx, wz);
     if (speed < 0.01) {
-      this.windForce.configure({ direction: [1, 0, 0], strength: 0.35 });
+      this.windForce.configure({ direction: [1, 0, 0], strength: 0.25 });
     } else {
-      // Lean & widen rising plumes naturally with scene wind (fixes vertical chimney look against upward buoyancy).
+      // Lean rising plumes gracefully with scene wind (paired with liftForce = 1.6 m/s² for ~30-45° lean).
       this.windForce.configure({
         direction: [wx / speed, 0, wz / speed],
-        strength: Math.min(9.5, speed * 1.15 + 0.9),
+        strength: Math.min(10.0, speed * 0.95 + 0.35),
       });
     }
   }
@@ -752,10 +768,11 @@ export class FireVolume {
       : [skyAmbient.r, skyAmbient.g, skyAmbient.b];
     const n = Math.max(0, Math.min(1, night));
     const directScale = Math.max(0.08, 1 - n * 0.85);
+    const amb = neutralizeSmokeAmbient(ambient);
     this.sim.setExternalLighting(
       dir,
       [direct[0] * directScale, direct[1] * directScale, direct[2] * directScale],
-      [ambient[0] * 0.6 + 0.03, ambient[1] * 0.6 + 0.035, ambient[2] * 0.6 + 0.05],
+      [amb[0] * 0.6 + 0.032, amb[1] * 0.6 + 0.032, amb[2] * 0.6 + 0.032],
     );
   }
 
@@ -1002,6 +1019,7 @@ export class FireVolume {
     }
     this.bursts.length = 0;
     this.windForce = null;
+    this.liftForce = null;
     this.turbForce = null;
     this.explosionHandle = null;
     this.sim.dispose();

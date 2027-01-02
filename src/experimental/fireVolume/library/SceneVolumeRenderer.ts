@@ -512,11 +512,12 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     if (this.lighting.encode(encoder, simulation, settings, sceneKey, lightingDivisor))
       simulation.device.queue.submit([encoder.finish()]);
     const lighting = this.lighting;
+    const useRenderFields = this.debugField === 'beauty' || this.debugField === 'density';
     this.field.value = this.wrap(
-      this.debugField === 'beauty' ? lighting.fields : simulation.field,
+      useRenderFields ? lighting.fields : simulation.field,
     ) as unknown as Data3DTexture;
     this.smokeField.value = this.wrap(
-      this.debugField === 'beauty' ? lighting.smoke : simulation.smoke,
+      useRenderFields ? lighting.smoke : simulation.smoke,
     ) as unknown as Data3DTexture;
     this.smokeDivisor.value = simulation.smokeDivisor;
     this.velocityDivisor.value = simulation.velocityDivisor;

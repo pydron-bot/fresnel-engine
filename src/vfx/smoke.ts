@@ -51,13 +51,13 @@ export class SmokeFx {
   }
 
   /** One puff of smoke (e.g. a tyre burst, a grenade's cloud piece). */
-  puff(x: number, y: number, z: number, size = 1.5, darkness = 0.5, life = 3, vy = 0.8): void {
+  puff(x: number, y: number, z: number, size = 1.5, darkness = 0.5, life = 3, vy = 0.8, alpha = 0.75): void {
     const e = this.e;
     const g = smokeGrey(darkness, this.rand());
     e.kind = FxKind.SMOKE; e.x = x; e.y = y; e.z = z;
     e.vx = (this.rand() - 0.5) * 0.6; e.vy = vy; e.vz = (this.rand() - 0.5) * 0.6;
     e.life = life * (0.8 + this.rand() * 0.4); e.delay = 0; e.size0 = size * 0.5; e.size1 = size * 1.6;
-    e.r = g; e.g = g * 0.98; e.b = g * 0.95; e.alpha = 0.75; e.drag = 0.9; e.lift = 0.35; e.wind = 0.9;
+    e.r = g; e.g = g * 0.98; e.b = g * 0.95; e.alpha = alpha; e.drag = 0.9; e.lift = 0.35; e.wind = 0.9;
     e.ground = -Infinity; e.bounce = 0; e.heat = 0; e.spin = (this.rand() - 0.5) * 0.5; e.trail = false;
     this.batch.emit(e);
   }

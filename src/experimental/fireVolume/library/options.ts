@@ -233,6 +233,7 @@ export const DEBUG_FIELDS = [
   'expansion',
   'pressure',
   'divergence',
+  'density',
 ] as const;
 export type DebugField = (typeof DEBUG_FIELDS)[number];
 /** Each debug view's heat map: it spans values from 0 to `range`, or from -range to range
@@ -250,6 +251,7 @@ export const DEBUG_SCALES: Readonly<
   expansion: { range: 5, signed: false, unit: '1/s' },
   pressure: { range: 0.5, signed: true, unit: '' },
   divergence: { range: 10, signed: true, unit: '1/s' },
+  density: { range: 1, signed: false, unit: '' },
 };
 export interface DebugOptions {
   /** Outline the bricks the solver computes. */

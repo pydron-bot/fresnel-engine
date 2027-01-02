@@ -54,6 +54,61 @@ fn fireProSceneVolume(
   }
   let stepSize = fireProStep(grid, span.z, sampling.x);
   let jitter = fireProJitter(vec2u(uv * viewport), sampling.y);
+  if displayField > 10.5 {
+    // Pure density-only diagnostic view: exact same render fields, edge fade, and detail as beauty,
+    // outputting grayscale optical opacity with zero lighting, scattering, emission, or fog.
+    let shift = u32(grid.y);
+    let velocityShift = shift - u32(log2(max(1.0, velocityDivisor)));
+    let brickSize = grid.x * exp2(grid.y);
+    let safeRay = select(vec3f(.000001), ray.direction, abs(ray.direction) > vec3f(.000001));
+    let exitSide = select(vec3f(0), vec3f(1), ray.direction > vec3f(0));
+    var t = span.x;
+    var transmittance = 1.0;
+    var cursor = FireProCursor(FireProBox(vec3i(0), 0, vec3i(0)), t);
+    loop {
+      if t >= end || transmittance < .002 {
+        break;
+      }
+      if t >= cursor.exit {
+        if !fireProEnter(&cursor, &t, ray, boxes, grid) {
+          break;
+        }
+        continue;
+      }
+      let ds = min(stepSize, min(end, cursor.exit) - t);
+      let p = ray.origin + ray.direction * (t + jitter * ds);
+      let cell = p / grid.x;
+      let c = vec3i(floor(cell));
+      let page = fireProPage(pages, cursor.box, c >> vec3u(shift));
+      var size = brickSize;
+      var flags = vec2f(0);
+      if page >= 0 {
+        flags = fireProOccupancy(occupancy, page, shift, c);
+        size = grid.x * 8.0;
+      }
+      if flags.y == 0.0 {
+        let edge = (floor(p / size) + exitSide) * size;
+        t = min(t + max(1.0, floor(min3((edge - p) / safeRay) / stepSize) + 1.0) * stepSize, cursor.exit);
+        continue;
+      }
+      var f = fireProRenderField(
+        fields, smokeField, linearSampler, pages, cursor.box, shift, cell,
+        select(0.0, reconstructionFilter, flags.x > 0.0),
+      );
+      let eFade = fireProEdgeFade(pages, cursor.box, shift, cell);
+      f = vec4f(f.xyz * eFade, f.w);
+      if eFade > 0.01 && f.x + fireProGlow(f.z) > .002 {
+        f = fireProApplyDetail(f, p, ray.origin, cell, velocityField, linearSampler, pages, cursor.box, velocityShift, velocityDivisor, sampling.y);
+      }
+      let sigma = max(0.0, f.x) * optical.x + fireProFlameAbsorption(f, smoke.w);
+      if sigma > 0.0 {
+        transmittance *= exp(-sigma * ds);
+      }
+      t += ds;
+    }
+    let alpha = 1.0 - transmittance;
+    return vec4f(vec3f(alpha), alpha);
+  }
   if displayField > .5 {
     let shift = u32(grid.y);
     var t = span.x;
