@@ -9,8 +9,11 @@
 - Pictures unpacked ahead are let go of once the graphics card has them, so that this costs no memory: 17 to 25 MB of them are held on the way to Port Sterling and back, where keeping them would take 369 MB.
 
 **The feature pages**
-- Every page has pictures of all five quality levels side by side, and what each costs a real graphics card (Quadro P1000), on the [features page](https://deeek.org/fresnel-engine/features/index.html). They also show which pages still cost far too much. Those are next.
+- Every page has pictures of all five quality levels side by side, with the processor's time, triangles, memory and shaders of each, on the [features page](https://deeek.org/fresnel-engine/features/index.html). The graphics card's times are measured again and follow: see the timer below.
 - The glints of street lamps on a wet road are no longer cut off at an edge. Roofs of reed are mended with reed.
+
+**The card's time**
+- `GpuTimer` counts only the time the graphics card worked. three r188 gives the time from a frame's first pass to its last, so a card waiting for the processor looked busy: a page that takes it 1 ms could read 20 to 489. New with rc.130, and the automatic quality (`GpuBudgetGovernor`) listened to it: with a busy processor it could lower the picture for nothing.
 
 **For your own game**
 - `pictureLoader()` loads a picture without the page standing still while it is unpacked: one of 2048 pixels held it for 113 to 137 ms, and now for 3. With `{ once: true }` the unpacked copy goes as soon as the card has its own. Older browsers get them the old way.

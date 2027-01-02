@@ -2,6 +2,8 @@
 
 Hardware WebGPU reference renders and timings for all **69** catalog feature pages under `examples/features/`, captured at `960 × 540` on **NVIDIA Quadro P1000** (`9.0.0-rc.129`, live `GpuTimer` via `b92ff17d`).
 
+**The GPU times in this report are wrong, and are taken out of the pages' reports.** They were measured with three r188's timer, which counts the time the card waits between two passes ([found by Job 480](https://github.com/pydron-bot/fresnel-engine/blob/feat/pages-in-time/docs/roadmap/pages-in-time.md); mended in `GpuTimer` with rc.131). Don't choose work by them. The pictures, processor times and counts stand.
+
 ## Initial Audit (Before Job 446)
 
 | Category | Count | Pages |

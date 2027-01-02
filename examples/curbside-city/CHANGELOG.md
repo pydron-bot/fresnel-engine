@@ -6,6 +6,7 @@
 - On the way to the next town its sky, its signs, its pictures and the player's motions are made ready in smaller pieces or beside the game.
 - The first spike strip and the fanfares no longer hold a picture up in play.
 - Unpacked pictures are let go of once the graphics card has them.
+- On a computer, a busy processor no longer passes for a busy graphics card: the picture isn't made coarser for it.
 
 ## [0.123.1] - 2027-01-02 — Fire inside the smoke
 
