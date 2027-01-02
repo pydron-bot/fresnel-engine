@@ -298,7 +298,7 @@ import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
 import { endsPages, forgetPlay, keepPlayWhileOpen } from './playKept';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, streetLoad, roadMetresOf, FAR_CROWNS, sunShadowOf } from './tierSizes';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, streetLoad, roadMetresOf, FAR_CROWNS, sunShadowBiasOf, sunShadowOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
@@ -1019,6 +1019,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skyKeys,
     paceEnv: true,
   }), rest);
+  const applyCurbsideSunBias = (size: number): void => {
+    const b = sunShadowBiasOf(size);
+    sky.sun.shadow.bias = b.bias;
+    sky.sun.shadow.normalBias = b.normalBias;
+  };
+  applyCurbsideSunBias(sky.sun.shadow.mapSize.x);
   /** On a phone: the main memory's copies of the shapes and pictures the graphics have (`dropCpuData.ts`). */
   const dropUploaded = (): void => {
     if (pipeline.tier !== 'phone') return;
@@ -7878,6 +7884,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const { size, ahead } = sunShadowOf(t);
           sky.setShadowMapSize(size);
           sky.shadowAhead = ahead;
+          applyCurbsideSunBias(size);
         }],
         ['streets', () => { for (const pack of [tilePack, parkPack]) void pack.then((p) => p?.setTier(t)); }],
         ['broken pieces', async () => {

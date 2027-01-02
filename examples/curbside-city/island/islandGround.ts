@@ -16,7 +16,7 @@ import { cityYardColour, type CityAo } from './cityGround';
 import { createCoastGroundSteps } from './coastGround';
 import { islandGrass, ruralGround } from './grassTsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
-import { Canopy, groundCells, mountainLand, mountainWater, rock } from './mountainLand';
+import { Canopy, groundCells, lakePlusOn, mountainLand, mountainWater, mountainWaterFeatures, rock } from './mountainLand';
 import { islandFieldSteps, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 import { LOW_SUN, islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
@@ -223,12 +223,12 @@ function urbanTexture(f: IslandField): THREE.DataTexture {
  * buildings by `cityAo`); its parks, plazas and car parks draw over it (`buildCityZones`), as the original's urban
  * branch draws them (`URBAN_GROUND_GLSL`).
  */
-export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, lift: WorldLift | null = null, hasStormSea = false): IslandGround {
-  return allAtOnce(islandGroundSteps(map, graph, tier, cityAo, null, lift, hasStormSea));
+export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, lift: WorldLift | null = null, hasStormSea = false, lakePlus = lakePlusOn()): IslandGround {
+  return allAtOnce(islandGroundSteps(map, graph, tier, cityAo, null, lift, hasStormSea, null, lakePlus));
 }
 
 /** {@link createIslandGround} in small steps; `made`: the map's field, where someone has baked it already. */
-export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false, reactGround: ReactingGround | null = null): Steps<IslandGround> {
+export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false, reactGround: ReactingGround | null = null, lakePlus = lakePlusOn()): Steps<IslandGround> {
   const field = made ?? (yield* mapFieldSteps(map, graph));
   const tex = yield* fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
@@ -547,7 +547,8 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     });
     If(water.greaterThan(0), () => {
       const shine = vec3(0).toVar();
-      const c = mountainWater(w, max(coast.negate(), 0), shine, { lift, canopy, phone, y: y0, n: n0 });
+      const wf = mountainWaterFeatures(tier, lakePlus);
+      const c = mountainWater(w, max(coast.negate(), 0), shine, { lift, canopy, phone: wf.phone, y: y0, n: n0, refineShore: wf.refineShore, rainRings: wf.rainRings });
       out.assign(mix(out, c, water));
       glow.addAssign(shine.mul(water));
     });

@@ -75,11 +75,29 @@ export const FAR_CROWNS: Readonly<Record<QualityTier, number>> = { phone: 2400, 
 /** Can this tier's machine pay for looks that cost a little? */
 const strong = (t: QualityTier): boolean => t === 'high' || t === 'ultra';
 
+/** Job 484 trial switch (`?sunMap=4096`), strictly OFF by default (Ultra only). */
+export const sunMap4096On = (search = typeof location === 'undefined' ? '' : location.search): boolean =>
+  new URLSearchParams(search).get('sunMap') === '4096';
+
+/**
+ * Curbside's own sun shadow bias by map size (applied in Curbside so `GameSky`'s shared defaults stay unchanged).
+ * Same 72 m half-span & 2..320 m depth range: doubling 2048 → 4096 halves texel width (7.03 cm → 3.52 cm),
+ * so both bias and normalBias halve proportionally to preserve 0.64× texel acne margin without floating shadows.
+ */
+export const CURBSIDE_SUN_SHADOW_BIAS = {
+  2048: { bias: -0.0005, normalBias: 0.045 },
+  4096: { bias: -0.00025, normalBias: 0.0225 },
+} as const;
+
+export const sunShadowBiasOf = (size: number): { bias: number; normalBias: number } =>
+  size >= 4096 ? CURBSIDE_SUN_SHADOW_BIAS[4096] : CURBSIDE_SUN_SHADOW_BIAS[2048];
+
 /**
  * The sun's shadow map, texels a side, and how far ahead of the camera its box is moved, m: 40 of the 72 it reaches each
  * way (`GameSky.shadowAhead`). Every tier has shadows, loaded with or changed to.
  */
-export const sunShadowOf = (t: QualityTier): { size: number; ahead: number } => (strong(t) ? { size: 2048, ahead: 40 } : { size: 1024, ahead: 0 });
+export const sunShadowOf = (t: QualityTier, sun4096 = sunMap4096On()): { size: number; ahead: number } =>
+  strong(t) ? { size: t === 'ultra' && sun4096 ? 4096 : 2048, ahead: 40 } : { size: 1024, ahead: 0 };
 
 /** How many times a street's pictures are read along a road seen at a low angle: the grain reaches further before it smears. */
 export const streetFilterOf = (t: QualityTier, side: number): number => (strong(t) ? 8 : side === 512 ? 2 : 4);

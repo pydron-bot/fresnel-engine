@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { FOLIAGE_KINDS, type FoliageKindId, type FoliagePlant, type FoliageSeason } from '../../../src/webgpu/index';
+import { rainRippleSlope } from '../../../src/webgpu/water/ripples';
 import { addWorldLight, snowSparkle, worldLight, type WorldLift } from '../../../src/kits/urban/index';
 import { snowSparkleOn } from './grassTsl';
 import { sharedShadersOn } from '../sharedShaders';
@@ -168,7 +169,32 @@ export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N
   return out;
 }
 
-export interface MountainWaterOptions { lift: WorldLift; canopy: Canopy; phone: boolean; y?: N; n?: N }
+/** Job 484 trial switch (`?lakePlus=1`), strictly OFF by default. */
+export const lakePlusOn = (search = typeof location === 'undefined' ? '' : location.search): boolean =>
+  new URLSearchParams(search).get('lakePlus') === '1';
+
+/** Per-tier `mountainWater` feature flags (Phone & Low always stay identical to default). */
+export function mountainWaterFeatures(tier: string, lakePlus: boolean): { phone: boolean; refineShore: boolean; rainRings: boolean } {
+  const phone = tier === 'phone' || tier === 'low';
+  if (!lakePlus || phone) return { phone, refineShore: false, rainRings: false };
+  return {
+    phone: false,
+    rainRings: true,
+    refineShore: tier === 'high' || tier === 'ultra',
+  };
+}
+
+export interface MountainWaterOptions {
+  lift: WorldLift;
+  canopy: Canopy;
+  phone: boolean;
+  y?: N;
+  n?: N;
+  /** Refine the mirror ray's first shore hit by 4 halving steps (`?lakePlus=1`, High/Ultra only). */
+  refineShore?: boolean;
+  /** Add analytic raindrop rings from `islandEnv.rain` (`?lakePlus=1`, Medium+ only). */
+  rainRings?: boolean;
+}
 
 /**
  * Mountain water at `w`, `off` m out from the shore (negative on land). Returns its colour (rgb) and how much is water
@@ -200,6 +226,12 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
     });
   });
   const tilt = lap.mul(near).mul(gust.mul(0.055).add(0.012).add(rough.mul(0.42))).add(slow.mul(0.016)).sub(wake.xy.mul(1.6)).toVar();
+  if (o.rainRings) {
+    const rainDist = cameraPosition.xz.sub(w).length();
+    const rSlope = rainRippleSlope(w, time, islandEnv.rain, rainDist, 42.0, o.refineShore ? 2 : 1);
+    // Crisp expanding rings on calm lakes, damped on tumbling river rapids.
+    tilt.addAssign(rSlope.mul(still.mul(0.85).add(0.15)));
+  }
   const n = normalize(vec3(tilt.x.add(fall.x), 1, tilt.y.add(fall.y))).toVar();
 
   // What is under it: stones in the shallows, green, then black.
@@ -222,6 +254,8 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
   mirror.assign(mix(mirror, vec3(1, 0.45, 0.16), lowSun.mul(exp(up.mul(-6))).mul(max(dot(normalize(r.xz.add(1e-5)), normalize(islandEnv.sunDir.xz.add(1e-5))), 0).mul(0.55).add(0.2))));
   const steps = o.phone ? 9 : 18;
   const reach = max(off.mul(0.7), 5).toVar();
+  const prevReach = o.refineShore ? float(0).toVar() : null;
+  const firstRefined = o.refineShore ? float(0).toVar() : null;
   const found = float(0).toVar(), seen = vec3(0).toVar();
   If(fres.greaterThan(0.06).and(still.greaterThan(0.2)), () => {
     Loop(steps, () => {
@@ -233,15 +267,45 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
         const land = lift.heightNode(p, true).toVar();
         const hit = smoothstep(-0.4, float(0.6).add(reach.mul(0.02)), land.add(crowns).sub(h)).mul(float(1).sub(found)).toVar();
         If(hit.greaterThan(0.01), () => {
-          const lit = float(0.5).add(max(dot(lift.normalNode(p, true), islandEnv.sunDir), 0).mul(0.75)).mul(float(1).sub(night.mul(0.93)));
+          // Keep zero extra TSL vars/instructions when refineShore is off (default-off invariance).
+          const hitReach = o.refineShore ? reach.toVar() : reach;
+          const hitP = o.refineShore ? p.toVar() : p;
+          const hitLand = o.refineShore ? land.toVar() : land;
+          const hitWood = o.refineShore ? wood.toVar() : wood;
+          if (o.refineShore && prevReach && firstRefined) {
+            If(firstRefined.lessThan(0.5), () => {
+              firstRefined.assign(1);
+              const lo = prevReach.toVar();
+              const hi = reach.toVar();
+              Loop(4, () => {
+                const mid = lo.add(hi).mul(0.5).toVar();
+                const pm = w.add(r.xz.mul(mid)).toVar();
+                const hm = y.add(up.mul(mid));
+                const wm = canopy.at(pm, sharedShadersOn()).toVar();
+                const cm = wm.a.mul(ubNoise(pm.mul(0.23)).mul(0.55).add(0.62));
+                const lm = lift.heightNode(pm, true);
+                If(lm.add(cm).sub(hm).greaterThan(-0.4), () => {
+                  hi.assign(mid);
+                }).Else(() => {
+                  lo.assign(mid);
+                });
+              });
+              hitReach.assign(hi);
+              hitP.assign(w.add(r.xz.mul(hi)));
+              hitLand.assign(lift.heightNode(hitP, true));
+              hitWood.assign(canopy.at(hitP, sharedShadersOn()));
+            });
+          }
+          const lit = float(0.5).add(max(dot(lift.normalNode(hitP, true), islandEnv.sunDir), 0).mul(0.75)).mul(float(1).sub(night.mul(0.93)));
           // Woods, bare rock over them, snow over that.
-          const bare = mix(srgb(0.42, 0.4, 0.36), srgb(0.93, 0.95, 0.98), smoothstep(196, 236, land.add(ubNoise(p.mul(0.03)).mul(40)).sub(20)));
-          const c = mix(bare, wood.rgb.mul(ubNoise(p.mul(0.3)).mul(0.7).add(0.6)), smoothstep(2, 6, wood.a)).mul(lit).toVar();
+          const bare = mix(srgb(0.42, 0.4, 0.36), srgb(0.93, 0.95, 0.98), smoothstep(196, 236, hitLand.add(ubNoise(hitP.mul(0.03)).mul(40)).sub(20)));
+          const c = mix(bare, hitWood.rgb.mul(ubNoise(hitP.mul(0.3)).mul(0.7).add(0.6)), smoothstep(2, 6, hitWood.a)).mul(lit).toVar();
           // As hazy as it is far.
-          c.assign(mix(c, sky, smoothstep(300, 2200, reach).mul(0.6)));
+          c.assign(mix(c, sky, smoothstep(300, 2200, hitReach).mul(0.6)));
           seen.addAssign(c.mul(hit));
           found.addAssign(hit);
         });
+        if (prevReach) prevReach.assign(reach);
         reach.mulAssign(o.phone ? 1.72 : 1.32);
         reach.addAssign(2);
       });
