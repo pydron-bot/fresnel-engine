@@ -155,9 +155,9 @@ export class Effects {
       const s = world.sea.sample(x, z, this.sample);
       if (s.foam < 0.35 || heightAt(x, z) > -1.5) continue;
       const g = world.gustAt(x, z);
-      const driftScale = (5 + Math.random() * 6) * sea * (1 + g * 0.85);
+      const drift = sea * (1 + g * 0.85);
       this.particles.emit({
-        x, y: s.height + 0.15, z, vx: WIND.x * driftScale, vy: 0.7 + Math.random(), vz: WIND.z * driftScale,
+        x, y: s.height + 0.15, z, vx: WIND.x * (5 + Math.random() * 6) * drift, vy: 0.7 + Math.random(), vz: WIND.z * (5 + Math.random() * 6) * drift,
         gravity: 3, drag: 0.4, life: 0.8 + Math.random() * 0.8, sizeStart: 0.5, sizeEnd: 2.6, rgb: this.spray, alpha: 0.2 * sea, spinSpeed: 0.6,
       });
     }

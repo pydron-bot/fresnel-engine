@@ -59,6 +59,32 @@ describe('ModelLevelSwitcher (Job 486)', () => {
     expect(sw.level).toBe(0);
   });
 
+  it('measures the model as it stands: a part scaled and moved in its file, and a skinned one where its bones are', () => {
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 500);
+    camera.position.set(0, 0, 10);
+    // 200 units across in the file, 2 m in the world: 1.732 m of radius, 267 px at 10 m. Unscaled it would be 17,000 px.
+    const levels = [makeLevelBox(200), makeLevelBox(200), makeLevelBox(200)];
+    const part = new THREE.Mesh(levels[0], new THREE.MeshBasicMaterial());
+    part.scale.setScalar(0.01);
+    const root = new THREE.Group().add(part);
+    const sw = new ModelLevelSwitcher([{ mesh: part, levels }], { thresholds: [300, 75] }, root);
+    expect(sw.update(camera, 720)).toBe(1);
+    // Its bones 20 m farther away: 89 px.
+    const far = levels.map((g) => {
+      const n = g.getAttribute('position').count;
+      return g.clone().setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4))
+        .setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4)).scale(0.01, 0.01, 0.01);
+    });
+    const bone = new THREE.Bone(), body = new THREE.SkinnedMesh(far[0], new THREE.MeshBasicMaterial());
+    body.add(bone);
+    body.bind(new THREE.Skeleton([bone]));
+    bone.position.z = -20;
+    const walker = new THREE.Group().add(body);
+    const skinned = new ModelLevelSwitcher([{ mesh: body, levels: far }], { thresholds: [300, 100] }, walker);
+    expect(skinned.update(camera, 720)).toBe(2);
+    expect(body.boundingBox).toBeNull();
+  });
+
   it('preserves SkinnedMesh skeleton and material across geometry switches', () => {
     const l0 = makeLevelBox(1.8);
     const l1 = makeLevelBox(1.8);

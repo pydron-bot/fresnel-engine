@@ -95,7 +95,6 @@ export class ModelLevelSwitcher {
   private readonly boundsCenter = new THREE.Vector3();
   private readonly worldCenter = new THREE.Vector3();
   private readonly camPos = new THREE.Vector3();
-  private readonly box = new THREE.Box3();
   private readonly sphere = new THREE.Sphere();
   private readonly radius: number;
   private readonly root: THREE.Object3D | null;
@@ -106,7 +105,10 @@ export class ModelLevelSwitcher {
   constructor(entries: readonly ModelLevelEntry[], opts: ModelLevelSwitcherOptions = {}, root: THREE.Object3D | null = null) {
     const slots: SwitcherSlot[] = [];
     let maxLevels = 0;
-    const unionBox = new THREE.Box3();
+    const top = root ?? entries.find((e) => e.levels.length > 1)?.mesh ?? null;
+    top?.updateWorldMatrix(true, true);
+    const toRoot = top ? top.matrixWorld.clone().invert() : new THREE.Matrix4();
+    const unionBox = new THREE.Box3(), box = new THREE.Box3(), place = new THREE.Matrix4();
     for (const entry of entries) {
       if (entry.levels.length < 2) continue;
       const shadowMesh = opts.shadowMeshes?.get(entry.mesh) ?? null;
@@ -115,8 +117,20 @@ export class ModelLevelSwitcher {
       slots.push({ mesh: entry.mesh, shadowMesh, levels: entry.levels, maxLevel });
 
       const g0 = entry.levels[0];
-      if (!g0.boundingBox) g0.computeBoundingBox();
-      if (g0.boundingBox) unionBox.union(g0.boundingBox);
+      // As it stands in the model: a part may be moved or scaled in its file, and a skinned one is where its bones are.
+      const skinned = entry.mesh as THREE.SkinnedMesh;
+      if (skinned.isSkinnedMesh && g0.hasAttribute('skinIndex')) {
+        const had = skinned.boundingBox;
+        skinned.skeleton.update();
+        skinned.computeBoundingBox();
+        box.copy(skinned.boundingBox!);
+        skinned.boundingBox = had;
+      } else {
+        if (!g0.boundingBox) g0.computeBoundingBox();
+        box.copy(g0.boundingBox!);
+      }
+      entry.mesh.updateWorldMatrix(true, false);
+      unionBox.union(box.applyMatrix4(place.multiplyMatrices(toRoot, entry.mesh.matrixWorld)));
     }
     this.slots = slots;
     this.maxLevels = maxLevels;
@@ -124,7 +138,7 @@ export class ModelLevelSwitcher {
     this.cullPx = Math.max(0, opts.cullPx ?? 0);
     this.hysteresis = Math.max(1, opts.hysteresis ?? 1.12);
     this.shadowBias = Math.max(0, Math.floor(opts.shadowBias ?? 0));
-    this.root = root ?? slots[0]?.mesh ?? null;
+    this.root = top;
 
     if (!unionBox.isEmpty()) {
       unionBox.getBoundingSphere(this.sphere);
@@ -206,7 +220,6 @@ export class ModelLevelSwitcher {
     const px = projectedScreenDiameter(worldRadius, dist, focalY);
     const next = selectLodIndex(px, this.thresholds, this.cullPx, this.currentLevel, this.hysteresis);
     if (next !== this.currentLevel) this.setLevel(next);
-    void this.box;
     return this.currentLevel;
   }
 

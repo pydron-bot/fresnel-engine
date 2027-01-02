@@ -1,11 +1,11 @@
 // Review the proposed allowlist diff before committing it. Timings belong in the report, never in runtime code.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { read } from '../models-table.mjs';
 import { candidate, exactPositions } from './model-policy.mjs';
 import { checkTowns, scenes } from './towns.mjs';
-import { cache, root, inGroup, selectedGroup } from './inventory.mjs';
+import { cache, groups, root, inGroup, selectedGroup } from './inventory.mjs';
 import existingApproved from './approved-models.json' with { type: 'json' };
 const group = selectedGroup();
 const prefix = group === 'first' ? '' : group + '-';
@@ -21,16 +21,20 @@ const median = (rows, k) => {
 };
 const groupRows = results('models').filter((r) => inGroup(r, group) && r.gzip - r.rounded > 10000);
 if (!groupRows.length) throw Error('No candidate models for group ' + group + '. Run inventory.mjs first.');
-const groupNames = new Set(groupRows.map((r) => r.name));
-// Preserve approved fingerprints from other groups while re-deciding the selected group.
-const plan = Object.fromEntries(
-  Object.entries(existingApproved).filter(([name]) => !groupNames.has(name)),
-);
+// The other groups keep what was approved, as long as their files are still those: a changed one has to be measured again.
+const plan = {};
+for (const [name, [source, rounded]] of Object.entries(existingApproved)) {
+  if (groups[group].has(name)) continue;
+  const file = join(root, name);
+  const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  if (existsSync(file) && digest(file) === source && sha(candidate(name, read(file))) === rounded) plan[name] = [source, rounded];
+  else console.log('Dropped, changed since it was approved: ' + name);
+}
 let saved = 0;
 let keptCount = 0;
 const count = 2 * scenes.reduce((n, page) => n + page.shots.length, 0);
 const groupArg = group === 'first' ? '' : ' --group=' + group;
-const reportPath = group === 'first' ? 'docs/roadmap/small-models.md' : 'docs/roadmap/small-models-2.md';
+const reportPath = group === 'first' ? 'docs/roadmap/small-models.md' : 'docs/roadmap/small-models-second.md';
 const lines =
   group === 'first'
     ? [
