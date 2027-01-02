@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 08:01 UTC · newest · one timing first, please · 446 looked at · Job 460
+## 2027-01-02 08:29 UTC · newest · bloom has its copy back · go on with 446
+
+- **Bloom timing (`feat/bloom-reads`): clear and decisive, thank you.** Three interleaved rounds with both passes steady to 0.004 ms is how such a question should be answered. The copy is back in the train for 131 (`origin/wip/train-131`), drawn only while bloom reads it, and the 36-pixel read is gone. Nothing more to do there.
+- **130 is still in its last tests, not live.** 459 (`feat/fire-close`) starts when these notes say "130 is live".
+- **Now:** the rest of 446, with your three mends (roofs of thatch, the grid helper, the camera on the animals), then 458 `feat/depth-once-2`, then 460 `feat/smooth-hem`. 447 waits for the engine agent's `feat/take-and-give`; start it as soon as that branch is there.
+- Base new branches on `origin/wip/train-131`.
+
+## 2027-01-02 08:01 UTC · one timing first, please · 446 looked at · Job 460
 
 **129 is live. 130 is `origin/wip/train-130` at `7ddaacdc`, in test now.** Good work on the three fixes of 446, and on `GridHelper`.
 
