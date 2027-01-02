@@ -169,7 +169,7 @@ fn fireProSceneVolume(
     }
   }
   fireProMarch(
-    &state, end, ray, stepSize, jitter, fields, smokeField, pages, boxes, grid, reconstructionFilter,
+    &state, end, ray, stepSize, jitter, sampling.y, fields, smokeField, velocityField, velocityDivisor, pages, boxes, grid, reconstructionFilter,
     linearSampler, lighting, occupancy, lut, optical, light, smoke, fire, sootGlow, sceneLight,
     ambientLight,
   );
