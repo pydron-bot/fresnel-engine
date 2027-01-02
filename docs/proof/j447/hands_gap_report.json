@@ -1,0 +1,401 @@
+{
+  "clipDir": "docs/proof/j447",
+  "rows": [
+    {
+      "prop": "cup",
+      "clip": "pickupOneHand",
+      "action": "take",
+      "accepted": true,
+      "events": [],
+      "eventFrames": [],
+      "gap": {
+        "samples": 21,
+        "meanMm": 434.03,
+        "p95Mm": 798.78,
+        "maxMm": 802.48,
+        "maxFrame": 36,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "missed took; min offBy=11.0mm@f16 (hands.ts upright wrist vs clip tilt)"
+    },
+    {
+      "prop": "cup",
+      "clip": "pickupCrate",
+      "action": "take",
+      "accepted": true,
+      "events": [],
+      "eventFrames": [],
+      "gap": {
+        "samples": 21,
+        "meanMm": 525.61,
+        "p95Mm": 800.4,
+        "maxMm": 802.92,
+        "maxFrame": 36,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "missed took; min offBy=185.0mm@f16 (hands.ts upright wrist vs clip tilt)"
+    },
+    {
+      "prop": "cup",
+      "clip": "carryCrateWalk",
+      "action": "carry+drop",
+      "accepted": true,
+      "events": [
+        "dropped"
+      ],
+      "eventFrames": [
+        24
+      ],
+      "gap": {
+        "samples": 25,
+        "meanMm": 0,
+        "p95Mm": 0,
+        "maxMm": 0,
+        "maxFrame": 0,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "drop() speed=0.82m/s"
+    },
+    {
+      "prop": "cup",
+      "clip": "putDownCrate",
+      "action": "put",
+      "accepted": true,
+      "events": [],
+      "eventFrames": [],
+      "gap": {
+        "samples": 21,
+        "meanMm": 0,
+        "p95Mm": 0,
+        "maxMm": 0,
+        "maxFrame": 0,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "missed put; min offBy=185.0mm@f20"
+    },
+    {
+      "prop": "cup",
+      "clip": "handOffGive",
+      "action": "give+receive",
+      "accepted": true,
+      "events": [
+        "G:gave",
+        "R:received"
+      ],
+      "eventFrames": [
+        18,
+        18,
+        36
+      ],
+      "gap": {
+        "samples": 37,
+        "meanMm": 17.08,
+        "p95Mm": 78.88,
+        "maxMm": 79.85,
+        "maxFrame": 19,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0,
+        "originOffsetAtTransferMm": 80
+      },
+      "note": "transferred@f18; recvOriginOff=80.0mm (second grip)"
+    },
+    {
+      "prop": "cup",
+      "clip": "handOffReceive",
+      "action": "give+receive",
+      "accepted": true,
+      "events": [
+        "G:gave",
+        "R:received"
+      ],
+      "eventFrames": [
+        18,
+        18,
+        36
+      ],
+      "gap": {
+        "samples": 37,
+        "meanMm": 17.08,
+        "p95Mm": 78.88,
+        "maxMm": 79.85,
+        "maxFrame": 19,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0,
+        "originOffsetAtTransferMm": 80
+      },
+      "note": "transferred@f18; recvOriginOff=80.0mm (second grip)"
+    },
+    {
+      "prop": "crate",
+      "clip": "pickupOneHand",
+      "action": "take",
+      "accepted": true,
+      "events": [
+        "took"
+      ],
+      "eventFrames": [
+        16
+      ],
+      "gap": {
+        "samples": 21,
+        "meanMm": 0,
+        "p95Mm": 0.01,
+        "maxMm": 0.01,
+        "maxFrame": 19,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0
+      },
+      "note": "took@f16"
+    },
+    {
+      "prop": "crate",
+      "clip": "pickupCrate",
+      "action": "take",
+      "accepted": true,
+      "events": [
+        "took"
+      ],
+      "eventFrames": [
+        16
+      ],
+      "gap": {
+        "samples": 21,
+        "meanMm": 0,
+        "p95Mm": 0.01,
+        "maxMm": 0.01,
+        "maxFrame": 17,
+        "contactGapMm": 0.01,
+        "offByAtContactMm": 0
+      },
+      "note": "took@f16"
+    },
+    {
+      "prop": "crate",
+      "clip": "carryCrateWalk",
+      "action": "carry+drop",
+      "accepted": true,
+      "events": [
+        "dropped"
+      ],
+      "eventFrames": [
+        24
+      ],
+      "gap": {
+        "samples": 25,
+        "meanMm": 0,
+        "p95Mm": 0.01,
+        "maxMm": 0.01,
+        "maxFrame": 18,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "drop() speed=0.92m/s (hands.ts carried offset=133mm)"
+    },
+    {
+      "prop": "crate",
+      "clip": "putDownCrate",
+      "action": "put",
+      "accepted": true,
+      "events": [
+        "put"
+      ],
+      "eventFrames": [
+        20
+      ],
+      "gap": {
+        "samples": 21,
+        "meanMm": 0,
+        "p95Mm": 0.01,
+        "maxMm": 0.01,
+        "maxFrame": 17,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0.01
+      },
+      "note": "put@f20, targetErr=0.00mm"
+    },
+    {
+      "prop": "crate",
+      "clip": "handOffGive",
+      "action": "give+receive",
+      "accepted": true,
+      "events": [
+        "G:gave",
+        "R:received"
+      ],
+      "eventFrames": [
+        18,
+        18,
+        36
+      ],
+      "gap": {
+        "samples": 37,
+        "meanMm": 0,
+        "p95Mm": 0,
+        "maxMm": 0,
+        "maxFrame": 9,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0,
+        "originOffsetAtTransferMm": 85
+      },
+      "note": "transferred@f18; recvOriginOff=85.0mm (second grip)"
+    },
+    {
+      "prop": "crate",
+      "clip": "handOffReceive",
+      "action": "give+receive",
+      "accepted": true,
+      "events": [
+        "G:gave",
+        "R:received"
+      ],
+      "eventFrames": [
+        18,
+        18,
+        36
+      ],
+      "gap": {
+        "samples": 37,
+        "meanMm": 0,
+        "p95Mm": 0,
+        "maxMm": 0,
+        "maxFrame": 9,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0,
+        "originOffsetAtTransferMm": 85
+      },
+      "note": "transferred@f18; recvOriginOff=85.0mm (second grip)"
+    },
+    {
+      "prop": "flower",
+      "clip": "pickupOneHand",
+      "action": "take",
+      "accepted": true,
+      "events": [],
+      "eventFrames": [],
+      "gap": {
+        "samples": 21,
+        "meanMm": 434.03,
+        "p95Mm": 798.78,
+        "maxMm": 802.48,
+        "maxFrame": 36,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "missed took; min offBy=11.0mm@f16 (hands.ts upright wrist vs clip tilt)"
+    },
+    {
+      "prop": "flower",
+      "clip": "pickupCrate",
+      "action": "take",
+      "accepted": true,
+      "events": [],
+      "eventFrames": [],
+      "gap": {
+        "samples": 21,
+        "meanMm": 525.61,
+        "p95Mm": 800.4,
+        "maxMm": 802.92,
+        "maxFrame": 36,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "missed took; min offBy=185.0mm@f16 (hands.ts upright wrist vs clip tilt)"
+    },
+    {
+      "prop": "flower",
+      "clip": "carryCrateWalk",
+      "action": "carry+drop",
+      "accepted": true,
+      "events": [
+        "dropped"
+      ],
+      "eventFrames": [
+        24
+      ],
+      "gap": {
+        "samples": 25,
+        "meanMm": 0,
+        "p95Mm": 0,
+        "maxMm": 0,
+        "maxFrame": 0,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "drop() speed=0.92m/s"
+    },
+    {
+      "prop": "flower",
+      "clip": "putDownCrate",
+      "action": "put",
+      "accepted": true,
+      "events": [],
+      "eventFrames": [],
+      "gap": {
+        "samples": 21,
+        "meanMm": 0,
+        "p95Mm": 0,
+        "maxMm": 0,
+        "maxFrame": 0,
+        "contactGapMm": null,
+        "offByAtContactMm": null
+      },
+      "note": "missed put; min offBy=185.0mm@f20"
+    },
+    {
+      "prop": "flower",
+      "clip": "handOffGive",
+      "action": "give+receive",
+      "accepted": true,
+      "events": [
+        "G:gave",
+        "R:received"
+      ],
+      "eventFrames": [
+        18,
+        18,
+        36
+      ],
+      "gap": {
+        "samples": 37,
+        "meanMm": 18.15,
+        "p95Mm": 83.81,
+        "maxMm": 84.84,
+        "maxFrame": 19,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0,
+        "originOffsetAtTransferMm": 85
+      },
+      "note": "transferred@f18; recvOriginOff=85.0mm (second grip)"
+    },
+    {
+      "prop": "flower",
+      "clip": "handOffReceive",
+      "action": "give+receive",
+      "accepted": true,
+      "events": [
+        "G:gave",
+        "R:received"
+      ],
+      "eventFrames": [
+        18,
+        18,
+        36
+      ],
+      "gap": {
+        "samples": 37,
+        "meanMm": 18.15,
+        "p95Mm": 83.81,
+        "maxMm": 84.84,
+        "maxFrame": 19,
+        "contactGapMm": 0,
+        "offByAtContactMm": 0,
+        "originOffsetAtTransferMm": 85
+      },
+      "note": "transferred@f18; recvOriginOff=85.0mm (second grip)"
+    }
+  ]
+}
