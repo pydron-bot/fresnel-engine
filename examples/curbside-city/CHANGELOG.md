@@ -3,6 +3,8 @@
 ## [0.122.3] - 2027-01-01 — Be the dock worker
 
 - To try in Port Sterling, on the web page only: `?visit=1&me=worker` makes the dock worker the player.
+- Choosing Ultra no longer holds the picture for so long. Its volumetric fire is made ready while you drive on.
+- The debug report names a change of quality and what it spent its time on.
 
 ## [0.122.2] - 2027-01-01 — A whole road on the Skyway
 

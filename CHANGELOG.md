@@ -2,6 +2,20 @@
 
 ## 9.0.0-rc.128
 
+### Ultra without the long hold
+
+**Curbside City 0.122.3**
+- Choosing Ultra for the first time held the picture for 22 seconds on a strong laptop. Three causes are gone: the new level was warmed up twice in a row, the pictures of its explosions were loaded again, and everything waited for the volumetric fire. The fire is now made ready beside the game. Until then fires look as they do on the other levels.
+- The diagnostics name a change of quality, with what it spent its time on, where they used to say "shader build".
+
+**For your own game**
+- `FireVolumeOptions.compileAtOnce`: how many of the volume's programs are compiled at a time. 1 or 2 leave room for a running game.
+- `EffectsSystem.compileAhead()`: what an extra that came late draws with is compiled before it is first seen.
+- `SfxFlipbookLayer.takeAtlases()`: hands the loaded pictures on to the layer of another quality level.
+
+**Memory test**
+- Computers that say they have 8 GB or more are filled up to 6 GB. It used to end at 2 GB.
+
 ### Play as the dock worker
 
 **To try, off everywhere else:** [Port Sterling as the dock worker](https://deeek.org/fresnel-engine/curbside-city/index.html?map=sterling&visit=1&me=worker)

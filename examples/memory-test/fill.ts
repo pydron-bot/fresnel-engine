@@ -90,12 +90,17 @@ function webgl(): Graphics | null {
   };
 }
 
-/** Where the test ends by itself, MiB. A computer doesn't close the page: it starts to write memory to its disk. `?top=`: another end. */
+/**
+ * Where the test ends by itself, MiB. A computer doesn't close the page: it starts to write memory to its disk. So one
+ * that says it has 8 GB or more (browsers that don't tell get the small test) goes as far as a phone, and others stop
+ * early. `?top=`: another end.
+ */
 export function top(): number {
   const asked = Number(new URLSearchParams(location.search).get('top'));
   if (asked > 0) return asked;
   const d = detectDevice();
-  return d.isPhone || d.isIPad ? 6144 : 2048;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 0;
+  return d.isPhone || d.isIPad || memory >= 8 ? 6144 : 2048;
 }
 
 export class Filling {
