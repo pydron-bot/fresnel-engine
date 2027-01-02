@@ -30,3 +30,11 @@ Proof sheet: [fire_5dist_3moments.jpg](../proof/j437/fire_5dist_3moments.jpg) (`
 
 - `npx vitest run tests/fireVolume.test.ts tests/fireVolumeLayer.test.ts` → **38/38 passed**.
 - `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` → **0 errors** across all 3 `tsc` projects.
+
+## Mended after the review
+
+1. **The solver keeps to the clock again (`fireVolume.ts`).** The 30 Hz gate handed over at most `1/24 s` and dropped the rest, so fire and smoke ran at 0.52 of real time at 31 fps, 0.67 at 40, 0.83 at 50 and 0.68 at 61. It now steps on the last frame before more than a step would be owed and keeps what is over: within 1% of real time from 30 to 240 fps, with 30 to 38 steps a second from 58 fps up, also when long and short frames take turns (`tests/fireVolumeTime.test.ts`). The timings above were taken below 30 fps, where the gate took nothing extra away. `simHz` is 30 at the least, and `maxSubsteps: 2` and `timeMode: 'slow'` do what they say again.
+2. **The last smoke clears (`fireVolume.ts`, `FireSimulation.ts`).** After a burst was over only the dissipation of `0.045` a second was left. Without mixing, smoke of density 0.5 stayed 37 s. It is gone in 13 s now, and density 8 in 19 s. That is worked out, not seen on a graphics card.
+3. **No pulse in the detail close by (`volumeMarch.ts`).** The phase left out still weighed 8%, so every thin rim jumped twice in 1.8 s. It now weighs nothing where it is left out, for the same share of the time.
+
+**Still open:** a lone blast's smoke does not last to 11 s in the volume. On the feature page's settings the grid is empty at 6 s, counted on a software GPU: the smoke spreads below the cutoff and the ceiling refuses 10,456 bricks. That part of the run is before the new clearing starts, so it was so before. (`?auto=blast` also lights the car, and that fire keeps the voxels full.) Curbside draws smoke sprites from 4.4 to 12 s for it.

@@ -160,13 +160,14 @@ fn fireProApplyDetail(
   );
   let phaseA = fract(simTime * 0.55);
   let phaseB = fract(simTime * 0.55 + 0.5);
-  let blend = abs(phaseA * 2.0 - 1.0);
+  // (A phase is left out only where it weighs nothing, or every rim would jump at once.)
+  let blend = clamp((abs(phaseA * 2.0 - 1.0) - 0.08) / 0.84, 0.0, 1.0);
   let q = p * 2.55;
   var n = 0.0;
-  if blend < 0.92 {
+  if blend < 1.0 {
     n += fireProFbm2(q - vel * (phaseA * 0.55)) * (1.0 - blend);
   }
-  if blend > 0.08 {
+  if blend > 0.0 {
     n += fireProFbm2(q - vel * (phaseB * 0.55) + vec3f(11.3, 4.7, 2.9)) * blend;
   }
   // Contrast-shaped billow erosion keeps cauliflower puffs plump and carves thin flame tongues.

@@ -90,10 +90,20 @@ export interface EffectsSystemOptions {
   maxColumns?: number;
   /** Optional SFX Lab baked flipbook layer (pass `true` or options to attach into this late layer). */
   flipbooks?: boolean | Omit<SfxFlipbookLayerOptions, 'sceneDepth' | 'tier'>;
+  /**
+   * A depth buffer of the layer's own, for extras whose materials use `depthTest` or `depthWrite` (a solid mesh hides its
+   * own far side through it). Default: only on tiers without heat haze; the built-in effects need none.
+   */
+  depthBuffer?: boolean;
 }
 
 export interface LateLayerExtra {
   readonly active: boolean;
+  /**
+   * False if it never reads `EffectsSystem.sceneColor` (or not in this frame): the chain may then leave out copying the
+   * picture. Left out: it may read it, so the copy is made while the extra is active.
+   */
+  readonly sceneColorNeeded?: boolean;
   readonly drawCalls: number;
   update(dt: number, camera: THREE.Camera): void;
   forPrewarm(): () => void;
@@ -128,7 +138,7 @@ export class EffectsSystem implements LateLayer {
     const st = this.settings;
     this.resolutionScale = st.resolutionScale;
     this.sceneColor = st.haze ? texture(placeholderColorTexture()) : null;
-    this.needsDepthBuffer = !st.haze;
+    this.needsDepthBuffer = o.depthBuffer ?? !st.haze;
     this.scene.name = 'vfx: late layer';
     this.scene.matrixWorldAutoUpdate = true;
     this.particles = new FxParticleBatch({ capacity: st.capacity, sceneDepth: this.sceneDepth, sceneColor: this.sceneColor, detail: st.detail });
@@ -148,7 +158,10 @@ export class EffectsSystem implements LateLayer {
     this.fires.haze = st.haze;
   }
 
-  /** Attach an extra late-layer effect (e.g. a volumetric hero proxy) to be updated and prewarmed with this layer. */
+  /**
+   * Attach an extra late-layer effect (e.g. a volumetric hero proxy) to be updated and prewarmed with this layer. If its
+   * materials use `depthTest` or `depthWrite`, make the system with `depthBuffer: true`: high and ultra have none otherwise.
+   */
   addExtra(extra: LateLayerExtra, object?: THREE.Object3D): void {
     this.extras.push(extra);
     if (object) this.scene.add(object);
@@ -184,9 +197,11 @@ export class EffectsSystem implements LateLayer {
     return false;
   }
 
-  /** Whether any live particle samples `sceneColor` this frame (heat haze). */
+  /** Whether anything samples `sceneColor` this frame: a live heat-haze particle, or an extra that doesn't rule it out. */
   get sceneColorNeeded(): boolean {
-    return this.particles.hazeCount > 0;
+    if (this.particles.hazeCount > 0) return true;
+    for (const e of this.extras) if (e.active && e.sceneColorNeeded !== false) return true;
+    return false;
   }
 
   /**

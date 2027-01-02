@@ -1,5 +1,10 @@
 # Curbside
 
+## [0.123.1] - 2027-01-02 — Fire inside the smoke
+
+- On Ultra a burning car shows flames inside its smoke, where there was a gray box. The smoke of a blast clears by itself, and fire burns at its own speed at every frame rate.
+- High and Ultra no longer copy the whole picture for effects that aren't on screen.
+
 ## [0.123.0] - 2027-01-02 — In and out like people do
 
 - Getting out of a car: one leg out, the head ducked under the roof, up, the other leg, and a walk away from the door before it shuts. Somebody in a hurry does all that three times as fast: move the stick or aim.

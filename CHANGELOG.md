@@ -1,5 +1,22 @@
 # Changelog
 
+## 9.0.0-rc.130
+
+### Fire inside the smoke, and a clock that works again
+
+**Curbside City 0.123.1**
+- Ultra: a burning car shows flames inside its smoke, where there was a gray box. The smoke of a blast clears by itself, and fire burns at its own speed at every frame rate.
+
+**What a frame costs**
+- The time of the graphics card is measured again. Since rc.114 `GamePipeline` and the quality comparison of the feature pages had no numbers for it, so a game that leaves its quality to the engine judged by whole frames alone.
+- High and Ultra no longer copy the whole picture for effects that aren't on screen. An effect of your own says with `sceneColorNeeded: false` that it doesn't read the picture, and `EffectsSystem` takes `depthBuffer: true` for effects that sort themselves by depth.
+- Counting what is sent to the card failed in silence since rc.114, at every texture of every frame: 0.5 ms a frame in Curbside and 3.6 ms in TETHER on the Phone level, 1.5 and 4.3 ms on High, on the computer that measured it. It counts again, and those times are gone.
+- `quarterAo`: contact shadows worked out at a quarter of the size, 1.65 ms less on a Quadro P1000 at 1080p. Off until you turn it on.
+
+**For your own game**
+- `estimateTextureBytes(texture)`: the bytes a texture takes on the graphics card, with mipmaps, cube faces, layers and compressed blocks.
+- `dressPerson` works out finished clothes about four times as fast on High, and holds them out of bodies whose numbers are packed, as many glTF files have them. `legsToHem` keeps a runner's heels inside a long skirt.
+
 ## 9.0.0-rc.129
 
 ### In and out like people do

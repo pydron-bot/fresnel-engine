@@ -180,6 +180,10 @@ export class FireSimulation extends Object3D {
     this.timeMode = hooks?.timeMode ?? 'realtime';
     this.maxSubsteps = Math.max(1, Math.min(4, Math.round(hooks?.maxSubsteps ?? 1)));
   }
+  /** Seconds already given to `update()` that wait for the next step. */
+  get backlog(): number {
+    return this.accumulator;
+  }
   private assertAlive(): void {
     if (this.disposed) throw new Error('This FireSimulation has been disposed.');
   }
@@ -506,7 +510,9 @@ export class FireSimulation extends Object3D {
     const fluid = this.fluid!;
     const { cutoff, maxVoxels } = this.options.grid;
     fluid.voxelBudget = maxVoxels;
-    this.thinned += (this.thinWanted - this.thinned) * (1 - Math.exp(-dt / THIN_SECONDS));
+    // (What the last smoke lost at its end is none of the next one's business.)
+    if (!this.hasActiveBricks) this.thinned = this.thinWanted;
+    else this.thinned += (this.thinWanted - this.thinned) * (1 - Math.exp(-dt / THIN_SECONDS));
     fluid.cutoff = cutoff;
     fluid.ground = this.options.grid.ground;
     const sources = [...this.emitters].flatMap((emitter) => {

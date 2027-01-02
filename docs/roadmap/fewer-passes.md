@@ -25,6 +25,12 @@ Measured on **NVIDIA Quadro P1000** (Pascal, Vulkan WebGPU, `1920×1080`, `tier=
    - Every built-in late-layer effect (`fxParticles`, `sfxFlipbook`, `sfxVolumetric`, `lensFlares`, `SceneVolumeRenderer`) sets `depthTest: false, depthWrite: false` and reads `sceneDepth` manually.
    - **Important Phone catch:** initially defaulting `depthBuffer: false` globally raised Phone pipeline count from **`157 → 160` (`+3`)** (`vfx: particles`, `vfx: sfxlab explosion`, `fe-lens-flares` missed pre-baked depth-attached shader-book state). Defaulting `LateLayer.needsDepthBuffer` to `true` and setting `EffectsSystem.needsDepthBuffer = !st.haze` keeps **Phone at exact `157` pipelines** and **High/Ultra at exact `208` pipelines** while freeing **`8.3 MB` VRAM** and skipping the full-res depth clear/store on High/Ultra.
 
+### Mended after review
+
+- **Bloom's first level read small glints too bright without the copy.** Its 13 taps fall between pixels: the scene was blended first and clamped after, so a pixel of 600 beside three of 1 counted as 60, not 15.75, and the glow jumped whenever the copy came or went. The first level now works out each clamped pixel first and blends after (`readsOfCopy` in `bloom.ts`, 36 pixels for the 13 taps); the composite still reads straight, in the middle of its pixels. `node scripts/bloom-taps-smoke.mjs` draws High's chain with and without the copy (SwiftShader, WebGPU and WebGL 2): one pixel of 600 gave bloom level 0 a peak of `4.36` with the copy and `15.95` without before, `4.36` both ways now.
+- **This costs more texture reads in `bloom: level 0` than the table below shows** (36 pixels of colour and AO instead of 13 taps of each). It has **not been timed on the P1000 yet**: if the whole frame gains nothing any more, give bloom the copy back.
+- **Extras of a game's own** (`EffectsSystem.addExtra`) get a fresh `sceneColor` while they are active, unless they say `sceneColorNeeded: false`, as the built-in ones do. Ones whose materials use `depthTest` or `depthWrite` need `new EffectsSystem({ depthBuffer: true })` on High and Ultra.
+
 ### Measured Quadro P1000 Results (Before → After)
 
 | Metric | Day Before | Day After | Δ | Wet Night Before | Wet Night After | Δ |

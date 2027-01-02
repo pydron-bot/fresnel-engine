@@ -12,7 +12,7 @@
 import { warming } from '../core/warming';
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, floor, fract, getViewPosition, If, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
+  abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, floor, fract, getViewPosition, If, int, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
   output, pass, perspectiveDepthToViewZ, pow, renderOutput, screenCoordinate, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxNoise } from '../core/shaderfx';
@@ -25,7 +25,7 @@ import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { InlineSmaaNode } from './smaaInline';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import type { Settings } from '../core/features';
-import { EnergyBloomNode } from './bloom';
+import { EnergyBloomNode, readsOfCopy, type BloomTaps } from './bloom';
 import { holdShadows, NO_SHADOW_HOLD, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { advanceBlueNoise } from '../core/bluenoise';
 import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
@@ -176,7 +176,7 @@ export interface DeferredLight {
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
-export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'horizonHaze', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
+export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'quarterAo', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'horizonHaze', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
 
 const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; sat: number; contrast: number }> = {
   off: { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1, contrast: 1 },
@@ -1260,6 +1260,7 @@ export function* buildPostSteps(
   // ---- ambient occlusion: half-res GTAO + half-res separable bilateral denoiser (or opt-in quarter-res packed depth+normal + 4-tap bilateral upsample).
   let aoNode: ReturnType<typeof ao> | null = null;
   let aoTexNode: N = null;
+  let aoDenoise: BilateralAoNode | null = null;
   if (aoOn) {
     const quarterAo = !!s.quarterAo;
     aoNode = own(ao(depthOf(), normal!, camera));
@@ -1268,7 +1269,8 @@ export function* buildPostSteps(
     aoNode.distanceExponent.value = 1;
     aoNode.thickness.value = 1;
     aoNode.scale.value = 1.2;
-    const aoBilat = own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uNear, uFar, uCamWorld, uUnderWater, world.waterY, quarterAo)) as N;
+    aoDenoise = own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uNear, uFar, uCamWorld, uUnderWater, world.waterY, quarterAo));
+    const aoBilat = aoDenoise as N;
     const aoValue = aoBilat.r;
     if (view === 'AO only') {
       color = vec4(vec3(aoValue), 1);
@@ -1880,6 +1882,8 @@ export function* buildPostSteps(
   // the TAA history; composited premultiplied-over in HDR, before DoF, bloom and tone mapping.
   /** 6.21.0: the late layer's composite read at any UV, when both its parts are textures (for bloom: no copy). */
   let lateAt: ((at: N) => N) | null = null;
+  /** The same for bloom's first level, whose taps fall between pixels: what the clamped copy would give there. */
+  let lateTaps: BloomTaps | undefined;
   if (late && final) {
     late.sceneDepth.value = (depthOf() as N).value;
     if (late.sceneClouds) {
@@ -1938,6 +1942,25 @@ export function* buildPostSteps(
         });
         return c;
       };
+      lateTaps = (at, offsets) => {
+        const size = vec2((base as N).size(int(0))).toVar();
+        const ats = offsets.map(([x, y]) => at.add(vec2(x, y).div(size)).toVar());
+        const taps = offsets.map(() => vec4(0).toVar());
+        If(uLateColorOn.greaterThan(0), () => {
+          taps.forEach((c, i) => c.assign(base.sample(ats[i])));
+        }).Else(() => {
+          // `direct` between pixels would blend first and clamp after: a small glint would glow several times as much.
+          const read = readsOfCopy((x, y) => direct(vec2(x, y)), size, at, offsets);
+          taps.forEach((c, i) => c.assign(read[i]));
+        });
+        If(on.greaterThan(0), () => {
+          taps.forEach((c, i) => {
+            const l = lt.sample(ats[i]);
+            c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
+          });
+        });
+        return taps;
+      };
     } else {
       color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
       if (late.sceneColor) {
@@ -1981,7 +2004,7 @@ export function* buildPostSteps(
     // 6.21.0: straight after the late layer (no DoF between), bloom reads the composite's two textures where it needs
     // them, not a full-resolution copy of it. Local tone mapping wants that copy (its blur base), so keeps it.
     const sampleSource = lateAt && color === lateComposite && localToneMode === 'off' && !baseDetailView ? lateAt : undefined;
-    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource));
+    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource, sampleSource && lateTaps));
     energyBloomNode.skipClears = noClears;
     color = energyBloomNode as unknown as N;
   }
@@ -2230,7 +2253,7 @@ export function* buildPostSteps(
   return {
     pipeline,
     scenePass,
-    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, movers, motion: uMotion, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
+    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, aoDenoise, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, movers, motion: uMotion, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
     update(f) {
       uProj.value.copy(camera.projectionMatrix);
       uViewMat.value.copy(camera.matrixWorldInverse);

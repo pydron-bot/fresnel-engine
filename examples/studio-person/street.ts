@@ -667,8 +667,9 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   const legCaps = allCaps.filter((c) => /thigh|shin/.test(c.bone.name));
   const handCaps = allCaps.filter((c) => /lowerArm|hand/.test(c.bone.name));
   const isPhone = level !== 0;
-  // Compact studio stool (`38 × 34 cm`, top at `seatTopY ≈ 0.47 m`), standing behind her
-  // from frame 0 (`z = -0.26`) so she sits back onto it; collider scaled with `group.scale` (Job 431 mend).
+  // Compact studio stool (`38 × 34 cm`, top at `seatTopY ≈ 0.47 m`) a little behind her (`z = -0.26`), so she
+  // sits back onto it. Shown in Sit only: in Rest it would reach under the hem of the coat and skirt.
+  // Collider scaled with `group.scale` (Job 431 mend).
   const seatedHipY = dims.offsets.hips.y - 0.36;
   const seatTopY = seatedHipY - 0.088;
   const benchCenterZ = -0.26;
@@ -687,7 +688,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   const benchMesh = new T.Mesh(benchGeo, benchMat);
   benchMesh.name = 'Studio bench';
   benchMesh.position.set(0, seatTopY - 0.018, benchCenterZ);
-  benchMesh.visible = true;
+  benchMesh.visible = false;
   const legGeo = new T.BoxGeometry(0.036, seatTopY - 0.036, 0.036);
   for (const [lx, lz] of [[-0.15, -0.13], [0.15, -0.13], [-0.15, 0.13], [0.15, 0.13]] as const) {
     const leg = new T.Mesh(legGeo, benchMat);
@@ -713,6 +714,8 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
         gravity: 9.81,
         gravityScale: 0.85,
         iterations: 2,
+        // High's fine pleats sag below their skinned hem, where a runner's heels kick up.
+        legsToHem: outfit === 'pleats' && !isPhone,
       })
     : clothOptIn && jerseyMesh
       ? dressPerson(jerseyMesh, {
@@ -866,7 +869,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       rig.bones.lowerArmL.rotation.set(lerp(0, -0.78, s), 0, 0);
       rig.bones.lowerArmR.rotation.set(lerp(0, -0.78, s), 0, 0);
     } else mixer.setTime(seconds);
-    benchMesh.visible = (mode === 'Sit' || mode === 'Rest') && (outfit === 'pleats' || outfit === 'overcoat');
+    benchMesh.visible = mode === 'Sit' && (outfit === 'pleats' || outfit === 'overcoat');
     elapsed = seconds;
     group.updateMatrixWorld(true);
     skeleton.update();

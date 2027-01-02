@@ -16,6 +16,8 @@ Branched from `origin/wip/train-129` (`4c7ded799`).
      3. **One inline depth-guided 4-tap bilateral upsample:** reads full-res `depth` **once**, compares against the 4 surrounding quarter-res `rtDN.a` (`-viewZ`) texels (`sigma = max(0.04 * z0, 0.08)`), blends by `bilinear * exp(-(dz/sigma)^2)` with `NearestFilter` so hardware filtering never smears across silhouettes, and falls back to the nearest-depth tap when `wSum <= 1e-4`. Zero full-res normal fetches during upsampling.
    - When `quarterAo` is `false` (default), `rtDN` / `matDN` are never allocated and the existing half-res path runs untouched (`208` pipelines).
 
+3. **Mended after review:** `quarterAo` is in `CHAIN_KEYS`, so switching it in play (Render Lab's toggle, `pipeline.set`) rebuilds the chain at once, and in `GAME_SETTING_OVERRIDES` (off), so `clearOverrides('quarterAo')` turns it off again.
+
 ## Quadro P1000 WebGPU Results (`1920×1080`, `map=city`, `tier=high`, `hour=13`, `rain=0`)
 
 `0` console errors, `pipeline creation failed = false`, `newPipes = 0` during play on every run (`+1` static pipeline when `quarterAo: true` for the new `AO quarter depth+normal` pass: `208 → 209`).

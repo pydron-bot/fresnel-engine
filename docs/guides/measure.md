@@ -25,6 +25,23 @@ function record(seconds: number, ms: number) {
 
 Open the profiler with **F3**. Remove the per-frame log before measuring. At the end call `panel.dispose()` and `report.dispose()`.
 
+## Count texture memory
+
+`estimateTextureBytes` gives the bytes a texture takes on the graphics card. Mipmaps, cube faces, layers and compressed blocks are included. It needs no renderer and uploads nothing.
+
+```ts
+import { estimateTextureBytes } from 'fresnel-engine/webgpu';
+import type { Texture } from 'three/webgpu';
+
+export function megabytes(textures: Iterable<Texture>) {
+  let bytes = 0;
+  for (const texture of new Set(textures)) bytes += estimateTextureBytes(texture);
+  return bytes / 1024 ** 2;
+}
+```
+
+Count once the pictures have loaded. A texture whose image isn't there yet is 0. This is the same count as three.js keeps in `renderer.info.memory.texturesSize` for everything it has uploaded. A graphics card may round each texture up.
+
 ## Interpret the numbers
 
 `pipeline.stats` counts all passes, including shadows and reflections. Display interval includes waiting. CPU submission time does not include all GPU work. If timing queries are unavailable, report GPU time as unknown. Never derive it by subtracting CPU time from the frame interval.

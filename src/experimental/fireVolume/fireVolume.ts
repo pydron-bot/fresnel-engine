@@ -90,6 +90,13 @@ const SWAP_SECONDS = 0.8;
 const PLUME_THINNING = 0.65;
 /** After a blast passes `FIRE_VOLUME_BURST_SECONDS`, fade gradually so dark billowing smoke stays visible past 11+ s. */
 const POST_BLAST_THINNING = 0.22;
+/** Once the burst is over and no fire is lit, the smoke loses this much more with every second, up to `MOST_CLEARING`: the grid empties. */
+const CLEARING = 0.03;
+const MOST_CLEARING = 1.5;
+/** The largest solver step, s. */
+const MOST_STEP = 1 / 30;
+/** A solver step may come this much late, s: what is over waits for the next one. */
+const STEP_SLACK = 0.004;
 /** A blast spreads to about this many times its radius: room is made for it at once. */
 const BURST_SPREAD = 2.2;
 /** Largest burst the solver takes, m. */
@@ -159,7 +166,10 @@ export interface FireVolumeOptions {
    * with compiled before its first fire (`EffectsSystem.compileAhead`).
    */
   compileAtOnce?: number;
-  /** How often the fluid solver steps in Hz (default `30`: camera raymarch stays full frame rate). */
+  /**
+   * About how often the fluid solver steps in Hz (default `30`, the least, for a step is at most 1/30 s; up to `60`), on
+   * whole frames: every frame below that rate. `timeMode: 'slow'` always steps at 60. The camera raymarch stays full frame rate.
+   */
   simHz?: number;
   /** Called once if the underlying WebGPU device is lost and resources are released. */
   onDeviceLost?: (reason: string) => void;
@@ -387,7 +397,12 @@ export class FireVolume {
   /** Seconds since anything burned (Infinity: the memory is given back). */
   private idle = Infinity;
   private readonly simInterval: number;
-  private simAccum: number;
+  private readonly slow: boolean;
+  /** Seconds the solver is behind, and whether what burns next is to be seen at once. */
+  private simAccum = 0;
+  private stepNow = true;
+  /** Seconds since the last burst was over and no fire was lit. */
+  private quiet = 0;
   private rainSent = -1;
   private readonly smokeOut = new THREE.Color();
   private readonly baseBrightness = 1.45;
@@ -407,8 +422,9 @@ export class FireVolume {
     this.maxVoxels = options.maxVoxels ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVoxels;
     this.onDeviceLost = options.onDeviceLost;
     this.maxBursts = Math.max(1, Math.round(options.maxBursts ?? 1));
-    this.simInterval = 1 / Math.max(15, Math.min(120, options.simHz ?? 30));
-    this.simAccum = this.simInterval; // Step immediately on first active frame!
+    // ('slow' steps 1/60 s at a time: any rarer and it would be slow at 60 fps, too.)
+    this.slow = options.timeMode === 'slow';
+    this.simInterval = 1 / Math.max(30, Math.min(60, options.simHz ?? 30));
     this.layer = options.lateLayer ?? null;
     const maxFires = Math.max(1, Math.round(options.maxFires ?? 16));
     this.fires = Array.from({ length: maxFires }, () => ({
@@ -480,6 +496,7 @@ export class FireVolume {
     const drawn = (): boolean => !this.disposed && this.sim.hasActiveBricks;
     this.extra = {
       get active() { return drawn(); },
+      sceneColorNeeded: false,
       drawCalls: 1,
       update: (dt, camera) => this.update(dt, camera),
       forPrewarm: () => this.forPrewarm(),
@@ -803,13 +820,6 @@ export class FireVolume {
       for (const h of volSet) near = Math.min(near, this.distance(this.fires[h].x, this.fires[h].y, this.fires[h].z));
       this.fit(near);
     }
-    // Keep blast smoke dark & full for FIRE_VOLUME_BURST_SECONDS (4.5 s), then thin promptly so empty bricks reclaim at once.
-    const hasAgedBurst = !this.blasting && this.bursts.length > 0;
-    this.sim.thin(
-      this.blasting
-        ? 0
-        : Math.max(PLUME_THINNING * plumeStrain(this.sim.load), hasAgedBurst ? POST_BLAST_THINNING : 0),
-    );
     const swap = dt / SWAP_SECONDS;
     for (const c of candidates) {
       const f = this.fires[c.handle];
@@ -902,6 +912,17 @@ export class FireVolume {
       }
     }
 
+    // Keep blast smoke dark & full for FIRE_VOLUME_BURST_SECONDS (4.5 s), then thin it gently, and sooner and sooner once
+    // nothing makes any more: what dissipation alone takes would keep the solver and the march busy for up to a minute.
+    const fed = this.bursts.length > 0 || this.fires.some((f) => f.emitter);
+    this.quiet = fed ? 0 : this.quiet + dt;
+    const aged = this.bursts.length > 0 || !fed;
+    this.sim.thin(
+      this.blasting
+        ? 0
+        : Math.max(PLUME_THINNING * plumeStrain(this.sim.load), aged ? Math.min(MOST_CLEARING, POST_BLAST_THINNING + CLEARING * this.quiet) : 0),
+    );
+
     // 3. Age explosion bursts.
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const b = this.bursts[i];
@@ -909,19 +930,23 @@ export class FireVolume {
       if (b.lifeLeft <= 0) this.bursts.splice(i, 1);
     }
 
-    // 4. Step the fluid solver at `simHz` (default 30 Hz) while camera raymarch runs every frame.
+    // 4. Step the fluid solver at `simHz` (default 30 Hz) while camera raymarch runs every frame: on the last frame before
+    // more would be owed than goes into a step, so that no time is lost.
     if (dt > 0 && this.active) {
-      this.simAccum += dt;
-      if (this.simAccum >= this.simInterval - 1e-4) {
-        const stepDt = Math.min(this.simAccum, 1 / 24);
-        this.simAccum = 0;
+      this.simAccum = this.stepNow ? Math.max(dt, MOST_STEP) : this.simAccum + dt;
+      // ('slow' is not held back: the solver itself waits until a step is owed.)
+      if (this.stepNow || this.slow || this.sim.backlog + this.simAccum + dt > this.simInterval + STEP_SLACK) {
+        this.stepNow = false;
+        // (A slow frame goes to the solver whole: it takes what it can, and counts what it drops.)
+        const stepDt = this.slow || dt > MOST_STEP ? this.simAccum : Math.min(this.simAccum, MOST_STEP);
+        this.simAccum -= stepDt;
         const wSpeed = Math.hypot(this.windX, this.windZ);
         this.turbForce?.configure({ strength: 2.6 + Math.min(2.6, wSpeed * 0.22), scale: 4.5 });
         this.sim.update(stepDt);
       }
       this.idle = 0;
     } else if (!this.active) {
-      this.simAccum = this.simInterval;
+      this.stepNow = true;
       if (this.idle < TRIM_AFTER && (this.idle += dt) >= TRIM_AFTER) {
         this.sim.trim();
       }

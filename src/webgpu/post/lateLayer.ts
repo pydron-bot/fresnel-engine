@@ -40,7 +40,7 @@ export interface LateLayer {
    */
   readonly sceneColorNeeded?: boolean;
   /**
-   * Whether the late pass allocates its own hardware depth attachment. Built-in effects (`EffectsSystem`, `LensFlares`,
+   * Whether the late pass allocates its own hardware depth attachment (read when the chain is built). Built-in effects (`EffectsSystem`, `LensFlares`,
    * `FireVolume`) set `depthTest: false, depthWrite: false` and read `sceneDepth` manually; defaults to true so
    * pre-baked shader books targeting depth-attached passes keep matching without extra compiles.
    */

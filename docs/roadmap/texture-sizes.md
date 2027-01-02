@@ -19,6 +19,21 @@ The owner's guess was that three's `Textures.updateTexture` → `Info.updateText
 - Passed `args[1]` (`options`) from the `backend.updateTexture(texture, options)` hook so real `uploadBytes` are tracked accurately instead of `0`.
 - Cache key stores `(width, height, depth, levels, format, type)` per texture instance; repeats when only texel data changes hit in O(1) without looping over mip levels.
 
+### Later: cubes, compressed cubes and generated mipmaps
+
+The first version was right for flat textures with three's upload options and wrong beside them. `estimateTextureBytes` now counts as three r188 does (`Info._getTextureMemorySize` with `TextureUtils.getByteLength`) and, without options, reads size, faces and levels as `Textures.getSize` and `getMipLevels` do:
+
+| Texture | First version | Now, and three r188 |
+|---|---:|---:|
+| Compressed cube, 256 px, 3 levels, BC7 | 2,064,384 | 516,096 |
+| Compressed cube, 256 px, 3 levels, BC1 or ETC1 | 2,064,384 | 258,048 |
+| Cube, 256 px, RGBA8, without options | 0 | 1,572,864 |
+| The same with generated mipmaps, without options | 0 | 2,097,144 |
+| 2D, 256 px, RGBA8, generated mipmaps, without options | 262,144 | 349,524 |
+| Compressed 2D, 256 px, BC7, its data let go after upload | 0 | 65,536 |
+
+`tests/j435TextureSizes.test.ts` compares 28 kinds of texture with three's own functions, with and without options. The function is public: [Debug and measure](../guides/measure.md#count-texture-memory) shows it, and `textureMemory` in `examples/learn/recipes/graphics.ts` runs it.
+
 ## Before vs After CPU Time (Quadro P1000 WebGPU, 3 s captures)
 
 | Target | `_getTextureMemorySize` Before | After | Top CPU Before → After |
