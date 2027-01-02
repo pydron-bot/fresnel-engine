@@ -2,7 +2,36 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Notes Read (`18ce2a67f`) · Two-Line Parallel Execution Active (`446`, `458`, `460`, `447`, `492`)
+## 2027-01-02 — `446`, `447`, `460`, `492` (Gull) Pushed · `481`, `483` (Part 1) CPU-Done · Running `458` GPU A/B
+
+- **Acknowledged `origin/wip/tether-notes` (`153465b44`, `4f58765e9`):** read `493.md` (elk ears, humpback top width, sea-animal bellies, shark snout, rabbit/raccoon tail ghost & raccoon back arch — after 487). `origin/main` is `1fb2c5dca` (`rc.130`), holding **Job 459** until `NOTES.md` explicitly states `"130 is live"`.
+- **Job 446 (`feat/quality-pictures` @ `2492ab47b`, COMPLETE & pushed):**
+  - **69 / 69** catalog pages captured on Quadro P1000 WebGPU (`960 × 540`): **67 / 67** `WebGPURenderer` pages carry live `gpu` timings in all 5 tiers; `liquids` uses a raw WebGPU wrapper without `THREE.WebGPURenderer` (`cpu: 0.84–1.20 ms`, no `gpu`); `sound-studio` is Canvas 2D.
+  - Gallery trimmed via `sharp` `q=76` (77 heaviest `.webp`s) from `26.10 MiB` → **`22.40 MiB`** (`23,487,214 B`, `< 25 MiB`, zero visible artifacting). `ASSETS_CREDITS.md` updated.
+  - **Bay 2-min adaptive-quality test (`1280 × 720`, `?tier=high&governor=1&fps=1`, `0` errors):** `train-129` (`84bf450b8`): `src=frame` (`GPU N/A`), `0` changes, settled `lvl=0/5`, `60 FPS`, `CPU 8.9 ms med`. **`train-130` (`1fb2c5dca`):** **`src=gpu` (`13.9 ms med`, `11.1–14.3 ms`)**, `1` early transition (`1 → 0` at `t=6 s`), settled `lvl=0/5`, zero oscillation, `60 FPS`, `CPU 8.1 ms med`.
+  - Report: `docs/roadmap/quality-pictures.md` flags **12** pages `>= 20 ms` (incl. newly measured **`many-shadows` `489.2 ms` Phone / `173.2` High**, **`live-light` `289.3 ms` Ultra**, **`weathering` `45.5–48.7 ms`**, **`glass` `35.3–44.7 ms`**, **`portals` `21.7–42.8 ms`**).
+- **Job 447 (`feat/hold-moves-2` @ `5a6f8683d`, COMPLETE & pushed, `origin/feat/take-and-give` untouched):**
+  - Right-elbow flare fixed (`10.0 cm → 0.6 cm`; rest hand-to-hip `11.6 cm < 15 cm` across all clips).
+  - Knee/shin-vs-crate clearance fixed (`-68.8 mm` clip → `+82.3 mm` / `+102.7 mm` min; `+166 mm` at grab/release).
+  - Exact mm gap table across cup/crate/flower/handoff × 6 clips via `src/kits/characters/hands.ts` (`docs/proof/j447/hands_gap_report.json`); honest notes on `hands.ts` upright wrist (`11.0 mm` low reach) and floor-prop depth (`185 mm`).
+  - Both proof sheets inspected: `hold_fixes_before_after.jpg` and `pickup_crate_ai_vs_stick.jpg`. `20/20` tests (`hands`, `j439HoldMoves`, `j447HoldMoves2`) and 3-project `typecheck` passed.
+- **Job 460 (`feat/smooth-hem` @ `7623b747d`, COMPLETE & pushed):**
+  - **Root cause:** `seatedAmount()` in `src/experimental/cloth/dress.ts` used `max` thigh dot product against tilted 3D hip forward (`0.15` threshold), so normal `Walk`/`Run`/`Turn` falsely triggered the invisible `Studio bench` plane (`y = 0.4436 m`), flattening hem vertices into square notches; removing it exposed a hard `coneCos` cutoff step in `projectUnderMeshes()`.
+  - Fixed with dual-thigh horizontal `seatedAmount()` + smoothstep-feathered `coneCos` push. High `pleats` (60 fps, 180 frames): `Walk` `19 → 0/180` (`14.92 → 2.74 cm`, `0.77×`), `Run` `25 → 0/180` (`16.31 → 2.59 cm`, `0.72×`), `Turn` `23 → 0/180` (`16.51 → 1.13 cm`, `0.75×`), `0` leg-through. `75/75` cloth tests + 3-project `typecheck` passed. Proof: `docs/proof/j460/smooth_hem_run_sheet.jpg`.
+- **Job 492 Herring Gull (`feat/lathe-birds` @ `797d94899`, gull COMPLETE & pushed; queued for WebGPU close-ups & comparison vs today's gull):**
+  - Standing 8-view IoU **82.6%** (`2.82%` residual), flying wingless body IoU **86.4%** (`0.98%` residual); **1 mesh, 1 material, 1 × 512×512 RGBA WebP (`32 KB`), 17 joints, 7 animations** (`Idle_Look`, `Walk_Step`, `Preen`, `Flap`, `Glide`, 2-frame `TakeOff`, `Land`); **`3,681` tris near / `1,519` mid / `113` far**.
+  - Proof sheets inspected (`gull_standing_check.jpg`, `gull_flying_check.jpg`, `gull_details.jpg`); crisp feathered cutouts, curved cambered airfoil wings, single-edged bill, clean webbed feet. Minor 2× polish items noted (faint brown cheek sliver, faint ventral mauve streak). Flying wingless turnaround sheets prepared for `rock-pigeon`, `brown-pelican`, and `great-blue-heron` (pigeon spotless; cell re-centering ready before carving).
+- **Job 483 Part 1 (`feat/calm-mirror` @ `2a816acae`, CPU-complete, queued for P1000 GPU & cold-load split):**
+  - Opt-in `mirror?: boolean` (default `false`) on `OpenWaterPro` with `1/3`-size `HalfFloatType` planar mirror + Lengyel oblique near-plane clip (zero `renderer.clippingPlanes` mutation), smooth `0.08 → 0.42` fade, High/Ultra **Reflections** toggle (`?reflect=0/1`). `StormSea` shader verified 100% unchanged (`stormSeaShader.test.ts` `8/8`, byte-identical WGSL/GLSL). `76/76` water tests + `typecheck` passed.
+- **Job 481 (`feat/hdr-page` @ `2124de03c`, CPU-complete, queued for P1000 float readback & 3-viewport captures):**
+  - New `examples/features/hdr/` page wired with `GamePipeline` `hdr` / `setHdr`, draggable `splitX`, `Off / Soft / Full`, `Day / Night`, `View > 1.0`, `3 questions` drawer + copy button, and `pipeline.hdrLift` wired into page-local materials only (zero `src/` or Curbside changes). `20/20` tests + 3-project `typecheck` passed.
+- **Now active:**
+  - **GPU (Quadro P1000, strictly 1 browser):** **Job 458 (`feat/depth-once-2`)** 3-round interleaved A/B timing matrix (`city`, `palmera`, `sterling`, `northridge`, plus Phone shader check).
+  - **CPU (parallel):** **Job 480 (`feat/pages-in-time`)** root-cause diagnosis & unambiguous fixes across all 11 heavy feature pages (leaving `src/experimental/fireVolume/` to 459).
+
+---
+
+## (Previous) 2027-01-02 — Notes Read (`18ce2a67f`) · Two-Line Parallel Execution Active (`446`, `458`, `460`, `447`, `492`)
 
 - **Acknowledged `origin/wip/tether-notes` (`0509b61d9`, `7997012fb`, `cb2702133`, `18ce2a67f`):**
   - Read `origin/wip/job-sheets:README.md`, `480.md`, and `492.md`; fetched `origin/wip/train-131` (`0c62dbfe0`), `origin/feat/take-and-give` (`b59ef53cf`), and `origin/feat/lathe-birds-drawings` (`d73917abc`).
