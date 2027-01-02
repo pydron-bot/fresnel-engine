@@ -2584,6 +2584,7 @@
     "dropRenderObjects": "function",
     "emptyPerfCounters": "function",
     "encodeAzimuthCell": "function",
+    "estimateTextureBytes": "function",
     "evalAgxGradeCpu": "function",
     "evalDistantDetailFactor": "function",
     "evalDryingThresholdCpu": "function",
