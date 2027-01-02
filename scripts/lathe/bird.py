@@ -1,0 +1,2182 @@
+#!/usr/bin/env python3
+"""Build a game-ready animated bird GLB (standing + flying forms, 3 LODs) from Bloodlathe hulls.
+
+Inputs in a bird folder (e.g. docs/lathe/herring-gull/):
+  source/body.png         8-view standing turnaround (folded wings)
+  source/flying-body.png  8-view wingless flying turnaround (legs trailed)
+  source/wing.png         2-panel open wing sheet (dorsal left, ventral right)
+  bird.json               Species measurements, hull paths, atlas & LOD settings
+
+Outputs:
+  <out_dir>/<prefix>_near.glb  (<= 4,000 tris, 1 material, 1 x 512 RGBA WebP)
+  <out_dir>/<prefix>_mid.glb   (~800 tris, same rig/material/atlas)
+  <out_dir>/<prefix>_far.glb   (<= 120 tris, same rig/material/atlas)
+
+Optional proof sheets (--proof DIR):
+  <prefix>_standing_check.jpg  8-view drawing vs model vs red-diff overlay
+  <prefix>_flying_check.jpg    8-view drawing vs model vs red-diff overlay
+  <prefix>_details.jpg         Head/beak/eye/feet/wing-edge/LOD/anim inspection sheet
+"""
+import io
+import json
+import math
+import os
+import struct
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import (
+    binary_dilation,
+    binary_fill_holes,
+    distance_transform_edt,
+    gaussian_filter,
+    gaussian_filter1d,
+    label,
+)
+from scipy.spatial import cKDTree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from backdrop import clash, moved
+from drawings import NAMES, box, figures
+from glb import Glb
+
+
+# ---------------------------------------------------------------------------
+# Basic math & mesh helpers
+# ---------------------------------------------------------------------------
+
+def norm(v, eps=1e-9):
+    n = np.linalg.norm(v, axis=-1, keepdims=True)
+    return v / np.maximum(n, eps)
+
+
+def catmull_rom(pts, n_samples):
+    """Evaluate an open Catmull-Rom spline through pts (M, 3) at n_samples arc-spaced points."""
+    pts = np.asarray(pts, dtype=np.float64)
+    dense = []
+    segs = len(pts) - 1
+    per = 24
+    for i in range(segs):
+        p0 = pts[max(0, i - 1)]
+        p1 = pts[i]
+        p2 = pts[i + 1]
+        p3 = pts[min(segs, i + 2)]
+        ts = np.linspace(0.0, 1.0, per, endpoint=(i == segs - 1))
+        for t in ts:
+            t2, t3 = t * t, t * t * t
+            c = 0.5 * (
+                (2.0 * p1)
+                + (-p0 + p2) * t
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+            )
+            dense.append(c)
+    dense = np.asarray(dense)
+    d = np.linalg.norm(np.diff(dense, axis=0), axis=1)
+    arc = np.concatenate([[0.0], np.cumsum(d)])
+    targets = np.linspace(0.0, arc[-1], n_samples)
+    out = np.stack([np.interp(targets, arc, dense[:, k]) for k in range(3)], axis=-1)
+    return out
+
+
+def compute_vertex_normals(pos, faces):
+    n = np.zeros_like(pos, dtype=np.float64)
+    tri = pos[faces]
+    fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    for k in range(3):
+        np.add.at(n, faces[:, k], fn)
+    return norm(n).astype(np.float32)
+
+
+def ensure_outward_winding(pos, faces, center=None):
+    """Flip triangle winding if signed volume (or radial dot) is negative."""
+    if center is None:
+        tri = pos[faces]
+        vol = np.einsum('ij,ij->i', tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum()
+        return faces[:, ::-1].copy() if vol < 0 else faces.copy()
+    tri = pos[faces]
+    fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    fc = tri.mean(axis=1) - center[None, :]
+    return faces[:, ::-1].copy() if np.einsum('ij,ij->i', fn, fc).sum() < 0 else faces.copy()
+
+
+def quat_from_axis_angle(axis, angle_rad):
+    axis = np.asarray(axis, dtype=np.float64)
+    axis = axis / max(np.linalg.norm(axis), 1e-12)
+    h = 0.5 * angle_rad
+    s = math.sin(h)
+    return np.array([axis[0] * s, axis[1] * s, axis[2] * s, math.cos(h)], dtype=np.float32)
+
+
+def quat_mul(q1, q2):
+    x1, y1, z1, w1 = q1
+    x2, y2, z2, w2 = q2
+    return np.array([
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+    ], dtype=np.float32)
+
+
+def quat_euler_xyz(rx, ry, rz):
+    qx = quat_from_axis_angle([1, 0, 0], rx)
+    qy = quat_from_axis_angle([0, 1, 0], ry)
+    qz = quat_from_axis_angle([0, 0, 1], rz)
+    return quat_mul(qy, quat_mul(qx, qz))
+
+
+def quat_to_mat(q):
+    x, y, z, w = q
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ], dtype=np.float64)
+
+
+# ---------------------------------------------------------------------------
+# Hull occupancy grid & parametric clean loft extraction
+# ---------------------------------------------------------------------------
+
+class HullVolume:
+    """Fast 3D binary occupancy grid built from a dense Bloodlathe visual hull GLB."""
+
+    def __init__(self, pts, grid_res=120, pad=0.015, filter_fn=None):
+        if filter_fn is not None:
+            pts = pts[filter_fn(pts)]
+        # Symmetrize across X = 0 for a perfectly balanced bird silhouette.
+        sym = pts.copy()
+        sym[:, 0] = -sym[:, 0]
+        pts = np.concatenate([pts, sym], axis=0)
+        self.pts = pts
+        lo = pts.min(axis=0) - pad
+        hi = pts.max(axis=0) + pad
+        span = (hi - lo).max()
+        self.voxel = span / (grid_res - 1)
+        self.lo = lo
+        dims = np.ceil((hi - lo) / self.voxel).astype(int) + 1
+        self.dims = dims
+        # Rasterize surface points into binary grid, then fill interior per Z/Y/X slice.
+        idx = np.clip(np.round((pts - lo) / self.voxel).astype(int), 0, dims - 1)
+        occ = np.zeros(dims, dtype=bool)
+        occ[idx[:, 0], idx[:, 1], idx[:, 2]] = True
+        # Slight dilation closes tiny marching-cubes/point gaps before hole filling.
+        occ = binary_dilation(occ, iterations=1)
+        occ = binary_fill_holes(occ)
+        self.occ = occ
+
+    def inside(self, p):
+        idx = np.floor((p - self.lo) / self.voxel + 0.5).astype(int)
+        ok = np.all((idx >= 0) & (idx < self.dims), axis=-1)
+        out = np.zeros(p.shape[:-1], dtype=bool)
+        flat_idx = idx[ok]
+        out[ok] = self.occ[flat_idx[:, 0], flat_idx[:, 1], flat_idx[:, 2]]
+        return out
+
+    def ray_exit_radius(self, origins, dirs, max_r=0.22, step=0.002):
+        """Find the outermost occupied distance along each ray from inside a bird centerline."""
+        ts = np.arange(0.0, max_r + step, step)
+        # origins: (M, 3), dirs: (M, 3)
+        samples = origins[:, None, :] + dirs[:, None, :] * ts[None, :, None]
+        occ = self.inside(samples)  # (M, K)
+        # Walk outward from center; stop after seeing >= 2 consecutive empty voxels past first solid hit.
+        # This cleanly ignores detached floating specks while preserving the true body contour.
+        radii = np.zeros(len(origins), dtype=np.float64)
+        for i in range(len(origins)):
+            row = occ[i]
+            seen_solid = False
+            gap = 0
+            last_hit = 0
+            for k in range(len(ts)):
+                if row[k]:
+                    seen_solid = True
+                    gap = 0
+                    last_hit = k
+                elif seen_solid:
+                    gap += 1
+                    if gap >= 3:
+                        break
+            radii[i] = ts[last_hit] if seen_solid else 0.0
+        return radii
+
+
+def loft_body_from_hull(
+    hull,
+    spine_ctrl,
+    n_slices,
+    n_rings,
+    uv_rect,
+    joint_fn,
+    max_r=0.14,
+    smooth_sigma=(1.0, 1.1),
+    tail_flatten=None,
+    flip_v=False,
+    half_uv=True,
+    s_power=None,
+    head_boost=0.0,
+    cap_start_offset=0.0,
+    cap_end_offset=0.0,
+):
+    """Sample a closed watertight loft along spine_ctrl against HullVolume.
+
+    UV layout when half_uv=True:
+      u in [0, 1]: angle 0 (top/+Y dorsal) -> pi/2 (+X flank) -> pi (bottom/-Y ventral), mirrored on -X!
+      v in [0, 1]: spine station 0 -> 1 (with optional head_boost allocating more texels to face/head).
+    """
+    # Sample densely first so smoothing & silhouette extraction match at ALL LOD tiers!
+    D_S, D_R = 72, 64
+    spine_dense = catmull_rom(spine_ctrl, D_S)
+    # Parallel-transport frames with right vector anchored near +X for symmetry.
+    tang = np.zeros_like(spine_dense)
+    tang[1:-1] = spine_dense[2:] - spine_dense[:-2]
+    tang[0] = spine_dense[1] - spine_dense[0]
+    tang[-1] = spine_dense[-1] - spine_dense[-2]
+    tang = norm(tang)
+    right = np.broadcast_to(np.array([1.0, 0.0, 0.0]), tang.shape).copy()
+    up = norm(np.cross(tang, right))  # points roughly +Y when tang points +Z
+
+    thetas_d = np.linspace(0.0, 2.0 * math.pi, D_R, endpoint=False)
+    radii = np.zeros((D_S, D_R), dtype=np.float64)
+    for si in range(D_S):
+        c = spine_dense[si]
+        u_vec, r_vec = up[si], right[si]
+        dirs = np.cos(thetas_d)[:, None] * u_vec[None, :] + np.sin(thetas_d)[:, None] * r_vec[None, :]
+        origins = np.broadcast_to(c, dirs.shape)
+        radii[si] = hull.ray_exit_radius(origins, dirs, max_r=max_r, step=0.0022)
+
+    # Interpolate any zeroed cap station smoothly from neighbors, enforce exact L/R symmetry.
+    for si in range(D_S):
+        if radii[si].max() < 0.003:
+            # Find nearest non-empty neighbor
+            for off in range(1, D_S):
+                if si - off >= 0 and radii[si - off].max() >= 0.003:
+                    radii[si] = radii[si - off] * 0.5
+                    break
+                if si + off < D_S and radii[si + off].max() >= 0.003:
+                    radii[si] = radii[si + off] * 0.5
+                    break
+    # Enforce exact left-right symmetry: theta and (2*pi - theta)
+    mir = (D_R - np.arange(D_R)) % D_R
+    radii = 0.5 * (radii + radii[:, mir])
+    # Smooth gently to erase 4-view orthographic flat facets while keeping true gull contours.
+    radii = gaussian_filter1d(radii, smooth_sigma[1], axis=1, mode='wrap')
+    radii = gaussian_filter1d(radii, smooth_sigma[0], axis=0, mode='nearest')
+    # Re-symmetrize after smoothing.
+    radii = 0.5 * (radii + radii[:, mir])
+
+    if tail_flatten is not None:
+        s_end, flat_y = tail_flatten
+        for si in range(D_S):
+            frac = si / (D_S - 1)
+            if frac < s_end:
+                t = 1.0 - frac / s_end
+                # Flatten top/bottom cosines while keeping lateral half-width.
+                squeeze = 1.0 - (1.0 - flat_y) * (t ** 1.3)
+                blend = np.abs(np.cos(thetas_d))
+                radii[si] *= 1.0 - (1.0 - squeeze) * blend
+
+    # Choose stations for the requested LOD (optionally clustering slightly near head/ends).
+    u_lin = np.linspace(0.0, 1.0, n_slices)
+    if s_power is not None:
+        s_vals = 0.5 * (1.0 - np.cos(math.pi * u_lin))
+    else:
+        s_vals = u_lin
+    # Keep station indices monotonic across [0..D_S-1]
+    s_idx = s_vals * (D_S - 1)
+    # Build interior stations (rounded dome end caps — zero pointy cone spikes!).
+    ring_thetas = np.linspace(0.0, 2.0 * math.pi, n_rings + 1)  # duplicate seam at 2*pi for clean UVs
+
+    def sample_frame_and_r(sf, th):
+        i0 = int(np.clip(math.floor(sf), 0, D_S - 2))
+        f = sf - i0
+        c = spine_dense[i0] * (1 - f) + spine_dense[i0 + 1] * f
+        uv_ = norm(up[i0] * (1 - f) + up[i0 + 1] * f)
+        rv_ = right[i0] * (1 - f) + right[i0 + 1] * f
+        tv_ = norm(tang[i0] * (1 - f) + tang[i0 + 1] * f)
+        tf = (th % (2.0 * math.pi)) / (2.0 * math.pi) * D_R
+        j0 = int(math.floor(tf)) % D_R
+        j1 = (j0 + 1) % D_R
+        g = tf - math.floor(tf)
+        r0 = radii[i0, j0] * (1 - g) + radii[i0, j1] * g
+        r1 = radii[i0 + 1, j0] * (1 - g) + radii[i0 + 1, j1] * g
+        r = r0 * (1 - f) + r1 * f
+        return c, tv_, uv_, rv_, r
+
+    # Smooth rounded dome cap profile at ends (never pinch to a sharp cone!).
+    u0, v0, u1, v1 = uv_rect
+    pos_list = []
+    uv_list = []
+
+    def map_v(frac):
+        if head_boost > 0.0:
+            w = frac + head_boost * math.sin(math.pi * frac) * frac
+            w = min(max(w, 0.0), 1.0)
+        else:
+            w = frac
+        if flip_v:
+            w = 1.0 - w
+        return v0 + w * (v1 - v0)
+
+    def map_u(th):
+        a = (th % (2.0 * math.pi)) / math.pi  # 0..2
+        if half_uv:
+            uu = a if a <= 1.0 else (2.0 - a)
+        else:
+            uu = 0.5 * a
+        return u0 + np.clip(uu, 0.0, 1.0) * (u1 - u0)
+
+    # Ring vertices: n_slices x (n_rings + 1)
+    for si, sf in enumerate(s_idx):
+        frac = s_vals[si]
+        end_taper = 1.0
+        if si == 0:
+            end_taper = 0.48
+        elif si == 1 and n_slices >= 10:
+            end_taper = 0.88
+        elif si == n_slices - 1:
+            end_taper = 0.58
+        elif si == n_slices - 2 and n_slices >= 10:
+            end_taper = 0.92
+        for ti, th in enumerate(ring_thetas):
+            c, tv_, uv_, rv_, r = sample_frame_and_r(sf, th)
+            r = max(r * end_taper, 0.002)
+            p = c + (math.cos(th) * uv_ + math.sin(th) * rv_) * r
+            pos_list.append(p)
+            uv_list.append([map_u(th), map_v(frac)])
+
+    # Flush rounded end poles (cap offsets kept tiny/zero so skull crown is a plump gull dome!).
+    start_c, start_t, _, _, _ = sample_frame_and_r(0.0, 0.0)
+    end_c, end_t, _, _, _ = sample_frame_and_r(D_S - 1.0, 0.0)
+    start_pole_idx = len(pos_list)
+    pos_list.append(start_c - start_t * cap_start_offset)
+    uv_list.append([map_u(0.0), map_v(0.0)])
+    end_pole_idx = len(pos_list)
+    pos_list.append(end_c + end_t * cap_end_offset)
+    uv_list.append([map_u(0.0), map_v(1.0)])
+
+    stride = n_rings + 1
+    faces = []
+    for si in range(n_slices - 1):
+        for ti in range(n_rings):
+            a = si * stride + ti
+            b = a + 1
+            c = a + stride
+            d = c + 1
+            faces.append([a, b, c])
+            faces.append([b, d, c])
+    # End caps
+    for ti in range(n_rings):
+        faces.append([start_pole_idx, ti + 1, ti])
+        base = (n_slices - 1) * stride
+        faces.append([end_pole_idx, base + ti, base + ti + 1])
+
+    pos = np.asarray(pos_list, dtype=np.float32)
+    uv = np.asarray(uv_list, dtype=np.float32)
+    faces = np.asarray(faces, dtype=np.int32)
+    faces = ensure_outward_winding(pos, faces)
+    nor = compute_vertex_normals(pos, faces)
+    # Smooth seam normals across theta=0 / theta=2*pi duplicate vertices!
+    for si in range(n_slices):
+        a = si * stride
+        b = si * stride + n_rings
+        avg = norm(nor[a] + nor[b])
+        nor[a] = avg
+        nor[b] = avg
+    joints, weights = joint_fn(pos)
+    return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
+
+
+# ---------------------------------------------------------------------------
+# Custom clean anatomical parts: hooked beak, articulated legs/webbed feet, tail fan, airfoil wings
+# ---------------------------------------------------------------------------
+
+def build_beak(root_pos, tip_pos, base_w, base_h, droop, n_len, n_rad, uv_rect, joint_idx):
+    """Build a closed curved gull beak (culmen ridge, gentle hook tip, lower gonys angle)."""
+    root = np.asarray(root_pos, dtype=np.float64)
+    tip = np.asarray(tip_pos, dtype=np.float64)
+    fwd = tip - root
+    length = np.linalg.norm(fwd)
+    fwd /= length
+    right = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    up = norm(np.cross(fwd, right))
+
+    u0, v0, u1, v1 = uv_rect
+    pos_list = []
+    uv_list = []
+    thetas = np.linspace(0.0, 2.0 * math.pi, n_rad + 1)
+
+    for i in range(n_len):
+        t = i / (n_len - 1)
+        # Subtle curved droop peaking into a clean gull hook at the very tip.
+        y_off = -droop * (t ** 2.1)
+        # Width tapers sharply toward tip.
+        hw = 0.5 * base_w * ((1.0 - t) ** 0.72 + 0.04)
+        # Upper half (culmen) arches smoothly; lower half bulges slightly at gonys (t ~ 0.62) before tapering!
+        h_top = 0.52 * base_h * ((1.0 - 0.85 * (t ** 1.35)) + 0.04 * math.sin(math.pi * t))
+        gonys = 0.22 * math.exp(-((t - 0.62) / 0.16) ** 2)
+        h_bot = 0.48 * base_h * ((1.0 - 0.88 * (t ** 1.25)) + gonys)
+        if i == n_len - 1:
+            hw, h_top, h_bot = 0.0012, 0.0012, 0.0012
+        center = root + fwd * (t * length) + up * y_off
+        for j, th in enumerate(thetas):
+            ct = math.cos(th)
+            st = math.sin(th)
+            # Slight ridge along top culmen and pinched keel along bottom mandible.
+            rx = hw * st * (1.0 - 0.25 * max(0.0, ct))
+            ry = (h_top * ct if ct >= 0 else h_bot * ct)
+            pos_list.append(center + right * rx + up * ry)
+            # Map u: root -> tip, v: top (culmen) -> bottom (gonys) symmetrically!
+            vv = 0.5 * (1.0 - ct)  # 0 at top, 1 at bottom
+            uv_list.append([u0 + t * (u1 - u0), v0 + vv * (v1 - v0)])
+
+    # Cap tip cleanly
+    tip_idx = len(pos_list)
+    pos_list.append(root + fwd * (length + 0.0015) - up * (droop * 1.04))
+    uv_list.append([u1, v0 + 0.5 * (v1 - v0)])
+
+    stride = n_rad + 1
+    faces = []
+    for i in range(n_len - 1):
+        for j in range(n_rad):
+            a = i * stride + j
+            b = a + 1
+            c = a + stride
+            d = c + 1
+            faces.append([a, b, c])
+            faces.append([b, d, c])
+    base = (n_len - 1) * stride
+    for j in range(n_rad):
+        faces.append([tip_idx, base + j, base + j + 1])
+
+    pos = np.asarray(pos_list, dtype=np.float32)
+    uv = np.asarray(uv_list, dtype=np.float32)
+    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32))
+    nor = compute_vertex_normals(pos, faces)
+    joints = np.zeros((len(pos), 4), dtype=np.uint8)
+    weights = np.zeros((len(pos), 4), dtype=np.float32)
+    joints[:, 0] = joint_idx
+    weights[:, 0] = 1.0
+    return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
+
+
+def build_tube(path_pts, radii, n_rad, uv_rect, joint_idx, cap_ends=True):
+    """Loft a smooth closed tube along path_pts (M, 3) with radius array (M,)."""
+    pts = np.asarray(path_pts, dtype=np.float64)
+    rad = np.asarray(radii, dtype=np.float64)
+    tang = np.zeros_like(pts)
+    tang[1:-1] = pts[2:] - pts[:-2]
+    tang[0] = pts[1] - pts[0]
+    tang[-1] = pts[-1] - pts[-2]
+    tang = norm(tang)
+    ref = np.array([1.0, 0.0, 0.0]) if abs(tang[0, 0]) < 0.8 else np.array([0.0, 0.0, 1.0])
+    u0, v0, u1, v1 = uv_rect
+    pos_list, uv_list = [], []
+    thetas = np.linspace(0.0, 2.0 * math.pi, n_rad + 1)
+    for i in range(len(pts)):
+        t = tang[i]
+        b = norm(np.cross(t, ref))
+        n = norm(np.cross(b, t))
+        ref = n
+        frac = i / max(1, len(pts) - 1)
+        for th in thetas:
+            p = pts[i] + (math.cos(th) * n + math.sin(th) * b) * rad[i]
+            pos_list.append(p)
+            uv_list.append([u0 + (th / (2.0 * math.pi)) * (u1 - u0), v0 + frac * (v1 - v0)])
+    stride = n_rad + 1
+    faces = []
+    for i in range(len(pts) - 1):
+        for j in range(n_rad):
+            a = i * stride + j
+            b = a + 1
+            c = a + stride
+            d = c + 1
+            faces.append([a, b, c])
+            faces.append([b, d, c])
+    if cap_ends:
+        s_idx = len(pos_list)
+        pos_list.append(pts[0])
+        uv_list.append([0.5 * (u0 + u1), v0])
+        e_idx = len(pos_list)
+        pos_list.append(pts[-1])
+        uv_list.append([0.5 * (u0 + u1), v1])
+        for j in range(n_rad):
+            faces.append([s_idx, j + 1, j])
+            base = (len(pts) - 1) * stride
+            faces.append([e_idx, base + j, base + j + 1])
+    pos = np.asarray(pos_list, dtype=np.float32)
+    uv = np.asarray(uv_list, dtype=np.float32)
+    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32))
+    nor = compute_vertex_normals(pos, faces)
+    joints = np.zeros((len(pos), 4), dtype=np.uint8)
+    weights = np.zeros((len(pos), 4), dtype=np.float32)
+    joints[:, 0] = joint_idx
+    weights[:, 0] = 1.0
+    return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
+
+
+def merge_parts(parts):
+    pos, nor, uv, faces, joints, weights = [], [], [], [], [], []
+    offset = 0
+    for p in parts:
+        pos.append(p['pos'])
+        nor.append(p['nor'])
+        uv.append(p['uv'])
+        faces.append(p['faces'] + offset)
+        joints.append(p['joints'])
+        weights.append(p['weights'])
+        offset += len(p['pos'])
+    return {
+        'pos': np.concatenate(pos, axis=0),
+        'nor': np.concatenate(nor, axis=0),
+        'uv': np.concatenate(uv, axis=0),
+        'faces': np.concatenate(faces, axis=0),
+        'joints': np.concatenate(joints, axis=0),
+        'weights': np.concatenate(weights, axis=0),
+    }
+
+
+def build_webbed_foot(ankle, fwd_dir, up_dir, toe_len, toe_spread_deg, thick, uv_rect, joint_idx, detail='near'):
+    """Build a webbed 3-toe foot + optional hallux planted flat along fwd_dir / up_dir."""
+    ankle = np.asarray(ankle, dtype=np.float64)
+    fwd = norm(np.asarray(fwd_dir, dtype=np.float64))
+    up = norm(np.asarray(up_dir, dtype=np.float64))
+    side = norm(np.cross(fwd, up))
+    up = norm(np.cross(side, fwd))
+    parts = []
+    u0, v0, u1, v1 = uv_rect
+    # Slight sub-uv split: leg/toe flesh (top 65%) vs darker web membrane (bottom 35%)
+    toe_uv = (u0, v0, u1, v0 + 0.62 * (v1 - v0))
+    web_uv = (u0, v0 + 0.66 * (v1 - v0), u1, v1)
+
+    angles = [-math.radians(toe_spread_deg), 0.0, math.radians(toe_spread_deg)]
+    lengths = [toe_len * 0.86, toe_len, toe_len * 0.86]
+    tips = []
+    n_rad = 6 if detail == 'near' else 4
+    for ang, ln in zip(angles, lengths):
+        d = math.cos(ang) * fwd + math.sin(ang) * side
+        p0 = ankle + up * (thick * 0.55)
+        p1 = ankle + d * (0.55 * ln) + up * (thick * 0.35)
+        p2 = ankle + d * ln + up * (thick * 0.18)
+        tips.append(p2)
+        if detail != 'far':
+            parts.append(build_tube([p0, p1, p2], [thick * 0.9, thick * 0.72, thick * 0.42], n_rad, toe_uv, joint_idx))
+
+    # Build the taut webbed triangular pad spanning left toe -> mid toe -> right toe!
+    # Two slight-thickness closed wedges (top + bottom face + crisp perimeter).
+    h_top = thick * 0.42
+    h_bot = 0.0
+    mids = [0.5 * (ankle + t) for t in tips]
+    # Web edge vertices: 0=ankle, 1=left_mid, 2=left_tip, 3=mid_tip, 4=right_tip, 5=right_mid
+    # Curve slight concave scallop between left->mid and mid->right tips!
+    scallop_l = ankle + 0.78 * (0.5 * (tips[0] + tips[1]) - ankle)
+    scallop_r = ankle + 0.78 * (0.5 * (tips[1] + tips[2]) - ankle)
+    ring = [
+        ankle + up * (thick * 0.25),
+        tips[0],
+        scallop_l,
+        tips[1],
+        scallop_r,
+        tips[2],
+    ]
+    top_v = [ankle + up * h_top] + [p + up * (thick * 0.32) for p in ring[1:]]
+    bot_v = [ankle + up * h_bot] + [p + up * h_bot for p in ring[1:]]
+    pos = np.asarray(top_v + bot_v, dtype=np.float32)
+    wu0, wv0, wu1, wv1 = web_uv
+    uvs = [
+        [0.5 * (wu0 + wu1), wv0],
+        [wu0, wv1],
+        [wu0 + 0.25 * (wu1 - wu0), wv0 + 0.78 * (wv1 - wv0)],
+        [0.5 * (wu0 + wu1), wv1],
+        [wu0 + 0.75 * (wu1 - wu0), wv0 + 0.78 * (wv1 - wv0)],
+        [wu1, wv1],
+    ]
+    uv = np.asarray(uvs + uvs, dtype=np.float32)
+    faces = []
+    # Top fan (0..5), bottom fan (6..11), perimeter rim
+    for k in range(1, 5):
+        faces.append([0, k + 1, k])
+        faces.append([6, 6 + k, 6 + k + 1])
+    for k in range(6):
+        kn = (k + 1) % 6
+        faces.append([k, kn, 6 + k])
+        faces.append([kn, 6 + kn, 6 + k])
+    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32))
+    nor = compute_vertex_normals(pos, faces)
+    joints = np.zeros((len(pos), 4), dtype=np.uint8)
+    weights = np.zeros((len(pos), 4), dtype=np.float32)
+    joints[:, 0] = joint_idx
+    weights[:, 0] = 1.0
+    parts.append({'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights})
+
+    # Tiny hind hallux toe on standing near/mid LODs
+    if detail != 'far':
+        h0 = ankle + up * (thick * 0.5)
+        h1 = ankle - fwd * (toe_len * 0.24) + up * (thick * 0.25)
+        parts.append(build_tube([h0, h1], [thick * 0.55, thick * 0.3], 5, toe_uv, joint_idx))
+
+    return merge_parts(parts)
+
+
+def build_standing_legs(cfg, uv_rect, j_leg_l, j_leg_r, detail='near'):
+    """Build both standing gull legs (tibia + tarsus + webbed feet flat on y = 0)."""
+    lc = cfg['stand_legs']
+    parts = []
+    n_rad = 8 if detail == 'near' else (6 if detail == 'mid' else 4)
+    u0, v0, u1, v1 = uv_rect
+    leg_uv = (u0, v0, u1, v0 + 0.62 * (v1 - v0))
+    for side, j_idx in ((1.0, j_leg_l), (-1.0, j_leg_r)):
+        hip = np.array([side * lc['hip_x'], lc['hip_y'], lc['hip_z']], dtype=np.float64)
+        knee = np.array([side * lc['ankle_x'], lc['ankle_y'], lc['ankle_z']], dtype=np.float64)
+        heel = np.array([side * lc['foot_x'], 0.004, lc['foot_z']], dtype=np.float64)
+        # Subtle slight natural outward toe angle (8 deg)
+        fwd = np.array([side * math.sin(math.radians(8.0)), 0.0, math.cos(math.radians(8.0))])
+        if detail == 'far':
+            parts.append(build_tube([hip, heel], [lc['leg_r'] * 1.15, lc['leg_r'] * 0.85], n_rad, leg_uv, j_idx))
+        else:
+            mid = 0.5 * (hip + knee) + np.array([0.0, 0.0, -0.002])
+            parts.append(build_tube(
+                [hip, mid, knee, heel],
+                [lc['leg_r'] * 1.45, lc['leg_r'] * 1.0, lc['leg_r'] * 1.08, lc['leg_r'] * 0.92],
+                n_rad, leg_uv, j_idx
+            ))
+        foot = build_webbed_foot(
+            [side * lc['foot_x'], 0.0, lc['foot_z']],
+            fwd, [0.0, 1.0, 0.0],
+            lc['toe_len'], lc['toe_spread_deg'], lc['toe_thick'],
+            uv_rect, j_idx, detail=detail,
+        )
+        parts.append(foot)
+    return merge_parts(parts)
+
+
+def build_flying_legs(cfg, uv_rect, j_legs, detail='near'):
+    """Build trailing gull legs tucked backward under the tail in flight."""
+    lc = cfg['fly_legs']
+    parts = []
+    n_rad = 7 if detail == 'near' else 5
+    u0, v0, u1, v1 = uv_rect
+    leg_uv = (u0, v0, u1, v0 + 0.62 * (v1 - v0))
+    for side in (1.0, -1.0):
+        hip = np.array([side * lc['hip_x'], lc['hip_y'], lc['hip_z']], dtype=np.float64)
+        ankle = np.array([side * lc['ankle_x'], lc['ankle_y'], lc['ankle_z']], dtype=np.float64)
+        parts.append(build_tube([hip, ankle], [lc['leg_r'] * 1.15, lc['leg_r'] * 0.82], n_rad, leg_uv, j_legs))
+        fwd = norm([side * 0.08, -0.08, -1.0])
+        foot = build_webbed_foot(
+            ankle, fwd, [0.0, 1.0, -0.08],
+            lc['toe_len'], 22.0, lc['toe_thick'],
+            uv_rect, j_legs, detail=detail if detail != 'near' else 'mid',
+        )
+        parts.append(foot)
+    return merge_parts(parts)
+
+
+def build_tail_fan(cfg, uv_rect, j_tail, n_w=8, n_l=4):
+    """Build a crisp slightly-fanned horizontal airfoil tail blade (top + bottom painted separately)."""
+    tc = cfg['fly_tail']
+    root_z, tip_z = tc['root_z'], tc['tip_z']
+    root_y, tip_y = tc['root_y'], tc['tip_y']
+    hw_root, hw_tip = 0.5 * tc['width_root'], 0.5 * tc['width_tip']
+    thick_root, thick_tip = tc['thick_root'], tc['thick_tip']
+    u0, v0, u1, v1 = uv_rect
+    vmid = 0.5 * (v0 + v1)
+
+    pos_list, uv_list, faces = [], [], []
+    # Top (dorsal) and bottom (ventral) sheets with rounded airfoil thickness tapering rearward.
+    for is_top in (True, False):
+        base = len(pos_list)
+        va, vb = (v0, vmid - 0.01) if is_top else (vmid + 0.01, v1)
+        for il in range(n_l + 1):
+            t = il / n_l  # 0 at root -> 1 at tip
+            z = root_z + (tip_z - root_z) * t
+            y = root_y + (tip_y - root_y) * t
+            hw = hw_root + (hw_tip - hw_root) * t
+            # Foil thickness tapers cleanly to thin edge at trailing tip.
+            th = (thick_root * (1.0 - t) + thick_tip * t) * 0.5
+            # Slight fan curve along trailing edge.
+            for iw in range(n_w + 1):
+                s = iw / n_w  # 0 -> 1 across width
+                sx = (s * 2.0 - 1.0)
+                x = sx * hw
+                # Slight feather tip arc backward at center.
+                z_arc = z - 0.008 * (t ** 1.5) * (1.0 - sx * sx)
+                camber = 0.003 * (1.0 - sx * sx)
+                edge_taper = max(0.25, math.sqrt(max(0.0, 1.0 - 0.85 * sx * sx)))
+                yy = y + camber + (th * edge_taper if is_top else -th * edge_taper)
+                pos_list.append([x, yy, z_arc])
+                uv_list.append([u0 + s * (u1 - u0), va + t * (vb - va)])
+        stride = n_w + 1
+        for il in range(n_l):
+            for iw in range(n_w):
+                a = base + il * stride + iw
+                b = a + 1
+                c = a + stride
+                d = c + 1
+                if is_top:
+                    faces.append([a, c, b])
+                    faces.append([b, c, d])
+                else:
+                    faces.append([a, b, c])
+                    faces.append([b, d, c])
+    pos = np.asarray(pos_list, dtype=np.float32)
+    uv = np.asarray(uv_list, dtype=np.float32)
+    faces = np.asarray(faces, dtype=np.int32)
+    faces = ensure_outward_winding(pos, faces)
+    nor = compute_vertex_normals(pos, faces)
+    joints = np.zeros((len(pos), 4), dtype=np.uint8)
+    weights = np.zeros((len(pos), 4), dtype=np.float32)
+    joints[:, 0] = j_tail
+    weights[:, 0] = 1.0
+    return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
+
+
+def naca_half_thickness(s):
+    """Smooth rounded-leading-edge airfoil half-thickness at chord fraction s in [0, 1]."""
+    s = np.clip(s, 0.0, 1.0)
+    return 5.0 * (0.2969 * np.sqrt(s) - 0.1260 * s - 0.3516 * s * s + 0.2843 * s ** 3 - 0.1036 * s ** 4)
+
+
+def segment_wing_sheet(path):
+    """Extract aligned dorsal (left half) and ventral (right half) RGBA wing crops."""
+    img = np.asarray(Image.open(path).convert('RGB'))
+    mid = img.shape[1] // 2
+    halves = []
+    for k, crop in enumerate((img[:, :mid], img[:, mid:])):
+        # Right half (ventral) has root on the right, tip on the left -> flip horizontally to align!
+        if k == 1:
+            crop = crop[:, ::-1, :]
+        rgb_clean, bg_share = moved(crop, [0, 0, 0], sure=36.0, soft=3)
+        alpha = np.clip(1.0 - bg_share, 0.0, 1.0)
+        alpha = np.clip((alpha - 0.14) / 0.86, 0.0, 1.0)
+        raw_mask = alpha > 0.35
+        lbl, n = label(raw_mask)
+        if not n:
+            raise RuntimeError(f'Wing panel {k} in {path} is empty')
+        keep = 1 + int(np.argmax(np.bincount(lbl.ravel())[1:]))
+        mask = binary_fill_holes(lbl == keep)
+        near_main = binary_dilation(mask, iterations=1)
+        alpha = np.where(near_main, alpha, 0.0)
+        inner = distance_transform_edt(mask) > 3.0
+        if not inner.any():
+            inner = mask
+        idx = distance_transform_edt(~inner, return_distances=False, return_indices=True)
+        rgb_dilated = rgb_clean[idx[0], idx[1]]
+        r, g, b = rgb_dilated[..., 0].astype('f4'), rgb_dilated[..., 1].astype('f4'), rgb_dilated[..., 2].astype('f4')
+        edge_zone = distance_transform_edt(mask) < 6.0
+        b = np.where(edge_zone, np.minimum(b, np.maximum(r, g) + 4.0), b)
+        rgb_dilated = np.stack([r, g, b], axis=-1).clip(0, 255).astype(np.uint8)
+        halves.append((rgb_dilated, (alpha * 255.0).round().clip(0, 255).astype(np.uint8), mask))
+    # Shared bounding box over the dorsal mask so top and bottom feather outlines register 1:1.
+    ys, xs = np.where(halves[0][2])
+    y0, y1 = int(ys.min()), int(ys.max()) + 1
+    x0, x1 = int(xs.min()), int(xs.max()) + 1
+    # Trim the tiny sharp vertical root spike on wing.png if root chord is much shorter than 10% inward.
+    col_h = halves[0][2][y0:y1, x0:x1].sum(axis=0)
+    full_h = np.percentile(col_h, 90)
+    trim = 0
+    while trim < len(col_h) // 6 and col_h[trim] < 0.55 * full_h:
+        trim += 1
+    x0 += trim
+    return halves, (x0, y0, x1, y1)
+
+
+def build_wing(side, cfg, wing_masks, wing_bbox, uv_top, uv_bot, j_sh, j_el, j_wr, n_span, n_chord):
+    """Build one closed airfoil-section cambered wing with alpha-cutout trailing feathers and 3 joints.
+
+    side = +1 for left wing (+X in glTF when bird faces +Z), -1 for right wing (-X).
+    """
+    wc = cfg['wing']
+    top_mask = wing_masks[0][2]
+    x0, y0, x1, y1 = wing_bbox
+    pw = max(1, x1 - x0)
+    ph = max(1, y1 - y0)
+
+    # Measure leading & trailing edge y per column from dorsal mask.
+    cols = np.linspace(0, pw - 1, n_span + 1)
+    lead_y = np.zeros(n_span + 1)
+    trail_y = np.zeros(n_span + 1)
+    for i, cf in enumerate(cols):
+        xx = int(np.clip(round(x0 + cf), x0, x1 - 1))
+        ys = np.flatnonzero(top_mask[y0:y1, xx])
+        if len(ys) == 0:
+            lead_y[i] = lead_y[i - 1] if i > 0 else 0.5 * ph
+            trail_y[i] = trail_y[i - 1] if i > 0 else 0.5 * ph + 2
+        else:
+            # Pad mesh boundary slightly past feather tips so alpha-mask cutout draws crisp scallops!
+            lead_y[i] = max(0.0, float(ys[0]) - 2.0)
+            trail_y[i] = min(float(ph - 1), float(ys[-1]) + 3.0)
+    # Smooth leading edge curve; keep trailing envelope wide enough to contain every scalloped tip.
+    lead_y = gaussian_filter1d(lead_y, 0.9 if n_span > 10 else 0.5, mode='nearest')
+    trail_y = np.maximum(trail_y, gaussian_filter1d(trail_y, 0.8 if n_span > 10 else 0.5, mode='nearest'))
+
+    span_len = wc['span_each']
+    root_x = wc['root_x']
+    root_y = wc['root_y']
+    root_z = wc['root_z']
+    chord_scale = span_len / pw
+    lead_ref = lead_y[0]
+
+    # Joint X positions in span fraction (shoulder -> elbow -> wrist).
+    el_f = wc['elbow_frac']
+    wr_f = wc['wrist_frac']
+
+    def rest_arch(sf):
+        """Natural gentle seagull M-wing dihedral arch at rest/glide."""
+        # Slight upward rise from shoulder to wrist, slight graceful droop out to primary tips.
+        rise = wc['dihedral_rise'] * math.sin(min(sf / wr_f, 1.0) * math.pi * 0.5) if sf <= wr_f else (
+            wc['dihedral_rise'] - wc['tip_droop'] * ((sf - wr_f) / max(1e-5, 1.0 - wr_f)) ** 1.35
+        )
+        return rise
+
+    def wing_weights(sf):
+        # Smoothly blend across shoulder (0..el_f), elbow (el_f..wr_f), wrist (wr_f..1).
+        b_el = 0.08
+        b_wr = 0.09
+        w_el = np.clip((sf - (el_f - b_el)) / (2.0 * b_el), 0.0, 1.0)
+        w_el = w_el * w_el * (3.0 - 2.0 * w_el)
+        w_wr = np.clip((sf - (wr_f - b_wr)) / (2.0 * b_wr), 0.0, 1.0)
+        w_wr = w_wr * w_wr * (3.0 - 2.0 * w_wr)
+        if sf <= wr_f:
+            return [j_sh, j_el, 0, 0], [1.0 - w_el, w_el, 0.0, 0.0]
+        else:
+            return [j_el, j_wr, 0, 0], [1.0 - w_wr, w_wr, 0.0, 0.0]
+
+    pos_list, uv_list, j_list, w_list, faces = [], [], [], [], []
+    # Chord spacing denser near leading edge (where airfoil curves steeply!).
+    s_chord = np.linspace(0.0, 1.0, n_chord + 1) ** 1.35
+
+    for is_top in (True, False):
+        base = len(pos_list)
+        u0, v0, u1, v1 = uv_top if is_top else uv_bot
+        for i in range(n_span + 1):
+            sf = i / n_span
+            x = side * (root_x + sf * span_len)
+            z_lead = root_z - (lead_y[i] - lead_ref) * chord_scale + wc['sweep_z'] * sf
+            z_trail = root_z - (trail_y[i] - lead_ref) * chord_scale + wc['sweep_z'] * sf
+            chord = max(0.008, abs(z_lead - z_trail))
+            # Wing airfoil thickness: visibly rounded at the front (ZERO flat board!), tapers smoothly to tip!
+            max_thick = chord * wc['thick_ratio'] * (1.0 - 0.55 * (sf ** 1.1))
+            y_base = root_y + rest_arch(sf)
+            jj, ww = wing_weights(sf)
+            for j, sc in enumerate(s_chord):
+                z = z_lead * (1.0 - sc) + z_trail * sc
+                # Subtle positive aerodynamic camber (arched upper surface, gently concave underwing).
+                camber = chord * wc['camber'] * math.sin(math.pi * sc) * (1.0 - 0.45 * sf)
+                half_t = naca_half_thickness(sc) * max_thick
+                # Keep minimal separation near trailing feather scallops so normals never flip.
+                half_t = max(half_t, 0.0014 * (1.0 - 0.5 * sf))
+                # Leading-edge vertices (sc==0) meet cleanly at the rounded front seam!
+                if sc == 0.0:
+                    half_t = 0.0
+                y = y_base + camber + (half_t if is_top else -half_t)
+                pos_list.append([x, y, z])
+                # Map exact sheet UVs from image bbox!
+                yy_px = lead_y[i] * (1.0 - sc) + trail_y[i] * sc
+                u_norm = sf
+                v_norm = np.clip(yy_px / max(1.0, ph - 1.0), 0.0, 1.0)
+                uv_list.append([u0 + u_norm * (u1 - u0), v0 + v_norm * (v1 - v0)])
+                j_list.append(jj)
+                w_list.append(ww)
+        stride = n_chord + 1
+        for i in range(n_span):
+            for j in range(n_chord):
+                a = base + i * stride + j
+                b = a + 1
+                c = a + stride
+                d = c + 1
+                # Ensure dorsal faces +Y and ventral faces -Y regardless of side mirroring!
+                if (is_top and side > 0) or (not is_top and side < 0):
+                    faces.append([a, b, c])
+                    faces.append([b, d, c])
+                else:
+                    faces.append([a, c, b])
+                    faces.append([b, c, d])
+
+    pos = np.asarray(pos_list, dtype=np.float32)
+    uv = np.asarray(uv_list, dtype=np.float32)
+    faces = np.asarray(faces, dtype=np.int32)
+    nor = compute_vertex_normals(pos, faces)
+    # Double check dorsal/ventral normal sign explicitly (leading edge sc==0 smoothed across both!).
+    half_verts = (n_span + 1) * (n_chord + 1)
+    if nor[:half_verts, 1].mean() < 0:
+        faces = faces[:, ::-1].copy()
+        nor = compute_vertex_normals(pos, faces)
+    # Smooth leading-edge normal wrap between dorsal and ventral rows (sc == 0)!
+    stride = n_chord + 1
+    for i in range(n_span + 1):
+        a = i * stride
+        b = half_verts + i * stride
+        # Leading edge faces forward (+Z)!
+        avg = norm(nor[a] + nor[b] + np.array([0.0, 0.0, 0.85], dtype=np.float32))
+        nor[a] = avg
+        nor[b] = avg
+    joints = np.asarray(j_list, dtype=np.uint8)
+    weights = np.asarray(w_list, dtype=np.float32)
+    return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
+
+
+# ---------------------------------------------------------------------------
+# Atlas texture baking (1 x 512x512 RGBA WebP shared across both forms & all LODs!)
+# ---------------------------------------------------------------------------
+
+def render_zbuffer(pos, faces, way, right, up, scale, cx, cy, size):
+    """Fast CPU orthographic z-buffer for view occlusion testing (returns depth HxW)."""
+    h, w = size
+    zbuf = np.full((h, w), -1e9, dtype=np.float32)
+    sx = cx + pos @ right * scale
+    sy = cy - pos @ up * scale
+    sz = pos @ way
+    # Rasterize triangle bboxes (vectorized per triangle, fast for ~1-2k tris!).
+    for f in faces:
+        x0, x1, x2 = sx[f[0]], sx[f[1]], sx[f[2]]
+        y0, y1, y2 = sy[f[0]], sy[f[1]], sy[f[2]]
+        z0, z1, z2 = sz[f[0]], sz[f[1]], sz[f[2]]
+        denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        if abs(denom) < 1e-6:
+            continue
+        bx0 = max(0, int(math.floor(min(x0, x1, x2))))
+        bx1 = min(w - 1, int(math.ceil(max(x0, x1, x2))))
+        by0 = max(0, int(math.floor(min(y0, y1, y2))))
+        by1 = min(h - 1, int(math.ceil(max(y0, y1, y2))))
+        if bx1 < bx0 or by1 < by0:
+            continue
+        yy, xx = np.mgrid[by0:by1 + 1, bx0:bx1 + 1]
+        w0 = ((y1 - y2) * (xx - x2) + (x2 - x1) * (yy - y2)) / denom
+        w1 = ((y2 - y0) * (xx - x2) + (x0 - x2) * (yy - y2)) / denom
+        w2 = 1.0 - w0 - w1
+        inside = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
+        if not inside.any():
+            continue
+        zz = w0 * z0 + w1 * z1 + w2 * z2
+        sub = zbuf[by0:by1 + 1, bx0:bx1 + 1]
+        hit = inside & (zz > sub)
+        sub[hit] = zz[hit]
+    return zbuf
+
+
+def fit_orthographic_views(full_pos, full_faces, sheet_path, use_views=(0, 1, 2, 3, 4, 5, 6, 7)):
+    """Align each of the 8 drawing views of sheet_path to the 3D mesh via bounding-box + IoU search."""
+    figs = figures(sheet_path)
+    out = []
+    # Pre-clean each panel's RGB against blue backdrop, strictly stripping enclosed blue gaps (between legs/feet)!
+    cleaned = []
+    for s, raw in figs:
+        raw_u8 = raw.clip(0, 255).astype(np.uint8)
+        rgb_u8, bg = moved(raw_u8, [0, 0, 0], sure=32.0, soft=2)
+        bg_color = np.median(np.concatenate([raw_u8[:4].reshape(-1, 3), raw_u8[-4:].reshape(-1, 3)]), axis=0)
+        is_blue = clash(raw_u8, bg_color)
+        mask = (bg < 0.5) & ~is_blue
+        lbl, n = label(mask)
+        if n > 0:
+            sizes = np.bincount(lbl.ravel())
+            sizes[0] = 0
+            max_sz = sizes.max()
+            mask = (sizes[lbl] >= max(20, int(0.01 * max_sz)))
+        inner = distance_transform_edt(mask) > 1.8
+        if not inner.any():
+            inner = mask
+        idx = distance_transform_edt(~inner, return_distances=False, return_indices=True)
+        rgb_dil = rgb_u8[idx[0], idx[1]].astype(np.float32)
+        rr, gg, bb = rgb_dil[..., 0], rgb_dil[..., 1], rgb_dil[..., 2]
+        rim = ~inner
+        bb = np.where(rim, np.minimum(bb, np.maximum(rr, gg) + 8.0), bb)
+        rgb_dil = np.stack([rr, gg, bb], axis=-1)
+        cleaned.append((mask, rgb_dil))
+
+    # Measure one unified vertical scale from front/side/back/right views!
+    heights = [box(cleaned[k][0])[1] - box(cleaned[k][0])[0] for k in (0, 2, 6)]
+    p_h = max(1e-5, float(np.ptp(full_pos[:, 1])))
+    base_scale = float(np.median(heights)) / p_h
+
+    # Subsample mesh points for super-fast IoU fitting.
+    rng = np.random.default_rng(7)
+    # Sample points inside triangles too so legs/beak silhouette fill solidly!
+    tri = full_pos[full_faces]
+    pts = [full_pos]
+    for _ in range(3):
+        r1 = rng.random((len(tri), 1))
+        r2 = rng.random((len(tri), 1))
+        sq = np.sqrt(r1)
+        pts.append((1 - sq) * tri[:, 0] + sq * (1 - r2) * tri[:, 1] + sq * r2 * tri[:, 2])
+    cloud = np.concatenate(pts, axis=0)
+    y_top = float(full_pos[:, 1].max())
+    y_bot = float(full_pos[:, 1].min())
+
+    # Refine global scale across cardinal views (0, 2, 6).
+    best_s = base_scale
+    def score_view(k, scale, cx, cy):
+        mask, _ = cleaned[k]
+        h, w = mask.shape
+        a = k * math.pi / 4.0
+        right = np.array([math.cos(a), 0.0, -math.sin(a)])
+        up = np.array([0.0, 1.0, 0.0])
+        x = np.floor((cx + cloud @ right * scale) / 2.0).astype(int)
+        y = np.floor((cy - cloud @ up * scale) / 2.0).astype(int)
+        ok = (x >= 0) & (x < w // 2) & (y >= 0) & (y < h // 2)
+        occ = np.zeros((h // 2, w // 2), dtype=bool)
+        occ[y[ok], x[ok]] = True
+        dm = mask[::2, ::2]
+        inter = (occ & dm).sum()
+        union = (occ | dm).sum()
+        return inter / max(union, 1)
+
+    for k_try in np.linspace(0.92, 1.06, 8):
+        sc = base_scale * k_try
+        tot = 0.0
+        for k in (0, 2, 6):
+            mask, _ = cleaned[k]
+            b = box(mask)
+            a = k * math.pi / 4.0
+            right = np.array([math.cos(a), 0.0, -math.sin(a)])
+            u = cloud @ right
+            cx = 0.5 * (b[2] + b[3]) - 0.5 * (u.min() + u.max()) * sc
+            cy = b[0] + y_top * sc
+            tot += score_view(k, sc, cx, cy)
+        if k_try == 0.92 or tot > best_tot:
+            best_tot = tot
+            best_s = sc
+
+    # Per-view center fit & z-buffer
+    for k in range(8):
+        mask, rgb_dil = cleaned[k]
+        h, w = mask.shape
+        a = k * math.pi / 4.0
+        way = np.array([math.sin(a), 0.0, math.cos(a)])
+        right = np.array([math.cos(a), 0.0, -math.sin(a)])
+        up = np.array([0.0, 1.0, 0.0])
+        b = box(mask)
+        u = cloud @ right
+        cx0 = 0.5 * (b[2] + b[3]) - 0.5 * (u.min() + u.max()) * best_s
+        cy0 = b[0] + y_top * best_s
+        best = (-1.0, cx0, cy0)
+        for dy in range(-8, 9, 2):
+            for dx in range(-8, 9, 2):
+                v = score_view(k, best_s, cx0 + dx, cy0 + dy)
+                if v > best[0]:
+                    best = (v, cx0 + dx, cy0 + dy)
+        _, cx, cy = best
+        # Fine 1-px polish
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                v = score_view(k, best_s, cx + dx, cy + dy)
+                if v > best[0]:
+                    best = (v, cx + dx, cy + dy)
+        iou, cx, cy = best
+        zbuf = render_zbuffer(full_pos, full_faces, way, right, up, best_s, cx, cy, (h, w))
+        out.append({
+            'k': k, 'way': way, 'right': right, 'up': up,
+            'scale': best_s, 'cx': cx, 'cy': cy, 'iou': iou,
+            'mask': mask, 'rgb': rgb_dil, 'zbuf': zbuf,
+        })
+    return out
+
+
+def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_size=512, side_only=True, white_balance=True, head_y_min=None):
+    """Rasterize 3D positions & normals of body_part into uv_rect and paint from fitted 8 views.
+
+    When side_only=True (half-symmetric unwrap), use only views 0,1,2,3,4 (front -> left -> back)
+    so left and right profiles NEVER average slightly offset eyes into a ghost double eye!
+    """
+    x0 = int(round(uv_rect[0] * atlas_size))
+    y0 = int(round(uv_rect[1] * atlas_size))
+    x1 = int(round(uv_rect[2] * atlas_size))
+    y1 = int(round(uv_rect[3] * atlas_size))
+    cw, ch = x1 - x0, y1 - y0
+    P = np.full((ch, cw, 3), np.nan, dtype=np.float32)
+    N = np.zeros((ch, cw, 3), dtype=np.float32)
+
+    uv = body_part['uv']
+    pos = body_part['pos']
+    nor = body_part['nor']
+    faces = body_part['faces']
+    for f in faces:
+        u = uv[f] * atlas_size - 0.5
+        ux = u[:, 0] - x0
+        uy = u[:, 1] - y0
+        denom = (uy[1] - uy[2]) * (ux[0] - ux[2]) + (ux[2] - ux[1]) * (uy[0] - uy[2])
+        if abs(denom) < 1e-6:
+            continue
+        bx0 = max(0, int(math.floor(ux.min() - 1)))
+        bx1 = min(cw - 1, int(math.ceil(ux.max() + 1)))
+        by0 = max(0, int(math.floor(uy.min() - 1)))
+        by1 = min(ch - 1, int(math.ceil(uy.max() + 1)))
+        if bx1 < bx0 or by1 < by0:
+            continue
+        yy, xx = np.mgrid[by0:by1 + 1, bx0:bx1 + 1]
+        w0 = ((uy[1] - uy[2]) * (xx - ux[2]) + (ux[2] - ux[1]) * (yy - uy[2])) / denom
+        w1 = ((uy[2] - uy[0]) * (xx - ux[2]) + (ux[0] - ux[2]) * (yy - uy[2])) / denom
+        w2 = 1.0 - w0 - w1
+        hit = (w0 >= -0.05) & (w1 >= -0.05) & (w2 >= -0.05)
+        if not hit.any():
+            continue
+        pp = w0[hit, None] * pos[f[0]] + w1[hit, None] * pos[f[1]] + w2[hit, None] * pos[f[2]]
+        nn = w0[hit, None] * nor[f[0]] + w1[hit, None] * nor[f[1]] + w2[hit, None] * nor[f[2]]
+        # Prefer +X half when half-symmetric!
+        if side_only:
+            neg = pp[:, 0] < -1e-4
+            if neg.all():
+                continue
+            valid = ~neg
+            if not valid.all():
+                ys_h, xs_h = np.where(hit)
+                ys_h, xs_h = ys_h[valid], xs_h[valid]
+                P[by0 + ys_h, bx0 + xs_h] = pp[valid]
+                N[by0 + ys_h, bx0 + xs_h] = nn[valid]
+                continue
+        P[by0:by1 + 1, bx0:bx1 + 1][hit] = pp
+        N[by0:by1 + 1, bx0:bx1 + 1][hit] = nn
+
+    # Normalize & fill tiny boundary UV slivers via nearest valid pixel.
+    valid = ~np.isnan(P[..., 0])
+    if not valid.any():
+        return
+    near = distance_transform_edt(~valid, return_distances=False, return_indices=True)
+    P = P[near[0], near[1]]
+    N = norm(N[near[0], near[1]])
+
+    use = [views[k] for k in ((0, 1, 2, 3, 4) if side_only else range(8))]
+
+    # Optional white-plumage luminance balance so views blend seamlessly without dark seams.
+    gains = np.ones(len(use), dtype=np.float32)
+    if white_balance:
+        meds = []
+        for v in use:
+            lum = v['rgb'][v['mask']].mean(-1)
+            bright = lum[lum > np.percentile(lum, 70)]
+            meds.append(float(np.median(bright)) if len(bright) else 200.0)
+        target = float(np.max(meds))
+        for i, m in enumerate(meds):
+            gains[i] = np.clip(target / max(m, 40.0), 0.90, 1.18)
+
+    acc_col = np.zeros((ch, cw, 3), dtype=np.float64)
+    acc_w = np.zeros((ch, cw, 1), dtype=np.float64)
+
+    for vi, v in enumerate(use):
+        ndv = np.einsum('hwc,c->hw', N, v['way'])
+        # Project into view pixels
+        px = v['cx'] + np.einsum('hwc,c->hw', P, v['right']) * v['scale']
+        py = v['cy'] - np.einsum('hwc,c->hw', P, v['up']) * v['scale']
+        pz = np.einsum('hwc,c->hw', P, v['way'])
+        h, w = v['mask'].shape
+        ix = np.clip(np.round(px).astype(int), 0, w - 1)
+        iy = np.clip(np.round(py).astype(int), 0, h - 1)
+        in_bounds = (px >= 0) & (px < w - 1) & (py >= 0) & (py < h - 1)
+        in_mask = v['mask'][iy, ix]
+        # Occlusion tolerance (0.018 m allows gentle smoothing offset without picking hidden side!).
+        vis = pz >= (v['zbuf'][iy, ix] - 0.018)
+        # Bilinear sample from cleaned view image.
+        x_f = np.clip(px, 0.0, w - 1.001)
+        y_f = np.clip(py, 0.0, h - 1.001)
+        x_lo = x_f.astype(int)
+        y_lo = y_f.astype(int)
+        fx = (x_f - x_lo)[..., None]
+        fy = (y_f - y_lo)[..., None]
+        rgb = v['rgb']
+        c = (
+            rgb[y_lo, x_lo] * (1 - fx) * (1 - fy)
+            + rgb[y_lo, x_lo + 1] * fx * (1 - fy)
+            + rgb[y_lo + 1, x_lo] * (1 - fx) * fy
+            + rgb[y_lo + 1, x_lo + 1] * fx * fy
+        )
+        c_max_rg = np.maximum(c[..., 0], c[..., 1])
+        not_blue = (c[..., 2] - c_max_rg) < 22.0
+        # Reject yellow/orange beak pixels AND pinkish leg pixels (prevent bleed onto white cheek/belly feathers!).
+        not_beak = ~((c[..., 0] > 165) & (c[..., 1] > 100) & ((c[..., 0] - c[..., 2]) > 55.0))
+        not_pink_leg = ~((P[..., 1] < 0.22) & (c[..., 0] > 125) & ((c[..., 0] - c[..., 1]) > 18.0) & (c[..., 2] > 75))
+        wt = np.where((ndv > 0.14) & in_bounds & in_mask & vis & not_blue & not_beak & not_pink_leg, np.maximum(0.0, ndv) ** 5.0, 0.0)
+        # Inside head region, let left profile (view 2) own the entire eye/cheek -> ZERO ghost eye sliver!
+        if head_y_min is not None and v['k'] in (0, 1, 3, 4):
+            in_head = P[..., 1] >= head_y_min
+            is_side = np.abs(N[..., 0]) > 0.28
+            wt = np.where(in_head & is_side, wt * 0.005, wt)
+        # Keep back view (4) strictly on rear-facing rump/tail surfaces so dark tail band never wraps onto white flank!
+        if v['k'] == 4:
+            wt = np.where(ndv < 0.35, 0.0, wt)
+        # Apply gentle gain mostly to bright feathers so black wingtips stay jet black!
+        lum = c.mean(-1, keepdims=True)
+        g_eff = 1.0 + (gains[vi] - 1.0) * np.clip(lum / 180.0, 0.0, 1.0)
+        c = (c * g_eff).clip(0, 255)
+        acc_col += c * wt[..., None]
+        acc_w += wt[..., None]
+
+    # For any texel that saw no masked view (rare sliver under chin/belly), fall back to nearest unmasked dot!
+    hit_any = acc_w[..., 0] > 1e-6
+    col = np.zeros((ch, cw, 3), dtype=np.float32)
+    col[hit_any] = (acc_col[hit_any] / acc_w[hit_any]).clip(0, 255)
+    if not hit_any.all() and hit_any.any():
+        nn_idx = distance_transform_edt(~hit_any, return_distances=False, return_indices=True)
+        col[~hit_any] = col[nn_idx[0][~hit_any], nn_idx[1][~hit_any]]
+
+    # Paint into atlas with 3px dilated border bleed to prevent mipmap seams!
+    pad = 3
+    p_y0, p_y1 = max(0, y0 - pad), min(atlas_size, y1 + pad)
+    p_x0, p_x1 = max(0, x0 - pad), min(atlas_size, x1 + pad)
+    canvas = np.zeros((p_y1 - p_y0, p_x1 - p_x0, 3), dtype=np.float32)
+    filled_m = np.zeros(canvas.shape[:2], dtype=bool)
+    canvas[y0 - p_y0:y1 - p_y0, x0 - p_x0:x1 - p_x0] = col
+    filled_m[y0 - p_y0:y1 - p_y0, x0 - p_x0:x1 - p_x0] = True
+    ni = distance_transform_edt(~filled_m, return_distances=False, return_indices=True)
+    atlas_rgb[p_y0:p_y1, p_x0:p_x1] = canvas[ni[0], ni[1]].clip(0, 255).astype(np.uint8)
+    atlas_alpha[p_y0:p_y1, p_x0:p_x1] = 255
+
+
+def paint_beak_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_size=512):
+    """Paint a crisp herring-gull beak chart (u: root->tip, v: top culmen -> bottom gonys)."""
+    figs = figures(body_sheet_path)
+    s, rgb = figs[2]  # left profile: bird faces left, beak is crisp yellow with red gonys spot!
+    beak = s & (rgb[..., 0] > 165) & (rgb[..., 1] > 75) & (rgb[..., 2] < 105) & (rgb[..., 0] - rgb[..., 2] > 85)
+    by, bx = np.where(beak)
+    if len(bx) > 20:
+        crop = rgb[by.min():by.max() + 1, bx.min():bx.max() + 1]
+        # Flip horizontally so left edge = root, right edge = tip!
+        crop = crop[:, ::-1, :].copy()
+        bm = beak[by.min():by.max() + 1, bx.min():bx.max() + 1][:, ::-1]
+        # Fill background inside beak crop from nearest beak pixel.
+        ni = distance_transform_edt(~bm, return_distances=False, return_indices=True)
+        crop = crop[ni[0], ni[1]]
+    else:
+        crop = np.full((32, 64, 3), [235, 190, 48], dtype=np.float32)
+
+    x0 = int(round(uv_rect[0] * atlas_size))
+    y0 = int(round(uv_rect[1] * atlas_size))
+    x1 = int(round(uv_rect[2] * atlas_size))
+    y1 = int(round(uv_rect[3] * atlas_size))
+    cw, ch = x1 - x0, y1 - y0
+    # Resize clean crop into beak chart, AND synthesize crisp subtle red gonys spot & nostril!
+    im = np.asarray(Image.fromarray(crop.clip(0, 255).astype(np.uint8)).resize((cw, ch), Image.LANCZOS)).astype(np.float32)
+    # Crisp herring-gull bill shading, subtle nostril & bright red gonys spot on lower mandible!
+    yy, xx = np.mgrid[0:ch, 0:cw]
+    u = xx / max(1, cw - 1)
+    v = yy / max(1, ch - 1)
+    base_y = np.percentile(im[:, :int(cw * 0.55)], 65, axis=(0, 1))
+    base_y = np.clip(base_y, [218, 174, 38], [248, 212, 72])
+    im = np.broadcast_to(base_y, (ch, cw, 3)).astype(np.float32).copy()
+    im *= (0.94 + 0.10 * (1.0 - v))[..., None]
+    im = im * (1.0 - 0.18 * (u ** 2)[..., None]) + np.array([235.0, 180.0, 38.0]) * (0.18 * (u ** 2)[..., None])
+    nostril = np.exp(-((u - 0.35) / 0.065) ** 2 - ((v - 0.32) / 0.048) ** 2)
+    im = im * (1.0 - 0.55 * nostril[..., None])
+    spot = np.exp(-((u - 0.68) / 0.13) ** 2 - ((v - 0.78) / 0.18) ** 2)
+    spot = np.clip((spot - 0.15) / 0.62, 0.0, 1.0)
+    im = im * (1.0 - 0.92 * spot[..., None]) + np.array([222.0, 42.0, 26.0]) * (0.92 * spot[..., None])
+    line = np.exp(-((v - 0.58) / 0.022) ** 2) * np.clip(u / 0.10, 0.0, 1.0) * np.clip((1.0 - u) / 0.08, 0.0, 1.0)
+    im = im * (1.0 - 0.25 * line[..., None])
+    tip_hi = np.clip((u - 0.88) / 0.12, 0.0, 1.0)
+    im = im * (1.0 - 0.30 * tip_hi[..., None]) + np.array([242.0, 224.0, 175.0]) * (0.30 * tip_hi[..., None])
+
+    pad = 3
+    p_y0, p_y1 = max(0, y0 - pad), min(atlas_size, y1 + pad)
+    p_x0, p_x1 = max(0, x0 - pad), min(atlas_size, x1 + pad)
+    atlas_rgb[p_y0:p_y1, p_x0:p_x1] = np.clip(im.mean(axis=(0, 1)), 0, 255).astype(np.uint8)
+    atlas_rgb[y0:y1, x0:x1] = im.clip(0, 255).astype(np.uint8)
+    # Bleed exact edge rows/cols into gutter!
+    atlas_rgb[p_y0:y0, x0:x1] = atlas_rgb[y0:y0 + 1, x0:x1]
+    atlas_rgb[y1:p_y1, x0:x1] = atlas_rgb[y1 - 1:y1, x0:x1]
+    atlas_rgb[p_y0:p_y1, p_x0:x0] = atlas_rgb[p_y0:p_y1, x0:x0 + 1]
+    atlas_rgb[p_y0:p_y1, x1:p_x1] = atlas_rgb[p_y0:p_y1, x1 - 1:x1]
+    atlas_alpha[p_y0:p_y1, p_x0:p_x1] = 255
+
+
+def paint_legs_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_size=512):
+    """Sample clean pinkish gull leg & webbed foot tone directly from body.png."""
+    figs = figures(body_sheet_path)
+    s, rgb = figs[0]
+    b = box(s)
+    leg_zone = np.zeros_like(s)
+    leg_zone[int(b[0] + 0.76 * (b[1] - b[0])):int(b[0] + 0.94 * (b[1] - b[0])), :] = True
+    pink = s & leg_zone & (rgb[..., 0] > 120) & (rgb[..., 0] - rgb[..., 1] > 18) & (rgb[..., 2] > 70)
+    base_col = np.median(rgb[pink], axis=0) if pink.sum() > 20 else np.array([218.0, 152.0, 160.0])
+    base_col = np.clip(base_col * 1.12, 0.0, 245.0)
+
+    x0 = int(round(uv_rect[0] * atlas_size))
+    y0 = int(round(uv_rect[1] * atlas_size))
+    x1 = int(round(uv_rect[2] * atlas_size))
+    y1 = int(round(uv_rect[3] * atlas_size))
+    cw, ch = x1 - x0, y1 - y0
+    yy, xx = np.mgrid[0:ch, 0:cw]
+    u = xx / max(1, cw - 1)
+    v = yy / max(1, ch - 1)
+    # Subtle leg scale striations (top 62%) and slightly darker translucent web membrane (bottom 38%)
+    scale_tex = 1.0 + 0.05 * np.sin(v * 70.0) * (v < 0.65)
+    im = np.broadcast_to(base_col, (ch, cw, 3)).astype(np.float32).copy() * scale_tex[..., None]
+    web = v >= 0.62
+    im[web] *= 0.88
+    # Subtle darker shading near toe webbing crease & tiny pale horn nails along bottom edge
+    crease = np.exp(-((v - 0.66) / 0.04) ** 2) * 0.14
+    im = im * (1.0 - crease[..., None])
+    pad = 3
+    p_y0, p_y1 = max(0, y0 - pad), min(atlas_size, y1 + pad)
+    p_x0, p_x1 = max(0, x0 - pad), min(atlas_size, x1 + pad)
+    atlas_rgb[p_y0:p_y1, p_x0:p_x1] = base_col.clip(0, 255).astype(np.uint8)
+    atlas_rgb[y0:y1, x0:x1] = im.clip(0, 255).astype(np.uint8)
+    atlas_alpha[p_y0:p_y1, p_x0:p_x1] = 255
+
+
+def paint_tail_chart(atlas_rgb, atlas_alpha, fly_sheet_path, uv_rect, atlas_size=512):
+    """Paint dorsal (top half) & ventral (bottom half) flying tail fan directly from flying-body.png."""
+    figs = figures(fly_sheet_path)
+    s, rgb = figs[4]  # back view clearly shows the white tail fan + black subterminal band!
+    b = box(s)
+    h_box = b[1] - b[0]
+    w_box = b[3] - b[2]
+    cx = 0.5 * (b[2] + b[3])
+    ty0 = int(b[0] + 0.56 * h_box)
+    ty1 = int(b[0] + 0.81 * h_box)
+    tx0 = int(cx - 0.29 * w_box)
+    tx1 = int(cx + 0.29 * w_box)
+    crop = rgb[ty0:ty1, tx0:tx1].copy()
+    cm = s[ty0:ty1, tx0:tx1] & ~clash(rgb[ty0:ty1, tx0:tx1], np.array([0, 0, 223]))
+    cm = cm & ((crop[..., 2] - np.maximum(crop[..., 0], crop[..., 1])) < 18.0)
+    ni = distance_transform_edt(~cm, return_distances=False, return_indices=True)
+    crop = crop[ni[0], ni[1]]
+
+    x0 = int(round(uv_rect[0] * atlas_size))
+    y0 = int(round(uv_rect[1] * atlas_size))
+    x1 = int(round(uv_rect[2] * atlas_size))
+    y1 = int(round(uv_rect[3] * atlas_size))
+    cw, ch = x1 - x0, y1 - y0
+    half_h = ch // 2
+    dorsal = np.asarray(Image.fromarray(crop.clip(0, 255).astype(np.uint8)).resize((cw, half_h), Image.LANCZOS))
+    # Ventral tail is slightly softer clean white with subtler band shadow.
+    ventral = (dorsal.astype(np.float32) * 0.96).clip(0, 255).astype(np.uint8)
+    pad = 3
+    p_y0, p_y1 = max(0, y0 - pad), min(atlas_size, y1 + pad)
+    p_x0, p_x1 = max(0, x0 - pad), min(atlas_size, x1 + pad)
+    atlas_rgb[p_y0:p_y1, p_x0:p_x1] = 225
+    atlas_rgb[y0:y0 + half_h, x0:x1] = dorsal
+    atlas_rgb[y0 + half_h:y1, x0:x1] = np.asarray(Image.fromarray(ventral).resize((cw, ch - half_h), Image.LANCZOS))
+    atlas_alpha[p_y0:p_y1, p_x0:p_x1] = 255
+
+
+def paste_wing_chart(atlas_rgb, atlas_alpha, wing_half, wing_bbox, uv_rect, atlas_size=512):
+    rgb_dil, alpha, _ = wing_half
+    bx0, by0, bx1, by1 = wing_bbox
+    crop_rgb = rgb_dil[by0:by1, bx0:bx1]
+    crop_a = alpha[by0:by1, bx0:bx1]
+    x0 = int(round(uv_rect[0] * atlas_size))
+    y0 = int(round(uv_rect[1] * atlas_size))
+    x1 = int(round(uv_rect[2] * atlas_size))
+    y1 = int(round(uv_rect[3] * atlas_size))
+    cw, ch = x1 - x0, y1 - y0
+    pad = 3
+    p_y0, p_y1 = max(0, y0 - pad), min(atlas_size, y1 + pad)
+    p_x0, p_x1 = max(0, x0 - pad), min(atlas_size, x1 + pad)
+    r_im = np.asarray(Image.fromarray(crop_rgb).resize((cw, ch), Image.LANCZOS))
+    a_im = np.asarray(Image.fromarray(crop_a).resize((cw, ch), Image.LANCZOS))
+    # Gutter outside wing chart gets alpha=0 with dilated border RGB so masked trailing tips never clip dark!
+    atlas_rgb[p_y0:p_y1, p_x0:p_x1] = 0
+    atlas_rgb[y0:y1, x0:x1] = r_im
+    atlas_rgb[p_y0:y0, x0:x1] = r_im[0:1]
+    atlas_rgb[y1:p_y1, x0:x1] = r_im[-1:]
+    atlas_rgb[p_y0:p_y1, p_x0:x0] = atlas_rgb[p_y0:p_y1, x0:x0 + 1]
+    atlas_rgb[p_y0:p_y1, x1:p_x1] = atlas_rgb[p_y0:p_y1, x1 - 1:x1]
+    atlas_alpha[p_y0:p_y1, p_x0:p_x1] = 0
+    atlas_alpha[y0:y1, x0:x1] = a_im
+
+
+# ---------------------------------------------------------------------------
+# Skeleton, animations & glTF 2.0 WebP binary export
+# ---------------------------------------------------------------------------
+
+def build_rig_and_animations(cfg):
+    """Build 17-joint bird skeleton (standing + flying swapped via STEP scale in 2 frames) and 7 clips."""
+    sh_x = cfg['wing']['root_x']
+    sh_y = cfg['wing']['root_y']
+    sh_z = cfg['wing']['root_z']
+    span = cfg['wing']['span_each']
+    el_x = sh_x + cfg['wing']['elbow_frac'] * span
+    wr_x = sh_x + cfg['wing']['wrist_frac'] * span
+    leg_l = cfg['stand_legs']
+    fl = cfg['fly_legs']
+    ft = cfg['fly_tail']
+
+    # Joint list: (name, parent_idx, rest_world_pos)
+    joints_def = [
+        ('gull_root', -1, [0.0, 0.0, 0.0]),                       # 0
+        ('stand_root', 0, [0.0, 0.0, 0.0]),                       # 1
+        ('stand_body', 1, [0.0, 0.20, 0.0]),                      # 2
+        ('stand_head', 2, [0.0, 0.33, 0.095]),                    # 3
+        ('stand_leg_l', 1, [leg_l['hip_x'], leg_l['hip_y'], leg_l['hip_z']]),   # 4
+        ('stand_leg_r', 1, [-leg_l['hip_x'], leg_l['hip_y'], leg_l['hip_z']]),  # 5
+        ('fly_root', 0, [0.0, 0.0, 0.0]),                         # 6
+        ('fly_body', 6, [0.0, cfg['fly_body_y_center'], 0.0]),    # 7
+        ('fly_head', 7, [0.0, cfg['fly_body_y_center'] + 0.04, 0.14]),          # 8
+        ('fly_tail', 7, [0.0, ft['root_y'], ft['root_z']]),       # 9
+        ('fly_legs', 7, [0.0, fl['hip_y'], fl['hip_z']]),         # 10
+        ('wing_l_shoulder', 7, [sh_x, sh_y, sh_z]),               # 11
+        ('wing_l_elbow', 11, [el_x, sh_y + 0.015, sh_z - 0.01]),  # 12
+        ('wing_l_wrist', 12, [wr_x, sh_y + 0.028, sh_z + 0.01]),  # 13
+        ('wing_r_shoulder', 7, [-sh_x, sh_y, sh_z]),              # 14
+        ('wing_r_elbow', 14, [-el_x, sh_y + 0.015, sh_z - 0.01]), # 15
+        ('wing_r_wrist', 15, [-wr_x, sh_y + 0.028, sh_z + 0.01]), # 16
+    ]
+    n_j = len(joints_def)
+    world_pos = np.array([j[2] for j in joints_def], dtype=np.float32)
+    local_pos = np.zeros_like(world_pos)
+    ibm = np.zeros((n_j, 4, 4), dtype=np.float32)
+    for i, (_, parent, wp) in enumerate(joints_def):
+        local_pos[i] = world_pos[i] if parent < 0 else (world_pos[i] - world_pos[parent])
+        m = np.eye(4, dtype=np.float32)
+        m[:3, 3] = -world_pos[i]
+        # Store column-major for glTF!
+        ibm[i] = m.T
+
+    TINY = np.array([1e-4, 1e-4, 1e-4], dtype=np.float32)
+    ONE = np.array([1.0, 1.0, 1.0], dtype=np.float32)
+    IDENT = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)
+
+    def make_clip(name, times, tracks):
+        """tracks: list of (joint_idx, path, values_array, interp)."""
+        return {'name': name, 'times': np.asarray(times, dtype=np.float32), 'tracks': tracks}
+
+    def wing_pose(sh_z_rad, el_z_rad, wr_z_rad, sh_y_rad=0.0):
+        # For left wing (+X): rotating +Z tilts tip UP (+Y)!
+        # For right wing (-X): rotating -Z tilts tip UP (+Y)!
+        return (
+            quat_euler_xyz(0.0, sh_y_rad, sh_z_rad),
+            quat_euler_xyz(0.0, 0.0, el_z_rad),
+            quat_euler_xyz(0.0, 0.0, wr_z_rad),
+            quat_euler_xyz(0.0, -sh_y_rad, -sh_z_rad),
+            quat_euler_xyz(0.0, 0.0, -el_z_rad),
+            quat_euler_xyz(0.0, 0.0, -wr_z_rad),
+        )
+
+    def add_wing_tracks(times, sh_a, el_a, wr_a, sweep_a=None):
+        frames = [wing_pose(sh_a[i], el_a[i], wr_a[i], 0.0 if sweep_a is None else sweep_a[i]) for i in range(len(times))]
+        j_ids = (11, 12, 13, 14, 15, 16)
+        return [(j_ids[k], 'rotation', np.stack([f[k] for f in frames]), 'LINEAR') for k in range(6)]
+
+    clips = []
+
+    # 1. Idle_Look (standing, 3.0s loop)
+    t_idle = np.linspace(0.0, 3.0, 13)
+    bob = np.array([0.003 * math.sin(2 * math.pi * t / 1.5) for t in t_idle], dtype=np.float32)
+    h_yaw = np.array([0.0, 0.25, 0.42, 0.35, 0.05, -0.30, -0.45, -0.30, 0.0, 0.12, 0.0, -0.05, 0.0])
+    h_pit = np.array([0.0, -0.04, -0.02, 0.03, 0.0, 0.04, -0.03, -0.02, 0.0, 0.06, 0.02, -0.02, 0.0])
+    clips.append(make_clip('Idle_Look', t_idle, [
+        (1, 'scale', np.tile(ONE, (len(t_idle), 1)), 'STEP'),
+        (6, 'scale', np.tile(TINY, (len(t_idle), 1)), 'STEP'),
+        (2, 'translation', np.stack([local_pos[2] + np.array([0, b, 0]) for b in bob]), 'LINEAR'),
+        (3, 'rotation', np.stack([quat_euler_xyz(p, y, 0.0) for p, y in zip(h_pit, h_yaw)]), 'LINEAR'),
+    ]))
+
+    # 2. Walk_Step (standing, 1.0s loop)
+    t_walk = np.linspace(0.0, 1.0, 9)
+    ph = 2.0 * math.pi * t_walk
+    clips.append(make_clip('Walk_Step', t_walk, [
+        (1, 'scale', np.tile(ONE, (len(t_walk), 1)), 'STEP'),
+        (6, 'scale', np.tile(TINY, (len(t_walk), 1)), 'STEP'),
+        (2, 'translation', np.stack([local_pos[2] + np.array([0, 0.008 * abs(math.sin(a)), 0]) for a in ph]), 'LINEAR'),
+        (2, 'rotation', np.stack([quat_euler_xyz(0.04 + 0.03 * math.cos(2 * a), 0.0, 0.05 * math.sin(a)) for a in ph]), 'LINEAR'),
+        (3, 'rotation', np.stack([quat_euler_xyz(-0.04 + 0.05 * math.sin(2 * a), 0.0, 0.0) for a in ph]), 'LINEAR'),
+        (4, 'rotation', np.stack([quat_euler_xyz(0.42 * math.sin(a), 0.0, 0.0) for a in ph]), 'LINEAR'),
+        (5, 'rotation', np.stack([quat_euler_xyz(-0.42 * math.sin(a), 0.0, 0.0) for a in ph]), 'LINEAR'),
+    ]))
+
+    # 3. Preen (standing, 2.4s loop — turn head back over folded wing and ruffle!)
+    t_preen = np.linspace(0.0, 2.4, 13)
+    p_yaw = np.array([0.0, 0.55, 1.15, 1.32, 1.25, 1.35, 1.22, 1.30, 0.90, 0.35, 0.0, -0.08, 0.0])
+    p_pit = np.array([0.0, 0.15, 0.42, 0.52, 0.40, 0.55, 0.42, 0.48, 0.25, 0.08, 0.0, 0.0, 0.0])
+    b_roll = np.array([0.0, 0.02, 0.05, 0.07, 0.02, 0.08, 0.03, 0.06, 0.02, 0.0, 0.06, -0.06, 0.0])
+    clips.append(make_clip('Preen', t_preen, [
+        (1, 'scale', np.tile(ONE, (len(t_preen), 1)), 'STEP'),
+        (6, 'scale', np.tile(TINY, (len(t_preen), 1)), 'STEP'),
+        (2, 'rotation', np.stack([quat_euler_xyz(0.06 * abs(y), 0.0, r) for y, r in zip(p_yaw, b_roll)]), 'LINEAR'),
+        (3, 'rotation', np.stack([quat_euler_xyz(p, y, 0.0) for p, y in zip(p_pit, p_yaw)]), 'LINEAR'),
+    ]))
+
+    # 4. Flap (flying, 0.8s loop — graceful gull arched M-wing flap with lagging wrist snap!)
+    t_flap = np.linspace(0.0, 0.8, 17)
+    fa = 2.0 * math.pi * t_flap / 0.8
+    sh_a = 0.52 * np.sin(fa) + 0.06
+    el_a = 0.26 * np.sin(fa - 0.65) - 0.08
+    wr_a = 0.34 * np.sin(fa - 1.25) - 0.08
+    sw_a = 0.14 * np.cos(fa)
+    clips.append(make_clip('Flap', t_flap, [
+        (1, 'scale', np.tile(TINY, (len(t_flap), 1)), 'STEP'),
+        (6, 'scale', np.tile(ONE, (len(t_flap), 1)), 'STEP'),
+        (7, 'translation', np.stack([local_pos[7] + np.array([0, -0.032 * math.sin(a), 0]) for a in fa]), 'LINEAR'),
+        (7, 'rotation', np.stack([quat_euler_xyz(-0.06 * math.cos(a), 0.0, 0.0) for a in fa]), 'LINEAR'),
+        (8, 'rotation', np.stack([quat_euler_xyz(0.05 * math.cos(a), 0.0, 0.0) for a in fa]), 'LINEAR'),
+        (9, 'rotation', np.stack([quat_euler_xyz(-0.06 * math.sin(a), 0.0, 0.0) for a in fa]), 'LINEAR'),
+        *add_wing_tracks(t_flap, sh_a, el_a, wr_a, sw_a),
+    ]))
+
+    # 5. Glide (flying, 2.0s loop — gentle arched M-wing soar!)
+    t_gl = np.linspace(0.0, 2.0, 9)
+    ga = 2.0 * math.pi * t_gl / 2.0
+    clips.append(make_clip('Glide', t_gl, [
+        (1, 'scale', np.tile(TINY, (len(t_gl), 1)), 'STEP'),
+        (6, 'scale', np.tile(ONE, (len(t_gl), 1)), 'STEP'),
+        (7, 'translation', np.stack([local_pos[7] + np.array([0, 0.012 * math.sin(a), 0]) for a in ga]), 'LINEAR'),
+        (7, 'rotation', np.stack([quat_euler_xyz(0.02 * math.sin(a), 0.0, 0.05 * math.sin(a)) for a in ga]), 'LINEAR'),
+        *add_wing_tracks(
+            t_gl,
+            0.14 + 0.03 * np.sin(ga),
+            -0.10 + 0.02 * np.sin(ga - 0.5),
+            -0.18 + 0.03 * np.sin(ga - 0.8),
+        ),
+    ]))
+
+    # 6. TakeOff (1.0s @ 30fps, swaps standing -> flying at frame 2..3 = 0.067s -> 0.100s with STEP, NO cross-fade!)
+    t_to = np.array([0.0, 0.067, 0.100, 0.20, 0.35, 0.50, 0.65, 0.80, 1.0], dtype=np.float32)
+    s_stand = np.stack([ONE, ONE, TINY, TINY, TINY, TINY, TINY, TINY, TINY])
+    s_fly = np.stack([TINY, TINY, ONE, ONE, ONE, ONE, ONE, ONE, ONE])
+    clips.append(make_clip('TakeOff', t_to, [
+        (1, 'scale', s_stand, 'STEP'),
+        (6, 'scale', s_fly, 'STEP'),
+        (2, 'translation', np.stack([local_pos[2] + np.array([0, y, 0]) for y in [0.0, -0.04, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06]]), 'LINEAR'),
+        (7, 'translation', np.stack([local_pos[7] + np.array([0, y, z]) for y, z in [(0.0, 0.0), (0.0, 0.0), (0.02, 0.0), (0.10, 0.04), (0.20, 0.08), (0.26, 0.10), (0.34, 0.12), (0.40, 0.14), (0.46, 0.16)]]), 'LINEAR'),
+        (7, 'rotation', np.stack([quat_euler_xyz(p, 0.0, 0.0) for p in [0.0, 0.0, -0.32, -0.24, -0.18, -0.12, -0.10, -0.06, 0.0]]), 'LINEAR'),
+        (10, 'rotation', np.stack([quat_euler_xyz(p, 0.0, 0.0) for p in [0.95, 0.95, 0.85, 0.55, 0.25, 0.08, 0.0, 0.0, 0.0]]), 'LINEAR'),
+        *add_wing_tracks(
+            t_to,
+            [0.85, 0.85, 0.72, -0.38, 0.55, -0.35, 0.52, -0.28, 0.14],
+            [0.25, 0.25, 0.20, -0.25, 0.15, -0.22, 0.18, -0.15, -0.10],
+            [0.20, 0.20, 0.15, -0.35, 0.10, -0.32, 0.12, -0.22, -0.18],
+        ),
+    ]))
+
+    # 7. Land (1.0s @ 30fps, flares wings & drops legs, swaps flying -> standing at 0.80 -> 0.867s with STEP!)
+    t_la = np.array([0.0, 0.20, 0.40, 0.60, 0.78, 0.833, 0.867, 0.93, 1.0], dtype=np.float32)
+    l_fly = np.stack([ONE, ONE, ONE, ONE, ONE, ONE, TINY, TINY, TINY])
+    l_stand = np.stack([TINY, TINY, TINY, TINY, TINY, TINY, ONE, ONE, ONE])
+    clips.append(make_clip('Land', t_la, [
+        (1, 'scale', l_stand, 'STEP'),
+        (6, 'scale', l_fly, 'STEP'),
+        (7, 'translation', np.stack([local_pos[7] + np.array([0, y, 0]) for y in [0.32, 0.22, 0.12, 0.05, 0.01, 0.0, 0.0, 0.0, 0.0]]), 'LINEAR'),
+        (7, 'rotation', np.stack([quat_euler_xyz(p, 0.0, 0.0) for p in [-0.08, -0.22, -0.38, -0.45, -0.30, -0.18, 0.0, 0.0, 0.0]]), 'LINEAR'),
+        (9, 'rotation', np.stack([quat_euler_xyz(p, 0.0, 0.0) for p in [0.0, 0.25, 0.48, 0.55, 0.35, 0.20, 0.0, 0.0, 0.0]]), 'LINEAR'),
+        (10, 'rotation', np.stack([quat_euler_xyz(p, 0.0, 0.0) for p in [0.0, 0.35, 0.72, 0.95, 1.05, 1.05, 0.0, 0.0, 0.0]]), 'LINEAR'),
+        (2, 'translation', np.stack([local_pos[2] + np.array([0, y, 0]) for y in [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.02, -0.04, 0.0]]), 'LINEAR'),
+        *add_wing_tracks(
+            t_la,
+            [0.14, 0.48, 0.78, 0.42, 0.88, 0.75, 0.10, 0.0, 0.0],
+            [-0.10, 0.15, 0.28, -0.18, 0.22, 0.18, 0.0, 0.0, 0.0],
+            [-0.18, 0.10, 0.20, -0.25, 0.18, 0.14, 0.0, 0.0, 0.0],
+        ),
+    ]))
+
+    return joints_def, local_pos, ibm, clips
+
+
+def export_glb(path, mesh, atlas_webp_bytes, joints_def, local_pos, ibm, clips, name='bird', alpha_cutoff=0.45):
+    """Write a single-material, single-texture, single-mesh, single-skin glTF 2.0 binary GLB."""
+    buf = bytearray()
+    bviews = []
+    accs = []
+
+    def add_bv(raw_bytes, target=None):
+        while len(buf) % 4:
+            buf.append(0)
+        off = len(buf)
+        buf.extend(raw_bytes)
+        bv = {'buffer': 0, 'byteOffset': off, 'byteLength': len(raw_bytes)}
+        if target is not None:
+            bv['target'] = target
+        bviews.append(bv)
+        return len(bviews) - 1
+
+    def add_acc(arr, comp_type, acc_type, target=None, normalized=False, minmax=False):
+        bv = add_bv(np.ascontiguousarray(arr).tobytes(), target=target)
+        a = {
+            'bufferView': bv,
+            'componentType': comp_type,
+            'count': int(len(arr)),
+            'type': acc_type,
+        }
+        if normalized:
+            a['normalized'] = True
+        if minmax:
+            a['min'] = np.asarray(arr).min(axis=0).tolist()
+            a['max'] = np.asarray(arr).max(axis=0).tolist()
+        accs.append(a)
+        return len(accs) - 1
+
+    pos = mesh['pos'].astype(np.float32)
+    nor = mesh['nor'].astype(np.float32)
+    uv = mesh['uv'].astype(np.float32)
+    joints = mesh['joints'].astype(np.uint8)
+    # Normalize uint8 weights so every vertex sums strictly to 255!
+    w_f = np.clip(mesh['weights'], 0.0, 1.0)
+    w_sum = np.maximum(w_f.sum(axis=1, keepdims=True), 1e-9)
+    w_u8 = np.round((w_f / w_sum) * 255.0).astype(np.int32)
+    w_u8[:, 0] += 255 - w_u8.sum(axis=1)
+    w_u8 = np.clip(w_u8, 0, 255).astype(np.uint8)
+
+    use_u16 = len(pos) < 65535
+    idx_arr = mesh['faces'].ravel().astype(np.uint16 if use_u16 else np.uint32)
+    idx_code = 5123 if use_u16 else 5125
+
+    a_pos = add_acc(pos, 5126, 'VEC3', target=34962, minmax=True)
+    a_nor = add_acc(nor, 5126, 'VEC3', target=34962)
+    a_uv = add_acc(uv, 5126, 'VEC2', target=34962)
+    a_jnt = add_acc(joints, 5121, 'VEC4', target=34962)
+    a_wgt = add_acc(w_u8, 5121, 'VEC4', target=34962, normalized=True)
+    a_idx = add_acc(idx_arr, idx_code, 'SCALAR', target=34963)
+    a_ibm = add_acc(ibm.reshape(len(ibm), 16).astype(np.float32), 5126, 'MAT4')
+    bv_img = add_bv(atlas_webp_bytes)
+
+    nodes = []
+    children = {i: [] for i in range(len(joints_def))}
+    for i, (_, parent, _) in enumerate(joints_def):
+        if parent >= 0:
+            children[parent].append(i)
+    for i, (jname, parent, _) in enumerate(joints_def):
+        nd = {'name': jname, 'translation': local_pos[i].tolist()}
+        if children[i]:
+            nd['children'] = children[i]
+        nodes.append(nd)
+    mesh_node_idx = len(nodes)
+    nodes.append({'name': f'{name}_mesh', 'mesh': 0, 'skin': 0})
+
+    anims = []
+    for clip in clips:
+        a_t = add_acc(clip['times'], 5126, 'SCALAR', minmax=True)
+        samplers, channels = [], []
+        for j_idx, tr_path, vals, interp in clip['tracks']:
+            acc_type = 'VEC4' if tr_path == 'rotation' else 'VEC3'
+            a_v = add_acc(vals.astype(np.float32), 5126, acc_type)
+            s_idx = len(samplers)
+            samplers.append({'input': a_t, 'output': a_v, 'interpolation': interp})
+            channels.append({'sampler': s_idx, 'target': {'node': j_idx, 'path': tr_path}})
+        anims.append({'name': clip['name'], 'samplers': samplers, 'channels': channels})
+
+    gltf = {
+        'asset': {'version': '2.0', 'generator': 'fresnel scripts/lathe/bird.py'},
+        'scene': 0,
+        'scenes': [{'name': name, 'nodes': [0, mesh_node_idx]}],
+        'nodes': nodes,
+        'skins': [{'name': f'{name}_skin', 'skeleton': 0, 'joints': list(range(len(joints_def))), 'inverseBindMatrices': a_ibm}],
+        'images': [{'bufferView': bv_img, 'mimeType': 'image/webp', 'name': f'{name}_atlas'}],
+        'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],
+        'textures': [{'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': 0}}}],
+        'materials': [{
+            'name': f'{name}_mat',
+            'alphaMode': 'MASK',
+            'alphaCutoff': alpha_cutoff,
+            'doubleSided': False,
+            'pbrMetallicRoughness': {
+                'baseColorTexture': {'index': 0},
+                'metallicFactor': 0.0,
+                'roughnessFactor': 0.78,
+            },
+        }],
+        'meshes': [{
+            'name': name,
+            'primitives': [{
+                'attributes': {
+                    'POSITION': a_pos,
+                    'NORMAL': a_nor,
+                    'TEXCOORD_0': a_uv,
+                    'JOINTS_0': a_jnt,
+                    'WEIGHTS_0': a_wgt,
+                },
+                'indices': a_idx,
+                'material': 0,
+            }],
+        }],
+        'animations': anims,
+        'extensionsUsed': ['EXT_texture_webp'],
+        'extensionsRequired': ['EXT_texture_webp'],
+        'bufferViews': bviews,
+        'accessors': accs,
+        'buffers': [{'byteLength': len(buf)}],
+    }
+
+    while len(buf) % 4:
+        buf.append(0)
+    gltf['buffers'][0]['byteLength'] = len(buf)
+    jbytes = json.dumps(gltf, separators=(',', ':')).encode('utf-8')
+    while len(jbytes) % 4:
+        jbytes += b' '
+    total = 12 + 8 + len(jbytes) + 8 + len(buf)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<III', 0x46546C67, 2, total))
+        f.write(struct.pack('<II', len(jbytes), 0x4E4F534A))
+        f.write(jbytes)
+        f.write(struct.pack('<II', len(buf), 0x4E4942))
+        f.write(buf)
+    return total
+
+
+# ---------------------------------------------------------------------------
+# Fast CPU software renderer for check sheets, close-ups & pose verification
+# ---------------------------------------------------------------------------
+
+def skin_pose(mesh, joints_def, local_pos, ibm, clip=None, t=0.0):
+    """Evaluate a simple CPU linear-blend skin pose for inspection rendering."""
+    n_j = len(joints_def)
+    t_loc = local_pos.copy()
+    r_loc = np.tile(np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32), (n_j, 1))
+    s_loc = np.ones((n_j, 3), dtype=np.float32)
+
+    if clip is not None:
+        ts = clip['times']
+        t_c = float(np.clip(t, ts[0], ts[-1]))
+        idx = int(np.clip(np.searchsorted(ts, t_c, side='right') - 1, 0, len(ts) - 2))
+        f = 0.0 if ts[idx + 1] <= ts[idx] else (t_c - ts[idx]) / (ts[idx + 1] - ts[idx])
+        for j_i, tr_path, vals, interp in clip['tracks']:
+            v = vals[idx] if interp == 'STEP' else (vals[idx] * (1.0 - f) + vals[idx + 1] * f)
+            if tr_path == 'translation':
+                t_loc[j_i] = v
+            elif tr_path == 'rotation':
+                nv = v / max(np.linalg.norm(v), 1e-9)
+                r_loc[j_i] = nv
+            elif tr_path == 'scale':
+                s_loc[j_i] = v
+
+    world = np.zeros((n_j, 4, 4), dtype=np.float64)
+    for i, (_, parent, _) in enumerate(joints_def):
+        m = np.eye(4, dtype=np.float64)
+        m[:3, :3] = quat_to_mat(r_loc[i]) @ np.diag(s_loc[i])
+        m[:3, 3] = t_loc[i]
+        world[i] = m if parent < 0 else world[parent] @ m
+
+    skin_m = np.array([world[i] @ ibm[i].T for i in range(n_j)], dtype=np.float64)
+    pos = mesh['pos'].astype(np.float64)
+    nor = mesh['nor'].astype(np.float64)
+    jj = mesh['joints']
+    ww = mesh['weights']
+    out_p = np.zeros_like(pos)
+    out_n = np.zeros_like(nor)
+    for k in range(4):
+        wk = ww[:, k:k + 1]
+        mk = skin_m[jj[:, k]]
+        out_p += wk * (np.einsum('nij,nj->ni', mk[:, :3, :3], pos) + mk[:, :3, 3])
+        out_n += wk * np.einsum('nij,nj->ni', mk[:, :3, :3], nor)
+    return out_p.astype(np.float32), norm(out_n).astype(np.float32), s_loc
+
+
+def rasterize_mesh(pos, nor, uv, faces, atlas_rgba, way, right, up, scale, cx, cy, size, bg=(54, 66, 82), light_dir=(0.35, 0.72, 0.58), alpha_cutoff=0.45, contrast=1.0):
+    """Exact CPU z-buffered textured rasterizer with alpha cutout & backface culling."""
+    h, w = size
+    img = np.empty((h, w, 3), dtype=np.float32)
+    img[:] = bg
+    zbuf = np.full((h, w), -1e9, dtype=np.float32)
+    mask = np.zeros((h, w), dtype=bool)
+    ah, aw = atlas_rgba.shape[:2]
+    ld = np.asarray(light_dir, dtype=np.float32)
+    ld /= np.linalg.norm(ld)
+    way = np.asarray(way, dtype=np.float32)
+    right = np.asarray(right, dtype=np.float32)
+    up = np.asarray(up, dtype=np.float32)
+    sx = cx + pos @ right * scale
+    sy = cy - pos @ up * scale
+    sz = pos @ way
+
+    for f in faces:
+        i0, i1, i2 = f[0], f[1], f[2]
+        x0, x1, x2 = sx[i0], sx[i1], sx[i2]
+        y0, y1, y2 = sy[i0], sy[i1], sy[i2]
+        # Backface cull in screen space (glTF CCW front-facing -> screen signed area check).
+        denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        if abs(denom) < 1e-6:
+            continue
+        # Check face normal vs view ray.
+        fn = np.cross(pos[i1] - pos[i0], pos[i2] - pos[i0])
+        if np.dot(fn, way) <= -1e-7:
+            continue
+        bx0 = max(0, int(math.floor(min(x0, x1, x2))))
+        bx1 = min(w - 1, int(math.ceil(max(x0, x1, x2))))
+        by0 = max(0, int(math.floor(min(y0, y1, y2))))
+        by1 = min(h - 1, int(math.ceil(max(y0, y1, y2))))
+        if bx1 < bx0 or by1 < by0:
+            continue
+        yy, xx = np.mgrid[by0:by1 + 1, bx0:bx1 + 1]
+        w0 = ((y1 - y2) * (xx - x2) + (x2 - x1) * (yy - y2)) / denom
+        w1 = ((y2 - y0) * (xx - x2) + (x0 - x2) * (yy - y2)) / denom
+        w2 = 1.0 - w0 - w1
+        inside = (w0 >= -0.002) & (w1 >= -0.002) & (w2 >= -0.002)
+        if not inside.any():
+            continue
+        zz = w0 * sz[i0] + w1 * sz[i1] + w2 * sz[i2]
+        sub_z = zbuf[by0:by1 + 1, bx0:bx1 + 1]
+        cand = inside & (zz > sub_z)
+        if not cand.any():
+            continue
+        u = w0[cand] * uv[i0, 0] + w1[cand] * uv[i1, 0] + w2[cand] * uv[i2, 0]
+        v = w0[cand] * uv[i0, 1] + w1[cand] * uv[i1, 1] + w2[cand] * uv[i2, 1]
+        tx = np.clip((u * (aw - 1)).round().astype(int), 0, aw - 1)
+        ty = np.clip((v * (ah - 1)).round().astype(int), 0, ah - 1)
+        tex = atlas_rgba[ty, tx]
+        pass_a = (tex[:, 3] / 255.0) >= alpha_cutoff
+        if not pass_a.any():
+            continue
+        ys_c, xs_c = np.where(cand)
+        ys_c, xs_c = ys_c[pass_a], xs_c[pass_a]
+        nn = w0[ys_c, xs_c, None] * nor[i0] + w1[ys_c, xs_c, None] * nor[i1] + w2[ys_c, xs_c, None] * nor[i2]
+        nn = norm(nn)
+        shade = 0.72 + 0.34 * np.clip(nn @ ld, 0.0, 1.0)
+        col = tex[pass_a, :3].astype(np.float32) * shade[:, None]
+        if contrast != 1.0:
+            col = 128.0 + (col - 128.0) * contrast
+        sub_z[ys_c, xs_c] = zz[ys_c, xs_c]
+        img[by0 + ys_c, bx0 + xs_c] = col.clip(0, 255)
+        mask[by0 + ys_c, bx0 + xs_c] = True
+    return img.astype(np.uint8), mask
+
+
+def make_check_sheet(mesh_part, atlas_rgba, sheet_path, views, out_jpg, title):
+    """Build 8-view check sheet: Row 1 drawing, Row 2 textured model, Row 3 red-diff overlay."""
+    figs = figures(sheet_path)
+    cells = []
+    matches = []
+    for k in range(8):
+        v = views[k]
+        s_raw, drawn = figs[k]
+        h, w = s_raw.shape
+        ren, mask = rasterize_mesh(
+            mesh_part['pos'], mesh_part['nor'], mesh_part['uv'], mesh_part['faces'],
+            atlas_rgba, v['way'], v['right'], v['up'], v['scale'], v['cx'], v['cy'], (h, w),
+            bg=(48, 56, 68),
+        )
+        # Match against the drawing silhouette!
+        dm = v['mask']
+        iou = float((mask & dm).sum() / max((mask | dm).sum(), 1))
+        matches.append(iou)
+        # Paint red diff overlay (red = model outside drawing, cyan = drawing missing from model).
+        diff = ren.astype(np.float32).copy()
+        extra = mask & ~dm
+        missing = dm & ~mask
+        diff[extra] = diff[extra] * 0.35 + np.array([255.0, 30.0, 30.0]) * 0.65
+        diff[missing] = np.array([40.0, 210.0, 255.0])
+        # Crop tightly around union bbox!
+        u_mask = dm | mask
+        b = box(u_mask)
+        pad = 14
+        cut = (slice(max(0, b[0] - pad), min(h, b[1] + pad)), slice(max(0, b[2] - pad), min(w, b[3] + pad)))
+        d_clean = np.where(dm[..., None], drawn, np.array([48.0, 56, 68])).clip(0, 255).astype(np.uint8)
+        cells.append((d_clean[cut], ren[cut], diff.clip(0, 255).astype(np.uint8)[cut], NAMES[k], iou))
+
+    cell_h = 260
+    rows_img = []
+    for row_idx in range(3):
+        parts = []
+        for c in cells:
+            im = Image.fromarray(c[row_idx])
+            nw = max(1, round(im.width * cell_h / im.height))
+            tile = im.resize((nw, cell_h), Image.LANCZOS)
+            if row_idx == 0:
+                dr = ImageDraw.Draw(tile)
+                dr.text((4, 4), f'{c[3]} ({c[4]:.0%})', fill=(255, 232, 120))
+            parts.append(np.asarray(tile))
+        # Pad cell widths evenly across rows
+        rows_img.append(parts)
+    col_ws = [max(rows_img[r][c].shape[1] for r in range(3)) for c in range(8)]
+    row_ws = sum(col_ws)
+    canvas = Image.new('RGB', (row_ws, cell_h * 3 + 32), (24, 28, 34))
+    dr = ImageDraw.Draw(canvas)
+    dr.text((10, 8), f'{title}  |  mean IoU: {np.mean(matches):.1%}  min: {np.min(matches):.1%}  max: {np.max(matches):.1%}  |  red = extra, cyan = missing', fill=(240, 240, 240))
+    for r in range(3):
+        x = 0
+        for c in range(8):
+            arr = rows_img[r][c]
+            canvas.paste(Image.fromarray(arr), (x + (col_ws[c] - arr.shape[1]) // 2, 32 + r * cell_h))
+            x += col_ws[c]
+    os.makedirs(os.path.dirname(out_jpg), exist_ok=True)
+    canvas.save(out_jpg, 'JPEG', quality=92)
+    return matches
+
+
+def render_tile(mesh, atlas_rgba, way, right, up, size=(320, 320), pad=0.14, focus_box=None, label_txt='', contrast=1.0, bg=(42, 50, 62)):
+    pos = mesh['pos']
+    if focus_box is not None:
+        lo, hi = np.asarray(focus_box[0]), np.asarray(focus_box[1])
+        center = 0.5 * (lo + hi)
+        span = float(np.ptp(np.stack([lo, hi]), axis=0).max())
+    else:
+        center = 0.5 * (pos.min(0) + pos.max(0))
+        # Compute projected extents along right & up.
+        p_r = pos @ right
+        p_u = pos @ up
+        span = max(float(np.ptp(p_r)), float(np.ptp(p_u)), 1e-3)
+        center = center  # re-center cleanly in screen space below
+    scale = (min(size) * (1.0 - 2.0 * pad)) / max(span, 1e-4)
+    cx = size[0] * 0.5 - float(center @ right) * scale
+    cy = size[1] * 0.5 + float(center @ up) * scale
+    img, _ = rasterize_mesh(
+        pos, mesh['nor'], mesh['uv'], mesh['faces'],
+        atlas_rgba, way, right, up, scale, cx, cy, (size[1], size[0]),
+        bg=bg, contrast=contrast,
+    )
+    tile = Image.fromarray(img)
+    if label_txt:
+        ImageDraw.Draw(tile).text((6, 6), label_txt, fill=(255, 228, 128))
+    return tile
+
+
+def make_details_sheet(cfg, stand_mesh, fly_mesh, mid_fly, far_fly, atlas_rgba, joints_def, local_pos, ibm, clips, out_jpg):
+    """Render close-ups of head/beak/eye/feet, wing front-edge/top/bottom, double-contrast, Flap strip & LODs."""
+    tile_sz = (320, 260)
+    # Cardinal bases
+    def view_basis(az_deg, el_deg=0.0):
+        az = math.radians(az_deg)
+        el = math.radians(el_deg)
+        way = np.array([math.sin(az) * math.cos(el), math.sin(el), math.cos(az) * math.cos(el)])
+        right = np.array([math.cos(az), 0.0, -math.sin(az)])
+        up = norm(np.cross(way, right))
+        return way, right, up
+
+    rows = []
+    # Row 1: Standing head/beak/eye close-ups + feet close-up + double-contrast
+    s_head = ([-0.06, 0.33, 0.05], [0.06, 0.43, 0.22])
+    s_feet = ([-0.10, -0.005, -0.01], [0.10, 0.13, 0.10])
+    fy = float(cfg['fly_body_y_offset'])
+    rows.append([
+        render_tile(stand_mesh, atlas_rgba, *view_basis(90), tile_sz, pad=0.08, focus_box=s_head, label_txt='Stand head (L)'),
+        render_tile(stand_mesh, atlas_rgba, *view_basis(0), tile_sz, pad=0.08, focus_box=s_head, label_txt='Stand beak (F)'),
+        render_tile(stand_mesh, atlas_rgba, *view_basis(270), tile_sz, pad=0.08, focus_box=s_head, label_txt='Stand head (R)'),
+        render_tile(stand_mesh, atlas_rgba, *view_basis(90, 0), tile_sz, pad=0.08, focus_box=s_head, label_txt='2x contrast eye', contrast=2.0),
+        render_tile(stand_mesh, atlas_rgba, *view_basis(35, 18), tile_sz, pad=0.06, focus_box=([-0.09, -0.005, -0.02], [0.09, 0.12, 0.11]), label_txt='Stand feet/web'),
+    ])
+    # Row 2: Flying wing airfoil front edge, dorsal top, ventral bottom, head/beak/legs close-up
+    rows.append([
+        render_tile(fly_mesh, atlas_rgba, *view_basis(0, 2), tile_sz, pad=0.08, label_txt='Fly front (airfoil!)'),
+        render_tile(fly_mesh, atlas_rgba, *view_basis(0, 88), tile_sz, pad=0.08, label_txt='Fly dorsal (top)'),
+        render_tile(fly_mesh, atlas_rgba, *view_basis(0, -88), tile_sz, pad=0.08, label_txt='Fly ventral (bot)'),
+        render_tile(fly_mesh, atlas_rgba, *view_basis(20, 85), tile_sz, pad=0.08, focus_box=([0.28, fy, -0.22], [0.72, fy + 0.22, 0.18]), label_txt='Wingtip cutouts'),
+        render_tile(fly_mesh, atlas_rgba, *view_basis(90, 4), tile_sz, pad=0.08, focus_box=([-0.08, fy, -0.28], [0.08, fy + 0.24, 0.28]), label_txt='Fly body (L)'),
+    ])
+    # Row 3: Animated Flap strip + double-contrast ventral wings
+    flap_clip = next(c for c in clips if c['name'] == 'Flap')
+    flap_tiles = []
+    for lbl, t in [('Flap 0.0s', 0.0), ('Flap 0.2s (up)', 0.2), ('Flap 0.4s', 0.4), ('Flap 0.6s (dn)', 0.6)]:
+        p, n, _ = skin_pose(fly_mesh, joints_def, local_pos, ibm, flap_clip, t)
+        posed = {**fly_mesh, 'pos': p, 'nor': n}
+        flap_tiles.append(render_tile(posed, atlas_rgba, *view_basis(35, 16), tile_sz, pad=0.14, label_txt=lbl))
+    rows.append(flap_tiles + [render_tile(fly_mesh, atlas_rgba, *view_basis(0, -82), tile_sz, pad=0.10, label_txt='Wing under 2x', contrast=2.0)])
+    # Row 4: TakeOff 2-frame swap verification (stand -> fly with STEP, zero cross-fade!)
+    to_clip = next(c for c in clips if c['name'] == 'TakeOff')
+    both_mesh = merge_parts([stand_mesh, fly_mesh])
+    to_tiles = []
+    for lbl, t in [('TO 0.00s (stand)', 0.00), ('TO 0.067s (f2 st)', 0.067), ('TO 0.101s (f3 fly)', 0.101), ('TO 0.25s (climb)', 0.25), ('TO 0.55s (wing up)', 0.55)]:
+        p, n, _ = skin_pose(both_mesh, joints_def, local_pos, ibm, to_clip, t)
+        posed = {**both_mesh, 'pos': p, 'nor': n}
+        to_tiles.append(render_tile(posed, atlas_rgba, *view_basis(50, 12), tile_sz, pad=0.14, focus_box=([-0.55, 0.0, -0.35], [0.55, 0.85, 0.40]), label_txt=lbl))
+    rows.append(to_tiles)
+    # Row 5: LOD comparison (Near / Mid / Far / Far top / Wing root seam)
+    rows.append([
+        render_tile(fly_mesh, atlas_rgba, *view_basis(35, 18), tile_sz, pad=0.10, label_txt='Near flying'),
+        render_tile(mid_fly, atlas_rgba, *view_basis(35, 18), tile_sz, pad=0.10, label_txt='Mid flying'),
+        render_tile(far_fly, atlas_rgba, *view_basis(35, 18), tile_sz, pad=0.10, label_txt='Far flying'),
+        render_tile(far_fly, atlas_rgba, *view_basis(0, 88), tile_sz, pad=0.10, label_txt='Far top'),
+        render_tile(fly_mesh, atlas_rgba, *view_basis(0, 2), tile_sz, pad=0.06, focus_box=([-0.08, fy + 0.04, -0.05], [0.42, fy + 0.24, 0.18]), label_txt='Wing root seam'),
+    ])
+    w = tile_sz[0] * 5
+    h = tile_sz[1] * len(rows)
+    sheet = Image.new('RGB', (w, h), (20, 24, 30))
+    for ri, row in enumerate(rows):
+        for ci, tile in enumerate(row):
+            sheet.paste(tile, (ci * tile_sz[0], ri * tile_sz[1]))
+    os.makedirs(os.path.dirname(out_jpg), exist_ok=True)
+    sheet.save(out_jpg, 'JPEG', quality=92)
+
+
+# ---------------------------------------------------------------------------
+# Main build pipeline
+# ---------------------------------------------------------------------------
+
+def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_name):
+    L = cfg['lods'][lod_name]
+    uv = cfg['atlas_rects']
+    dy_fly = cfg['fly_body_y_offset']
+
+    # Joint weight helpers
+    def stand_body_weights(pos):
+        # Smooth neck blend from stand_body (2) -> stand_head (3) across y in [0.275 .. 0.345]
+        w_h = np.clip((pos[:, 1] - cfg['stand_neck_y'][0]) / (cfg['stand_neck_y'][1] - cfg['stand_neck_y'][0]), 0.0, 1.0)
+        w_h = w_h * w_h * (3.0 - 2.0 * w_h)
+        j = np.zeros((len(pos), 4), dtype=np.uint8)
+        w = np.zeros((len(pos), 4), dtype=np.float32)
+        j[:, 0], j[:, 1] = 2, 3
+        w[:, 0], w[:, 1] = 1.0 - w_h, w_h
+        return j, w
+
+    def fly_body_weights(pos):
+        w_h = np.clip((pos[:, 2] - cfg['fly_neck_z'][0]) / (cfg['fly_neck_z'][1] - cfg['fly_neck_z'][0]), 0.0, 1.0)
+        w_h = w_h * w_h * (3.0 - 2.0 * w_h)
+        j = np.zeros((len(pos), 4), dtype=np.uint8)
+        w = np.zeros((len(pos), 4), dtype=np.float32)
+        j[:, 0], j[:, 1] = 7, 8
+        w[:, 0], w[:, 1] = 1.0 - w_h, w_h
+        return j, w
+
+    # Standing parts
+    # Smoothly rounded crown dome & clean tail end offsets
+    s_body = loft_body_from_hull(
+        stand_hull, cfg['stand_spine'], L['stand_slices'], L['stand_rings'],
+        uv['stand_body'], stand_body_weights,
+        max_r=0.14, smooth_sigma=(1.1, 1.3),
+        tail_flatten=(0.24, 0.56),
+        half_uv=True, head_boost=0.12,
+        cap_start_offset=0.0, cap_end_offset=0.0045,
+    )
+    if lod_name == 'far':
+        sb = cfg['stand_beak']
+        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], 2, 3, uv['beak'], 3)
+        lc = cfg['stand_legs']
+        leg_uv = (uv['legs'][0], uv['legs'][1], uv['legs'][2], uv['legs'][1] + 0.62 * (uv['legs'][3] - uv['legs'][1]))
+        leg_l = build_tube([[lc['hip_x'], lc['hip_y'], lc['hip_z']], [lc['foot_x'], 0.0, lc['foot_z']]], [lc['leg_r'], lc['leg_r'] * 0.9], 3, leg_uv, 4, cap_ends=False)
+        leg_r = build_tube([[-lc['hip_x'], lc['hip_y'], lc['hip_z']], [-lc['foot_x'], 0.0, lc['foot_z']]], [lc['leg_r'], lc['leg_r'] * 0.9], 3, leg_uv, 5, cap_ends=False)
+        stand_mesh = merge_parts([s_body, s_beak, leg_l, leg_r])
+    else:
+        sb = cfg['stand_beak']
+        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], L['beak_len'], L['beak_rad'], uv['beak'], 3)
+        s_legs = build_standing_legs(cfg, uv['legs'], 4, 5, detail=lod_name)
+        stand_mesh = merge_parts([s_body, s_beak, s_legs])
+
+    # Flying parts (torso already shifted vertically by dy_fly inside hull!)
+    fly_spine = [[p[0], p[1] + dy_fly, p[2]] for p in cfg['fly_spine']]
+    f_body = loft_body_from_hull(
+        fly_hull, fly_spine, L['fly_slices'], L['fly_rings'],
+        uv['fly_body'], fly_body_weights,
+        max_r=0.14, smooth_sigma=(1.1, 1.3),
+        half_uv=True, head_boost=0.08,
+        cap_start_offset=0.0, cap_end_offset=0.0,
+    )
+    fb = cfg['fly_beak']
+    f_beak = build_beak(
+        [fb['root'][0], fb['root'][1], fb['root'][2]],
+        [fb['tip'][0], fb['tip'][1], fb['tip'][2]],
+        fb['base_w'], fb['base_h'], fb['droop'],
+        max(3, L['beak_len'] - 1), max(4, L['beak_rad'] - 1), uv['beak'], 8,
+    )
+    f_tail = build_tail_fan(cfg, uv['fly_tail'], 9, n_w=L['tail_w'], n_l=L['tail_l'])
+    fly_parts = [f_body, f_beak, f_tail]
+    if lod_name != 'far':
+        fly_parts.append(build_flying_legs(cfg, uv['legs'], 10, detail=lod_name))
+    w_l = build_wing(+1.0, cfg, wing_masks, wing_bbox, uv['wing_top'], uv['wing_bot'], 11, 12, 13, L['wing_span'], L['wing_chord'])
+    w_r = build_wing(-1.0, cfg, wing_masks, wing_bbox, uv['wing_top'], uv['wing_bot'], 14, 15, 16, L['wing_span'], L['wing_chord'])
+    fly_parts.extend([w_l, w_r])
+    fly_mesh = merge_parts(fly_parts)
+
+    return stand_mesh, fly_mesh
+
+
+def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=None):
+    cfg_path = os.path.join(bird_dir, 'bird.json')
+    cfg = json.load(open(cfg_path))
+    prefix = cfg['prefix']
+    src_stand = os.path.join(bird_dir, 'source', 'body.png')
+    src_fly = os.path.join(bird_dir, 'source', 'flying-body.png')
+    src_wing = os.path.join(bird_dir, 'source', 'wing.png')
+
+    # Load raw Bloodlathe carved hulls (passed via CLI so committed bird.json stays path-clean!)
+    stand_glb = Glb(stand_hull_path or cfg['stand_hull_glb'])
+    s_pts = stand_glb.acc(stand_glb.g['meshes'][0]['primitives'][0]['attributes']['POSITION']).astype(np.float64)
+    if 'stand_scale' in cfg:
+        s_pts *= float(cfg['stand_scale'])
+
+    fly_glb = Glb(fly_hull_path or cfg['fly_hull_glb'])
+    f_pts = fly_glb.acc(fly_glb.g['meshes'][0]['primitives'][0]['attributes']['POSITION']).astype(np.float64)
+    if 'fly_scale' in cfg:
+        f_pts *= float(cfg['fly_scale'])
+    f_pts[:, 1] += float(cfg['fly_body_y_offset'])
+
+    # Clean filters strip the shredded legs/icicles/old beak before smooth lofting!
+    sc = cfg['stand_hull_filter']
+    stand_hull = HullVolume(
+        s_pts, grid_res=120,
+        filter_fn=lambda p: (p[:, 1] >= sc['min_body_y']) & ~((p[:, 2] > sc['beak_cut_z']) & (p[:, 1] > sc['beak_cut_y'])) & ~((p[:, 2] < sc['tail_icicle_z']) & (p[:, 1] < sc['tail_icicle_y'])),
+    )
+    fc = cfg['fly_hull_filter']
+    fly_hull = HullVolume(
+        f_pts, grid_res=120,
+        filter_fn=lambda p: (p[:, 2] <= fc['beak_cut_z']) & ~((p[:, 2] < fc['leg_cut_z']) & (p[:, 1] < fc['leg_cut_y'])),
+    )
+
+    wing_masks, wing_bbox = segment_wing_sheet(src_wing)
+
+    # Build Near geometry first so texture baking samples exact final vertices!
+    stand_near, fly_near = build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, 'near')
+
+    # Bake single shared 512 x 512 RGBA atlas!
+    S = int(cfg.get('atlas_size', 512))
+    atlas_rgb = np.full((S, S, 3), 220, dtype=np.uint8)
+    atlas_alpha = np.full((S, S), 255, dtype=np.uint8)
+    uv = cfg['atlas_rects']
+
+    # Build flying body without wings so orthographic fitting & check.py compare 1:1 with flying-body.png!
+    dy_fly = float(cfg['fly_body_y_offset'])
+    fly_spine = [[p[0], p[1] + dy_fly, p[2]] for p in cfg['fly_spine']]
+    L_n = cfg['lods']['near']
+    zero_w = lambda p: (np.zeros((len(p), 4), dtype=np.uint8), np.tile([1, 0, 0, 0], (len(p), 1)).astype(np.float32))
+    s_body_ref = loft_body_from_hull(
+        stand_hull, cfg['stand_spine'], L_n['stand_slices'], L_n['stand_rings'],
+        uv['stand_body'], zero_w,
+        max_r=0.14, smooth_sigma=(1.1, 1.3), tail_flatten=(0.24, 0.56),
+        half_uv=True, head_boost=0.12, cap_start_offset=0.0, cap_end_offset=0.0045,
+    )
+    f_body_ref = loft_body_from_hull(
+        fly_hull, fly_spine, L_n['fly_slices'], L_n['fly_rings'],
+        uv['fly_body'], zero_w,
+        max_r=0.14, smooth_sigma=(1.1, 1.3),
+        half_uv=True, head_boost=0.08, cap_start_offset=0.0, cap_end_offset=0.0,
+    )
+    fly_body_only_mesh = merge_parts([
+        f_body_ref,
+        build_beak(cfg['fly_beak']['root'], cfg['fly_beak']['tip'], cfg['fly_beak']['base_w'], cfg['fly_beak']['base_h'], cfg['fly_beak']['droop'], max(3, L_n['beak_len'] - 1), max(4, L_n['beak_rad'] - 1), uv['beak'], 8),
+        build_tail_fan(cfg, uv['fly_tail'], 9, n_w=L_n['tail_w'], n_l=L_n['tail_l']),
+        build_flying_legs(cfg, uv['legs'], 10, detail='near'),
+    ])
+
+    print('Fitting orthographic views for standing & flying check + texture bake...')
+    stand_views = fit_orthographic_views(stand_near['pos'], stand_near['faces'], src_stand)
+    fly_views = fit_orthographic_views(fly_body_only_mesh['pos'], fly_body_only_mesh['faces'], src_fly)
+
+    bake_body_chart(atlas_rgb, atlas_alpha, s_body_ref, stand_views, uv['stand_body'], S, side_only=True, head_y_min=cfg['stand_neck_y'][1])
+    bake_body_chart(atlas_rgb, atlas_alpha, f_body_ref, fly_views, uv['fly_body'], S, side_only=True, head_y_min=dy_fly + 0.12)
+    paste_wing_chart(atlas_rgb, atlas_alpha, wing_masks[0], wing_bbox, uv['wing_top'], S)
+    paste_wing_chart(atlas_rgb, atlas_alpha, wing_masks[1], wing_bbox, uv['wing_bot'], S)
+    paint_beak_chart(atlas_rgb, atlas_alpha, src_stand, uv['beak'], S)
+    paint_legs_chart(atlas_rgb, atlas_alpha, src_stand, uv['legs'], S)
+    paint_tail_chart(atlas_rgb, atlas_alpha, src_fly, uv['fly_tail'], S)
+
+    atlas_rgba = np.dstack([atlas_rgb, atlas_alpha])
+    buf = io.BytesIO()
+    Image.fromarray(atlas_rgba, mode='RGBA').save(buf, format='WEBP', quality=88, method=6, alpha_quality=92)
+    atlas_webp = buf.getvalue()
+    print(f'Atlas {S}x{S} RGBA WebP: {len(atlas_webp):,} bytes')
+
+    joints_def, local_pos, ibm, clips = build_rig_and_animations(cfg)
+
+    stats = {}
+    built = {}
+    for lod in ('near', 'mid', 'far'):
+        sm, fm = (stand_near, fly_near) if lod == 'near' else build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod)
+        full = merge_parts([sm, fm])
+        out_path = os.path.join(bird_dir, f'{prefix}_{lod}.glb')
+        nbytes = export_glb(out_path, full, atlas_webp, joints_def, local_pos, ibm, clips, name=f'{prefix}_{lod}')
+        s_tris, f_tris = len(sm['faces']), len(fm['faces'])
+        tot_tris = s_tris + f_tris
+        stats[lod] = {'stand_tris': s_tris, 'fly_tris': f_tris, 'total_tris': tot_tris, 'verts': len(full['pos']), 'bytes': nbytes, 'path': out_path}
+        built[lod] = (sm, fm)
+        print(f'  {lod:4s}: stand={s_tris:4d}  fly={f_tris:4d}  total={tot_tris:4d} tris  verts={len(full["pos"]):4d}  size={nbytes:,} bytes -> {out_path}')
+
+    if proof_dir:
+        os.makedirs(proof_dir, exist_ok=True)
+        # Save atlas preview for visual inspection
+        Image.fromarray(atlas_rgba, mode='RGBA').save(os.path.join(proof_dir, f'{prefix}_atlas_512.png'))
+        sm_matches = make_check_sheet(stand_near, atlas_rgba, src_stand, stand_views, os.path.join(proof_dir, f'{prefix}_standing_check.jpg'), f'{prefix} standing (near {len(stand_near["faces"])} tris)')
+        fm_matches = make_check_sheet(fly_body_only_mesh, atlas_rgba, src_fly, fly_views, os.path.join(proof_dir, f'{prefix}_flying_check.jpg'), f'{prefix} flying body (no wings, near {len(fly_body_only_mesh["faces"])} tris)')
+        make_details_sheet(
+            cfg, stand_near, fly_near, built['mid'][1], built['far'][1],
+            atlas_rgba, joints_def, local_pos, ibm, clips,
+            os.path.join(proof_dir, f'{prefix}_details.jpg'),
+        )
+        print(f'Standing check IoU: {[round(x*100,1) for x in sm_matches]}  mean={np.mean(sm_matches)*100:.1f}%')
+        print(f'Flying   check IoU: {[round(x*100,1) for x in fm_matches]}  mean={np.mean(fm_matches)*100:.1f}%')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    bdir = sys.argv[1]
+    pdir = sys.argv[sys.argv.index('--proof') + 1] if '--proof' in sys.argv else None
+    sh = sys.argv[sys.argv.index('--stand-hull') + 1] if '--stand-hull' in sys.argv else None
+    fh = sys.argv[sys.argv.index('--fly-hull') + 1] if '--fly-hull' in sys.argv else None
+    build_bird(bdir, pdir, sh, fh)

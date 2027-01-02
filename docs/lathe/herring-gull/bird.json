@@ -1,0 +1,151 @@
+{
+  "prefix": "gull",
+  "species": "Larus argentatus (European herring gull)",
+  "atlas_size": 512,
+  "stand_scale": 1.0,
+  "fly_scale": 0.94,
+  "fly_body_y_offset": 0.11,
+  "fly_body_y_center": 0.21,
+  "stand_hull_filter": {
+    "min_body_y": 0.120,
+    "beak_cut_z": 0.150,
+    "beak_cut_y": 0.340,
+    "tail_icicle_z": -0.145,
+    "tail_icicle_y": 0.118
+  },
+  "fly_hull_filter": {
+    "beak_cut_z": 0.220,
+    "leg_cut_z": -0.11,
+    "leg_cut_y": 0.126
+  },
+  "stand_spine": [
+    [0.0, 0.144, -0.220],
+    [0.0, 0.152, -0.132],
+    [0.0, 0.194, -0.030],
+    [0.0, 0.228, 0.055],
+    [0.0, 0.292, 0.088],
+    [0.0, 0.348, 0.098],
+    [0.0, 0.382, 0.104],
+    [0.0, 0.415, 0.104]
+  ],
+  "stand_neck_y": [0.275, 0.345],
+  "stand_beak": {
+    "root": [0.0, 0.371, 0.137],
+    "tip": [0.0, 0.365, 0.213],
+    "base_w": 0.024,
+    "base_h": 0.030,
+    "droop": 0.017
+  },
+  "stand_legs": {
+    "hip_x": 0.041,
+    "hip_y": 0.135,
+    "hip_z": 0.014,
+    "ankle_x": 0.041,
+    "ankle_y": 0.050,
+    "ankle_z": 0.012,
+    "foot_x": 0.042,
+    "foot_z": 0.026,
+    "leg_r": 0.0074,
+    "toe_len": 0.062,
+    "toe_spread_deg": 33.0,
+    "toe_thick": 0.0058
+  },
+  "fly_spine": [
+    [0.0, 0.058, -0.242],
+    [0.0, 0.072, -0.145],
+    [0.0, 0.086, -0.040],
+    [0.0, 0.092, 0.055],
+    [0.0, 0.125, 0.125],
+    [0.0, 0.158, 0.175],
+    [0.0, 0.160, 0.218]
+  ],
+  "fly_neck_z": [0.100, 0.155],
+  "fly_beak": {
+    "root": [0.0, 0.262, 0.205],
+    "tip": [0.0, 0.256, 0.278],
+    "base_w": 0.023,
+    "base_h": 0.029,
+    "droop": 0.016
+  },
+  "fly_tail": {
+    "root_z": -0.140,
+    "tip_z": -0.278,
+    "root_y": 0.184,
+    "tip_y": 0.176,
+    "width_root": 0.076,
+    "width_tip": 0.130,
+    "thick_root": 0.012,
+    "thick_tip": 0.003
+  },
+  "fly_legs": {
+    "hip_x": 0.030,
+    "hip_y": 0.150,
+    "hip_z": -0.082,
+    "ankle_x": 0.032,
+    "ankle_y": 0.138,
+    "ankle_z": -0.185,
+    "leg_r": 0.0052,
+    "toe_len": 0.048,
+    "toe_thick": 0.0042
+  },
+  "wing": {
+    "root_x": 0.068,
+    "root_y": 0.232,
+    "root_z": 0.070,
+    "span_each": 0.607,
+    "elbow_frac": 0.24,
+    "wrist_frac": 0.47,
+    "thick_ratio": 0.120,
+    "camber": 0.074,
+    "dihedral_rise": 0.032,
+    "tip_droop": 0.022,
+    "sweep_z": -0.035
+  },
+  "atlas_rects": {
+    "stand_body": [0.005859375, 0.005859375, 0.490234375, 0.490234375],
+    "fly_body": [0.51171875, 0.005859375, 0.994140625, 0.490234375],
+    "wing_top": [0.005859375, 0.505859375, 0.69140625, 0.73828125],
+    "wing_bot": [0.005859375, 0.755859375, 0.69140625, 0.98828125],
+    "beak": [0.7109375, 0.505859375, 0.9921875, 0.62890625],
+    "legs": [0.7109375, 0.646484375, 0.9921875, 0.76953125],
+    "fly_tail": [0.7109375, 0.787109375, 0.9921875, 0.98828125]
+  },
+  "lods": {
+    "near": {
+      "stand_slices": 24,
+      "stand_rings": 20,
+      "fly_slices": 20,
+      "fly_rings": 16,
+      "beak_len": 9,
+      "beak_rad": 8,
+      "tail_w": 8,
+      "tail_l": 4,
+      "wing_span": 18,
+      "wing_chord": 7
+    },
+    "mid": {
+      "stand_slices": 13,
+      "stand_rings": 11,
+      "fly_slices": 12,
+      "fly_rings": 10,
+      "beak_len": 5,
+      "beak_rad": 6,
+      "tail_w": 4,
+      "tail_l": 2,
+      "wing_span": 9,
+      "wing_chord": 4
+    },
+    "far": {
+      "stand_slices": 3,
+      "stand_rings": 4,
+      "fly_slices": 3,
+      "fly_rings": 4,
+      "beak_len": 2,
+      "beak_rad": 3,
+      "tail_w": 2,
+      "tail_l": 1,
+      "wing_span": 2,
+      "wing_chord": 1
+    }
+  }
+}
