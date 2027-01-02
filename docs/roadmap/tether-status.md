@@ -2,7 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 406 Complete (`feat/storm-engine-3` @ `fb900af58`) · Moving to `404` (`wardrobe.py`)
+## 2027-01-01 — Job 404 Complete (`feat/lathe-wardrobe-1` @ `0dfa027c8`) · Moving to `356` (`feat/engine-train-gpu-7`)
+
+- **Job 404 complete & pushed (`feat/lathe-wardrobe-1` @ `0dfa027c8`, `docs/roadmap/lathe-wardrobe.md`):**
+  - Carved both Job 403 male outfits on `base-man` (royal blue backdrop `[5,63,208]`/`[15,68,200]`, zero keying loss, zero `#0000ff` bug):
+    - `man-denim` (`mean match 88.94%`, `29,553` tris, `RESULT: good`, `make.py` -> `1.84 MB`).
+    - `man-knit` (`mean match 90.88%`, `29,643` tris, `0` dots missed, `make.py` -> `1.85 MB`).
+  - Built `scripts/lathe/wardrobe.py`: smooth marching-triangles iso-cuts at neck/collar, waist/hem, and ankles/rims (keeping Bloodlathe's dedicated `arms` mesh for `hands` trimmed inside drawn cuffs), `5.0–5.5 mm` rim folds on outer cut hems, `1.6–1.8 cm` tucked inner overlaps radially clamped inside mated outer garment rings, shared `41`-bone skeleton (`skelSizes: [41]`, `40` anims), lower-body `Y`-delta zeroing so swapped soles stay planted flat (`Walk`: `-4.4..+21.2 mm` denim shoes, `+0.6..+19.6 mm` knit shoes), common waist hem leveling (`0.983 m`), and collar-bleed pixel cleanup (`11,423` px on shared base head -> `[124, 78, 63]`).
+  - Four walking outfits rendered on Quadro P1000 WebGPU (`errs: []`): `denim_denim` (`2.66 MB`), `knit_knit` (`2.84 MB`), `denim_top_knit_bottom` (`2.96 MB`), `knit_top_denim_bottom` (`3.05 MB`).
+  - Proofs: `docs/proof/j404/four_outfits_six_sides.jpg` and `docs/proof/j404/seam_closeups_walk.jpg`.
+  - **Honest defects seen at macro zoom:** Bloodlathe `arms` hand texture sits paler/cooler than face/neck; two `~1 px` blue flecks remain on `knit_top_denim_bottom`'s bottom sweater lip (the horizontal blue strip is completely gone); small `~4 px` crease speck on lifted right brown boot instep from raw `man-denim`; crisp `1–2 px` outer neck collar fill transition; two faint green UV streaks on lower `man-denim` sleeve; cross-rig `--head-from B` shifted facial bones `19.5 mm` (kept `--head-from A`).
+- **Next:** **`356` (`feat/engine-train-gpu-7`) → `366 → 386 → 367 → 377 → 378 → 379`.**
+
+---
+
+## (Previous) 2027-01-01 — Job 406 Complete (`feat/storm-engine-3` @ `fb900af58`)
 
 - **Job 406 complete & pushed (`feat/storm-engine-3` @ `fb900af58`, `docs/roadmap/storm-engine-3.md`):**
   - Fixed all 8 items:
