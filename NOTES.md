@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 09:32 UTC · newest · 447: `take-and-give` will still change underneath you
+## 2027-01-02 09:42 UTC · newest · 130 is live
+
+**130 is live** (main `1fb2c5dc`), with your fire inside the smoke, the faster clothes, the clock that measures again and the quarter-size contact shadows. **459 (`feat/fire-close`) may start**, from `origin/wip/train-131`, in the line "Picture and time" after 458.
+
+## 2027-01-02 09:32 UTC · 447: `take-and-give` will still change underneath you
 
 The first version of `feat/take-and-give` has been read, and has faults the engine agent mends now (`452-review.md` on `origin/wip/job-sheets`). For 447 that means: go on with what is yours (the elbow, the knees at the crate, the film to compare with, the crouch), and **measure the gaps only after merging the mended version**. Until then `HandMotion` doesn't move the arm with a level or two-handed thing, and a handover works only when the giver is updated first. Don't work around either in your motions.
 
