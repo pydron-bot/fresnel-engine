@@ -400,6 +400,14 @@ export class CarNoiseBank {
   }
 }
 
+/** One set of noise for each context: it is the same for every car. */
+const BANKS = new WeakMap<BaseAudioContext, CarNoiseBank>();
+function noiseBank(ctx: BaseAudioContext): CarNoiseBank {
+  let bank = BANKS.get(ctx);
+  if (!bank) BANKS.set(ctx, (bank = new CarNoiseBank(ctx)));
+  return bank;
+}
+
 const curves = new Map<number, Float32Array<ArrayBuffer>>();
 /** tanh soft-clip curve; drive 1 is nearly clean, 4 is raspy. Cached per drive. */
 export function driveCurve(drive: number): Float32Array<ArrayBuffer> {
@@ -722,6 +730,11 @@ export class CarEngineAudio {
     this.carjackAt = nowMs;
   }
 
+  /** Work out the noise the voices are made of, ahead of the first {@link update} with a car. Nothing sounds. */
+  prepare(ctx: BaseAudioContext): void {
+    this.bank ??= noiseBank(ctx);
+  }
+
   /** One frame: `ctx` / `dest` the audio context and where to mix (`AudioBus.context` / `.output`; null while off). */
   update(ctx: BaseAudioContext | null, dest: AudioNode | null, car: CarSound | null, dt: number, nowMs = performance.now()): void {
     if (!ctx || !dest) {
@@ -738,11 +751,11 @@ export class CarEngineAudio {
     const push = this.paramDt >= PARAM_INTERVAL;
     if (push) this.paramDt = 0;
     if (car) {
-      this.bank ??= new CarNoiseBank(ctx);
+      this.prepare(ctx);
       if (!this.engine || this.engine.archetype !== car.archetype || this.engine.v.ctx !== ctx) {
         if (this.engine) this.retire(this.engine.v, this.engine.v.release(now, 0.5));
         const model = this.engineFor(car.archetype);
-        this.engine = new EngineVoice(ctx, this.bank, dest, car.archetype, model, now);
+        this.engine = new EngineVoice(ctx, this.bank!, dest, car.archetype, model, now);
         // A carjacked car is already running; one that was parked needs the starter.
         if (nowMs - this.carjackAt < CARJACK_WINDOW_MS) model.warm();
         else model.start();
@@ -751,7 +764,7 @@ export class CarEngineAudio {
       // 6.19: rebuilt with the engine when the context changes (it used to stay bound to the closed one, silent).
       if (!this.tyres || this.tyres.v.ctx !== ctx) {
         this.tyres?.v.dispose();
-        this.tyres = new TyreVoice(ctx, this.bank, dest, now);
+        this.tyres = new TyreVoice(ctx, this.bank!, dest, now);
       }
       const m = this.engine.model;
       m.step(dt, car.forwardSpeed, car.throttle, car.slip);

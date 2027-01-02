@@ -7,6 +7,7 @@ import type { PlanBuilding } from './cityPlan';
 import { bayDamage, breached } from './facadeDamage';
 export { breached } from './facadeDamage';
 import type { Breach } from '../../src/world/breaches';
+import { textureContext } from '../../src/core/paper';
 
 const styles = [
   ['HOTEL', '#bd2854'],
@@ -105,7 +106,7 @@ function lettering(panel: T.BufferGeometry, capacity: number) {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 384;
-  const g = c.getContext('2d')!;
+  const g = textureContext(c)!;
   styles.forEach((style, i) => {
     g.save();
     g.translate(i * SIGN_CELL + SIGN_EDGE, 0);

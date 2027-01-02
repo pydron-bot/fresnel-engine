@@ -88,4 +88,33 @@ describe('Curbside sound', () => {
     sound.activate();
     expect(context.resume).toHaveBeenCalledTimes(2);
   });
+
+  it('has everything made before the first touch, without turning the sound on', () => {
+    const { settings, context } = fixture();
+    const made: string[] = [], ctx = context as unknown as AudioContext;
+    const bus = { isEnabled: false, context: ctx, toggle: vi.fn(() => (bus.isEnabled = true)), setVolume: vi.fn(), prepare: () => void made.push('bus') };
+    const radio = { setPlayback: vi.fn(), setVolumes: vi.fn(), prepare: () => void made.push('mixer') };
+    const opened = vi.fn();
+    const sound = new CurbsideSound(bus, radio, settings, () => false, opened);
+    sound.prepare(() => ctx, () => void made.push('the rest'));
+    expect(made).toEqual(['bus', 'mixer', 'the rest']);
+    // A browser may let the context run from the start: still nobody has asked for sound.
+    expect(bus.toggle).not.toHaveBeenCalled();
+    expect(radio.setPlayback).not.toHaveBeenCalled();
+    expect(opened).not.toHaveBeenCalled();
+    sound.activate();
+    sound.activate();
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(radio.setPlayback).toHaveBeenLastCalledWith(ctx);
+  });
+
+  it('makes nothing for a player whose sound is off, and goes on when a context is refused', () => {
+    const off = fixture(false), context = vi.fn(() => null);
+    off.sound.prepare(context);
+    expect(context).not.toHaveBeenCalled();
+    const on = fixture();
+    expect(() => on.sound.prepare(() => { throw new Error('blocked'); })).not.toThrow();
+    on.sound.activate();
+    expect(on.bus.isEnabled).toBe(true);
+  });
 });

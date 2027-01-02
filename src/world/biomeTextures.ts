@@ -7,6 +7,7 @@
  *    4. `createTailingsGravelPbr()` — Industrial crushed gravel, slag dust & damp basin patches
  */
 import * as THREE from 'three';
+import { textureContext } from '../core/paper';
 
 export interface BiomePbrSet {
   map: THREE.Texture;
@@ -47,9 +48,9 @@ export function createIndustrialConcretePbr(repeatX = 2, repeatY = 1): BiomePbrS
   const cA = document.createElement('canvas'); cA.width = cA.height = S;
   const cB = document.createElement('canvas'); cB.width = cB.height = S;
   const cR = document.createElement('canvas'); cR.width = cR.height = S;
-  const gA = cA.getContext('2d')!;
-  const gB = cB.getContext('2d')!;
-  const gR = cR.getContext('2d')!;
+  const gA = textureContext(cA)!;
+  const gB = textureContext(cB)!;
+  const gR = textureContext(cR)!;
   const rand = seeded(1091);
 
   gA.fillStyle = '#7c8288'; gA.fillRect(0, 0, S, S);
@@ -116,9 +117,9 @@ export function createCorrugatedSteelPbr(baseHex = '#536475', repeatX = 2, repea
   const cA = document.createElement('canvas'); cA.width = cA.height = S;
   const cB = document.createElement('canvas'); cB.width = cB.height = S;
   const cR = document.createElement('canvas'); cR.width = cR.height = S;
-  const gA = cA.getContext('2d')!;
-  const gB = cB.getContext('2d')!;
-  const gR = cR.getContext('2d')!;
+  const gA = textureContext(cA)!;
+  const gB = textureContext(cB)!;
+  const gR = textureContext(cR)!;
   const rand = seeded(4421);
 
   gA.fillStyle = baseHex; gA.fillRect(0, 0, S, S);
@@ -166,9 +167,9 @@ export function createAlienRegolithPbr(repeatX = 16, repeatY = 16): BiomePbrSet 
   const cA = document.createElement('canvas'); cA.width = cA.height = S;
   const cB = document.createElement('canvas'); cB.width = cB.height = S;
   const cR = document.createElement('canvas'); cR.width = cR.height = S;
-  const gA = cA.getContext('2d')!;
-  const gB = cB.getContext('2d')!;
-  const gR = cR.getContext('2d')!;
+  const gA = textureContext(cA)!;
+  const gB = textureContext(cB)!;
+  const gR = textureContext(cR)!;
   const rand = seeded(7717);
 
   gA.fillStyle = '#d4c6ba'; gA.fillRect(0, 0, S, S); // neutral-warm so vertex colors multiply richly!
@@ -211,9 +212,9 @@ export function createTailingsGravelPbr(repeatX = 22, repeatY = 22): BiomePbrSet
   const cA = document.createElement('canvas'); cA.width = cA.height = S;
   const cB = document.createElement('canvas'); cB.width = cB.height = S;
   const cR = document.createElement('canvas'); cR.width = cR.height = S;
-  const gA = cA.getContext('2d')!;
-  const gB = cB.getContext('2d')!;
-  const gR = cR.getContext('2d')!;
+  const gA = textureContext(cA)!;
+  const gB = textureContext(cB)!;
+  const gR = textureContext(cR)!;
   const rand = seeded(9931);
 
   gA.fillStyle = '#c8cec4'; gA.fillRect(0, 0, S, S);

@@ -7,10 +7,12 @@ export class CurbsideSound {
   private preview: GainNode | null = null;
 
   constructor(
-    private readonly bus: Pick<AudioBus, 'context' | 'isEnabled' | 'toggle' | 'setVolume'>,
-    private readonly radio: Pick<CurbsideAudioController, 'setVolumes' | 'setPlayback'> & Partial<Pick<CurbsideAudioController, 'setMix'>>,
+    private readonly bus: Pick<AudioBus, 'context' | 'isEnabled' | 'toggle' | 'setVolume'> & Partial<Pick<AudioBus, 'prepare'>>,
+    private readonly radio: Pick<CurbsideAudioController, 'setVolumes' | 'setPlayback'> & Partial<Pick<CurbsideAudioController, 'setMix' | 'prepare'>>,
     private readonly settings: Pick<CurbsideSettings, 'sound' | 'musicVol' | 'sfxVol' | 'scoreVol' | 'radioVol' | 'pauseMusic'>,
     private readonly paused: () => boolean,
+    /** Told when a touch has turned the sound on. */
+    private readonly opened: () => void = () => {},
   ) {}
 
   sync(): void {
@@ -24,6 +26,23 @@ export class CurbsideSound {
     if (!sound || !sfxVol) this.stopPreview();
   }
 
+  /**
+   * While the place is being made ready, out of sight: everything the first touch would otherwise make and wait for
+   * (the context itself, the bus, the mixer; `more`: what the game hangs on them). Nothing sounds, and sound isn't on.
+   */
+  prepare(context: () => AudioContext | null, more: (context: AudioContext) => void = () => {}): void {
+    if (!this.settings.sound) return;
+    try {
+      const ctx = context();
+      if (!ctx) return;
+      this.bus.prepare?.();
+      this.radio.prepare?.(ctx);
+      more(ctx);
+    } catch {
+      // Then the touch makes it all, as it may.
+    }
+  }
+
   /** Called synchronously from trusted gestures. A phone call can interrupt an already enabled context. */
   activate(): void {
     if (!this.settings.sound) return;
@@ -34,6 +53,7 @@ export class CurbsideSound {
         // A browser may deny context creation. Leave gameplay usable and retry on the next gesture.
         return;
       }
+      this.opened();
       this.sync();
       return;
     }

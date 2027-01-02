@@ -1,6 +1,26 @@
 import { getNoiseBuffer } from '../audio/noise';
 import { suspendWhenHidden } from '../audio/lifecycle';
 
+/** The wind's two seconds of pink-ish noise, one for each context: a game with a bus a level works it out once. */
+const WIND = new WeakMap<BaseAudioContext, AudioBuffer>();
+function windBuffer(ctx: BaseAudioContext): AudioBuffer {
+  let buf = WIND.get(ctx);
+  if (buf) return buf;
+  const len = ctx.sampleRate * 2;
+  buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + w * 0.029;
+    b1 = 0.985 * b1 + w * 0.032;
+    b2 = 0.950 * b2 + w * 0.048;
+    data[i] = (b0 + b1 + b2 + w * 0.015) * 0.45;
+  }
+  WIND.set(ctx, buf);
+  return buf;
+}
+
 /**
  * Procedural Zero-Asset Spatial Web Audio Bus (`AudioBus`).
  * Synthesizes ambient wind, dynamic vehicle engine hum, and impact/gust bursts using pure Web Audio
@@ -39,6 +59,15 @@ export class AudioBus {
   /** The master bus voices of a game's own mix into (null until initialised). */
   get output(): AudioNode | null {
     return this.master;
+  }
+
+  /**
+   * Get everything ready without a sound, so that the touch that turns sound on ({@link toggle}) has next to nothing
+   * left to do: call it behind a loading screen. A context made before the player has touched the page stays asleep
+   * until then. Sound is still off afterwards.
+   */
+  prepare(): void {
+    this.ensureInit();
   }
 
   toggle(): boolean {
@@ -87,19 +116,8 @@ export class AudioBus {
     master.connect(ctx.destination);
 
     // Filtered pink-ish wind bed
-    const len = ctx.sampleRate * 2;
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.997 * b0 + w * 0.029;
-      b1 = 0.985 * b1 + w * 0.032;
-      b2 = 0.950 * b2 + w * 0.048;
-      data[i] = (b0 + b1 + b2 + w * 0.015) * 0.45;
-    }
     const noise = ctx.createBufferSource();
-    noise.buffer = buf;
+    noise.buffer = windBuffer(ctx);
     noise.loop = true;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';

@@ -4,6 +4,7 @@ import type { QualityTier } from '../../src/index';
 import { lampHeads, powerAt, worldLight } from '../../src/kits/urban/index';
 import type { PlanBuilding } from './cityPlan';
 import { harbourLights } from './afterHoursSky';
+import { textureContext } from '../../src/core/paper';
 
 type Lamp = { x: number; z: number; heading: number };
 const palette = ['#ff5277', '#09e6ff', '#ffb449', '#dd63ff', '#3cebb5', '#ff764d', '#82a5ff', '#ff65b1'];
@@ -20,7 +21,7 @@ function lightboxPage(rich: boolean) {
   const k = rich ? 1 : 0.5;
   c.width = 640 * k;
   c.height = 1024 * k;
-  const ctx = c.getContext('2d')!;
+  const ctx = textureContext(c)!;
   ctx.scale(k, k);
   names.forEach((name, row) => {
     const tint = palette[row];

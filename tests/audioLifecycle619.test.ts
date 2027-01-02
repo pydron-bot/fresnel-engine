@@ -71,6 +71,39 @@ describe('6.19 audio lifecycle', () => {
     bus.dispose();
   });
 
+  it('AudioBus.prepare: all there before the touch, still off; a second bus on the context works out no noise again', () => {
+    const fa = fakeAudio();
+    vi.stubGlobal('window', { AudioContext: fa.AudioContext });
+    const ctx = new fa.AudioContext() as AudioContext, made = vi.spyOn(ctx, 'createBuffer');
+    const bus = new AudioBus({ context: () => ctx });
+    bus.prepare();
+    expect(bus.isEnabled).toBe(false);
+    expect(bus.context).toBeNull();
+    expect(bus.output).not.toBeNull();
+    expect(made).toHaveBeenCalledTimes(1);
+    const started = fa.log.started;
+    expect(bus.toggle()).toBe(true);
+    // The touch itself starts and makes nothing more.
+    expect(fa.log.started).toBe(started);
+    const next = new AudioBus({ context: () => ctx });
+    next.toggle();
+    expect(made).toHaveBeenCalledTimes(1);
+  });
+
+  it('CarEngineAudio.prepare: the noise is there before the first car, once for every game on the context', () => {
+    const fa = fakeAudio();
+    const ctx = new fa.AudioContext() as AudioContext, made = vi.spyOn(ctx, 'createBuffer');
+    const engineFor = () => new EngineModel(ENGINE_PROFILES.sedan, 40);
+    const first = new CarEngineAudio(engineFor), second = new CarEngineAudio(engineFor);
+    first.prepare(ctx);
+    const noise = made.mock.calls.length;
+    expect(noise).toBeGreaterThan(0);
+    first.update(ctx, ctx.destination, createCarSound(), 1 / 60);
+    second.prepare(ctx);
+    second.update(ctx, ctx.destination, createCarSound(), 1 / 60);
+    expect(made).toHaveBeenCalledTimes(noise);
+  });
+
   it('suspendWhenHidden: a hidden page suspends the context, showing it resumes it (when sound is wanted)', () => {
     const fa = fakeAudio();
     const listeners = new Map<string, () => void>();

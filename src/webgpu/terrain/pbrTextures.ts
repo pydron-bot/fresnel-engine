@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { tileFbm } from '../core/tex';
 import { gpuAssetUrl } from '../core/assets';
+import { textureContext } from '../../core/paper';
 
 export interface PbrMaterialMaps {
   /** sRGB albedo map (seamlessly tiling, or clamped for decals/interior). */
@@ -165,7 +166,7 @@ function populatePbrSet(img: HTMLImageElement, set: DataPbrSet, spec: LoadSpec):
   const n = spec.size;
   const c = document.createElement('canvas');
   c.width = c.height = n;
-  const ctx = c.getContext('2d')!;
+  const ctx = textureContext(c)!;
   ctx.drawImage(img, 0, 0, n, n);
   const src = ctx.getImageData(0, 0, n, n).data;
 
@@ -293,7 +294,7 @@ function populatePbrSet(img: HTMLImageElement, set: DataPbrSet, spec: LoadSpec):
 function populatePlainTex(img: HTMLImageElement, tex: THREE.DataTexture, size: number): void {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
+  const ctx = textureContext(c)!;
   ctx.drawImage(img, 0, 0, size, size);
   const src = ctx.getImageData(0, 0, size, size).data;
   const dst = tex.image.data as Uint8Array;

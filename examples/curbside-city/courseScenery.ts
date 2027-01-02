@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { gates } from './drivingCourse';
+import { textureContext } from '../../src/core/paper';
 
 /** Paint the full track once so road markings and wet asphalt share one draw. */
 function track() {
   const sheet = document.createElement('canvas');
   sheet.width = 1024;
   sheet.height = 2048;
-  const g = sheet.getContext('2d')!;
+  const g = textureContext(sheet)!;
   g.scale(8, 8);
   g.translate(34, 220);
   g.fillStyle = '#819b61';

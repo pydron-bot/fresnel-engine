@@ -19,6 +19,7 @@ import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import { islandEnv, sheetV, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
 import { sharedShadersOn } from '../sharedShaders';
+import { textureContext } from '../../../src/core/paper';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, atan, attribute, cameraPosition, clamp, cross, dFdx, dFdy, dot, float, floor, fract, If, length, max, min, mix, normalWorldGeometry, normalize, positionWorld, select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } = TSL as any;
@@ -759,7 +760,7 @@ function signAtlas(rows: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS_W;
   canvas.height = rowHeight(rows) * rows;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = textureContext(canvas)!;
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

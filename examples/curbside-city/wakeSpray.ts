@@ -11,6 +11,7 @@ import type { QualityTier } from '../../src/core/quality';
 import { keepSceneVelocity } from '../../src/webgpu/post/velocity';
 import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
 import type { WakeSpray } from '../../src/webgpu/water/waterWakes';
+import { textureContext } from '../../src/core/paper';
 
 let cachedSheetTex: THREE.CanvasTexture | null = null;
 
@@ -23,7 +24,7 @@ function getSpraySheetTexture(): THREE.CanvasTexture | null {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
-  const g = c.getContext('2d');
+  const g = textureContext(c);
   if (!g) return null;
   g.clearRect(0, 0, W, H);
 

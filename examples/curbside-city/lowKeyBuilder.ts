@@ -28,6 +28,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CityMapFile, MapLotDef } from '../../src/kits/urban/index';
 import { sampleCurve } from './ramps';
+import { textureContext } from '../../src/core/paper';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -621,7 +622,7 @@ export function buildLowKeyFidelity(map: CityMapFile, opts: { buildings?: boolea
     const canvas = document.createElement('canvas');
     canvas.width = atlasW;
     canvas.height = atlasH;
-    const ctx = canvas.getContext('2d')!;
+    const ctx = textureContext(canvas)!;
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, atlasW, atlasH);
     ctx.fillStyle = '#ffffff';

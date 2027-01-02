@@ -7,6 +7,7 @@ import * as TSL from 'three/tsl';
 import { addWorldLight } from '../../../src/kits/urban/index';
 import type { MapLotDef } from '../../../src/kits/urban/index';
 import { islandEnv, type N } from '../island/ubTsl';
+import { textureContext } from '../../../src/core/paper';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { texture, uv, vec4 } = TSL as any;
@@ -137,7 +138,7 @@ export function murals(lots: readonly (Pick<MapLotDef, 'x' | 'z' | 'rot' | 'w' |
   const canvas = document.createElement('canvas');
   canvas.width = W * 2;
   canvas.height = H * 3;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = textureContext(canvas)!;
   PAINTINGS.forEach((paint, k) => {
     ctx.save();
     ctx.translate((k % 2) * W, (k >> 1) * H);

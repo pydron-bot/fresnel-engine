@@ -3,12 +3,13 @@
 import * as T from 'three/webgpu';
 import { attribute, positionLocal, sin, vec3 } from 'three/tsl';
 import { islandEnv } from './island/ubTsl';
+import { textureContext } from '../../src/core/paper';
 
 function dockPaint() {
   const sheet = document.createElement('canvas');
   sheet.width = 512;
   sheet.height = 512;
-  const ctx = sheet.getContext('2d')!;
+  const ctx = textureContext(sheet)!;
   const rows = [
     ['PORT  STERLING', '#173d4f', '#f9d88f'],
     ['S9   /   TERMINAL', '#b03e23', '#fff6da'],

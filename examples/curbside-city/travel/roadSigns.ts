@@ -10,6 +10,7 @@ import { FOG_FROM } from './stretch';
 import { crossingRoads, pointIn, type CrossingRoad } from '../crossing';
 import { graphFromMap } from '../island/islandMap';
 import type { CityMapFile } from '../../../src/kits/urban/index';
+import { textureContext } from '../../../src/core/paper';
 
 /** A board: where its middle stands on the ground, the way its face looks, what it says. */
 export interface SignSpot {
@@ -60,7 +61,7 @@ function sheet(spots: readonly SignSpot[]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = SHEET_W;
   canvas.height = ROW_H * spots.length + PLAIN_H;
-  const c = canvas.getContext('2d')!;
+  const c = textureContext(canvas)!;
   c.fillStyle = '#fff';
   c.fillRect(0, ROW_H * spots.length, SHEET_W, PLAIN_H);
   spots.forEach((s, i) => {

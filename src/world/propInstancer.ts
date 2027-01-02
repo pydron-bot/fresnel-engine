@@ -17,6 +17,7 @@ import { addPowerCut } from './worldLight';
 import type { KnockProps } from '../vfx/knockFx';
 import { FreeRanges } from './freeRanges';
 import { IndexBatch } from './indexBatch';
+import { textureContext } from '../core/paper';
 
 const FOLIAGE_PROP_KINDS = new Set([
   'tree_tall', 'tree_round', 'palm', 'flame_tree', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
@@ -753,7 +754,7 @@ export class PropInstancer implements KnockProps {
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
-      const ctx = c.getContext('2d');
+      const ctx = textureContext(c);
       if (!ctx) {
         raw.flipY = false;
         raw.wrapS = THREE.ClampToEdgeWrapping;

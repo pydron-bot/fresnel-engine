@@ -16,7 +16,7 @@ import { buildLot, tub, type Built } from './deco';
 import { meshSteps, resortMaterial } from './material';
 import { AT_ONCE, Mesher } from './mesher';
 import { bridges, decks, onWalk, quaySteps, skyway, type Shore } from './shore';
-import { hangSigns } from './signs';
+import { hangSignsSteps } from './signs';
 import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
 import { murals } from './murals';
 import { placePieces } from './pieces';
@@ -150,7 +150,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   if (walls) group.add(walls.mesh);
   group.add(beams, sparks.mesh);
   yield 'palmera: murals & show';
-  const boards = hangSigns(all.signs, phone);
+  const boards = yield* hangSignsSteps(all.signs, phone);
   if (boards) group.add(boards.mesh);
   yield 'palmera: signs';
 

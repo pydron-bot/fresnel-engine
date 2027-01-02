@@ -17,6 +17,7 @@ import { NO_CUT, setShadowCut } from '../webgpu/core/shadowCut';
 import { declareTwinShape } from '../webgpu/core/twinShape';
 import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, rollWheels, steerWheels } from './carShading';
 import { applyCarWear } from './carWear';
+import { textureContext } from '../core/paper';
 
 /** Node materials created by the library (`createBatchMaterial`). */
 export type VehicleMaterial = THREE.MeshStandardNodeMaterial;
@@ -128,9 +129,9 @@ export function downscaleImage(t: THREE.Texture, maxSize: number): boolean {
   if (!img || w <= maxSize && h <= maxSize || w === 0 || h === 0) return false;
   const k = maxSize / Math.max(w, h);
   const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
-  const canvas: (HTMLCanvasElement | OffscreenCanvas) | null = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(cw, ch)
-    : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: cw, height: ch }) : null;
-  const ctx = canvas?.getContext('2d') as (CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) | null | undefined;
+  const canvas: (HTMLCanvasElement | OffscreenCanvas) | null = typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: cw, height: ch })
+    : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(cw, ch) : null;
+  const ctx = canvas && textureContext(canvas);
   if (!canvas || !ctx) return false;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';

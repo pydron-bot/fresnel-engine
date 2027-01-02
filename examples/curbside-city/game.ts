@@ -603,6 +603,8 @@ export interface CurbsideHost {
   audio(): AudioContext | null;
   /** Is the player hearing it (they have touched the page since it opened)? */
   heard(): boolean;
+  /** A touch has turned the sound on. */
+  soundOpened(): void;
   /** The radio: one for the page, playing on from place to place. */
   readonly radio: CurbsideAudioController;
   /** The next place, got ready behind this one while the player drives to it. */
@@ -1502,7 +1504,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   if (settings.crtFilter) document.body.classList.add('crt-on');
   const levelChange = new LevelChange(() => pipeline.tier);
-  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy);
+  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy, () => host.soundOpened());
+  sound.prepare(() => host.audio(), (context) => {
+    carAudio.prepare(context);
+    if (audio.output) audio.kit.step(context, audio.output, 0);
+  });
+  host.ifLetGo?.(() => audio.dispose());
   host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
   audio.kit.plain = settings.sound3d === false;
