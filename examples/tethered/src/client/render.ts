@@ -38,7 +38,13 @@ import { ShutterField, riftLanes } from './shutters.ts';
 import { RelayBeacon } from './relayBeacon.ts';
 import { FloodlightShafts } from './floodlights.ts';
 import { createSlagMaterial, createTerrainMaterial, getArmorPbrMaps } from './materials.ts';
-import { isTetherNextEnabled, TetherArenaMaterials, TetherEndFilmCamera, TetherNextEffects } from './nextEngine.ts';
+import type { TetherArenaMaterials, TetherEndFilmCamera, TetherNextEffects } from './nextEngine.ts';
+
+type NextEngineModule = typeof import('./nextEngine.ts');
+
+function isTetherNextQuery(): boolean {
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('next') === '1';
+}
 
 export interface ViewSpec {
   /** 'first': through a frame's eyes. 'chase': behind a frame. 'orbit': slow fly-around (menus). 'free': dev free camera at `pos`. */
@@ -396,7 +402,8 @@ export class Renderer {
     // materials & exact swapchain dimensions once (prevents the post-boot "Applying graphics settings…" stall).
     // Only as long as a quick connection needs: on a slow one the menu is up first, and prepare() takes the models in later.
     if (!artReady()) await Promise.race([loadArt(), new Promise((r) => setTimeout(r, ART_FIRST))]);
-    const renderer = new Renderer(pipeline, sky, scene, camera, world, gradeUniforms, mood);
+    const nextMod = isTetherNextQuery() ? await import('./nextEngine.ts') : null;
+    const renderer = new Renderer(pipeline, sky, scene, camera, world, gradeUniforms, mood, nextMod);
     const vw = canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
     const vh = canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
     renderer.resize(Math.max(1, vw), Math.max(1, vh));
@@ -426,6 +433,7 @@ export class Renderer {
       try {
         await renderer.sky.prepareEnvironment(yieldToPaint);
         await renderer.pipeline.prewarm({ sliceMs: 60 });
+        renderer.nextEffects?.warmCompute(renderer.pipeline.renderer);
       } catch (err) {
         console.warn('[tether] prewarm skipped:', err);
       }
@@ -441,6 +449,7 @@ export class Renderer {
     world: World,
     gradeUniforms: AgxGradeUniforms,
     mood: SceneMood,
+    nextMod: NextEngineModule | null = null,
   ) {
     this.pipeline = pipeline;
     this.sky = sky;
@@ -449,12 +458,12 @@ export class Renderer {
     this.world = world;
     this.gradeUniforms = gradeUniforms;
     this.mood = mood;
-    this.nextEnabled = isTetherNextEnabled();
+    this.nextEnabled = nextMod !== null;
     this.currentQuality = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 'low' : pipeline.tier === 'medium' ? 'medium' : 'high';
-    if (this.nextEnabled) {
-      this.nextMaterials = new TetherArenaMaterials(mood, !!world.map.look?.night);
-      this.nextEffects = new TetherNextEffects(scene, pipeline.info.isWebGPU, pipeline.tier);
-      this.nextFilmCam = new TetherEndFilmCamera();
+    if (nextMod) {
+      this.nextMaterials = new nextMod.TetherArenaMaterials(mood, !!world.map.look?.night);
+      this.nextEffects = new nextMod.TetherNextEffects(scene, pipeline.info.isWebGPU, pipeline.tier);
+      this.nextFilmCam = new nextMod.TetherEndFilmCamera();
     }
     this.clustered = new ClusteredLightManager({ zNear: 0.1, zFar: 220, tier: pipeline.tier });
     this.pipeline.attachClusteredLights(this.clustered);
@@ -1413,6 +1422,9 @@ export class Renderer {
     this.roleFx.clear();
     this.vehicleFx.clear();
     this.nextEffects?.clear();
+    this.nextFilmCam?.clear(this.nextBaseExposure, (v) => {
+      this.gradeUniforms.setExposure(v);
+    });
     this.clearVehicleLights();
     this.ragdolls.clear();
     const mapChanged = world.map.id !== this.world.map.id || world.map.boxes.length !== this.world.map.boxes.length;
@@ -1446,6 +1458,13 @@ export class Renderer {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
     return /swiftshader|llvmpipe|software/i.test(name);
+  }
+
+  /** Immediately hide match-end film presentation (called on menu, rematch, disconnect). */
+  clearFilmPresentation(): void {
+    this.nextFilmCam?.clear(this.nextBaseExposure, (v) => {
+      this.gradeUniforms.setExposure(v);
+    });
   }
 
   /** Read-only summary of Job 363 `?next=1` systems for diagnostics & proofs. */
@@ -2814,13 +2833,14 @@ export class Renderer {
     this.slideLean += ((sliding ? 1 : 0) - this.slideLean) * (1 - Math.exp(-dt * 15));
 
     // Frames.
+    const filmActive = !!(this.nextFilmCam && w.over);
     for (const p of w.players) {
       const f = this.frames[p.id];
       if (!f) continue;
       // Riding: you see your own frame from the chase camera.
       const ride = p.vehicle >= 0 ? w.vehicleById(p.vehicle) : null;
-      // (Inside an armoured hull: not seen at all.)
-      const show = p.alive && !(me && p.id === me.id && p.vehicle < 0) && !(ride && tuningOf(ride).enclosed);
+      // (Inside an armoured hull: not seen at all. During end-of-match film camera, show your own figure too.)
+      const show = p.alive && !(me && p.id === me.id && p.vehicle < 0 && !filmActive) && !(ride && tuningOf(ride).enclosed);
       f.root.visible = show;
       if (!show) continue;
       if (ride) {
@@ -3147,8 +3167,8 @@ export class Renderer {
     if (this.tug) patrol(this.tug, this.time);
     this.orbit?.update(cam, this.time);
     this.skyline?.update(dt, this.time, cam.quaternion);
-    // Rail Rifle optics: through the scope, no gun in the way.
-    const gun = !!me && me.alive && me.vehicle < 0 && !(me.weapon === W.Rail && me.ads > 0.6);
+    // Rail Rifle optics: through the scope, no gun in the way; also hide gun during end-of-match film camera.
+    const gun = !filmShot && !!me && me.alive && me.vehicle < 0 && !(me.weapon === W.Rail && me.ads > 0.6);
     this.vmRoot.visible = gun;
     if (gun) this.updateViewmodel(me!, dt);
     else this.sway.reset();

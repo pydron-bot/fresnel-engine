@@ -68,6 +68,8 @@ export interface EffectRuntimeHandle {
   readonly file: EffectFile;
   update(renderer: THREE.WebGPURenderer, dt: number): void;
   setOrigin(x: number, y: number, z: number): void;
+  /** Restart every emitter immediately at the current origin (bursts fire on the very next frame). */
+  restart(): void;
   /** Hot-swap emitter parameters (colors, curves, forces, look) in-place with ZERO shader compiles! */
   applyEffectFile(next: EffectFile): void;
   dispose(): void;
@@ -677,6 +679,16 @@ export function createEffectRuntime(file: EffectFile, opts: EffectRuntimeOptions
       setOrigin(x, y, z) {
         origin.set(x, y, z);
       },
+      restart() {
+        simTime = 0;
+        for (const em of gpuEmitters) {
+          em.uTime.value = 0;
+          em.uOrigin.value.copy(origin);
+          const arr = em.posLifeBuf.array as Float32Array;
+          for (let i = 3; i < arr.length; i += 4) arr[i] = 1.05;
+          em.posLifeBuf.needsUpdate = true;
+        }
+      },
       applyEffectFile(next) {
         const nextEnabled = next.emitters.filter((e) => e.enabled);
         for (let i = 0; i < gpuEmitters.length; i++) {
@@ -788,6 +800,17 @@ export function createEffectRuntime(file: EffectFile, opts: EffectRuntimeOptions
     },
     setOrigin(x, y, z) {
       origin.set(x, y, z);
+    },
+    restart() {
+      simTime = 0;
+      cpu.restart(origin.x, origin.y, origin.z);
+      for (const it of cpuItems) {
+        it.uTime.value = 0;
+        it.posAttr.needsUpdate = true;
+        it.velAttr.needsUpdate = true;
+        it.colAttr.needsUpdate = true;
+        it.srAttr.needsUpdate = true;
+      }
     },
     applyEffectFile(next) {
       const nextEnabled = next.emitters.filter((e) => e.enabled);

@@ -255,6 +255,31 @@ export class CpuEffectRunner {
     if (!wasAlive) em.liveCount++;
   }
 
+  /** Immediately restart every emitter and fire `time === 0` bursts at `(ox, oy, oz)`. */
+  restart(ox = 0, oy = 0, oz = 0): void {
+    this.time = 0;
+    this.lights.length = 0;
+    this.events.length = 0;
+    for (const em of this.emitters) {
+      const s = em.spec;
+      em.elapsed = 0;
+      em.spawnAccum = 0;
+      em.liveCount = 0;
+      em.burstFired.fill(0);
+      for (let i = 0; i < em.capacity; i++) em.posLife[i * 4 + 3] = -1;
+      if (s.bursts) {
+        for (let bi = 0; bi < s.bursts.length; bi++) {
+          const b = s.bursts[bi];
+          if (b.time <= 0) {
+            em.burstFired[bi] = 1;
+            const n = Math.min(em.capacity, Math.round(rangeLerp(b.count, this.rng(), 1) * (em.capacity / Math.max(1, s.maxParticles))));
+            for (let k = 0; k < Math.max(1, n); k++) this.spawnOne(em, ox, oy, oz);
+          }
+        }
+      }
+    }
+  }
+
   /** Advance simulation by `dt` seconds at origin `(ox, oy, oz)`. */
   step(dt: number, ox = 0, oy = 0, oz = 0): void {
     const h = Math.min(0.05, Math.max(0, dt));

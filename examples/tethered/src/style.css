@@ -13,7 +13,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #081420; col
 #view { position: fixed; inset: 0; }
 #view canvas { display: block; width: 100%; height: 100%; }
 body.in-game { cursor: none; }
-#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 .hidden { display: none !important; }
 
 /* ---------------------------------------------------------------- menus */
@@ -678,8 +678,8 @@ body.tether-film-cam .weapon,
 body.tether-film-cam .vitals,
 body.tether-film-cam .crosshair,
 body.tether-film-cam .minimap,
-body.tether-film-cam #spectate,
 body.tether-film-cam .spec-name,
+body.tether-film-cam #spectate .spec-btns button:not(#spec-exit),
 body.tether-film-cam .feed,
 body.tether-film-cam .callout,
 body.tether-film-cam .banner,

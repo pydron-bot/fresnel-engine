@@ -11,7 +11,7 @@
  *      wall-occlusion check against `world.map.boxes`, HUD/weapon/names hidden, subtle letterbox).
  */
 import * as THREE from 'three/webgpu';
-import { clamp, materialColor, materialRoughness, normalWorldGeometry, smoothstep, texture } from 'three/tsl';
+import { clamp, materialColor, materialRoughness, normalWorldGeometry, smoothstep, texture, vec3 } from 'three/tsl';
 import { addClusteredLighting, type ClusteredLightManager } from '../../../../src/webgpu/lighting/clusteredLights.ts';
 import { specularAaRoughness } from '../../../../src/webgpu/materials/surfaceFx.ts';
 import {
@@ -132,7 +132,9 @@ export class TetherArenaMaterials {
     const ormAo = texture(s.orm).r;
     const cavity = smoothstep(0.60, 0.22, ormAo).mul(this.tone.cavityDarken);
     const edgeShade = clamp(underLedge.add(cavity), 0.0, 0.14);
-    m.colorNode = materialColor.rgb.mul(edgeShade.oneMinus());
+    // Match `src/kit/dress.ts:160` cool balance on unshadowed phone concrete so bare slabs do not shift pink.
+    const baseRgb = phone && surface === 'concrete' ? materialColor.rgb.mul(vec3(0.76, 0.89, 1.0)) : materialColor.rgb;
+    m.colorNode = baseRgb.mul(edgeShade.oneMinus());
 
     // Mood wetness/dust adjusts specular roughness on upward-facing surfaces only — albedo stays untouched.
     const topMask = smoothstep(0.55, 0.90, nY);
@@ -359,6 +361,7 @@ export class TetherNextEffects {
     const slot = this.hits[this.hitCursor];
     this.hitCursor = (this.hitCursor + 1) % this.hits.length;
     slot.handle.setOrigin(pos.x, pos.y, pos.z);
+    slot.handle.restart();
     slot.handle.group.visible = true;
     slot.remaining = duration;
     this.hitTriggers++;
@@ -369,9 +372,26 @@ export class TetherNextEffects {
     const slot = this.shields[this.shieldCursor];
     this.shieldCursor = (this.shieldCursor + 1) % this.shields.length;
     slot.handle.setOrigin(pos.x, pos.y, pos.z);
+    slot.handle.restart();
     slot.handle.group.visible = true;
     slot.remaining = duration;
     this.shieldTriggers++;
+  }
+
+  /** Compile compute pipelines while loading so the first hit mid-match never stalls. */
+  warmCompute(renderer: THREE.WebGPURenderer): void {
+    for (const slot of [...this.hits, ...this.shields]) {
+      slot.handle.setOrigin(0, -500, 0);
+      slot.handle.restart();
+      slot.handle.group.visible = true;
+      try {
+        slot.handle.update(renderer, 0);
+      } catch {
+        /* ignore on unsupported headless fallback */
+      }
+      slot.handle.group.visible = false;
+      slot.remaining = 0;
+    }
   }
 
   update(renderer: THREE.WebGPURenderer, dt: number): void {
@@ -419,7 +439,7 @@ const HERO_FULL_HEIGHT = 2.15;
 const HERO_SPAN_HEIGHT = 2.85; // full 2.15 m body + headroom + foot clearance inside the 8vh letterbox bars.
 const CAM_WALL_PAD = 0.48;
 
-/** First hit fraction `t in [0, 1]` along segment `a -> b` against padded solid `MapBox` bounds, or `1`. */
+/** First hit fraction `t in [0, 1]` along segment `a -> b` against solid `MapBox` bounds (pulled back by `pad`), or `1`. */
 export function clipSegmentToBoxes(
   ax: number, ay: number, az: number,
   bx: number, by: number, bz: number,
@@ -427,14 +447,16 @@ export function clipSegmentToBoxes(
   pad = CAM_WALL_PAD,
 ): number {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const segLen = Math.hypot(dx, dy, dz);
+  if (segLen < 1e-6) return 1;
   let best = 1;
   for (const box of boxes) {
     if (box.kind === 'slag') continue;
-    const minX = box.min.x - pad, maxX = box.max.x + pad;
-    const minY = box.min.y - pad * 0.6, maxY = box.max.y + pad * 0.6;
-    const minZ = box.min.z - pad, maxZ = box.max.z + pad;
-    // Skip if the target origin itself sits inside the padded box (e.g. hero leaning close to a wall or floor).
-    if (ax > minX && ax < maxX && ay > minY && ay < maxY && az > minZ && az < maxZ) continue;
+    const minX = box.min.x, maxX = box.max.x;
+    const minY = box.min.y, maxY = box.max.y;
+    const minZ = box.min.z, maxZ = box.max.z;
+    // Never skip a box the hero stands close to: only clamp to 0 if origin itself is strictly inside solid geometry.
+    if (ax > minX && ax < maxX && ay > minY && ay < maxY && az > minZ && az < maxZ) return 0;
     let t0 = 0, t1 = best;
     const axis = (o: number, d: number, lo: number, hi: number): boolean => {
       if (Math.abs(d) < 1e-6) return o >= lo && o <= hi;
@@ -447,7 +469,41 @@ export function clipSegmentToBoxes(
       return t0 <= t1;
     };
     if (axis(ax, dx, minX, maxX) && axis(ay, dy, minY, maxY) && axis(az, dz, minZ, maxZ) && t0 < best) {
-      best = Math.max(0, t0);
+      best = Math.max(0, t0 - pad / segLen);
+    }
+  }
+  return best;
+}
+
+/** Clip segment `a -> b` against both solid boxes and optional world ray / hill height queries. */
+export function clipSegmentToWorld(
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number,
+  boxes: readonly MapBox[],
+  col?: {
+    ray?: (o: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }, max: number) => { t: number } | null;
+    groundBelow?: (p: { x: number; y: number; z: number }, max: number) => number | null;
+  },
+  pad = CAM_WALL_PAD,
+): number {
+  let best = clipSegmentToBoxes(ax, ay, az, bx, by, bz, boxes, pad);
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const segLen = Math.hypot(dx, dy, dz);
+  if (segLen < 1e-6) return best;
+  if (col?.ray) {
+    const hit = col.ray({ x: ax, y: ay, z: az }, { x: dx / segLen, y: dy / segLen, z: dz / segLen }, segLen * best);
+    if (hit && hit.t >= 0) best = Math.min(best, Math.max(0, (hit.t - pad) / segLen));
+  }
+  if (col?.groundBelow) {
+    const steps = 8;
+    for (let i = 1; i <= steps; i++) {
+      const f = (i / steps) * best;
+      const sx = ax + dx * f, sy = ay + dy * f, sz = az + dz * f;
+      const gy = col.groundBelow({ x: sx, y: sy + 20, z: sz }, 40);
+      if (gy !== null && sy < gy + 0.35) {
+        best = Math.max(0, ((i - 1) / steps) * best);
+        break;
+      }
     }
   }
   return best;
@@ -483,7 +539,7 @@ export class TetherEndFilmCamera {
       el.id = `tether-next-letterbox-${edge}`;
       el.style.cssText =
         `position:fixed;left:0;right:0;${edge}:0;height:8vh;background:#000;` +
-        'pointer-events:none;z-index:20;transition:opacity 0.5s ease;opacity:0;';
+        'pointer-events:none;z-index:1;transition:opacity 0.5s ease;opacity:0;display:none;';
       document.body.appendChild(el);
       return el;
     };
@@ -497,21 +553,40 @@ export class TetherEndFilmCamera {
     if (!show && !this.bars) return;
     this.ensureBars();
     if (!this.bars) return;
-    const op = show ? '1' : '0';
-    this.bars[0].style.opacity = op;
-    this.bars[1].style.opacity = op;
+    if (show) {
+      this.bars[0].style.display = 'block';
+      this.bars[1].style.display = 'block';
+      this.bars[0].style.opacity = '1';
+      this.bars[1].style.opacity = '1';
+    } else {
+      this.bars[0].style.opacity = '0';
+      this.bars[1].style.opacity = '0';
+      this.bars[0].style.display = 'none';
+      this.bars[1].style.display = 'none';
+    }
+  }
+
+  /** Immediately clear film bars, CSS class, and exposure (menu, rematch, disconnect). */
+  clear(baseExposure?: number, setExposure?: (v: number) => void): void {
+    this.active = false;
+    this.elapsed = 0;
+    this.exposureGain = 1.0;
+    this.lastExposureGain = 1.0;
+    if (baseExposure !== undefined && setExposure) setExposure(baseExposure);
+    this.setFilmPresentation(false);
   }
 
   private pickHero(world: World): { feetY: number; chest: [number, number, number] } {
     const winTeam = world.winner === 0 || world.winner === 1 ? world.winner : -1;
-    let best: Player | null = null;
+    let bestLiving: Player | null = null;
+    let bestAny: Player | null = null;
     for (const p of world.players) {
       if (winTeam >= 0 && p.team !== winTeam) continue;
-      if (!best || (p.kills > best.kills) || (p.kills === best.kills && p.alive && !best.alive)) {
-        best = p;
-      }
+      if (!bestAny || p.kills > bestAny.kills) bestAny = p;
+      if (p.alive && (!bestLiving || p.kills > bestLiving.kills)) bestLiving = p;
     }
-    if (best) return { feetY: best.pos.y, chest: [best.pos.x, best.pos.y + HERO_CHEST_HEIGHT, best.pos.z] };
+    const chosen = bestLiving ?? bestAny;
+    if (chosen) return { feetY: chosen.pos.y, chest: [chosen.pos.x, chosen.pos.y + HERO_CHEST_HEIGHT, chosen.pos.z] };
     if (world.relay) return { feetY: world.relay.y, chest: [world.relay.x, world.relay.y + 1.2, world.relay.z] };
     return { feetY: 0, chest: [0, 1.4, 0] };
   }
@@ -578,7 +653,7 @@ export class TetherEndFilmCamera {
       const rz = dirX * sa + dirZ * ca;
       const tx = chest[0] + rx * wantDist;
       const tz = chest[2] + rz * wantDist;
-      const hitT = clipSegmentToBoxes(chest[0], chest[1], chest[2], tx, wantY, tz, boxes);
+      const hitT = clipSegmentToWorld(chest[0], chest[1], chest[2], tx, wantY, tz, boxes, world.col);
       const px = chest[0] + rx * wantDist * hitT;
       const py = chest[1] + (wantY - chest[1]) * hitT;
       const pz = chest[2] + rz * wantDist * hitT;
