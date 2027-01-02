@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-01 — Job 404 Complete (`feat/lathe-wardrobe-1` @ `0dfa027c8`) · Moving to `356` (`feat/engine-train-gpu-7`)
+## 2027-01-02 — Job 427 Complete (`feat/level-change-times`) · Starting `428`
+
+- **Job 427 complete & pushed (`feat/level-change-times`, `docs/roadmap/level-change-times.md`):**
+  - Measured `origin/wip/train-128` @ `592d46585` **in play** (`?play=1&tier=high&fresneldev=1`, Quadro P1000 WebGPU, `0` console errors across all 8 sessions).
+  - **`compileAtOnce: 2` (default) beats `compileAtOnce: 1`:**
+    - `high → ultra`: **`5.45–5.79 s`** first switch (includes `0.96–1.28 s` one-time `broken pieces`), **`2.60–2.67 s`** repeat (down from `18.2 s` cold / `5.0 s` repeat in Job 426); `ultra → high`: **`2.58–2.64 s`** (down from `4.4 s`).
+    - Fire ready (`volumeStats() != null`): **`5.71–6.03 s`** first (`~0.2 s` post-unhold), **`3.72–4.15 s`** repeat (`0.7–1.1 s` faster than `compileAtOnce: 1`'s `6.60–6.83 s` / `4.57–5.26 s`).
+    - Post-unhold 30 s max gap: `28.1–62.7 ms` (`0–1` frame > 50 ms, `0` > 100 ms); `compileAtOnce: 1` was worse (`57.2–84.4 ms`, `0–2` > 50 ms) and early blast jumped `59.6 ms (0/0 new pipes)` → `82.5 ms (1/14 new pipes)`. Keep **`compileAtOnce: 2`**.
+    - Honest note: Chromium profiles were fresh, while the NVIDIA disk shader cache remained warm from Job 426.
+- **Next:** **`428` (`bodies.py` walk root Y, cheek-matched hands step in `make.py`, raccoon/elk/doe/rabbit mends + face close-ups) → `429` (`feat/lathe-sea-1`: dolphin, humpback, shark) → finish `356` → `366 → 386 → 367 → 377 → 378 → 379`.**
+
+---
+
+## (Previous) 2027-01-01 — Job 404 Complete (`feat/lathe-wardrobe-1` @ `0dfa027c8`)
 
 - **Job 404 complete & pushed (`feat/lathe-wardrobe-1` @ `0dfa027c8`, `docs/roadmap/lathe-wardrobe.md`):**
   - Carved both Job 403 male outfits on `base-man` (royal blue backdrop `[5,63,208]`/`[15,68,200]`, zero keying loss, zero `#0000ff` bug):
