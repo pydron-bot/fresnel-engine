@@ -71,8 +71,9 @@ fn listed(group: vec3u, result: ptr<function, ListedBrick>) -> bool {
 }
 
 // The smoke as it is drawn at a cell of the smoke lattice. At its voxel ceiling the solver has no brick left for smoke
-// that spreads on: drawn as it is, it would end upright at a brick's face. So it fades out over the last brick before
-// one without a slot, reaching exactly zero at the outermost cell center (keeping the ground face y = 0 open).
+// that spreads on: drawn as it is, it would end upright at a brick's face or stair-step at a concave corner.
+// Runs in the 30 Hz compute shader (zero per-pixel raymarch cost), fading smoothly over 1.4 bricks across
+// 2-brick axial distances and 1-brick plane-diagonal corners to exact zero at the outermost cell (ground y = 0 open).
 fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
   let side = 1 << shift;
   let brick = cell >> vec3u(shift);
@@ -80,29 +81,60 @@ fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
     return 0.0;
   }
   let local = cell & vec3i(side - 1);
-  let reach = f32(max(side - 1, 1));
+  let reach = f32(side) * 1.4;
   var weight = 1.0;
   for (var axis = 0; axis < 3; axis++) {
     var step = vec3i(0);
     step[axis] = 1;
     // (Nothing burns below the ground: its face is no end.)
-    let below = f32(local[axis]);
-    if (axis != 1 || brick.y != 0) && fireProPage(pages, box, brick - step) < 0 {
-      weight *= below / reach;
+    var dNeg = 1e3;
+    if axis != 1 || brick.y != 0 {
+      if fireProPage(pages, box, brick - step) < 0 {
+        dNeg = f32(local[axis]);
+      } else if (axis != 1 || brick.y > 1) && fireProPage(pages, box, brick - step * 2) < 0 {
+        dNeg = f32(local[axis] + side);
+      }
     }
-    let above = f32(side - 1 - local[axis]);
+    var dPos = 1e3;
     if fireProPage(pages, box, brick + step) < 0 {
-      weight *= above / reach;
+      dPos = f32(side - 1 - local[axis]);
+    } else if fireProPage(pages, box, brick + step * 2) < 0 {
+      dPos = f32(side - 1 - local[axis] + side);
+    }
+    weight = min(weight, smoothstep(0.0, reach, min(dNeg, dPos)));
+  }
+  // Round concave and convex brick corners so missing diagonal bricks never show as 90° staircases.
+  let pairs = array<vec2i, 3>(vec2i(0, 2), vec2i(0, 1), vec2i(2, 1));
+  for (var k = 0; k < 3; k++) {
+    let p = pairs[k].x;
+    let q = pairs[k].y;
+    for (var sp = -1; sp <= 1; sp += 2) {
+      let dp = select(f32(local[p]), f32(side - 1 - local[p]), sp > 0);
+      if dp >= reach {
+        continue;
+      }
+      for (var sq = -1; sq <= 1; sq += 2) {
+        if q == 1 && sq < 0 && brick.y == 0 {
+          continue;
+        }
+        let dq = select(f32(local[q]), f32(side - 1 - local[q]), sq > 0);
+        if dq >= reach {
+          continue;
+        }
+        var dStep = vec3i(0);
+        dStep[p] = sp;
+        dStep[q] = sq;
+        if fireProPage(pages, box, brick + dStep) < 0 {
+          weight = min(weight, smoothstep(0.0, reach, length(vec2f(dp, dq))));
+        }
+      }
     }
   }
   // A brick in which nothing is denser than the cutoff is given up, and its smoke gone at once: what is drawn has faded by
   // then, or the brick beside it, that still has some, would end upright.
   let cutoff = ${SMOKE_CUTOFF};
-  // Squared smoothstep reaches exact zero one full cell before the missing brick face and keeps
-  // budget-capped smoke from stacking visibly against an upright brick wall under high contrast.
   let sFade = smoothstep(0.0, 1.0, weight);
-  let edgeFade = sFade * sFade;
-  return max(0.0, density) * edgeFade * smoothstep(cutoff, 1.6 * cutoff, density);
+  return max(0.0, density) * sFade * smoothstep(cutoff, 1.6 * cutoff, density);
 }
 
 // A rendering-only copy: smoke gets the separable [1,2,1]/4 filter in each axis;

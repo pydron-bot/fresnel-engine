@@ -155,6 +155,8 @@ let time = 0;
   get frames() { return frames; },
   get time() { return time; },
   setDensityOnly(on: boolean) { volume?.sim.debug({ field: on ? 'density' : 'beauty' }); },
+  setDistance(d: number) { lookFrom(d); },
+  setHour(h: number) { dayHour = h; syncEnv(); },
   play(what: string) { if (what === 'burn') lightCar(); else if (what === 'blast') blast(); else if (what === 'far') { lookFrom(80); lightCar(); } else if (what === 'mid') lookFrom(35); else if (what === 'close') lookFrom(10); else if (what === 'end') { lookFrom(35); extinguish(); } else if (what === 'out') { extinguish(); volume?.clear(); } },
   look: () => ({ volume: !!volume, drawn: effects.active, voxels: volume?.stats().activeVoxels ?? 0, voxelSize: volume?.stats().voxelSize ?? 0, burning: volume?.stats().volumetricFires ?? 0, memory: volume?.stats().estimatedMemoryBytes ?? 0, slices: volume?.stats().sliceBytes ?? 0 }),
 };

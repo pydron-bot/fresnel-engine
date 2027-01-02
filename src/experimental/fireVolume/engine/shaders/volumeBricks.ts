@@ -106,12 +106,12 @@ fn fireProField(
   return fireProSample(fields, linearSampler, pages, box, shift, clamp(position, lo, hi));
 }
 
-// Smooth density taper to exact zero strictly BEFORE the outer box's open faces (1-voxel zero guard
-// band plus 7-voxel rounded-corner smooth fade = 1 full brick), plus a 1.5-voxel taper at missing-neighbor
-// brick faces (leaves y <= 0 ground face open so flames sit flush on the emitter/car).
-// Interior voxels skip all page-table lookups; samples in the outer 1-voxel guard band exit early.
+// Pure-ALU outer-box fade to exact zero strictly BEFORE the outer box's open faces (1-voxel zero guard
+// band plus 7-voxel rounded-corner smooth fade = 1 full brick; leaves y <= 0 ground face open so flames sit
+// flush on the emitter/car). Internal missing-neighbor brick boundaries are faded smoothly over 1.4 bricks
+// (including diagonal corners) in fadedSmoke, eliminating all per-sample page-table lookups here.
 fn fireProEdgeFade(
-  pages: texture_2d<f32>,
+  _pages: texture_2d<f32>,
   box: FireProBox,
   shift: u32,
   cell: vec3f
@@ -126,34 +126,7 @@ fn fireProEdgeFade(
   let dHi = max(vec3f(0.0), hi - cell - guard);
   let ax = clamp(min(dLo, dHi) / boxMargin, vec3f(0.0), vec3f(1.0));
   let sm = ax * ax * (3.0 - 2.0 * ax);
-  var fade = sm.x * sm.y * sm.z;
-  if fade <= 0.0 {
-    return 0.0;
-  }
-  let margin = 1.5;
-  let brick = vec3i(floor(cell)) >> vec3u(shift);
-  let local = cell - vec3f(brick) * size;
-  var bf = 1.0;
-  if local.x < margin && fireProPage(pages, box, brick + vec3i(-1, 0, 0)) < 0 {
-    bf = min(bf, clamp(local.x / margin, 0.0, 1.0));
-  }
-  if local.x > size - margin && fireProPage(pages, box, brick + vec3i(1, 0, 0)) < 0 {
-    bf = min(bf, clamp((size - local.x) / margin, 0.0, 1.0));
-  }
-  if local.y < margin && brick.y > 0 && fireProPage(pages, box, brick + vec3i(0, -1, 0)) < 0 {
-    bf = min(bf, clamp(local.y / margin, 0.0, 1.0));
-  }
-  if local.y > size - margin && fireProPage(pages, box, brick + vec3i(0, 1, 0)) < 0 {
-    bf = min(bf, clamp((size - local.y) / margin, 0.0, 1.0));
-  }
-  if local.z < margin && fireProPage(pages, box, brick + vec3i(0, 0, -1)) < 0 {
-    bf = min(bf, clamp(local.z / margin, 0.0, 1.0));
-  }
-  if local.z > size - margin && fireProPage(pages, box, brick + vec3i(0, 0, 1)) < 0 {
-    bf = min(bf, clamp((size - local.z) / margin, 0.0, 1.0));
-  }
-  let bsm = bf * bf * (3.0 - 2.0 * bf);
-  return fade * bsm;
+  return sm.x * sm.y * sm.z;
 }
 
 // Field and smoke pools share slots. Their dimensions identify the smoke lattice.

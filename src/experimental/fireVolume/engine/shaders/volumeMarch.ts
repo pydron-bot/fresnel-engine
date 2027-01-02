@@ -173,8 +173,8 @@ fn fireProApplyDetail(
   // Contrast-shaped billow erosion keeps cauliflower puffs plump and carves thin flame tongues.
   let billow = smoothstep(0.24, 0.80, n) * detailW;
   let sx = max(0.0, fIn.x * (1.0 - billow * smokeRim * 0.65));
-  let fz = max(0.0, fIn.z - billow * flameRim * 0.82);
-  let sy = max(0.0, fIn.y * (1.0 - billow * flameRim * 0.72));
+  let fz = max(0.0, fIn.z - billow * flameRim * 0.46);
+  let sy = max(0.0, fIn.y * (1.0 - billow * flameRim * 0.38));
   return vec4f(sx, sy, fz, fIn.w);
 }
 

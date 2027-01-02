@@ -87,7 +87,7 @@ const TRIM_AFTER = 10;
 /** Seconds in which a fire goes over from the particles to the volume or back. */
 const SWAP_SECONDS = 0.8;
 /** The smoke of what burns on loses up to this much more a second, the fuller the voxels are. */
-const PLUME_THINNING = 0.65;
+const PLUME_THINNING = 1.45;
 /** After a blast passes `FIRE_VOLUME_BURST_SECONDS`, fade gradually so dark billowing smoke stays visible past 11+ s. */
 const POST_BLAST_THINNING = 0.22;
 /** Once the burst is over and no fire is lit, the smoke loses this much more with every second, up to `MOST_CLEARING`: the grid empties. */
@@ -421,7 +421,7 @@ export class FireVolume {
   private readonly smokeOut = new THREE.Color();
   private readonly baseBrightness = 1.45;
   private readonly baseSootGlow = 0.28;
-  private readonly baseSmokeDensity = 5.2;
+  private readonly baseSmokeDensity = 3.4;
 
   private constructor(options: FireVolumeOptions) {
     this.renderer = options.renderer;
@@ -475,14 +475,14 @@ export class FireVolume {
         dissipation: 0.045,
         color: '#222222',
         density: this.baseSmokeDensity,
-        scattering: 0.35,
-        shadowDensity: 4.2,
+        scattering: 0.38,
+        shadowDensity: 2.8,
       },
       motion: {
-        buoyancy: 7.6,
+        buoyancy: 5.6,
         smokeWeight: 0.0,
         damping: 0.06,
-        vorticity: 9.2,
+        vorticity: 8.8,
       },
       fuel: {
         enabled: options.fuelEnabled !== false,
@@ -525,7 +525,7 @@ export class FireVolume {
     if (this.disposed) return;
     this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.6 });
     // Gentle residual upward thermal drift so cooled smoke keeps rising instead of stalling on the ground.
-    this.liftForce = this.sim.addForce({ type: 'wind', direction: [0, 1, 0], strength: 1.6 });
+    this.liftForce = this.sim.addForce({ type: 'wind', direction: [0, 1, 0], strength: 1.0 });
     this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 4.4, scale: 3.4 });
     this.explosionHandle = this.sim.addExplosion({
       radius: 0.7,
@@ -857,7 +857,7 @@ export class FireVolume {
         if (!f.emitter) {
           f.emitter = this.sim.addFire({
             shape: { type: 'sphere', radius },
-            emission: { flame: 1, heatRate: 13.5, smokeRate: f.drawSmoke ? 1.45 : 0.15, fuelRate: 0 },
+            emission: { flame: 1, heatRate: 13.5, smokeRate: f.drawSmoke ? 0.85 : 0.12, fuelRate: 0 },
             velocity: { direction: [0, 1, 0], speed: 2.8 },
           });
         }
@@ -868,7 +868,7 @@ export class FireVolume {
           emission: {
             flame: Math.min(1, c.intensity * 1.15 * resp.flameMul),
             heatRate: 13.5 * c.intensity * resp.heatMul,
-            smokeRate: (f.drawSmoke ? 1.45 : 0.15) * c.intensity * resp.smokeMul,
+            smokeRate: (f.drawSmoke ? 0.85 : 0.12) * c.intensity * resp.smokeMul,
             fuelRate: 0,
           },
           velocity: { direction: [0, 1, 0], speed: 2.8 * c.intensity * Math.max(0.35, resp.flameMul) },
@@ -881,14 +881,14 @@ export class FireVolume {
           if (!f.windowL) {
             f.windowL = this.sim.addFire({
               shape: { type: 'sphere', radius: winRadius },
-              emission: { flame: 1, heatRate: 10.5, smokeRate: 0.65, fuelRate: 0 },
+              emission: { flame: 1, heatRate: 10.5, smokeRate: 0.40, fuelRate: 0 },
               velocity: { direction: [-0.65, 0.76, -0.15], speed: 2.4 },
             });
           }
           if (!f.windowR) {
             f.windowR = this.sim.addFire({
               shape: { type: 'sphere', radius: winRadius },
-              emission: { flame: 1, heatRate: 10.5, smokeRate: 0.65, fuelRate: 0 },
+              emission: { flame: 1, heatRate: 10.5, smokeRate: 0.40, fuelRate: 0 },
               velocity: { direction: [0.65, 0.76, 0.15], speed: 2.4 },
             });
           }
@@ -901,7 +901,7 @@ export class FireVolume {
               emission: {
                 flame: Math.min(1, c.intensity * 1.1 * resp.flameMul),
                 heatRate: 10.5 * c.intensity * resp.heatMul,
-                smokeRate: (f.drawSmoke ? 0.65 : 0.1) * c.intensity * resp.smokeMul,
+                smokeRate: (f.drawSmoke ? 0.40 : 0.08) * c.intensity * resp.smokeMul,
                 fuelRate: 0,
               },
             });

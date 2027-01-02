@@ -43,29 +43,29 @@ fn fireProEmission(
   if all(source == vec3f(0)) {
     return vec3f(0);
   }
-  // Heat is normalized VFX state (steady-state car core reaches heat ~4-12, body ~1.3-3.5, tips ~0.2-1.2).
-  // Restrict incandescent white strictly to the hot foot (high life AND high heat), hold the rising body
-  // in rich saturated orange (~1300-2100 K at AgX-friendly radiance), and cool tips to deep dark red (~900-1150 K).
+  // Heat is normalized VFX state (steady-state car core reaches heat ~4-12, body ~1.4-3.5, tips ~0.2-1.1).
+  // Smooth, cliff-free progression keeps flames connected from the incandescent white-gold base (~3500-4200 K),
+  // through a bright luminous orange body (~1500-2300 K) visible by both day and night, to deep dark red tips
+  // (~900-1150 K), fading to exact zero on cool outer smoke (no pink/red halo).
   let heat = max(0.0, field.y);
   let life = clamp(field.z, 0.0, 1.0);
-  let tipMask = smoothstep(0.05, 0.22, life) * clamp(life * 4.5, 0.0, 1.0);
+  let tipMask = smoothstep(0.04, 0.16, life);
   if tipMask <= 0.0 {
     return vec3f(0);
   }
-  let tipFactor = smoothstep(0.10, 0.95, life);
-  let foot = smoothstep(0.87, 0.99, life) * smoothstep(3.0, 8.0, heat);
-  let hNorm = pow(heat / (heat + 2.5), 1.05);
-  let energy = clamp(hNorm * (0.20 + 0.56 * tipFactor) * 0.72 + foot * 0.65, 0.0, 1.0);
-  let kelvin = 850.0 + energy * (fire.w - 850.0);
+  let lifeCurve = smoothstep(0.06, 0.94, life);
+  let heatCurve = pow(heat / (heat + 2.2), 1.15);
+  let eRaw = clamp(heatCurve * (0.28 + 0.88 * lifeCurve), 0.0, 1.0);
+  let energy = pow(eRaw, 1.85);
+  let kelvin = 900.0 + energy * (fire.w - 900.0);
   let size = f32(textureDimensions(lut).x);
   let coordinate = (clamp((kelvin - 500.0) / 9500.0, 0.0, 1.0) * (size - 1.0) + .5) / size;
   let spectrum = textureSampleLevel(lut, linearSampler, vec2f(coordinate, .5), 0);
-  // Keep orange/red radiance below AgX's desaturation knee while boosting the white foot crisply.
-  let logRad = select(spectrum.a * 0.28, spectrum.a * 0.12, spectrum.a > 0.0);
-  let radScale = 0.76 + foot * 2.2;
-  let satBoost = (1.0 - foot) * smoothstep(880.0, 1180.0, kelvin);
-  let chroma = vec3f(spectrum.r, spectrum.g * (1.0 - 0.36 * satBoost), spectrum.b * (1.0 - 0.88 * satBoost));
-  let thermal = chroma * exp2(clamp(logRad, -10.0, 1.8)) * radScale * tipMask;
+  // Keep orange/red tongues vivid under AgX without a sudden brightness cliff above the base.
+  let logRad = select(spectrum.a * 0.22, spectrum.a * 0.16, spectrum.a > 0.0);
+  let chromaKeep = (1.0 - smoothstep(0.72, 0.96, energy)) * smoothstep(920.0, 1180.0, kelvin);
+  let chroma = vec3f(spectrum.r, spectrum.g * (1.0 - 0.36 * chromaKeep), spectrum.b * (1.0 - 0.90 * chromaKeep));
+  let thermal = chroma * exp2(clamp(logRad, -7.0, 2.1)) * (1.25 * tipMask);
   // White retains the natural spectrum. Saturated artist colors progressively
   // replace its chromaticity, without claiming to model chemical line spectra.
   let tintPeak = max(fire.x, max(fire.y, fire.z));
