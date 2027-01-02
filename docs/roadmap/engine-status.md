@@ -2,6 +2,19 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 452: taking and giving (2027-01-02, under way)
+
+`feat/take-and-give`, from `wip/train-131`. **Usable now:** `Hands` in `src/kits/characters/hands.ts` (take, put, carry in two hands, give, drop, `standFor`, `motions` for the graphics agent's moves) with 14 tests. The page **Dressing room** is drawn and works; recipe, pictures, film and the whole suite follow.
+
+## Job 450: the five mends (2027-01-02)
+
+**daf5c6d98** on `feat/last-hitches`: on top of the c67cdfb81 you have merged come the numbers (`docs/roadmap/last-hitches.md`), a check `thrown` in `scripts/reliability-curbside.mjs` (the player's own car blows up; passes now, and fails on a build of train 131 before 2f83bbf5), and one expectation.
+
+- **Wind and buses**, City to Sterling to City, High, real browser: the wind's level was 0.0127, then 0 and 0 with its sources stopped; now 0.0125, 0.0123, 0.014 and running. I read the levels; this computer has no loudspeaker.
+- **Unpacked pictures**, same way: 122, 247, 369 MB before; 25, 17, 25 MB now.
+- On the old code ten of the new assertions fail.
+- **Ran:** typecheck, api, docs, symbol map, build and `build:learn`, the four learning tests, reliability on WebGPU and WebGL 2, all roads of the travel probe: passed. Whole suite: 7,556 passed, 1 failed, 1 skipped. The one was mine: `curbsideCoachwork` names the options of the car loader word for word, and there is a new one, `once`. I added it to the expectation, and the file passes. I did not run the whole suite again after that.
+
 ## Job 450: the last hitches in Curbside (2027-01-02)
 
 **Ready for review: 2f83bbf5f** (not 3b83d20c0: see the next paragraph), `feat/last-hitches`, from `origin/wip/train-129` (56257d9f). No shader of Curbside changed: the shader book still fits 100 %.
