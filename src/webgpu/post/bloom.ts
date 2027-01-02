@@ -18,18 +18,12 @@
  */
 import * as THREE from 'three/webgpu';
 import { context, float, Fn, max, min, mix, select, texture, uniform, uv, vec2, vec3, vec4, clamp, dot } from 'three/tsl';
-import type { BloomTaps } from './bloomReads';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
 let state = undefined as unknown as THREE.RendererUtils.RendererState;
-
-/** Where the first level's 13 taps are, in pixels of the frame. */
-const FIRST_TAPS: readonly (readonly [number, number])[] = [
-  [-2, 2], [0, 2], [2, 2], [-1, 1], [1, 1], [-2, 0], [0, 0], [2, 0], [-1, -1], [1, -1], [-2, -2], [0, -2], [2, -2],
-];
 
 /** Finite and non-negative: one NaN would spread through all seven levels and black out the frame. */
 const safe = (sample: N): N => {
@@ -77,9 +71,8 @@ export class EnergyBloomNode extends THREE.Node {
    * `sampleSource` (6.21.0): the input read at any UV, built from textures (the late layer's composite over its
    * scene-colour copy): the first level down and the composite read it there, and the full-resolution copy of the
    * input that bloom otherwise draws first (~0.4 ms on High at 1280×720 on a P1000) goes away. `input` is then unused.
-   * `sampleTaps`: the first level's taps, where `sampleSource` is exact only in the middle of a pixel (they fall between).
    */
-  constructor(private readonly input: N, readonly count = 6, readonly mode: 'energy' | 'threshold' = 'energy', sampleSource?: (at: N) => N, private readonly sampleTaps?: BloomTaps) {
+  constructor(private readonly input: N, readonly count = 6, readonly mode: 'energy' | 'threshold' = 'energy', sampleSource?: (at: N) => N) {
     super('vec4');
     const rt = (name: string) => {
       const r = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -194,10 +187,9 @@ export class EnergyBloomNode extends THREE.Node {
         return c.mul(max(w, 0));
       };
       const makeDown = (karis: boolean) => Fn(() => {
-        const first = karis ? this.sampleTaps?.(uv(), FIRST_TAPS) : undefined;
         const tap = (x: number, y: number) => {
           const at = uv().add(vec2(x, y).mul(this.texel));
-          const raw = (first ? first[FIRST_TAPS.findIndex((t) => t[0] === x && t[1] === y)] : karis ? this.sampleSrc(at) : this.downTex.sample(at)).rgb;
+          const raw = (karis ? this.sampleSrc(at) : this.downTex.sample(at)).rgb;
           if (karis && threshold) return soft(min(safe(raw), vec3(this.maxLuma))).toVar();
           return (karis ? safe(raw) : raw).toVar();
         };

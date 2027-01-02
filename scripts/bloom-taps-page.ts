@@ -15,8 +15,8 @@ export type Light = [x: number, y: number, radiance: number];
 const renderers: Record<string, Promise<THREE.WebGPURenderer>> = {};
 
 /**
- * Runs in the page. High's chain over a dim wall with a box before it and a few lit pixels, twice: with the late layer's
- * copy of the picture drawn in full, and without (nothing asks for it). Gives bloom's largest level both times.
+ * Runs in the page. High's chain over a dim wall with a box before it and a few lit pixels, twice: while an effect asks for
+ * the late layer's copy of the picture, and while none does. Gives bloom's largest level both times.
  */
 export async function bloomOf(width: number, height: number, lights: Light[], forceWebGL = false) {
   const renderer = await (renderers[String(forceWebGL)] ??= createGpuRenderer({ antialias: false, forceWebGL } as never).then((r) => r.renderer as THREE.WebGPURenderer));

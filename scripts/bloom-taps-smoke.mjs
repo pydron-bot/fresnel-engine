@@ -1,6 +1,7 @@
 /**
- * Bloom's first level without the late layer's copy of the picture gives what it gives with it (`readsOfCopy`): a pixel
- * of 600 among dim ones, at an edge, as NaN, and in a picture of odd size. In a headless browser, WebGPU and WebGL 2.
+ * Bloom's first level reads the late layer's copy of the picture, clamped, whether an effect asks for that copy or not:
+ * its taps fall between pixels, and a pixel of 600 blended before it is clamped glows several times as much. A pixel of
+ * 600 among dim ones, at an edge, as NaN, and in a picture of odd size. In a headless browser, WebGPU and WebGL 2.
  *
  *   node scripts/bloom-taps-smoke.mjs
  */
@@ -40,7 +41,7 @@ try {
       console.log(webgl ? 'webgl ' : 'webgpu', name, JSON.stringify(got));
       if (process.env.LOOK) continue;
       assert.equal(got.back, webgl ? 'webgl' : 'webgpu');
-      assert.deepEqual(got.copied, [w, 1], 'the copy is drawn in full, then not');
+      assert.deepEqual(got.copied, [w, w], 'the copy stays whole');
       assert.ok(got.brightest[0] > 1, name + ': it glows');
       assert.ok(got.worst <= 0.005 * got.brightest[0], `${name}: off by ${got.worst}`);
     }

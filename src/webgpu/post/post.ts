@@ -26,7 +26,6 @@ import { InlineSmaaNode } from './smaaInline';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import type { Settings } from '../core/features';
 import { EnergyBloomNode } from './bloom';
-import { readsOfCopy, type BloomTaps } from './bloomReads';
 import { holdShadows, NO_SHADOW_HOLD, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { advanceBlueNoise } from '../core/bluenoise';
 import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
@@ -1825,6 +1824,24 @@ export function* buildPostSteps(
   let mbSrc: { renderTarget: THREE.RenderTarget } | null = null;
   let lateSrc: { renderTarget: THREE.RenderTarget } | null = null;
   const uLateColorOn = uniform(1);
+  /** Bloom reads the late layer's copy of the picture, so it is drawn every frame. */
+  let bloomReadsCopy = false;
+  /** The late layer's copy of the picture: whole while something reads it, else one pixel. */
+  const holdLateCopy = (): void => {
+    if (lateSrc && late) {
+      const need = bloomReadsCopy || (late.sceneColorNeeded ?? true)
+        || (motionOn && uMotion.value > 0)
+        || (uSmokeOn.value > 0)
+        || (uUnderWater.value > 0.001)
+        || (!!s.horizonHaze && uHorizonHaze.value > 0.001)
+        || (!!s.godrays && uGodStrength.value > 0.001)
+        || warmingUp();
+      const rt = lateSrc.renderTarget;
+      if (need) rt.viewport.set(0, 0, rt.width, rt.height);
+      else rt.viewport.set(0, 0, 1, 1);
+      uLateColorOn.value = need ? 1 : 0;
+    }
+  };
   const movers = moversOn ? own(new MoverVelocity(scene, camera, outputOpts.movers!, () => { installPrePassSlim(); return unlit(); }, outputOpts.spareMover)) : null;
   // ---- temporal anti-aliasing / temporal upsampling (TAAU): Halton jitter + native-resolution velocity history
   let taaNode: ReturnType<typeof traa> | null = null;
@@ -1883,8 +1900,6 @@ export function* buildPostSteps(
   // the TAA history; composited premultiplied-over in HDR, before DoF, bloom and tone mapping.
   /** 6.21.0: the late layer's composite read at any UV, when both its parts are textures (for bloom: no copy). */
   let lateAt: ((at: N) => N) | null = null;
-  /** The same for bloom's first level, whose taps fall between pixels: what the clamped copy would give there. */
-  let lateTaps: BloomTaps | undefined;
   if (late && final) {
     late.sceneDepth.value = (depthOf() as N).value;
     if (late.sceneClouds) {
@@ -1930,37 +1945,15 @@ export function* buildPostSteps(
         });
         return c;
       })();
+      // Always from the copy, which bloom keeps drawn (`lateNeeded`): its taps fall between pixels, where `direct` would
+      // blend first and clamp after. Working out every clamped pixel instead cost more than the copy (P1000: +0.14 ms).
       lateAt = (at: N) => {
-        const c = vec4(0).toVar();
-        If(uLateColorOn.greaterThan(0), () => {
-          c.assign(base.sample(at));
-        }).Else(() => {
-          c.assign(direct(at));
-        });
+        const c = vec4(base.sample(at)).toVar();
         If(on.greaterThan(0), () => {
           const l = lt.sample(at);
           c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
         });
         return c;
-      };
-      lateTaps = (at, offsets) => {
-        const size = vec2((base as N).size(int(0))).toVar();
-        const ats = offsets.map(([x, y]) => at.add(vec2(x, y).div(size)).toVar());
-        const taps = offsets.map(() => vec4(0).toVar());
-        If(uLateColorOn.greaterThan(0), () => {
-          taps.forEach((c, i) => c.assign(base.sample(ats[i])));
-        }).Else(() => {
-          // `direct` between pixels would blend first and clamp after: a small glint would glow several times as much.
-          const read = readsOfCopy((x, y) => direct(vec2(x, y)), size, at, offsets);
-          taps.forEach((c, i) => c.assign(read[i]));
-        });
-        If(on.greaterThan(0), () => {
-          taps.forEach((c, i) => {
-            const l = lt.sample(ats[i]);
-            c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
-          });
-        });
-        return taps;
       };
     } else {
       color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
@@ -2005,7 +1998,8 @@ export function* buildPostSteps(
     // 6.21.0: straight after the late layer (no DoF between), bloom reads the composite's two textures where it needs
     // them, not a full-resolution copy of it. Local tone mapping wants that copy (its blur base), so keeps it.
     const sampleSource = lateAt && color === lateComposite && localToneMode === 'off' && !baseDetailView ? lateAt : undefined;
-    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource, sampleSource && lateTaps));
+    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource));
+    bloomReadsCopy = !!sampleSource;
     energyBloomNode.skipClears = noClears;
     color = energyBloomNode as unknown as N;
   }
@@ -2374,19 +2368,7 @@ export function* buildPostSteps(
         if (uMotion.value > 0 || warmingUp()) rt.viewport.set(0, 0, rt.width, rt.height);
         else rt.viewport.set(0, 0, 1, 1);
       }
-      if (lateSrc && late) {
-        const need = (late.sceneColorNeeded ?? true)
-          || (motionOn && uMotion.value > 0)
-          || (uSmokeOn.value > 0)
-          || (uUnderWater.value > 0.001)
-          || (!!s.horizonHaze && uHorizonHaze.value > 0.001)
-          || (!!s.godrays && uGodStrength.value > 0.001)
-          || warmingUp();
-        const rt = lateSrc.renderTarget;
-        if (need) rt.viewport.set(0, 0, rt.width, rt.height);
-        else rt.viewport.set(0, 0, 1, 1);
-        uLateColorOn.value = need ? 1 : 0;
-      }
+      holdLateCopy();
       sceneScale = f.renderScale;
       uSsrStrength.value = Math.max(0, Math.min(1, f.ssrStrength ?? 1));
       if (thresholdBloom) {
@@ -2401,19 +2383,7 @@ export function* buildPostSteps(
       // so WebGPU command encoders stay flat (critical for Safari / iPadOS WebGPU stability!).
       frameSeq++;
       if (!warming.on) liveFrames++;
-      if (lateSrc && late) {
-        const need = (late.sceneColorNeeded ?? true)
-          || (motionOn && uMotion.value > 0)
-          || (uSmokeOn.value > 0)
-          || (uUnderWater.value > 0.001)
-          || (!!s.horizonHaze && uHorizonHaze.value > 0.001)
-          || (!!s.godrays && uGodStrength.value > 0.001)
-          || warmingUp();
-        const rt = lateSrc.renderTarget;
-        if (need) rt.viewport.set(0, 0, rt.width, rt.height);
-        else rt.viewport.set(0, 0, 1, 1);
-        uLateColorOn.value = need ? 1 : 0;
-      }
+      holdLateCopy();
       // When TAAU is active, apply 16-sample Halton(2, 3) sub-pixel projection jitter for scene/prePass, then restore.
       const savedM8 = camera.projectionMatrix.elements[8];
       const savedM9 = camera.projectionMatrix.elements[9];

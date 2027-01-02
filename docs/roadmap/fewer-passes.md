@@ -27,8 +27,9 @@ Measured on **NVIDIA Quadro P1000** (Pascal, Vulkan WebGPU, `1920×1080`, `tier=
 
 ### Mended after review
 
-- **Bloom's first level read small glints too bright without the copy.** Its 13 taps fall between pixels: the scene was blended first and clamped after, so a pixel of 600 beside three of 1 counted as 60, not 15.75, and the glow jumped whenever the copy came or went. The first level now works out each clamped pixel first and blends after (`readsOfCopy` in `bloom.ts`, 36 pixels for the 13 taps); the composite still reads straight, in the middle of its pixels. `node scripts/bloom-taps-smoke.mjs` draws High's chain with and without the copy (SwiftShader, WebGPU and WebGL 2): one pixel of 600 gave bloom level 0 a peak of `4.36` with the copy and `15.95` without before, `4.36` both ways now.
-- **This costs more texture reads in `bloom: level 0` than the table below shows** (36 pixels of colour and AO instead of 13 taps of each). It has **not been timed on the P1000 yet**: if the whole frame gains nothing any more, give bloom the copy back.
+- **Bloom has the copy back.** Its first level has 13 taps, and they fall between pixels. Read straight from the scene they were blended first and clamped after, so a pixel of 600 beside three of 1 counted as 60, not 15.75, and the glow jumped whenever the copy came or went. Working out each clamped pixel first (36 of them) gave the right glow, but cost more than the copy: on the P1000 (3 rounds, interleaved) copy and first level together took `1.608 ms` with the copy and `1.747 ms` without, by day, and the same difference on a wet night. So the copy is drawn while energy-conserving bloom reads it, and point 1 above saves only where bloom is off or makes its own copy (local tone mapping, depth of field).
+- **The table below was measured before that mend.** Of its savings, the late layer's depth buffer stays.
+- `node scripts/bloom-taps-smoke.mjs` checks the glow of a lit pixel in High's chain on WebGPU and WebGL 2.
 - **Extras of a game's own** (`EffectsSystem.addExtra`) get a fresh `sceneColor` while they are active, unless they say `sceneColorNeeded: false`, as the built-in ones do. Ones whose materials use `depthTest` or `depthWrite` need `new EffectsSystem({ depthBuffer: true })` on High and Ultra.
 
 ### Measured Quadro P1000 Results (Before → After)
