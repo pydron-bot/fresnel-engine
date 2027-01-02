@@ -343,7 +343,8 @@ export class FireVolume {
       await vol.init(options.compileAtOnce);
       return vol;
     } catch (err) {
-      console.warn('[FireVolume] unavailable, the game keeps its particles:', err);
+      // (Let go while it was made, as the level of quality was changed: nothing is wrong.)
+      if (!vol.disposed) console.warn('[FireVolume] unavailable, the game keeps its particles:', err);
       vol.dispose();
       return null;
     }

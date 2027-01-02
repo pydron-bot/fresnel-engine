@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Put drawings on another backdrop, without drawing them again.
 
-    python3 scripts/lathe/backdrop.py FOLDER [ff0000]
+    python3 scripts/lathe/backdrop.py FOLDER [e60000]
 
 What leans to the backdrop's color is cut away with it: a teal jacket, a violet scarf, a gray whale on a
 blue one. Bloodlathe takes any backdrop, it reads the color from the picture's edge. So this finds the
 backdrop from the edges inwards, takes its light out of the soft outline, and puts another color there.
-Without a color it tries pure blue, pure red and dark green by Bloodlathe's own rules, and takes the one that
-costs the figure least. None of them is bright in green on purpose: round the eyes Bloodlathe reads the tone
+Without a color it tries strong blue, strong red and dark green by Bloodlathe's own rules, and takes the one that
+costs the figure least. No channel of a backdrop may be above 242: at 255 the rule for bodies has no room left to
+measure in, and the whole backdrop becomes part of the model. None of them is bright in green on purpose: round the eyes Bloodlathe reads the tone
 of the skin from every dot that is as green as the skin, and a bright green backdrop gives green eyelids.
 The drawings are written to FOLDER/source-new, the old ones stay as they are. Normal sheets keep their
 own backdrop and are copied.
@@ -76,9 +77,10 @@ def main():
             sheets[name] = np.asarray(Image.open(f'{there}/{name}').convert('RGB'))
         else:
             shutil.copy(f'{there}/{name}', f'{into}/{name}')
-    tints = sys.argv[2:3] or ['0000ff', 'ff0000', '003c08']
+    tints = sys.argv[2:3] or ['0000e6', 'e60000', '003c08']
     cost = {}
     for tint in tints:
+        if max(of(tint)) > 242: sys.exit(f'#{tint} would become part of the model: no channel above 242 (f2), please')
         taken = [clash(a, of(tint)) & (moved(a, of(tint))[1] < 0.02) for n, a in sheets.items() if n in ('body.png', 'head.png', 'flukes.png')]
         cost[tint] = sum(int(t.sum()) for t in taken)
     tint = min(tints, key=cost.get)

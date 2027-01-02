@@ -12,7 +12,7 @@
 - `face.py` knows four more looks, laughing, winking, sad and scared, and the angry and worried ones are far stronger. A smile that was drawn into the face is taken out where it doesn't belong.
 - Each hand has five small bones now. Hands rest half open in place of two fists.
 - `make.py`: a person from drawings to a file for the game in one line. It stops at the first mistake and leaves no step out quietly.
-- `backdrop.py`: puts a drawing on another backdrop where the figure's own colors lean to the old one. It picks pure blue, pure red or dark green by what Bloodlathe would cut away. Nothing has to be drawn again.
+- `backdrop.py`: puts a drawing on another backdrop where the figure's own colors lean to the old one. It picks strong blue, strong red or dark green by what Bloodlathe would cut away. Nothing has to be drawn again.
 - `flat.py`: gives whales and dolphins a real tail fin from a drawing of its own. It moves with the tail and costs no extra draw call.
 - The dock worker on the trial page is made anew with these tools: one beard, whole brows, smooth skin.
 - Studio: **Inspect → Dress** puts hats, glasses, packs and tools on a person, poses the hands, and saves and publishes it all with the game.
