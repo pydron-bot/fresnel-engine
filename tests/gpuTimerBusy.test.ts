@@ -1,6 +1,7 @@
 /** The card's time (`src/webgpu/core/timing.ts`): what it worked, not how long a frame took from the first pass to the last. */
 import { describe, expect, it, vi } from 'vitest';
 import type { WebGPURenderer } from 'three/webgpu';
+// @ts-expect-error three has no types for its insides.
 import WebGPUTimestampQueryPool from 'three/src/renderers/webgpu/utils/WebGPUTimestampQueryPool.js';
 import Backend from 'three/src/renderers/common/Backend.js';
 import { GpuTimer } from '../src/webgpu/core/timing';
