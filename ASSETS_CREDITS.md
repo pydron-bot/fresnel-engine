@@ -451,3 +451,7 @@ SOFTWARE.
 ### Bloodlathe (models in `examples/public/assets/visitors/`)
 
 The dock worker, the harbor dog and the harbor cannon were carved and turned with [Bloodlathe](https://github.com/Sstobo/bloodlathe) from our own drawings and measurements. MIT License, Copyright (c) 2026 the Bloodlathe authors, with the same terms as above. Their moves come with it and are by Quaternius (CC0).
+
+### Feature quality comparison renders (`examples/public/quality/`)
+
+All `.webp` screenshots and `report.json` timing records under `examples/public/quality/` (covering the 69 catalog feature pages, including `measured-body` and `strand-hair`) are original renders generated directly by this repository's feature pages on an NVIDIA Quadro P1000 via `scripts/features-compare.mjs`. No third-party photography or external imagery is included in this folder.
