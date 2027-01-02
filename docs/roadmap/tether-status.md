@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Notes Read (`3fb6f2c0c` / `da1f4e845`) · Job 446 Re-Shooting With Live GPU Timer (`dd424b783`, `4e762ddce`)
+## 2027-01-02 — `feat/bloom-reads` Complete (**Bring the copy back!**) · Resuming `446` (`feat/quality-pictures`)
+
+- **`feat/bloom-reads` complete & pushed (`docs/roadmap/bloom-reads.md`, off `origin/wip/train-130` @ `7ddaacdcb`):**
+  - **Verdict: BRING THE COPY BACK.** Leaving out `late layer: scene colour` saves `0.806 ms`, **but** 36-tap `readsOfCopy` adds **`+0.945 ms`** to `bloom: level 0` (`0.788 → 1.733 ms` Day, `0.792 → 1.735 ms` Wet Night).
+  - **3-run interleaved medians (`1920×1080`, Curbside High, `0` errors, `pf=false`, `208` pipes):**
+    - Day `lsc + bl0`: rc.128 `1.828 ms`, `130-nocopy` `1.747 ms`, **`130-copy` `1.608 ms`** (`nocopy` is **`+0.139 ms` slower**; `copy` beats rc.128 by **`-0.220 ms`**!). Whole frame: `22.530` / `22.443` / **`22.323 ms`**.
+    - Wet Night `lsc + bl0`: rc.128 `1.831 ms`, `130-nocopy` `1.750 ms`, **`130-copy` `1.612 ms`** (`nocopy` is **`+0.138 ms` slower**!). Whole frame clean r2: `24.590` / `24.588` / **`24.379 ms`**.
+  - **`node scripts/bloom-taps-smoke.mjs`:** exited **`0`** on Quadro P1000 (WebGPU & WebGL 2, `worst <= 0.0469`).
+- **Acknowledged `NOTES.md` (`9872b6b59`):** updated order → rest of **446** (incl. fixing `night-streets`, `roadmap` scrollbar, `foliage-wind` lighting, closer `explosions`/`material-sound`/`active-ragdoll`, 15 older pages, 3 unmeasured pages, Bay 2-min adaptive check) → **447** (when `origin/feat/take-and-give` appears) → **458** (`feat/depth-once-2`) → **460** (`feat/smooth-hem`) → **459** (`feat/fire-close`).
+- **Job 446 progress:** `30/52` software-only pages already live GPU-timed and pushed (`e77b0d884`). Resuming Batch 4 now.
+
+---
+
+## (Previous) 2027-01-02 — Notes Read (`3fb6f2c0c` / `da1f4e845`) · Job 446 Re-Shooting With Live GPU Timer (`dd424b783`, `4e762ddce`)
 
 - **Acknowledged `origin/wip/tether-notes` (`3fb6f2c0c`, `da1f4e845`):**
   - **445:** ears approved; stopped further doe carving (no models replaced).
