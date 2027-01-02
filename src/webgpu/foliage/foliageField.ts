@@ -108,6 +108,8 @@ export interface FoliageFieldOptions {
   name?: string;
   /** Where painted tiles are kept from one field to the next. */
   painted?: PaintedFoliageTiles;
+  /** Trial flag (Job 341, default false): emit impostor atlas cell/step as uniforms so towns share one pipeline. */
+  uniformAtlas?: boolean;
 }
 
 export interface FoliageLight {
@@ -748,16 +750,21 @@ export class FoliageField {
     const high = clamp(rise.sub(HEIGHTS[0]).div(HEIGHTS[1] - HEIGHTS[0]), 0, 1).add(clamp(rise.sub(HEIGHTS[1]).div(HEIGHTS[2] - HEIGHTS[1]), 0, 1));
     const vView: N = varying(vec2(round, high), 'vPictureView');
 
+    const uAtlasStep: N = o.uniformAtlas ? uniform(new THREE.Vector2(...atlas.step)) : null;
+    const uAtlasCell: N = o.uniformAtlas ? uniform(atlas.cell) : null;
     const at: N = Fn(() => {
       // Between two pictures the screen's dots choose, so a turn melts from one to the next.
       const dots = ignDither(screenCoordinate.xy.add(vec2(17.3, 5.1)));
       const pick = (v: N) => { const whole = floor(v), part = smoothstep(0.25, 0.75, fract(v)); return whole.add(select(part.greaterThan(dots), 1, 0)); };
       const cell = vec2(mod(pick(vView.x), ROUND), min(pick(vView.y), HEIGHTS.length - 1));
-      const inside = uv().mul(1 - 2 / atlas.cell).add(1 / atlas.cell);
+      const pad = uAtlasCell ? float(1).div(uAtlasCell) : 1 / atlas.cell;
+      const span = uAtlasCell ? float(1).sub(float(2).div(uAtlasCell)) : 1 - 2 / atlas.cell;
+      const inside = uv().mul(span).add(pad);
       // Rows run down from the top, as the renderer's own targets do.
-      return vPlant.xy.add(cell.add(vec2(inside.x, float(1).sub(inside.y))).mul(vec2(...atlas.step)));
+      return vPlant.xy.add(cell.add(vec2(inside.x, float(1).sub(inside.y))).mul(uAtlasStep ?? vec2(...atlas.step)));
     })();
-    const level = clamp(sqrt(max(float(atlas.cell).div(max(vPlant.w, 1)), 1)).sub(1).mul(2.2), 0, 3);
+    const cellNode: N = uAtlasCell ?? float(atlas.cell);
+    const level = clamp(sqrt(max(cellNode.div(max(vPlant.w, 1)), 1)).sub(1).mul(2.2), 0, 3);
     const shape: N = (texture(atlas.color, at) as N).level(level);
     const facts: N = (texture(atlas.facts, at) as N).level(level);
     const cover = max(shape.a, 0.05);

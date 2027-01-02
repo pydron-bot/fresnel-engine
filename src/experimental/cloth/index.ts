@@ -20,3 +20,12 @@ export {
   type FabricStyle,
   type FabricWeaveKind,
 } from './fabricMaterial';
+export {
+  dressPerson,
+  measureGarmentClearance,
+  type DressedGarmentHandle,
+  type DressedGarmentStats,
+  type DressPersonOptions,
+  type GarmentClearanceOptions,
+  type GarmentClearanceReport,
+} from './dress';

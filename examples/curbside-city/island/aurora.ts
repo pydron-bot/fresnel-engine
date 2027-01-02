@@ -199,13 +199,34 @@ export function auroraWeights(time: number, out: number[] = []): number[] {
 export interface Aurora {
   readonly strip: THREE.DataTexture;
   /** The aurora's light toward `d` (a unit direction in the world, `up` its height, not below 0). */
-  light(d: N, up: N): N;
+  light(d: N, up: N, level0?: boolean): N;
   /**
    * Once a frame: the time in seconds, how dark it is and how thick the overcast is (0..1), and the light it gives at
    * most. Returns how much of that it gives now (1 is a bright night).
    */
   update(time: number, night: number, overcast: number, strength: number): number;
   dispose(): void;
+}
+
+/** Shared aurora sampling helper (level0 = true keeps shared-sky shaders identical across towns). */
+export function auroraLight(tex: THREE.DataTexture, weights: N, drift: N, d: N, up: N, level0 = false): N {
+  const { green, violet } = AURORA_STRIP, rows = green + violet;
+  const north = d.y.mul(LEAN[1]).sub(d.z.mul(LEAN[0])).toVar();
+  const bearing = d.x.div(length(vec2(d.x, north)).add(north).add(abs(d.x)).add(1e-6)).toVar();
+  // The folds wander sideways and up and down, the same for a whole ray, so rays stay straight.
+  const across = bearing.add(sin(bearing.mul(9).add(drift.x)).mul(0.012)).add(sin(bearing.mul(23).sub(drift.y)).mul(0.005));
+  const height = d.y.mul(LEAN[0]).add(d.z.mul(LEAN[1])).add(sin(bearing.mul(7).add(drift.z)).mul(0.014));
+  const u = across.mul(0.5 / SPAN).add(0.5).toVar();
+  const v = clamp(height.sub(LOW).div(HIGH - LOW), 0, 1).toVar();
+  const look = (first: number, count: number) => {
+    const sample = texture(tex, vec2(u, v.mul((count - 1) / rows).add((first + 0.5) / rows)));
+    const root = (level0 ? sample.level(0) : sample).toVar();
+    return dot(root.mul(root), weights);
+  };
+  // Finer rays than the strip can hold, running along the curtains.
+  const fine = ubNoise(vec2(bearing.mul(170).add(drift.w), drift.w.mul(0.9))).mul(0.7).add(0.65);
+  const colour = vec3(0.05, 0.8, 0.6).mul(look(0, green)).add(vec3(0.5, 0.13, 0.96).mul(look(green, violet)));
+  return colour.mul(fine).mul(smoothstep(0, 0.2, up));
 }
 
 export function createAurora(): Aurora {
@@ -220,22 +241,8 @@ export function createAurora(): Aurora {
   const now: number[] = [];
   return {
     strip,
-    light(d, up) {
-      const north = d.y.mul(LEAN[1]).sub(d.z.mul(LEAN[0])).toVar();
-      const bearing = d.x.div(length(vec2(d.x, north)).add(north).add(abs(d.x)).add(1e-6)).toVar();
-      // The folds wander sideways and up and down, the same for a whole ray, so rays stay straight.
-      const across = bearing.add(sin(bearing.mul(9).add(drift.x)).mul(0.012)).add(sin(bearing.mul(23).sub(drift.y)).mul(0.005));
-      const height = d.y.mul(LEAN[0]).add(d.z.mul(LEAN[1])).add(sin(bearing.mul(7).add(drift.z)).mul(0.014));
-      const u = across.mul(0.5 / SPAN).add(0.5).toVar();
-      const v = clamp(height.sub(LOW).div(HIGH - LOW), 0, 1).toVar();
-      const look = (first: number, count: number) => {
-        const root = texture(strip, vec2(u, v.mul((count - 1) / rows).add((first + 0.5) / rows))).toVar();
-        return dot(root.mul(root), weights);
-      };
-      // Finer rays than the strip can hold, running along the curtains.
-      const fine = ubNoise(vec2(bearing.mul(170).add(drift.w), drift.w.mul(0.9))).mul(0.7).add(0.65);
-      const colour = vec3(0.05, 0.8, 0.6).mul(look(0, green)).add(vec3(0.5, 0.13, 0.96).mul(look(green, violet)));
-      return colour.mul(fine).mul(smoothstep(0, 0.2, up));
+    light(d, up, level0 = false) {
+      return auroraLight(strip, weights, drift, d, up, level0);
     },
     update(time, night, overcast, strength) {
       // Squared: it waits until the glow of dusk has nearly gone.

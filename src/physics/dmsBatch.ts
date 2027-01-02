@@ -310,6 +310,8 @@ export interface DmsBatchOptions {
   readonly seconds?: number;
   /** Supervisor config on top of the scenario's. */
   readonly config?: Partial<DmsSupervisorConfig>;
+  /** Makes the body of each run. Default: the average adult. */
+  readonly body?: () => ArticulatedHumanoid;
 }
 
 const J = ARTICULATED_JOINT;
@@ -319,7 +321,7 @@ const LEG_JOINTS: readonly number[] = [J.HIP_L, J.KNEE_L, J.ANKLE_L, J.HIP_R, J.
 export function runDmsScenario(scenarioOrId: string | DmsScenario, seed: number, opts: Omit<DmsBatchOptions, 'scenario' | 'runs' | 'seed'> = {}): DmsRunResult {
   const sc = typeof scenarioOrId === 'string' ? getDmsScenario(scenarioOrId) : scenarioOrId;
   const env = sc.env?.() ?? FLAT;
-  const rig = new ArticulatedHumanoid();
+  const rig = opts.body?.() ?? new ArticulatedHumanoid();
   rig.resetStanding(0, 0, 0, 0);
   const dms = new DmsSupervisor(rig, { ...sc.config, ...opts.config });
   if (opts.tune) {

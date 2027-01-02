@@ -71,6 +71,13 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   `render-lab/textures-ktx2/*`, `render-lab/basis/*` (the Lee Perry-Smith head scan, CC BY 3.0, Infinite-Realities;
   Render Lab's own procedural textures; three.js's Basis Universal transcoder, Apache 2.0). See that file.
 
+### Meta — Momentum Human Rig (MHR)
+
+- Author: Meta Platforms, Inc. and affiliates (<https://github.com/facebookresearch/MHR>), release v1.2.2,
+  `mhr-assets-v1-common.zip` and `mhr-assets-v1-lod4.zip`
+- Licence: Apache 2.0, shipped verbatim as `examples/features/measured-body/LICENSE-MHR.txt`
+- `examples/features/measured-body/human.body`: **changed** by `scripts/mhr/convert.py`. Numbers rounded, the shapes of
+  the face left out, and 32 corrections made from its 3,000. Used by the trial page `examples/features/measured-body/`
 ### Poly Haven — Rock & Cliff Scans for Dense Scenery (CC0 1.0)
 
 - Source: <https://polyhaven.com/models/nature/rocks> (all CC0 1.0 Universal Public Domain Dedication; loaded **only** by `examples/features/dense-scenery/`, total `10.71 MB` across all three 1k glTF scans + albedo, OpenGL `+Y` normal, and ARM roughness/AO maps):

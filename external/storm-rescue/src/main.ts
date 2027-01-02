@@ -89,6 +89,7 @@ async function boot(): Promise<void> {
     await yieldToPaint();
   });
   game = new Game(scene, pipe, tier, kit, world, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
+  if (world.nextEnabled) await game.attachRigging(scene);
   game.hdrOverride = hdrParam;
   game.feel = new StormFeel(parseStormFeel(query));
   const play = game;
@@ -133,6 +134,8 @@ async function boot(): Promise<void> {
       get gpuMs() { return pipe.gpuTimer?.total ?? 0; },
       get renderScale() { return pipe.governor.budget.renderScale; },
       get waterPro() { return world.waterProActive; },
+      get next() { return world.nextEnabled; },
+      get rigging() { return play.rigging?.state ?? null; },
       get hdr() { return pipe.hdr; },
       get feel() { return play.feel?.state ?? null; },
       get state() {

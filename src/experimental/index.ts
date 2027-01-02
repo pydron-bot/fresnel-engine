@@ -105,6 +105,7 @@ export { buildReactingGround, DEFAULT_GROUND_PARAMS, GROUND_KINDS, type GroundKi
 export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';
 export { SpeechMeter, speechLike } from '../audio/speechMeter';
 export * from './ropes';
+export * as strandHair from './strandHair';
 export * from './roads';
 export * as roomSound from './roomSound';
 export * as materialSound from './materialSound';

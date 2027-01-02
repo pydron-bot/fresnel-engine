@@ -143,6 +143,8 @@ export interface DmsRealismOptions {
   readonly seed?: number;
   readonly tune?: Record<string, number>;
   readonly config?: Partial<DmsSupervisorConfig>;
+  /** Makes the body of each run. Default: the average adult. */
+  readonly body?: () => ArticulatedHumanoid;
 }
 
 interface Probe {
@@ -152,7 +154,7 @@ interface Probe {
 }
 
 function makeProbe(opts: DmsRealismOptions, config?: Partial<DmsSupervisorConfig>): Probe {
-  const rig = new ArticulatedHumanoid();
+  const rig = opts.body?.() ?? new ArticulatedHumanoid();
   rig.resetStanding(0, 0, 0, 0);
   const dms = new DmsSupervisor(rig, { ...config, ...opts.config });
   if (opts.tune) {
@@ -492,7 +494,7 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   };
   // No fall within the probed pushes: the threshold is above the probe's top, which is in range if the range
   // reaches past it.
-  const topDv = PUSH_MAX / new ArticulatedHumanoid().totalMass;
+  const topDv = PUSH_MAX / (opts.body?.() ?? new ArticulatedHumanoid()).totalMass;
 
   const metrics: DmsRealismMetric[] = (Object.keys(DMS_REALISM_REFERENCES) as DmsRealismMetricId[]).map((id) => {
     const ref = DMS_REALISM_REFERENCES[id];

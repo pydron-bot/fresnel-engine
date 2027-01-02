@@ -1,0 +1,133 @@
+[
+  {
+    "name": "j363_high_off",
+    "backend": "webgpu",
+    "software": false,
+    "medMs": 16.6,
+    "p95Ms": 19.1,
+    "draws": 23,
+    "tris": 519490,
+    "geoms": 214,
+    "textures": 110,
+    "next": null,
+    "endRig": null,
+    "errors": [],
+    "pipeFails": []
+  },
+  {
+    "name": "j363_high_next",
+    "backend": "webgpu",
+    "software": false,
+    "medMs": 21.9,
+    "p95Ms": 26.6,
+    "draws": 23,
+    "tris": 518620,
+    "geoms": 215,
+    "textures": 105,
+    "next": {
+      "enabled": true,
+      "materials": {
+        "cached": 5,
+        "mood": "twilight"
+      },
+      "effects": {
+        "mode": "gpu",
+        "hitTriggers": 69,
+        "shieldTriggers": 0
+      },
+      "filmCam": {
+        "active": false,
+        "rig": "crane",
+        "exposureGain": 1
+      }
+    },
+    "endRig": {
+      "active": true,
+      "rig": "crane",
+      "exposureGain": 0.84
+    },
+    "errors": [],
+    "pipeFails": []
+  },
+  {
+    "name": "j363_phone_off",
+    "backend": "webgpu",
+    "software": false,
+    "medMs": 16.6,
+    "p95Ms": 18.8,
+    "draws": 23,
+    "tris": 70,
+    "geoms": 210,
+    "textures": 110,
+    "next": null,
+    "endRig": null,
+    "errors": [],
+    "pipeFails": []
+  },
+  {
+    "name": "j363_phone_next",
+    "backend": "webgpu",
+    "software": false,
+    "medMs": 16.5,
+    "p95Ms": 19.2,
+    "draws": 23,
+    "tris": 202,
+    "geoms": 215,
+    "textures": 105,
+    "next": {
+      "enabled": true,
+      "materials": {
+        "cached": 5,
+        "mood": "twilight"
+      },
+      "effects": {
+        "mode": "gpu",
+        "hitTriggers": 50,
+        "shieldTriggers": 0
+      },
+      "filmCam": {
+        "active": false,
+        "rig": "crane",
+        "exposureGain": 1
+      }
+    },
+    "endRig": {
+      "active": true,
+      "rig": "crane",
+      "exposureGain": 0.84
+    },
+    "errors": [],
+    "pipeFails": []
+  },
+  {
+    "name": "j363_high_gl_next",
+    "backend": "webgl2",
+    "software": false,
+    "medMs": 18,
+    "p95Ms": 25.5,
+    "draws": 23,
+    "tris": 531920,
+    "geoms": 216,
+    "textures": 105,
+    "next": {
+      "enabled": true,
+      "materials": {
+        "cached": 5,
+        "mood": "twilight"
+      },
+      "effects": {
+        "mode": "cpu",
+        "hitTriggers": 38,
+        "shieldTriggers": 0
+      },
+      "filmCam": {
+        "active": false,
+        "rig": "crane",
+        "exposureGain": 1
+      }
+    },
+    "endRig": null,
+    "errors": [],
+    "pipeFails": []
+  }
+]

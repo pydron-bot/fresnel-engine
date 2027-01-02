@@ -5,6 +5,8 @@ import { trouserFabric, wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
 import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
+import { dressPerson, type DressedGarmentHandle } from '../../src/experimental/cloth/dress';
+import { createHumanoidClothColliders } from '../../src/experimental/cloth/worn';
 import type { OutfitPreset } from './body';
 import * as T from 'three/webgpu';
 import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/assets/humanoid/rig';
@@ -568,6 +570,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     part.name = mesh.name;
     part.bind(skeleton, new T.Matrix4());
     group.add(part);
+    return part;
   }
   const { geometry, weights, grip } = clothing(level, id, outfit, hold);
   if (id) {
@@ -596,18 +599,22 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     }
     g.computeVertexNormals();
   }
-  bind(geometry, weights);
+  const trousersMesh = bind(geometry, weights);
   const wrist = rig.bones.handL;
   const bindWrist = wrist.getWorldPosition(new T.Vector3());
   if (grip && hold) {
-    const object = heldObject(hold,level === 0);
+    const object = heldObject(hold, level === 0);
     object.name = hold;
     object.position.copy(grip.centre).sub(bindWrist);
     object.scale.setScalar(grip.scale);
     wrist.add(object);
   }
-  const garment = outfit === 'pleats' || outfit === 'overcoat' ? tailor(outfit, level !== 0) : undefined;
-  if (garment) bind(garment.mesh, garment.weights);
+  let hangGarment: T.SkinnedMesh | undefined;
+  let garment: ReturnType<typeof tailor> | undefined;
+  if (outfit === 'pleats' || outfit === 'overcoat') {
+    garment = tailor(outfit, level !== 0);
+    hangGarment = bind(garment.mesh, garment.weights);
+  }
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
   const head = new T.Group();
@@ -622,6 +629,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   }
   rig.bones.head.add(head);
   const moving: Piece[] = [];
+  let jerseyMesh: T.SkinnedMesh | undefined;
   for (const piece of portrait) {
     const { mesh } = piece;
     if (mesh.name === 'Pine jersey' || mesh.name === 'Neck') {
@@ -646,12 +654,73 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
                 : ['hips', 'chest', smooth(y, 1, 1.24)],
         );
       }
-      bind(mesh, ties);
+      const bound = bind(mesh, ties);
+      if (mesh.name === 'Pine jersey') jerseyMesh = bound;
     } else {
       head.add(mesh);
       moving.push(piece);
     }
   }
+  // Wrap either Studio's structured hanging garment (`overcoat` / `pleats` via `userData.hang`)
+  // or the finished `Pine jersey` jacket/pullover with `dressPerson`: +0 triangles, +0 draw calls.
+  const allCaps = createHumanoidClothColliders(rig.bones, 1.0);
+  const legCaps = allCaps.filter((c) => /thigh|shin/.test(c.bone.name));
+  const handCaps = allCaps.filter((c) => /lowerArm|hand/.test(c.bone.name));
+  const isPhone = level !== 0;
+  // Compact studio stool geometry & collider (`38 × 36 cm`, top at `seatTopY ≈ 0.47 m`)
+  // so skirt/coat back rests on top and cascades behind/beside instead of pancaking flat.
+  const seatedHipY = dims.offsets.hips.y - 0.36;
+  const seatTopY = seatedHipY - 0.088;
+  const seatCollider = {
+    y: seatTopY,
+    minX: -0.19,
+    maxX: 0.19,
+    minZ: -0.16,
+    maxZ: 0.20,
+    thickness: outfit === 'overcoat' ? 0.012 : 0.010,
+  };
+  const benchGeo = new T.BoxGeometry(0.38, 0.036, 0.36);
+  const benchMat = new T.MeshStandardMaterial({ color: 0xc8beb2, roughness: 0.88, metalness: 0.0 });
+  const benchMesh = new T.Mesh(benchGeo, benchMat);
+  benchMesh.name = 'Studio bench';
+  benchMesh.position.set(0, seatTopY - 0.018, -0.04 + 0.02);
+  benchMesh.visible = false;
+  const legGeo = new T.BoxGeometry(0.036, seatTopY - 0.036, 0.036);
+  for (const [lx, lz] of [[-0.15, -0.14], [0.15, -0.14], [-0.15, 0.14], [0.15, 0.14]] as const) {
+    const leg = new T.Mesh(legGeo, benchMat);
+    leg.position.set(lx, -0.018 - (seatTopY - 0.036) * 0.5, lz);
+    benchMesh.add(leg);
+  }
+  if (outfit === 'pleats' || outfit === 'overcoat') group.add(benchMesh);
+  const dressed: DressedGarmentHandle | undefined = hangGarment
+    ? dressPerson(hangGarment, {
+        hangLineY: outfit === 'overcoat' ? 0.92 : 1.04,
+        underMeshes: [trousersMesh],
+        colliders: legCaps,
+        outerColliders: handCaps,
+        seat: seatCollider,
+        clearance: outfit === 'overcoat' ? (isPhone ? 0.044 : 0.022) : (isPhone ? 0.026 : 0.014),
+        minFrontHalfGap: 0.036,
+        bandHalfHeight: outfit === 'overcoat' ? (isPhone ? 0.085 : 0.055) : (isPhone ? 0.068 : 0.055),
+        coneCos: isPhone ? 0.84 : 0.88,
+        followStiffness: outfit === 'overcoat' ? 0.08 : 0.10,
+        stiffness: 0.88,
+        bendStiffness: outfit === 'overcoat' ? 0.12 : 0.18,
+        gravity: 9.81,
+        gravityScale: 0.85,
+        iterations: 4,
+      })
+    : jerseyMesh
+      ? dressPerson(jerseyMesh, {
+          hangLineY: 1.09,
+          blendHeight: 0.08,
+          underMeshes: [trousersMesh],
+          colliders: allCaps,
+          clearance: 0.01,
+          bandHalfHeight: 0.055,
+          coneCos: 0.88,
+        })
+      : undefined;
   const hair = moving.find((p) => p.mesh.name === 'Chestnut waves')?.mesh.geometry.attributes.position;
   const rest = hair?.array.slice() ?? null;
   const mixer = new T.AnimationMixer(rig.root);
@@ -659,7 +728,9 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     elapsed = 0;
   let path: ReturnType<typeof createRouteLocomotion> | undefined;
   function play(key: string, seconds: number, pose: Pose, wind = 0) {
+    let switched = false;
     if (key !== mode || (key === 'Turn' && (seconds < elapsed || path?.report().done))) {
+      switched = true;
       path?.dispose();
       path = undefined;
       mixer.stopAllAction();
@@ -671,7 +742,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       }
       elapsed = 0;
       mode = key;
-      garment?.lift(mode === 'Raised');
+      if (!dressed) garment?.lift(mode === 'Raised');
       if (mode === 'Turn') {
         path = createRouteLocomotion(
           actor,
@@ -714,15 +785,100 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
         }
         rig.bones.thighL.rotation.z = 0.016;
         rig.bones.thighR.rotation.z = -0.016;
+      } else if (mode === 'Sit' || mode === 'Stop' || mode === 'Climb') {
+        // Pose driven explicitly in the frame update below.
       } else mixer.clipAction(motion.find((c) => c.name === mode)!).play();
     }
+    const prevElapsed = elapsed;
     if (path) {
       const dt = seconds - elapsed;
       path.update(dt > path.report().duration ? dt % path.report().duration : dt);
       actor.position.set(0, 0, 0);
+    } else if (mode === 'Stop') {
+      // Decelerating stride coming to a balanced two-foot stop (cloth swings forward with inertia!).
+      const phase = Math.max(0, 1 - seconds / 1.1);
+      const env = phase * phase;
+      const step = Math.sin(seconds * 6.5) * env;
+      const restY = dims.offsets.hips.y;
+      rig.bones.hips.position.set(0, restY - 0.025 * Math.abs(step), 0);
+      rig.bones.hips.rotation.set(0, step * 0.14, 0);
+      rig.bones.spine.rotation.set(0.08 * env, -step * 0.08, 0);
+      rig.bones.chest.rotation.set(0.03 * env, -step * 0.08, 0);
+      rig.bones.thighL.rotation.set(-0.46 * step, 0, 0.025);
+      rig.bones.thighR.rotation.set(0.46 * step, 0, -0.025);
+      rig.bones.shinL.rotation.set(Math.max(0, 0.55 * step) + 0.04, 0, 0);
+      rig.bones.shinR.rotation.set(Math.max(0, -0.55 * step) + 0.04, 0, 0);
+      rig.bones.upperArmL.rotation.set(0.32 * step, 0, 0.14);
+      rig.bones.upperArmR.rotation.set(-0.32 * step, 0, -0.14);
+      rig.bones.lowerArmL.rotation.set(-0.22 * env - 0.10, 0, 0);
+      rig.bones.lowerArmR.rotation.set(-0.22 * env - 0.10, 0, 0);
+    } else if (mode === 'Climb') {
+      // Climbing 3 steps (`0.18 m` rise per step): alternating high knee lift + forward lean.
+      const rate = 1.6;
+      const u = seconds * rate;
+      const sIdx = Math.min(2.999, Math.max(0, u));
+      const p = sIdx * Math.PI;
+      const liftL = Math.max(0, Math.sin(p));
+      const liftR = Math.max(0, -Math.sin(p));
+      const restY = dims.offsets.hips.y;
+      rig.bones.hips.position.set(0, restY + sIdx * 0.18 - 0.04 * (1 - Math.abs(Math.sin(p))), 0);
+      rig.bones.hips.rotation.set(0, Math.sin(p) * 0.08, Math.sin(p) * 0.04);
+      rig.bones.spine.rotation.set(0.18, -Math.sin(p) * 0.05, 0);
+      rig.bones.chest.rotation.set(0.06, -Math.sin(p) * 0.04, 0);
+      rig.bones.thighL.rotation.set(-0.98 * liftL + 0.18 * liftR, 0, 0.05);
+      rig.bones.thighR.rotation.set(-0.98 * liftR + 0.18 * liftL, 0, -0.05);
+      rig.bones.shinL.rotation.set(1.18 * liftL + 0.12, 0, 0);
+      rig.bones.shinR.rotation.set(1.18 * liftR + 0.12, 0, 0);
+      rig.bones.footL.rotation.set(-0.20 * liftL, 0, 0);
+      rig.bones.footR.rotation.set(-0.20 * liftR, 0, 0);
+      rig.bones.upperArmL.rotation.set(-0.42 * liftR + 0.25 * liftL, 0, 0.18);
+      rig.bones.upperArmR.rotation.set(-0.42 * liftL + 0.25 * liftR, 0, -0.18);
+      rig.bones.lowerArmL.rotation.set(-0.48, 0, 0);
+      rig.bones.lowerArmR.rotation.set(-0.48, 0, 0);
+    } else if (mode === 'Sit') {
+      // Natural sit cycle:
+      // 0.00–0.30 s standing | 0.30–1.30 s sitting down (1.0 s) | 1.30–3.30 s settled (2.0 s)
+      // 3.30–4.30 s standing up (1.0 s) | 4.30–5.30 s standing settled.
+      let u = 0;
+      if (seconds <= 0.30) u = 0;
+      else if (seconds <= 1.30) u = (seconds - 0.30) / 1.0;
+      else if (seconds <= 3.30) u = 1;
+      else if (seconds <= 4.30) u = 1 - (seconds - 3.30) / 1.0;
+      else u = 0;
+      const s = u * u * (3 - 2 * u);
+      const restY = dims.offsets.hips.y;
+      rig.bones.hips.position.set(0, lerp(restY, restY - 0.36, s), lerp(0, -0.04, s));
+      rig.bones.hips.rotation.set(0, 0, 0);
+      rig.bones.spine.rotation.set(lerp(0, 0.09, s), 0, 0);
+      rig.bones.chest.rotation.set(lerp(0, -0.04, s), 0, 0);
+      rig.bones.thighL.rotation.set(lerp(0, -1.46, s), 0, lerp(0.016, 0.08, s));
+      rig.bones.thighR.rotation.set(lerp(0, -1.46, s), 0, lerp(-0.016, -0.08, s));
+      rig.bones.shinL.rotation.set(lerp(0, 1.48, s), 0, 0);
+      rig.bones.shinR.rotation.set(lerp(0, 1.48, s), 0, 0);
+      rig.bones.footL.rotation.set(lerp(0, -0.05, s), 0, 0);
+      rig.bones.footR.rotation.set(lerp(0, -0.05, s), 0, 0);
+      rig.bones.upperArmL.rotation.set(lerp(0, -0.35, s), 0, 0.18);
+      rig.bones.upperArmR.rotation.set(lerp(0, -0.35, s), 0, -0.18);
+      rig.bones.lowerArmL.rotation.set(lerp(0, -0.78, s), 0, 0);
+      rig.bones.lowerArmR.rotation.set(lerp(0, -0.78, s), 0, 0);
     } else mixer.setTime(seconds);
+    benchMesh.visible = mode === 'Sit' && (outfit === 'pleats' || outfit === 'overcoat');
     elapsed = seconds;
     group.updateMatrixWorld(true);
+    skeleton.update();
+    if (skeleton.boneTexture) skeleton.boneTexture.needsUpdate = true;
+    if (dressed) {
+      const stepDt = switched || seconds < prevElapsed ? 0 : Math.min(0.05, Math.max(0, seconds - prevElapsed));
+      if (switched || seconds < prevElapsed) {
+        // Restore bind pose before resetting dressed cloth, then apply shoulder lift cleanly on top.
+        garment?.lift(false);
+        dressed.reset();
+        garment?.lift(mode === 'Raised');
+      }
+      if (mode !== 'Rest' && mode !== 'Raised' && mode !== 'Forward') {
+        dressed.step(stepDt, { x: wind * 4.2, y: 0, z: -wind * 0.6 });
+      }
+    }
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
       const gaitSwing =
@@ -750,5 +906,12 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   function handPoint() {
     return wrist.localToWorld((grip?.centre.clone() ?? bindWrist.clone()).sub(bindWrist));
   }
-  return { group, play, focus, handPoint };
+  function hipWorldY() {
+    return rig.bones.hips.getWorldPosition(new T.Vector3()).y;
+  }
+  function measureCloth() {
+    if (!dressed) return null;
+    return { ...dressed.measureClearance(), ...dressed.stats };
+  }
+  return { group, play, focus, handPoint, hipWorldY, measureCloth };
 }

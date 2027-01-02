@@ -1,0 +1,127 @@
+{
+  "adapter": {
+    "info": {
+      "vendor": "nvidia",
+      "arch": "pascal",
+      "device": "",
+      "desc": ""
+    }
+  },
+  "errors": [],
+  "tiers": {
+    "High": {
+      "counts": {
+        "guides": 220,
+        "body": 11400,
+        "flyaways": 360,
+        "babyHairs": 240,
+        "total": 12000,
+        "strands": 12000,
+        "tris": 264000,
+        "texBytes": 56320,
+        "geoBytes": 29664000,
+        "sleeping": false,
+        "substeps": 2,
+        "stretch": 0.056132192723073335
+      },
+      "restBench": {
+        "cpuMedMs": 6.8,
+        "baseGpuMedMs": 4.067,
+        "totalGpuMedMs": 5.917,
+        "hairGpuMs": 1.85,
+        "sleeping": false,
+        "tris": 264000,
+        "strands": 12000,
+        "texBytes": 56320,
+        "geoBytes": 29664000
+      },
+      "windBench": {
+        "cpuMedMs": 7.2,
+        "baseGpuMedMs": 3.883,
+        "totalGpuMedMs": 6.75,
+        "hairGpuMs": 2.867,
+        "sleeping": false,
+        "tris": 264000,
+        "strands": 12000,
+        "texBytes": 56320,
+        "geoBytes": 29664000
+      }
+    },
+    "Phone": {
+      "counts": {
+        "guides": 220,
+        "body": 2560,
+        "flyaways": 160,
+        "babyHairs": 80,
+        "total": 2800,
+        "strands": 2800,
+        "tris": 39200,
+        "texBytes": 56320,
+        "geoBytes": 4592000,
+        "sleeping": false,
+        "substeps": 2,
+        "stretch": 0.056132192723073335
+      },
+      "restBench": {
+        "cpuMedMs": 7.5,
+        "baseGpuMedMs": 2.917,
+        "totalGpuMedMs": 3.117,
+        "hairGpuMs": 0.2,
+        "sleeping": false,
+        "tris": 39200,
+        "strands": 2800,
+        "texBytes": 56320,
+        "geoBytes": 4592000
+      },
+      "windBench": {
+        "cpuMedMs": 10.6,
+        "baseGpuMedMs": 2.083,
+        "totalGpuMedMs": 3.367,
+        "hairGpuMs": 1.283,
+        "sleeping": false,
+        "tris": 39200,
+        "strands": 2800,
+        "texBytes": 56320,
+        "geoBytes": 4592000
+      }
+    },
+    "Ultra": {
+      "counts": {
+        "guides": 220,
+        "body": 19200,
+        "flyaways": 360,
+        "babyHairs": 240,
+        "total": 19800,
+        "strands": 19800,
+        "tris": 514800,
+        "texBytes": 56320,
+        "geoBytes": 57182400,
+        "sleeping": false,
+        "substeps": 2,
+        "stretch": 0.056132192723073335
+      },
+      "restBench": {
+        "cpuMedMs": 16.1,
+        "baseGpuMedMs": 3.683,
+        "totalGpuMedMs": 7.483,
+        "hairGpuMs": 3.8,
+        "sleeping": false,
+        "tris": 514800,
+        "strands": 19800,
+        "texBytes": 56320,
+        "geoBytes": 57182400
+      },
+      "windBench": {
+        "cpuMedMs": 8.5,
+        "baseGpuMedMs": 3.5,
+        "totalGpuMedMs": 8.133,
+        "hairGpuMs": 4.633,
+        "sleeping": false,
+        "tris": 514800,
+        "strands": 19800,
+        "texBytes": 56320,
+        "geoBytes": 57182400
+      }
+    }
+  }
+}
