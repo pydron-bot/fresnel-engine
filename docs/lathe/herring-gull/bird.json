@@ -24,7 +24,7 @@
     [0.0, 0.194, -0.030],
     [0.0, 0.230, 0.055],
     [0.0, 0.285, 0.088],
-    [0.0, 0.320, 0.094]
+    [0.0, 0.324, 0.095]
   ],
   "stand_spine_full": [
     [0.0, 0.144, -0.218],
@@ -37,6 +37,12 @@
     [0.0, 0.420, 0.104]
   ],
   "stand_head_y_range": [0.298, 0.425],
+  "stand_head_cfg": {
+    "beak_clamp_z": 0.154,
+    "beak_clamp_y": 0.392,
+    "brow_peak_y": 0.382,
+    "dome_y0": 0.388
+  },
   "stand_neck_y": [0.275, 0.345],
   "stand_tail": {
     "root_z": -0.135,
@@ -47,11 +53,16 @@
     "width_tip": 0.072
   },
   "stand_beak": {
-    "root": [0.0, 0.376, 0.142],
-    "tip": [0.0, 0.373, 0.214],
-    "base_w": 0.020,
-    "base_h": 0.031,
-    "droop": 0.020
+    "root": [0.0, 0.3775, 0.150],
+    "tip": [0.0, 0.3635, 0.217],
+    "base_w": 0.0175,
+    "base_h": 0.0288,
+    "droop": 0.0075,
+    "hook_start": 0.74,
+    "flare_amp": 0.06,
+    "gonys_amp": 0.14,
+    "top_arch": 0.0012,
+    "straight_shaft": true
   },
   "stand_legs": {
     "hip_x": 0.041,
@@ -80,11 +91,16 @@
   ],
   "fly_neck_z": [0.100, 0.155],
   "fly_beak": {
-    "root": [0.0, 0.264, 0.205],
-    "tip": [0.0, 0.261, 0.278],
-    "base_w": 0.020,
-    "base_h": 0.030,
-    "droop": 0.018
+    "root": [0.0, 0.2675, 0.205],
+    "tip": [0.0, 0.2535, 0.273],
+    "base_w": 0.017,
+    "base_h": 0.0282,
+    "droop": 0.0075,
+    "hook_start": 0.74,
+    "flare_amp": 0.06,
+    "gonys_amp": 0.14,
+    "top_arch": 0.0010,
+    "straight_shaft": true
   },
   "fly_tail": {
     "root_z": -0.140,

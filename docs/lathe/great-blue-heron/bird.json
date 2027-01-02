@@ -74,10 +74,11 @@
   "head_bake": {
     "beak_mode": "z_front",
     "beak_z_cut": 0.172,
-    "beak_y_range": [1.020, 1.115],
+    "beak_y_range": [1.020, 1.095],
     "beak_dilate_iter": 2,
     "front_beak_hw": 0.028,
-    "lat_face_z": 0.068,
+    "lat_face_z": 0.135,
+    "lat_face_y_max": 1.098,
     "front_face_z": 0.160,
     "back_view_z": -0.05,
     "preserve_yellow_eye": true,
@@ -111,11 +112,13 @@
     "width_tip": 0.12
   },
   "stand_beak": {
-    "root": [0.0, 1.072, 0.165],
-    "tip": [0.0, 1.056, 0.408],
+    "root": [0.0, 1.080, 0.166],
+    "tip": [0.0, 1.044, 0.426],
     "base_w": 0.036,
-    "base_h": 0.054,
-    "droop": 0.002
+    "base_h": 0.088,
+    "droop": 0.0,
+    "flare_amp": 0.05,
+    "gonys_amp": 0.0
   },
   "stand_legs": {
     "hip_x": 0.078,
@@ -173,11 +176,13 @@
   },
   "fly_neck_z": [0.160, 0.280],
   "fly_beak": {
-    "root": [0.0, 0.602, 0.325],
-    "tip": [0.0, 0.566, 0.591],
-    "base_w": 0.032,
-    "base_h": 0.046,
-    "droop": 0.002
+    "root": [0.0, 0.610, 0.325],
+    "tip": [0.0, 0.568, 0.605],
+    "base_w": 0.034,
+    "base_h": 0.068,
+    "droop": 0.0,
+    "flare_amp": 0.05,
+    "gonys_amp": 0.0
   },
   "fly_tail": {
     "root_z": -0.290,

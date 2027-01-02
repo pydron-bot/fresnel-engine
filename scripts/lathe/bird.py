@@ -398,13 +398,32 @@ def loft_body_from_hull(
 # Custom clean anatomical parts: hooked beak, articulated legs/webbed feet, tail fan, airfoil wings
 # ---------------------------------------------------------------------------
 
-def build_beak(root_pos, tip_pos, base_w, base_h, droop, n_len, n_rad, uv_rect, joint_idx, root_flare=True, pouch_depth=0.0):
-    """Build a closed curved bill (gull/pigeon/heron dagger, or pelican flat bill + 3D sagging gular pouch!)."""
+def build_beak(
+    root_pos,
+    tip_pos,
+    base_w,
+    base_h,
+    droop,
+    n_len,
+    n_rad,
+    uv_rect,
+    joint_idx,
+    root_flare=True,
+    pouch_depth=0.0,
+    hook_start=0.0,
+    flare_amp=0.10,
+    gonys_amp=0.0,
+    top_arch=0.0,
+    cere_bump=0.0,
+    cere_pos=0.18,
+    straight_shaft=False,
+):
+    """Build a closed sculpted bill matching drawing culmen, base depth, gape line, and tip hook."""
     root = np.asarray(root_pos, dtype=np.float64)
     tip = np.asarray(tip_pos, dtype=np.float64)
     fwd = tip - root
     length = np.linalg.norm(fwd)
-    fwd /= length
+    fwd /= max(length, 1e-9)
     right = np.array([1.0, 0.0, 0.0], dtype=np.float64)
     up = norm(np.cross(fwd, right))
 
@@ -414,36 +433,61 @@ def build_beak(root_pos, tip_pos, base_w, base_h, droop, n_len, n_rad, uv_rect, 
     thetas = np.linspace(0.0, 2.0 * math.pi, n_rad + 1)
 
     for i in range(n_len):
-        t = i / (n_len - 1)
-        y_off = 0.0022 * math.sin(math.pi * min(t / 0.72, 1.0)) - droop * (t ** 2.6)
-        flare = math.exp(-((t / 0.13) ** 2)) if root_flare else 0.0
-        hw = 0.5 * base_w * ((1.0 - t) ** 0.76 + 0.05) * (1.0 + 0.44 * flare)
-        h_top = 0.54 * base_h * ((1.0 - 0.72 * (t ** 1.65)) + 0.08 * math.sin(math.pi * t)) * (1.0 + 0.36 * flare)
-        gonys = 0.28 * math.exp(-((t - 0.62) / 0.15) ** 2)
-        h_bot = 0.46 * base_h * ((1.0 - 0.84 * (t ** 1.45)) + gonys) * (1.0 + 0.30 * flare)
+        t = i / max(1, n_len - 1)
+        if hook_start > 0.0:
+            # Keep the culmen & gape almost straight until the final quarter, then curve sharply!
+            ht = max(0.0, (t - hook_start) / max(1.0 - hook_start, 1e-4))
+            y_off = top_arch * math.sin(math.pi * min(t / max(hook_start, 0.1), 1.0)) - droop * (ht ** 1.85)
+        else:
+            y_off = top_arch * math.sin(math.pi * t) - droop * (t ** 2.2)
+
+        flare = (flare_amp * math.exp(-((t / 0.14) ** 2))) if root_flare else 0.0
         if pouch_depth > 0.0:
-            # Pelican: long flat upper bill + sleeker tucked gular throat pouch peaking near t = 0.28!
-            hw = 0.5 * base_w * ((1.0 - 0.68 * t) + 0.08) * (1.0 + 0.22 * flare)
-            h_top = 0.48 * base_h * (1.0 - 0.55 * (t ** 1.35))
-            pouch = pouch_depth * (math.sin(math.pi * (t ** 0.70)) ** 1.65)
-            h_bot = 0.30 * base_h * (1.0 - 0.72 * t) + pouch
+            # Pelican: long flat straight upper bill + sleek tucked gular throat pouch
+            hw = 0.5 * base_w * ((1.0 - 0.68 * t) + 0.08) * (1.0 + 0.8 * flare)
+            h_top = 0.48 * base_h * (1.0 - 0.56 * (t ** 1.35))
+            pouch = pouch_depth * (math.sin(math.pi * (t ** 0.72)) ** 1.6)
+            h_bot = 0.34 * base_h * (1.0 - 0.70 * t) + pouch
+        elif straight_shaft:
+            # Gull-style parallel shaft keeping depth nearly constant until the hooked last quarter!
+            hs = hook_start if hook_start > 0.0 else 0.74
+            if t <= hs:
+                st = t / max(hs, 1e-4)
+                hw = 0.5 * base_w * (1.0 - 0.42 * st) * (1.0 + flare)
+                h_top = 0.52 * base_h * (1.0 - 0.18 * st) * (1.0 + 0.6 * flare)
+                gonys = gonys_amp * math.exp(-((t - 0.68) / 0.16) ** 2)
+                h_bot = 0.48 * base_h * (1.0 - 0.24 * st + gonys) * (1.0 + 0.5 * flare)
+            else:
+                ht = (t - hs) / max(1.0 - hs, 1e-4)
+                hw = 0.5 * base_w * 0.58 * (1.0 - 0.82 * ht)
+                h_top = 0.52 * base_h * 0.82 * (1.0 - 0.86 * (ht ** 1.25))
+                h_bot = 0.48 * base_h * 0.76 * (1.0 - 0.90 * (ht ** 1.10))
+        else:
+            # Pigeon / heron straight wedge tapering cleanly from base to fine tip
+            hw = 0.5 * base_w * ((1.0 - 0.88 * t) + 0.03) * (1.0 + flare)
+            cere = cere_bump * math.exp(-((t - cere_pos) / 0.16) ** 2)
+            h_top = 0.52 * base_h * (1.0 - 0.88 * (t ** 1.15)) * (1.0 + 0.6 * flare) + cere
+            gonys = gonys_amp * math.exp(-((t - 0.62) / 0.15) ** 2)
+            h_bot = 0.48 * base_h * (1.0 - 0.90 * (t ** 1.12) + gonys) * (1.0 + 0.5 * flare)
+
         if i == n_len - 1:
-            hw, h_top, h_bot = (0.0020, 0.0028, 0.0014) if pouch_depth > 0 else (0.0010, 0.0014, 0.0010)
+            hw, h_top, h_bot = (0.0020, 0.0026, 0.0014) if pouch_depth > 0 else (0.0007, 0.0010, 0.0007)
         center = root + fwd * (t * length) + up * y_off
         for j, th in enumerate(thetas):
             ct = math.cos(th)
             st = math.sin(th)
-            pinch = 1.0 - 0.38 * max(0.0, ct) - (0.42 if pouch_depth > 0 else 0.22) * max(0.0, -ct)
+            pinch = 1.0 - 0.34 * max(0.0, ct) - (0.42 if pouch_depth > 0 else 0.20) * max(0.0, -ct)
             rx = hw * st * pinch
-            z_feather = -0.0045 * flare * max(0.0, ct)
+            z_feather = -0.003 * flare * max(0.0, ct)
             ry = h_top * ct if ct >= 0 else h_bot * ct
             pos_list.append(center + fwd * z_feather + right * rx + up * ry)
             vv = 0.5 * (1.0 - ct)
             uv_list.append([u0 + t * (u1 - u0), v0 + vv * (v1 - v0)])
 
-    # Hooked tip cap curving slightly downward.
+    # Closed tip cap (follows final hook tangent cleanly)
     tip_idx = len(pos_list)
-    pos_list.append(root + fwd * (length + 0.0018) - up * (droop * 1.18))
+    tip_drop = droop * (1.16 if hook_start > 0.0 else 1.04)
+    pos_list.append(root + fwd * (length + (0.0014 if pouch_depth > 0 else 0.0008)) - up * tip_drop)
     uv_list.append([u1, v0 + 0.52 * (v1 - v0)])
 
     stride = n_rad + 1
@@ -548,7 +592,7 @@ def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
     y_vals = np.empty(n_lat)
     split = max(3, int(n_lat * 0.42))
     y_vals[:split] = np.linspace(y_bot_cut, dome_y0, split, endpoint=False)
-    angs = np.linspace(0.0, math.radians(82.0), n_lat - split)
+    angs = np.linspace(0.0, math.radians(85.0), n_lat - split)
     y_vals[split:] = dome_y0 + dome_h * np.sin(angs)
 
     u0, v0, u1, v1 = uv_rect
@@ -560,38 +604,33 @@ def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
             cz = float(np.interp(ym, ys, cz_arr))
             hz = float(np.interp(ym, ys, hz_arr))
             hx = float(np.interp(ym, ys, hw_arr))
-            # Smoothly flush bottom collar inside stand_body neck so transition is seamless (zero shade step!).
-            if i == 0:
-                hz *= 0.99
-                hx *= 0.99
         else:
-            sin_p = np.clip((ym - dome_y0) / max(dome_h, 1e-5), 0.0, 0.995)
+            sin_p = np.clip((ym - dome_y0) / max(dome_h, 1e-5), 0.0, 0.996)
             cos_p = math.sqrt(max(0.0, 1.0 - sin_p * sin_p))
-            # Blend smoothly between measured silhouette & pure spherical ellipse so crown is silky round!
             mz = float(np.interp(ym, ys, hz_arr))
             mx = float(np.interp(ym, ys, hw_arr))
-            # Slightly fuller rounded skull brow/occiput (0.68 ellipse + 0.32 raw silhouette)
-            hz = max(0.004, 0.65 * (dome_r_z * cos_p) + 0.35 * mz)
-            hx = max(0.004, 0.65 * (dome_r_x * cos_p) + 0.35 * mx)
-            cz = 0.65 * dome_cz + 0.35 * float(np.interp(ym, ys, cz_arr))
+            # Match drawing crown fullness smoothly (zero flat top, zero pentagon, zero cyan rim!)
+            ew = 0.66 if sin_p > 0.35 else 0.58
+            hz = max(0.004, ew * (dome_r_z * cos_p) + (1.0 - ew) * mz)
+            hx = max(0.004, ew * (dome_r_x * cos_p) + (1.0 - ew) * mx)
+            cz = 0.55 * dome_cz + 0.45 * float(np.interp(ym, ys, cz_arr))
         # UV v: 0 at crown top, 1 at neck base (generous space on face/eye!)
         v_frac = 1.0 - (ym - y_bot_cut) / max(y_top - y_bot_cut, 1e-5)
         for th in thetas:
             ct = math.cos(th)
             st = math.sin(th)
-            # Soft cheek contour: slight narrowing toward brow ridge (+Z), gentle rounded occiput (-Z).
-            brow = 1.0 - 0.14 * max(0.0, ct) * np.clip((ym - 0.365) / 0.035, 0.0, 1.0)
+            brow_t = np.clip((ym - (dome_y0 - 0.5 * dome_h)) / max(1.2 * dome_h, 1e-4), 0.0, 1.0)
+            brow = 1.0 - 0.08 * max(0.0, ct) * brow_t
             x = hx * st * brow
             z = cz + hz * ct
             pos_list.append([x, ym, z])
-            # Half-symmetric u in [0, 1]: 0 at front midline (+Z) -> 0.5 at left cheek (+X) -> 1 at back (-Z)!
             ang_u = (th % (2.0 * math.pi)) / math.pi
             uu = ang_u if ang_u <= 1.0 else (2.0 - ang_u)
             uv_list.append([u0 + np.clip(uu, 0.0, 1.0) * (u1 - u0), v0 + np.clip(v_frac, 0.0, 1.0) * (v1 - v0)])
 
     # Smooth rounded crown pole vertex at exact y_top!
     top_idx = len(pos_list)
-    pos_list.append([0.0, y_top, float(0.65 * dome_cz + 0.35 * cz_arr[-1])])
+    pos_list.append([0.0, y_top, float(0.50 * dome_cz + 0.50 * cz_arr[-1])])
     uv_list.append([u0 + 0.5 * (u1 - u0), v0])
 
     stride = n_lon + 1
@@ -883,10 +922,10 @@ def build_webbed_foot(ankle, fwd_dir, up_dir, toe_len, toe_spread_deg, thick, uv
     arch_amp = thick * (0.95 if arched else 0.15)
     for ang, ln in zip(angles, lengths):
         d = math.cos(ang) * fwd + math.sin(ang) * side
-        # 4-station 3D arched phalanx profile: knuckle pad -> arched mid-toe -> distal knuckle -> grounded tip!
-        p0 = ankle + up * (thick * 0.72)
-        p1 = ankle + d * (0.36 * ln) + up * (thick * 0.55 + arch_amp)
-        p2 = ankle + d * (0.74 * ln) + up * (thick * 0.42 + 0.35 * arch_amp)
+        # 4-station 3D arched phalanx profile starting directly inside the ankle pad (zero daylight gap!)
+        p0 = ankle + up * (thick * 0.55)
+        p1 = ankle + d * (0.36 * ln) + up * (thick * 0.52 + arch_amp)
+        p2 = ankle + d * (0.74 * ln) + up * (thick * 0.40 + 0.35 * arch_amp)
         p3 = ankle + d * ln + up * (thick * 0.18)
         toe_curves.append([p0, p1, p2, p3])
         if detail != 'far':
@@ -961,35 +1000,46 @@ def build_webbed_foot(ankle, fwd_dir, up_dir, toe_len, toe_spread_deg, thick, uv
 
 
 def build_standing_legs(cfg, uv_rect, j_leg_l, j_leg_r, detail='near'):
-    """Build articulated gull legs: white-feathered thigh cuff, real heel bend, tapered tarsus & 3D webbed feet."""
+    """Build articulated bird legs: sculpted feathered thigh drumstick, heel bend, tapered tarsus & gap-free ankle into 3D toes."""
     lc = cfg['stand_legs']
     parts = []
     n_rad = 9 if detail == 'near' else (6 if detail == 'mid' else 4)
     u0, v0, u1, v1 = uv_rect
-    # White feathered cuff band [0..0.24], pink leg flesh [0.26..0.68]
+    # Feathered thigh cuff band [0..0.24], subtle scaled leg flesh [0.26..0.68]
     cuff_uv = (u0, v0, u1, v0 + 0.24 * (v1 - v0))
     leg_uv = (u0, v0 + 0.26 * (v1 - v0), u1, v0 + 0.68 * (v1 - v0))
+    toe_t = float(lc['toe_thick'])
+    leg_r = float(lc['leg_r'])
     for side, j_idx in ((1.0, j_leg_l), (-1.0, j_leg_r)):
         hip = np.array([side * lc['hip_x'], lc['hip_y'], lc['hip_z']], dtype=np.float64)
         cuff_bot = np.array([side * lc['hip_x'], lc['cuff_y'], lc['cuff_z']], dtype=np.float64)
         heel = np.array([side * lc['heel_x'], lc['heel_y'], lc['heel_z']], dtype=np.float64)
-        mid_tars = np.array([side * lc['foot_x'], 0.5 * (lc['heel_y'] + 0.012), 0.5 * (lc['heel_z'] + lc['foot_z']) + 0.002], dtype=np.float64)
-        foot_pad = np.array([side * lc['foot_x'], 0.008, lc['foot_z']], dtype=np.float64)
+        mid_tars = np.array([
+            side * (0.35 * lc['heel_x'] + 0.65 * lc['foot_x']),
+            0.50 * (lc['heel_y'] + toe_t * 0.65),
+            0.46 * lc['heel_z'] + 0.54 * lc['foot_z'] + 0.0015,
+        ], dtype=np.float64)
+        # Overlap ankle pad directly into the toe root (p0 = toe_t * 0.55) so zero gap can ever show!
+        foot_pad = np.array([side * lc['foot_x'], toe_t * 0.48, lc['foot_z']], dtype=np.float64)
+        ankle_top = np.array([side * lc['foot_x'], toe_t * 1.45, lc['foot_z'] - 0.0015], dtype=np.float64)
         fwd = np.array([side * math.sin(math.radians(8.0)), 0.0, math.cos(math.radians(8.0))])
-        # Feathered white tibiotarsus cuff emerging organically out of the belly plumage!
+        # Plump feathered tibiotarsus thigh emerging organically out of the belly plumage down to the heel cuff!
         if detail != 'far':
+            cuff_mid = 0.52 * hip + 0.48 * cuff_bot + np.array([0.0, 0.0, 0.002])
+            cuff_in = hip + np.array([0.0, max(0.014, 0.65 * (lc['hip_y'] - lc['cuff_y'])), 0.006])
             parts.append(build_tube(
-                [hip + np.array([0.0, 0.018, 0.002]), hip, cuff_bot],
-                [lc['leg_r'] * 2.9, lc['leg_r'] * 2.2, lc['leg_r'] * 1.18],
+                [cuff_in, hip, cuff_mid, cuff_bot],
+                [leg_r * 3.6, leg_r * 3.0, leg_r * 2.15, leg_r * 1.24],
                 n_rad, cuff_uv, j_idx,
             ))
-        # Articulated pink leg with prominent rearward intertarsal ("heel") joint bend & slight taper!
+        # Tapered curved tarsus with real intertarsal heel bulge & continuous ankle bulb into toes!
         if detail == 'far':
-            parts.append(build_tube([hip, foot_pad], [lc['leg_r'] * 1.15, lc['leg_r'] * 0.85], n_rad, leg_uv, j_idx))
+            parts.append(build_tube([hip, foot_pad], [leg_r * 1.15, leg_r * 0.85], n_rad, leg_uv, j_idx))
         else:
+            thigh_overlap = 0.35 * hip + 0.65 * cuff_bot
             parts.append(build_tube(
-                [cuff_bot + np.array([0.0, 0.008, 0.0]), heel, mid_tars, foot_pad],
-                [lc['leg_r'] * 1.18, lc['leg_r'] * 1.24, lc['leg_r'] * 0.88, lc['leg_r'] * 1.06],
+                [thigh_overlap, heel, mid_tars, ankle_top, foot_pad],
+                [leg_r * 1.22, leg_r * 1.28, leg_r * 0.82, leg_r * 1.04, max(leg_r * 1.16, toe_t * 1.12)],
                 n_rad, leg_uv, j_idx,
             ))
         foot = build_webbed_foot(
@@ -1630,7 +1680,8 @@ def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_siz
         wt = np.where((ndv > 0.14) & in_bounds & in_mask & vis & not_blue & not_beak & not_pink_leg, np.maximum(0.0, ndv) ** 5.0, 0.0)
         if is_head_chart:
             lat_z = float(hb.get('lat_face_z', 0.088))
-            is_lat_face = (np.abs(N[..., 0]) > 0.20) & (P[..., 2] > lat_z)
+            lat_y_max = float(hb.get('lat_face_y_max', 999.0))
+            is_lat_face = (np.abs(N[..., 0]) > 0.20) & (P[..., 2] > lat_z) & (P[..., 1] < lat_y_max)
             if v['k'] == 2:
                 wt = np.where(is_lat_face & in_bounds & in_mask & not_blue, np.maximum(wt, 1.0), wt)
             else:
@@ -1704,20 +1755,20 @@ def paint_beak_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_siz
     v = yy / max(1, ch - 1)
 
     if beak_style == 'pelican':
-        # Brown pelican: slate-grey flat upper bill, narrow salmon-pink margin & nail, dark olive-slate/dusty-rose pleated pouch!
-        im = np.broadcast_to(np.array([104.0, 108.0, 114.0], dtype=np.float32), (ch, cw, 3)).copy()
-        edge_pink = np.exp(-((v - 0.42) / 0.075) ** 2)
-        im = im * (1.0 - 0.65 * edge_pink[..., None]) + np.array([206.0, 148.0, 132.0]) * (0.65 * edge_pink[..., None])
+        # Brown pelican: warm dusty-slate/tan flat upper bill, salmon-pink margin & nail, dusty-rose pleated pouch!
+        im = np.broadcast_to(np.array([150.0, 140.0, 138.0], dtype=np.float32), (ch, cw, 3)).copy()
+        edge_pink = np.exp(-((v - 0.42) / 0.085) ** 2)
+        im = im * (1.0 - 0.65 * edge_pink[..., None]) + np.array([214.0, 162.0, 144.0]) * (0.65 * edge_pink[..., None])
         pouch_m = np.clip((v - 0.47) / 0.08, 0.0, 1.0)
-        pleat = 1.0 + 0.08 * np.sin((v * 20.0 - u * 7.0) * math.pi)
-        rose_tip = np.clip((u - 0.55) / 0.45, 0.0, 1.0) * 0.42
-        pouch_base = np.array([98.0, 82.0, 80.0], dtype=np.float32) * (1.0 - rose_tip[..., None]) + np.array([152.0, 96.0, 88.0]) * rose_tip[..., None]
+        pleat = 1.0 + 0.07 * np.sin((v * 20.0 - u * 7.0) * math.pi)
+        rose_tip = np.clip((u - 0.52) / 0.48, 0.0, 1.0) * 0.45
+        pouch_base = np.array([122.0, 102.0, 98.0], dtype=np.float32) * (1.0 - rose_tip[..., None]) + np.array([174.0, 114.0, 104.0]) * rose_tip[..., None]
         pouch_col = pouch_base * pleat[..., None]
         im = im * (1.0 - pouch_m[..., None]) + pouch_col * pouch_m[..., None]
         line = np.exp(-((v - 0.48) / 0.015) ** 2) * np.clip(u / 0.1, 0.0, 1.0)
-        im *= (1.0 - 0.50 * line[..., None])
+        im *= (1.0 - 0.42 * line[..., None])
         nail = np.clip((u - 0.85) / 0.11, 0.0, 1.0) * np.clip((0.70 - v) / 0.20, 0.0, 1.0)
-        im = im * (1.0 - 0.85 * nail[..., None]) + np.array([220.0, 124.0, 108.0]) * (0.85 * nail[..., None])
+        im = im * (1.0 - 0.85 * nail[..., None]) + np.array([224.0, 134.0, 114.0]) * (0.85 * nail[..., None])
         fb = np.clip((0.065 - u) / 0.045, 0.0, 1.0)
         im = im * (1.0 - fb[..., None]) + np.array([218.0, 206.0, 178.0]) * fb[..., None]
     elif beak_style == 'heron':
@@ -1747,12 +1798,12 @@ def paint_beak_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_siz
         mouth_v = 0.56 + 0.06 * (u ** 2.0)
         line = np.exp(-((v - mouth_v) / 0.016) ** 2) * np.clip((u - 0.18) / 0.08, 0.0, 1.0)
         im *= (1.0 - 0.35 * line[..., None])
-        # Iconic twin-lobed puffy white fleshy cere on upper mandible root!
-        cere_dist = ((u - 0.21) / 0.15) ** 2 + ((v - 0.27) / 0.24) ** 2
+        # Iconic puffy white fleshy cere crowning upper mandible root!
+        cere_dist = ((u - 0.20) / 0.16) ** 2 + ((v - 0.19) / 0.25) ** 2
         cere = np.clip((1.15 - cere_dist) / 0.28, 0.0, 1.0)
         cere = cere * cere * (3.0 - 2.0 * cere)
         im = im * (1.0 - cere[..., None]) + np.array([228.0, 224.0, 222.0]) * cere[..., None]
-        nost = np.exp(-((u - 0.28) / 0.045) ** 2 - ((v - 0.40) / 0.032) ** 2)
+        nost = np.exp(-((u - 0.28) / 0.045) ** 2 - ((v - 0.34) / 0.032) ** 2)
         im *= (1.0 - 0.55 * nost[..., None])
         wisp = 0.014 * np.sin(v * 20.0) + 0.008 * np.cos(v * 38.0)
         fb = np.clip((0.09 + wisp - u) / 0.065, 0.0, 1.0)
@@ -1834,9 +1885,10 @@ def paint_legs_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_siz
     u = xx / max(1, cw - 1)
     v = yy / max(1, ch - 1)
     im = np.broadcast_to(base_col, (ch, cw, 3)).astype(np.float32).copy()
-    scale_tex = 1.0 + 0.055 * np.sin(v * 95.0) * ((v >= 0.24) & (v < 0.69))
+    # Subtle natural chevron tarsus scutes (no harsh zebra rings!)
+    scale_tex = 1.0 + 0.018 * np.sin((v * 52.0 + 0.65 * np.abs(u - 0.5) * 6.0)) * ((v >= 0.24) & (v < 0.69))
     im *= scale_tex[..., None]
-    cuff = np.clip((0.22 + 0.02 * np.sin(u * 26.0) - v) / 0.06, 0.0, 1.0)
+    cuff = np.clip((0.23 + 0.025 * np.sin(u * 28.0) - v) / 0.055, 0.0, 1.0)
     im = im * (1.0 - cuff[..., None]) + cuff_rgb * cuff[..., None]
     web = (v >= 0.69) & (v < 0.91)
     im[web] *= (0.86 + 0.04 * np.sin(u[web] * 18.0))[..., None]
@@ -2531,6 +2583,261 @@ def make_details_sheet(cfg, stand_mesh, fly_mesh, mid_fly, far_fly, atlas_rgba, 
 # Main build pipeline
 # ---------------------------------------------------------------------------
 
+def _beak_kwargs(bcfg, is_far=False):
+    return dict(
+        root_flare=(not is_far and bool(bcfg.get('root_flare', True))),
+        pouch_depth=float(bcfg.get('pouch_depth', 0.0)),
+        hook_start=float(bcfg.get('hook_start', 0.0)),
+        flare_amp=float(bcfg.get('flare_amp', 0.10)),
+        gonys_amp=float(bcfg.get('gonys_amp', 0.0)),
+        top_arch=float(bcfg.get('top_arch', 0.0)),
+        cere_bump=float(bcfg.get('cere_bump', 0.0)),
+        cere_pos=float(bcfg.get('cere_pos', 0.18)),
+        straight_shaft=bool(bcfg.get('straight_shaft', False)),
+    )
+
+
+def join_stand_body_and_head(s_body, s_head, n_slices, n_rings, n_lat, n_lon):
+    """Eliminate the collar step between stand_body and stand_head by matching the bottom
+    3 rings of stand_head smoothly onto stand_body's surface (positions & normals), while
+    tucking stand_body's upper end cap cleanly inside the joined neck tube."""
+    b_pos = s_body['pos'].astype(np.float64)
+    b_nor = s_body['nor'].astype(np.float64)
+    h_pos = s_head['pos'].astype(np.float64)
+    h_nor = s_head['nor'].astype(np.float64)
+
+    b_stride = n_rings + 1
+    h_stride = n_lon + 1
+    # Exclude the two pole vertices at end of s_body
+    b_ring_pts = b_pos[:n_slices * b_stride]
+    b_y_top = float(b_ring_pts[:, 1].max())
+    # Estimate body neck centerline (x=0, z=mean z of top 3 slices below cap)
+    top_slice = max(0, n_slices - 4)
+    upper_b = b_pos[top_slice * b_stride:(n_slices - 1) * b_stride]
+    neck_z0 = float(upper_b[:, 2].mean())
+
+    # Fit smooth cylindrical lookup r_body(y, theta) from upper slices of s_body (excluding pole)
+    y_bot = float(h_pos[:h_stride, 1].min())
+    y_hi_blend = float(h_pos[min(3, n_lat - 1) * h_stride, 1])
+    y_span_b = max(b_y_top - y_bot, 0.008)
+    # Build body upper surface KDTree (excluding the pinched very top cap slice if tapered)
+    body_end = max(1, n_slices - 1) * b_stride
+    tree_pts = b_pos[:body_end]
+    # Also compute exact radial profile of upper body rings near y_bot..b_y_top
+    b_slice_ys = b_pos[:n_slices * b_stride:b_stride, 1]
+    b_slice_cz = np.array([b_pos[si * b_stride:(si + 1) * b_stride, 2].mean() for si in range(n_slices)])
+
+    # For rings i=0..3 of stand_head, blend position & normal smoothly onto s_body's outer surface!
+    # Also ensure ring 0 sits flush (tiny +0.4% outward so z-buffer never shows body collar peeking out!).
+    valid_b_slices = np.arange(max(0, n_slices - 6), max(1, n_slices - 1))
+    b_sample_pts = np.concatenate([b_pos[si * b_stride:(si + 1) * b_stride] for si in valid_b_slices], axis=0)
+    b_sample_nrs = np.concatenate([b_nor[si * b_stride:(si + 1) * b_stride] for si in valid_b_slices], axis=0)
+    # Nearest neighbor in (y, theta) space normalized cleanly
+    b_cz_s = np.interp(b_sample_pts[:, 1], b_slice_ys, b_slice_cz)
+    b_th = np.arctan2(b_sample_pts[:, 0], b_sample_pts[:, 2] - b_cz_s)
+    # Query using a cylindrical 3D embedding so theta wraps seamlessly at +-pi!
+    h_span_all = max(float(h_pos[:, 1].max() - y_bot), 0.01)
+    y_scale = 2.4 / max(y_span_b + 0.015, 0.02)
+    b_emb = np.column_stack([np.sin(b_th), np.cos(b_th), (b_sample_pts[:, 1] - y_bot) * y_scale])
+    kdt = cKDTree(b_emb)
+
+    # First ensure s_body's upper dome rim (si = n_slices - 1 and pole) doesn't flare outward like a collar:
+    # Tuck the very top ring of s_body cleanly inside stand_head (keeping silhouette slices below intact!).
+    if n_slices >= 4:
+        ref_si = n_slices - 2
+        ref_pts = b_pos[ref_si * b_stride:(ref_si + 1) * b_stride]
+        ref_cz = float(ref_pts[:, 2].mean())
+        ref_cy = float(ref_pts[:, 1].mean())
+        last_si = n_slices - 1
+        l_pts = b_pos[last_si * b_stride:(last_si + 1) * b_stride]
+        l_pts[:, 0] = ref_pts[:, 0] * 0.86
+        l_pts[:, 2] = ref_cz + (ref_pts[:, 2] - ref_cz) * 0.86
+        l_pts[:, 1] = ref_pts[:, 1] + 0.25 * max(b_y_top - ref_cy, 0.002)
+        b_pos[last_si * b_stride:(last_si + 1) * b_stride] = l_pts
+        # Pole vertex sits cleanly centered inside the neck
+        b_pos[n_slices * b_stride + 1] = [0.0, float(l_pts[:, 1].mean()), ref_cz]
+
+    # Blend the bottom 4 rings of stand_head smoothly onto s_body's real contour!
+    n_blend = min(4, n_lat - 2)
+    blend_ws = [1.0, 0.72, 0.40, 0.14][:n_blend]
+    for i in range(n_blend):
+        bw = blend_ws[i]
+        row = h_pos[i * h_stride:(i + 1) * h_stride]
+        y_q = row[:, 1]
+        cz_q = np.interp(y_q, b_slice_ys, b_slice_cz)
+        th_q = np.arctan2(row[:, 0], row[:, 2] - cz_q)
+        q_emb = np.column_stack([np.sin(th_q), np.cos(th_q), (y_q - y_bot) * y_scale])
+        dists, idxs = kdt.query(q_emb, k=4)
+        iw = 1.0 / np.maximum(dists, 1e-4)
+        iw /= iw.sum(axis=1, keepdims=True)
+        tgt_r = np.sum(iw * np.hypot(b_sample_pts[idxs, 0], b_sample_pts[idxs, 2] - b_cz_s[idxs]), axis=1)
+        cur_r = np.hypot(row[:, 0], row[:, 2] - cz_q)
+        # Keep tiny overlap (+0.3% at ring 0) so stand_head skin wraps seamlessly around stand_body!
+        new_r = cur_r * (1.0 - bw) + (tgt_r * (1.003 if i == 0 else 1.0)) * bw
+        row[:, 0] = np.sin(th_q) * new_r
+        row[:, 2] = cz_q + np.cos(th_q) * new_r
+        h_pos[i * h_stride:(i + 1) * h_stride] = row
+
+    # Gentle vertical ring smoothing over rings i=1..min(5, n_lat-2) removes any throat pinch or collar ripple!
+    n_sm = min(5, n_lat - 2)
+    for _ in range(3):
+        tmp = h_pos.copy()
+        for i in range(1, n_sm):
+            prev_row = tmp[(i - 1) * h_stride:(i) * h_stride]
+            cur_row = tmp[i * h_stride:(i + 1) * h_stride]
+            next_row = tmp[(i + 1) * h_stride:(i + 2) * h_stride]
+            # Smooth x and z while keeping exact ring y heights intact
+            sm = 0.22 * prev_row + 0.56 * cur_row + 0.22 * next_row
+            h_pos[i * h_stride:(i + 1) * h_stride, 0] = sm[:, 0]
+            h_pos[i * h_stride:(i + 1) * h_stride, 2] = sm[:, 2]
+        # Keep exact duplicate seam vertex equality across theta=0 / theta=2*pi
+        for i in range(n_sm + 1):
+            a = i * h_stride
+            b = a + n_lon
+            mid = 0.5 * (h_pos[a] + h_pos[b])
+            h_pos[a] = mid
+            h_pos[b] = mid
+
+    # Recompute exact outward vertex normals directly from final triangle faces (never inherit inverted cap normals!).
+    b_nor_clean = compute_vertex_normals(b_pos, s_body['faces']).astype(np.float64)
+    h_nor_clean = compute_vertex_normals(h_pos, s_head['faces']).astype(np.float64)
+
+    # Guarantee strictly outward radial orientation on both neck rings before blending.
+    for si in range(n_slices):
+        r0, r1 = si * b_stride, (si + 1) * b_stride
+        cz = float(b_pos[r0:r1, 2].mean())
+        rad = np.column_stack([b_pos[r0:r1, 0], np.zeros(b_stride), b_pos[r0:r1, 2] - cz])
+        flip = np.einsum('ij,ij->i', b_nor_clean[r0:r1], rad) < -0.05
+        b_nor_clean[r0:r1][flip] *= -1.0
+    for i in range(n_lat):
+        r0, r1 = i * h_stride, (i + 1) * h_stride
+        cz = float(h_pos[r0:r1, 2].mean())
+        rad = np.column_stack([h_pos[r0:r1, 0], np.zeros(h_stride), h_pos[r0:r1, 2] - cz])
+        flip = np.einsum('ij,ij->i', h_nor_clean[r0:r1], rad) < -0.05
+        h_nor_clean[r0:r1][flip] *= -1.0
+
+    # Rebuild clean body normals lookup at upper neck slices and gently ease stand_head bottom 3 rings into them.
+    b_sample_nrs_clean = np.concatenate([b_nor_clean[si * b_stride:(si + 1) * b_stride] for si in valid_b_slices], axis=0)
+    for i in range(min(3, n_blend)):
+        bw = [0.85, 0.50, 0.20][i]
+        row = h_pos[i * h_stride:(i + 1) * h_stride]
+        y_q = row[:, 1]
+        cz_q = np.interp(y_q, b_slice_ys, b_slice_cz)
+        th_q = np.arctan2(row[:, 0], row[:, 2] - cz_q)
+        q_emb = np.column_stack([np.sin(th_q), np.cos(th_q), (y_q - y_bot) * y_scale])
+        dists, idxs = kdt.query(q_emb, k=4)
+        iw = 1.0 / np.maximum(dists, 1e-4)
+        iw /= iw.sum(axis=1, keepdims=True)
+        tgt_n = norm(np.sum(iw[..., None] * b_sample_nrs_clean[idxs], axis=1))
+        rad = np.column_stack([row[:, 0], np.zeros(h_stride), row[:, 2] - cz_q])
+        ok = np.einsum('ij,ij->i', tgt_n, rad) > 0.0
+        eff_bw = np.where(ok, bw, 0.0)[:, None]
+        h_nor_clean[i * h_stride:(i + 1) * h_stride] = norm(
+            h_nor_clean[i * h_stride:(i + 1) * h_stride] * (1.0 - eff_bw) + tgt_n * eff_bw
+        )
+
+    # Enforce exact seam normal continuity across theta=0 / theta=2*pi on both s_body and s_head!
+    for si in range(n_slices):
+        a = si * b_stride
+        b = a + n_rings
+        avg = norm(b_nor_clean[a] + b_nor_clean[b])
+        b_nor_clean[a] = avg
+        b_nor_clean[b] = avg
+    for i in range(n_lat):
+        a = i * h_stride
+        b = a + n_lon
+        avg = norm(h_nor_clean[a] + h_nor_clean[b])
+        h_nor_clean[a] = avg
+        h_nor_clean[b] = avg
+
+    s_body_out = {**s_body, 'pos': b_pos.astype(np.float32), 'nor': b_nor_clean.astype(np.float32)}
+    s_head_out = {**s_head, 'pos': h_pos.astype(np.float32), 'nor': h_nor_clean.astype(np.float32)}
+    return s_body_out, s_head_out
+
+
+def blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv_body, uv_head, atlas_size=512):
+    """Run stand_body's neck color continuously into the bottom rings of stand_head
+    so zero color/luminance step shows across the joined neck collar."""
+    bx0 = int(round(uv_body[0] * atlas_size))
+    by0 = int(round(uv_body[1] * atlas_size))
+    bx1 = int(round(uv_body[2] * atlas_size))
+    by1 = int(round(uv_body[3] * atlas_size))
+    hx0 = int(round(uv_head[0] * atlas_size))
+    hy0 = int(round(uv_head[1] * atlas_size))
+    hx1 = int(round(uv_head[2] * atlas_size))
+    hy1 = int(round(uv_head[3] * atlas_size))
+
+    # Build simple KDTree mapping stand_body UV positions -> baked RGB colors
+    # Rasterize UV vertices directly (fast and accurate for matching neck cross-section color!)
+    b_pos = s_body_ref['pos'].astype(np.float64)
+    b_uv = s_body_ref['uv'].astype(np.float64)
+    h_pos = s_head_ref['pos'].astype(np.float64)
+    h_uv = s_head_ref['uv'].astype(np.float64)
+
+    y_bot = float(h_pos[:, 1].min())
+    y_top = float(h_pos[:, 1].max())
+    y_band = y_bot + 0.24 * (y_top - y_bot)
+
+    # Sample body vertices in upper neck overlap band
+    b_near = b_pos[:, 1] >= (y_bot - 0.04 * (y_top - y_bot))
+    if b_near.sum() < 12:
+        return
+    b_px = np.clip((b_uv[b_near, 0] * (atlas_size - 1)).round().astype(int), bx0, bx1 - 1)
+    b_py = np.clip((b_uv[b_near, 1] * (atlas_size - 1)).round().astype(int), by0, by1 - 1)
+    b_col = atlas_rgb[b_py, b_px].astype(np.float32)
+    b_pts = b_pos[b_near]
+    kdt = cKDTree(b_pts)
+
+    # Build per-u body color along the bottom edge of stand_head chart using stand_head's bottom-ring UVs!
+    cw = hx1 - hx0
+    ch = hy1 - hy0
+    # Sample target neck color across u in [0, 1] from body at y = y_bot + 0.05*(y_top-y_bot)
+    h_low = (h_pos[:, 1] >= y_bot) & (h_pos[:, 1] <= y_band)
+    if h_low.sum() < 8:
+        return
+    # Compute normalized horizontal column colors matching body neck at matching (x>=0, y, z)
+    u_prof = np.zeros((cw, 3), dtype=np.float32)
+    u_cnt = np.zeros(cw, dtype=np.float32)
+    h_low_pts = h_pos[h_low]
+    h_low_uv = h_uv[h_low]
+    # Keep +X half (half-symmetric unwrap)
+    pos_x = h_low_pts[:, 0] >= -1e-4
+    if not pos_x.any():
+        return
+    dists, idxs = kdt.query(h_low_pts[pos_x], k=4)
+    iw = 1.0 / np.maximum(dists, 1e-4)
+    iw /= iw.sum(axis=1, keepdims=True)
+    match_col = np.sum(iw[..., None] * b_col[idxs], axis=1)
+    cols = np.clip(np.round(h_low_uv[pos_x, 0] * (atlas_size - 1)).astype(int) - hx0, 0, cw - 1)
+    np.add.at(u_prof, cols, match_col)
+    np.add.at(u_cnt, cols, 1.0)
+    ok = u_cnt > 0
+    if not ok.any():
+        return
+    xs = np.arange(cw)
+    for c_i in range(3):
+        u_prof[:, c_i] = np.interp(xs, xs[ok], u_prof[ok, c_i] / u_cnt[ok])
+    u_prof = np.stack([gaussian_filter1d(u_prof[:, c_i], 3.0, mode='nearest') for c_i in range(3)], axis=-1)
+
+    # Smoothly cross-fade bottom 26% of stand_head chart (v near hy1) from body's color -> head's color!
+    blend_rows = max(8, int(round(ch * 0.26)))
+    y_start = hy1 - blend_rows
+    patch = atlas_rgb[y_start:hy1, hx0:hx1].astype(np.float32)
+    # Match overall brightness of upper neck edge smoothly too (prevents subtle white-balance band)
+    head_ref_rows = atlas_rgb[max(hy0, y_start - 8):max(hy0 + 1, y_start), hx0:hx1].astype(np.float32)
+    head_ref_col = np.median(head_ref_rows.reshape(-1, 3), axis=0)
+    body_ref_col = np.median(u_prof, axis=0)
+    # Gently tint head patch ONLY at the bottom band so upper eye/crown stays crisp & authentic!
+    t = np.linspace(0.0, 1.0, blend_rows, dtype=np.float32)  # 0 at top of blend zone -> 1 at bottom collar
+    w_b = (t * t * (3.0 - 2.0 * t))[:, None, None]
+    out = patch * (1.0 - w_b) + u_prof[None, :, :] * w_b
+    atlas_rgb[y_start:hy1, hx0:hx1] = out.clip(0, 255).astype(np.uint8)
+    # Extend bottom padded gutter cleanly too
+    p_y1 = min(atlas_size, hy1 + 3)
+    if p_y1 > hy1:
+        atlas_rgb[hy1:p_y1, hx0:hx1] = atlas_rgb[hy1 - 1:hy1, hx0:hx1]
+
+
 def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_name, src_stand, fly_hull_far=None):
     L = cfg['lods'][lod_name]
     uv = cfg['atlas_rects']
@@ -2568,7 +2875,7 @@ def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_nam
             cap_start_offset=0.0, cap_end_offset=0.003,
         )
         sb = cfg['stand_beak']
-        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], 2, 3, uv['beak'], 3, root_flare=False, pouch_depth=float(sb.get('pouch_depth', 0.0)))
+        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], 2, 3, uv['beak'], 3, **_beak_kwargs(sb, is_far=True))
         lc = cfg['stand_legs']
         leg_uv = (uv['legs'][0], uv['legs'][1] + 0.28 * (uv['legs'][3] - uv['legs'][1]), uv['legs'][2], uv['legs'][1] + 0.66 * (uv['legs'][3] - uv['legs'][1]))
         leg_l = build_tube([[lc['hip_x'], lc['hip_y'], lc['hip_z']], [lc['foot_x'], 0.0, lc['foot_z']]], [lc['leg_r'], lc['leg_r'] * 0.9], 3, leg_uv, 4, cap_ends=False)
@@ -2584,8 +2891,9 @@ def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_nam
             cap_start_offset=0.0, cap_end_offset=0.0,
         )
         s_head = build_standing_head(src_stand, cfg, uv['stand_head'], L['head_lat'], L['head_lon'], 2, 3)
+        s_body, s_head = join_stand_body_and_head(s_body, s_head, L['stand_slices'], L['stand_rings'], L['head_lat'], L['head_lon'])
         sb = cfg['stand_beak']
-        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], L['beak_len'], L['beak_rad'], uv['beak'], 3, root_flare=True, pouch_depth=float(sb.get('pouch_depth', 0.0)))
+        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], L['beak_len'], L['beak_rad'], uv['beak'], 3, **_beak_kwargs(sb))
         s_legs = build_standing_legs(cfg, uv['legs'], 4, 5, detail=lod_name)
         s_parts = [s_body, s_head, s_beak, s_legs]
         if lod_name == 'near':
@@ -2611,7 +2919,7 @@ def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_nam
         [fb['tip'][0], fb['tip'][1], fb['tip'][2]],
         fb['base_w'], fb['base_h'], fb['droop'],
         max(3, L['beak_len'] - 3), max(4, L['beak_rad'] - 3), uv['beak'], 8,
-        root_flare=(lod_name != 'far'), pouch_depth=float(fb.get('pouch_depth', 0.0)),
+        **_beak_kwargs(fb, is_far=(lod_name == 'far')),
     )
     f_tail = build_tail_fan(cfg, uv['fly_tail'], 9, n_w=L['tail_w'], n_l=L['tail_l'])
     fly_parts = [f_body]
@@ -2693,6 +3001,7 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
         half_uv=True, head_boost=0.0, cap_start_offset=0.0, cap_end_offset=0.0,
     )
     s_head_ref = build_standing_head(src_stand, cfg, uv['stand_head'], L_n['head_lat'], L_n['head_lon'], 2, 3)
+    s_body_ref, s_head_ref = join_stand_body_and_head(s_body_ref, s_head_ref, L_n['stand_slices'], L_n['stand_rings'], L_n['head_lat'], L_n['head_lon'])
     use_fhn = 'fly_head_neck' in cfg
     f_body_ref = loft_body_from_hull(
         fly_hull, fly_spine, L_n['fly_slices'], L_n['fly_rings'],
@@ -2711,7 +3020,7 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
         )
         f_parts_ref.append(f_head_ref)
     f_parts_ref.extend([
-        build_beak(cfg['fly_beak']['root'], cfg['fly_beak']['tip'], cfg['fly_beak']['base_w'], cfg['fly_beak']['base_h'], cfg['fly_beak']['droop'], max(3, L_n['beak_len'] - 3), max(4, L_n['beak_rad'] - 3), uv['beak'], 8, root_flare=True, pouch_depth=float(cfg['fly_beak'].get('pouch_depth', 0.0))),
+        build_beak(cfg['fly_beak']['root'], cfg['fly_beak']['tip'], cfg['fly_beak']['base_w'], cfg['fly_beak']['base_h'], cfg['fly_beak']['droop'], max(3, L_n['beak_len'] - 3), max(4, L_n['beak_rad'] - 3), uv['beak'], 8, **_beak_kwargs(cfg['fly_beak'])),
         build_tail_fan(cfg, uv['fly_tail'], 9, n_w=L_n['tail_w'], n_l=L_n['tail_l']),
         build_flying_legs(cfg, uv['legs'], 10, detail='near'),
     ])
@@ -2723,6 +3032,7 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
 
     bake_body_chart(atlas_rgb, atlas_alpha, s_body_ref, stand_views, uv['stand_body'], S, side_only=True, is_stand_body=True, cfg=cfg)
     bake_body_chart(atlas_rgb, atlas_alpha, s_head_ref, stand_views, uv['stand_head'], S, side_only=True, is_head_chart=True, white_balance=False, cfg=cfg)
+    blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv['stand_body'], uv['stand_head'], S)
     bake_body_chart(atlas_rgb, atlas_alpha, f_body_ref, fly_views, uv['fly_body'], S, side_only=True, head_y_min=(None if use_fhn else dy_fly + float(cfg.get('fly_head_y_rel', 0.12))), is_fly_body=True, cfg=cfg)
     if f_head_ref is not None and 'fly_head' in uv:
         bake_body_chart(atlas_rgb, atlas_alpha, f_head_ref, fly_views, uv['fly_head'], S, side_only=True, is_head_chart=True, white_balance=False, cfg=cfg, hb_override=cfg.get('fly_head_bake'))
