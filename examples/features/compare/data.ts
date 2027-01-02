@@ -157,6 +157,7 @@ export const shots: Record<string, [string, number, string]> = {
   grass: ['', 6, 'Phone leaves the field sparse. High fills in the blades. Ultra adds more flowers and distant cover.'],
   decals: ['', 6, 'Phone, High and Ultra keep the same marks. Choose Off to see what the single extra draw adds to the curb and brickwork.'],
   'ground-tracks': ['', 18, 'The car takes the same bend at every level. High sharpens the tire marks over Phone and Ultra adds haze in the distance.'],
+  hdr: ['time=day&split=0', 6, 'On an ordinary screen Phone, High and Ultra draw the same picture. On an HDR screen, drag the divider between ordinary white and HDR, or open View > 1.0.'],
   'hyper-foliage': ['scene=tropical&atmo=golden', 6, 'High fills the gaps in the Phone palm grove with more fronds and bushes. Ultra keeps that density.'],
   'lens-light': ['moment=sunset', 8, 'Look around the lighthouse. High softens the Phone sun into a wider glow. Ultra adds rays over the water.'],
   liquids: ['tilt=15&drop=duck', 12, 'Compare the water pouring over the lip. High smooths the surface and Ultra resolves finer strands than Phone.'],

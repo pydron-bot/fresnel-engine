@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Brighter than white — Fresnel Engine</title>
+    <link rel="stylesheet" href="../loader.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="lab-loader" role="status" aria-live="polite">
+      <div class="ll-card">
+        <div class="ll-kicker">Fresnel Engine · feature</div>
+        <div class="ll-title">Brighter than white</div>
+        <div class="ll-step">Loading…</div>
+        <div class="ll-bar"><i></i></div>
+        <ol class="ll-steps"></ol>
+      </div>
+    </div>
+
+    <div id="hdr-stage" aria-label="HDR comparison scene"></div>
+
+    <!-- Full-height draggable comparison divider (hidden when Off, unsupported, or in View > 1.0 mode) -->
+    <div id="split-wrap" class="split-wrap" hidden>
+      <div id="split-line" class="split-line"></div>
+      <div id="split-tag-left" class="split-tag left">Ordinary white</div>
+      <div id="split-tag-right" class="split-tag right">Brighter than white (HDR)</div>
+      <button
+        id="split-handle"
+        class="split-handle"
+        type="button"
+        role="slider"
+        aria-label="Comparison divider between ordinary white and HDR"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="50"
+      >
+        <span class="split-knob" aria-hidden="true">‹ ›</span>
+      </button>
+    </div>
+
+    <!-- Plain-English HDR capability banner at top -->
+    <header class="hdr-banner lab-top" role="region" aria-label="HDR screen status">
+      <div class="hdr-banner-row">
+        <a class="hdr-back" href="../index.html" title="All features">← <span class="hdr-long">Features</span></a>
+        <span id="hdr-badge" class="hdr-badge" data-state="checking">Checking…</span>
+        <span id="hdr-meta" class="hdr-meta"></span>
+      </div>
+      <p id="hdr-message" class="hdr-message">Checking whether this screen and browser can show brighter than white…</p>
+      <div class="hdr-banner-links">
+        <a href="../../hdr-check.html">Try the two-sun HDR check</a>
+        <span id="hdr-motion-note" class="hdr-motion-note" hidden>Reduced motion: peak capped at 1.5×</span>
+      </div>
+    </header>
+
+    <!-- Exposure heatmap legend when View > 1.0 is active -->
+    <aside id="view-legend" class="view-legend" hidden aria-label="Over-white exposure scale">
+      <span class="vl-item"><i class="vl-grey"></i>≤ 1.0 ordinary</span>
+      <span class="vl-item"><i class="vl-teal"></i>1.0–1.25</span>
+      <span class="vl-item"><i class="vl-green"></i>1.25–2.5</span>
+      <span class="vl-item"><i class="vl-yellow"></i>2.5–4.0</span>
+      <span class="vl-item"><i class="vl-red"></i>&gt; 4.0</span>
+    </aside>
+
+    <!-- Compact bottom control bar -->
+    <nav class="hdr-controls" aria-label="HDR scene controls">
+      <div class="hdr-group" role="group" aria-label="HDR strength">
+        <button type="button" data-mode="off">Off</button>
+        <button type="button" data-mode="soft">Soft</button>
+        <button type="button" data-mode="full">Full</button>
+      </div>
+      <div class="hdr-group" role="group" aria-label="Time of day">
+        <button type="button" data-time="day">Day</button>
+        <button type="button" data-time="night">Night</button>
+      </div>
+      <button id="btn-view" type="button" class="hdr-chip" aria-pressed="false">View &gt; 1.0</button>
+      <button id="btn-judge" type="button" class="hdr-chip" aria-expanded="false" aria-controls="judge-panel">3 questions</button>
+    </nav>
+
+    <!-- Owner judgment questions from docs/roadmap/hdr-screen-status.md -->
+    <section id="judge-panel" class="judge-panel" hidden aria-label="What only a real HDR screen can judge">
+      <div class="judge-head">
+        <h2>What only a real HDR screen can judge</h2>
+        <button id="btn-judge-close" type="button" class="judge-close" aria-label="Close questions">×</button>
+      </div>
+      <p class="judge-intro">
+        Turn screen brightness to about half first. Compare ordinary white on the left with HDR on the right in both Day and Night, then note what you see:
+      </p>
+      <label class="judge-q">
+        <span>1. Is the road or a white wall too bright anywhere?</span>
+        <textarea id="ans-1" rows="2" placeholder="Your answer…"></textarea>
+      </label>
+      <label class="judge-q">
+        <span>2. Does the sun look like a light?</span>
+        <textarea id="ans-2" rows="2" placeholder="Your answer…"></textarea>
+      </label>
+      <label class="judge-q">
+        <span>3. Would you leave it on at night in bed (peak 2.5×, HUD readability, battery/heat on iOS)?</span>
+        <textarea id="ans-3" rows="2" placeholder="Your answer…"></textarea>
+      </label>
+      <div class="judge-actions">
+        <button id="btn-copy" type="button" class="judge-copy">Copy answers + screen info</button>
+        <span id="copy-status" class="copy-status" role="status" aria-live="polite"></span>
+      </div>
+      <textarea id="copy-fallback" class="copy-fallback" readonly hidden aria-label="Report text to copy"></textarea>
+    </section>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

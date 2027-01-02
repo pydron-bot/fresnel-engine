@@ -201,6 +201,41 @@ neon.update(packNeonSources(signs), camera.position, night, 0.85, 1, { isOnRoad:
     keywords: ['agx', 'tone mapping', 'bloom', 'neon', 'grade', 'saturation', 'contrast'],
   },
   {
+    slug: 'hdr',
+    title: 'Brighter than white',
+    summary: 'Calm side-by-side comparison of ordinary white and HDR output using GamePipeline.setHdr — a low sun on water, a white wall by day, a night street with headlights and neon, and a small fire.',
+    area: 'Post & Grade',
+    layer: 'core',
+    icon: '☀️',
+    tint: 'linear-gradient(135deg,#0f2a4a,#c97a2b)',
+    about: [
+      'Curbside and Storm Rescue already carry the <b>Brighter lights (HDR)</b> setting (default Off) on screens that support it. What was missing was one calm page to compare ordinary white against HDR side by side without typing a special game URL.',
+      'Drag the divider between ordinary white on the left and HDR on the right, switch between <b>Off</b>, <b>Soft</b> and <b>Full</b>, compare <b>Day</b> and <b>Night</b>, and use <b>View &gt; 1.0</b> to colour pixels brighter than white.',
+      'On an ordinary screen or WebGL 2, the page explains why and shows the ordinary picture (same as Off). Use the <b>3 questions</b> button on a real HDR screen to copy your notes together with screen, browser and setting details.',
+    ],
+    cost: [
+      ['Headroom', 'Carried in the existing alpha channel; no extra full-screen scene render'],
+      ['Safety', 'Area limiter (8% mean cap, 0.5 s recovery) and 1.5× peak under reduced motion'],
+      ['Default', 'Off in every game until judged on a real HDR screen'],
+      ['Backends', 'WebGPU rgba16float + extended tone mapping (ordinary SDR fallback on WebGL 2)'],
+    ],
+    snippet: `const pipeline = await GamePipeline.create(scene, camera, {
+  hdr: { peak: { day: 4.0, night: 2.5 }, split: true },
+});
+// Wire pipeline.hdrLift into this page's sun, lamps, neon, and fire.
+pipeline.setHdr(1.0, {
+  night: 0,
+  reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  exposureNoFlash: 1.0,
+  splitX: 0.5,
+});`,
+    docs: [
+      { label: 'HDR screen status & judgment notes', href: GH + 'docs/roadmap/hdr-screen-status.md' },
+      { label: 'Two-sun HDR screen check', href: '../../hdr-check.html' },
+    ],
+    keywords: ['hdr', 'brighter than white', 'extended', 'rgba16float', 'dynamic range', 'sun', 'neon', 'setHdr'],
+  },
+  {
     slug: 'weather-wet-streets',
     title: 'Weather & wet streets',
     summary: 'Rain, snow and sunshine with puddle ripples, see-through building cutouts, searchlights, fireworks and a park sprinkler.',
