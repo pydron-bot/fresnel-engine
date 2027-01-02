@@ -51,11 +51,11 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 70
 camera.position.set(0, 1.6, 30);
 // Impostors sit on the NO_DEPTH layer (kept out of the pipeline's depth pre-pass): the view camera must see it.
 camera.layers.enable(gpu.NO_DEPTH);
-const sunDir = new THREE.Vector3(-0.45, 0.62, -0.64).normalize(); // low afternoon sun behind the tree line: backlit blades
-const sunColor = new THREE.Color(1, 0.9, 0.76);
-const sun = new THREE.DirectionalLight(sunColor, 2.4);
+const sunDir = new THREE.Vector3(0.48, 0.62, 0.62).normalize(); // sunlit front-3/4 angle so hills and trees read clearly
+const sunColor = new THREE.Color(1, 0.94, 0.84);
+const sun = new THREE.DirectionalLight(sunColor, 3.0);
 sun.position.copy(sunDir).multiplyScalar(100);
-const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x4a5a30, 1.5);
+const hemi = new THREE.HemisphereLight(0xd0e4ff, 0x5c7240, 1.9);
 scene.add(sun, hemi);
 
 // The engine's foliage textures (bark, needles, leaf cards, grass blades) live with Render Lab's assets.

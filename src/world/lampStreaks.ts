@@ -293,15 +293,13 @@ export class LampStreakOverlay {
       const h = this.heads[i];
       const dx = h.x - cx, dz = h.z - cz;
       if (dx * dx + dz * dz > r2) continue;
-      // Place quad centered on the mirror-projected glint point, large enough for both pool & streak
+      // Place quad centered directly on the mirror-projected glint point (no pool is drawn here),
+      // wide enough in every direction so low-angle streaks never clip at a quad edge (3.6 m × 2.5σ ≈ 9 m).
       const atX = cx + dx * t;
       const atZ = cz + dz * t;
-      const mx = (h.x + atX) * 0.5;
-      const mz = (h.z + atZ) * 0.5;
-      const span = Math.min(28, Math.hypot(h.x - atX, h.z - atZ) + 18);
-      this.dummy.position.set(mx, 0.058, mz);
+      this.dummy.position.set(atX, 0.058, atZ);
       this.dummy.rotation.set(0, 0, 0);
-      this.dummy.scale.set(span, 1, span);
+      this.dummy.scale.set(18, 1, 18);
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(count, this.dummy.matrix);
       this.aHead.setXY(count, h.x, h.z);

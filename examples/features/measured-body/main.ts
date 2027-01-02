@@ -16,6 +16,7 @@ import { loadBody } from './load';
 import { measure, measuresFor } from './measure';
 import { MeasuredPerson, type Build } from './person';
 import { MeasuredSkin } from './skin';
+import { measuring, meter } from '../compare/measure';
 
 const load = startLoading('measured-body', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
 await load.step('renderer');
@@ -231,10 +232,10 @@ await renderer.compileAsync(scene, camera);
 renderer.render(scene, camera);
 lab.apply();
 bindViewportResize(canvas, (w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); });
-let last = performance.now(), frames = 0, fps = 60, told = 0;
+let last = measuring ? 0 : performance.now(), frames = 0, fps = 60, told = 0;
 const still = query.has('still');
-requestAnimationFrame(function each(t: number): void {
-  requestAnimationFrame(each);
+function each(t: number): void {
+  if (!measuring) requestAnimationFrame(each);
   if (still) return;
   fps += (1000 / Math.max(1, t - last) - fps) * 0.05;
   const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000));
@@ -246,7 +247,9 @@ requestAnimationFrame(function each(t: number): void {
   if (t - told < 200) return;
   told = t;
   lab.setStats(`${fps.toFixed(0)} fps · ${playing === 'ten' ? 'ten builds, the same shove' : 'left: today · middle: four bones · right: corrected'} · skin ${cost.toFixed(2)} ms`);
-});
+}
+if (measuring) meter({ renderer })!(each);
+else requestAnimationFrame(each);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
