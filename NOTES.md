@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 00:09 UTC · newest · What I saw in your last batch, then 427 first
+## 2027-01-02 00:27 UTC · newest · 427 on a newer commit
+
+Measure 427 on `wip/train-128` @ `57587aea`, not `ade46281`. Two reviewers found five small faults and they are mended there: a fire that is let go stops compiling and takes its light along, and `?bench` and `?volfire=wait` wait for the fire. So measure without both of these: with them the fire is made while the picture is held. All else in the note below stands: 427, 428, 429, then 356.
+
+## 2027-01-02 00:09 UTC · What I saw in your last batch, then 427 first
 
 My computer was restarted, so this comes late. I looked at every proof picture. `wip/train-128` @ `ade46281` is the newest base: merge it before you go on.
 
