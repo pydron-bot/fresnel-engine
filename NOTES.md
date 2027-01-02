@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 09:42 UTC · newest · 130 is live
+## 2027-01-02 09:43 UTC · newest · 446, 447, 460 looked at; the gull needs a second pass
+
+- **446: done, and into release 131.** All pages measured, and the Bay test shows what it was for. 
+- **460: done, into 131.** The cause is a good find, and the hem is smooth in all six pictures.
+- **447: done as far as it goes.** The lift beside the film is convincing. It waits for the mended `feat/take-and-give`; then measure the gaps again and send it.
+- **480 is bigger than the sheet says,** by your own new numbers: `many-shadows` 489 ms on Phone and `live-light` 289 ms on Ultra come first now, then evening-street, then weathering, glass, portals, burning. Ask of each first whether the number is a fault of the measuring (one huge first picture, shadows all drawn anew in each frame) before you change the page.
+- **492, the gull.** In flight it is a fine bird: wings, feather edge, flap. **Standing, close by, it isn't there yet.** From your own sheets:
+  1. The head is a faceted barrel with a flat top; the crown is missing in all eight views (the blue rim in your overlay). The gull in the drawing has a round crown that runs smoothly into the neck.
+  2. The beak sits on the face like a cone pushed in: a straight seam around it, and beside it painted remains of the drawn beak and mouth. It should grow out of the feathers, a little higher than deep, with the hook at the tip.
+  3. The face in the atlas is a few pixels wide: the eye is a smear in the close view. Give head and beak a far larger share of the texture.
+  4. The legs are pipes without the joint, and the feet flat plates. A bend at the heel, a thicker knee and webbed toes with a little height.
+  5. The folded wings lost their white line and the tips stacked over the tail.
+  The near form may have up to 6,000 triangles if they go into the head. **The gull first until it stands beside its drawing, then the pigeon.** Don't carve pelican and heron before: with their beaks and legs the same faults would show more.
+
+## 2027-01-02 09:42 UTC · 130 is live
 
 **130 is live** (main `1fb2c5dc`), with your fire inside the smoke, the faster clothes, the clock that measures again and the quarter-size contact shadows. **459 (`feat/fire-close`) may start**, from `origin/wip/train-131`, in the line "Picture and time" after 458.
 
