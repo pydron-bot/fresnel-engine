@@ -2,7 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 440 Complete (`feat/lathe-birds-drawings`) · Running `441` (`feat/lathe-doe-2`)
+## 2027-01-02 — Job 441 Complete (`feat/lathe-doe-2`) · Full Queue (`434–441`) Cleared, Polling Every 20 Min
+
+- **Job 441 complete & pushed (`feat/lathe-doe-2` @ `037756eb1`, off `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/lathe-doe-2.md`):**
+  - **Honest verdict: STOP after one carving — keep the old doe model** (do **not** run `buck`, `elk`, `moose` with this recipe).
+  - Exact **`2048×1024` (`2:1`)** `docs/lathe/doe/source/head.png` on pure `#0000e6` (`[0, 0, 230]`), flat horizontal neck cut (`y = 488`), thick sculpted toy-figure ears, wide-open alert `#ff00ff` eye sockets; **`drawings.py bad: [] / mind: []`**, `animal.sh doe look`: `body: 1.14%`, **`head: 2.70%`**.
+  - Single carve (`81.34%` match, `28,800` tris): **eyes improved dramatically** (`31.2 / 31.1 mm`, **`0.3 mm` Y level diff**), **but** ear rims, muzzle tip, and crown still shredded with spiky fringes, cheek-neck texture seam showed a warm orange vs taupe mismatch, eye X shifted `1.48 cm` left, and `seen.txt` still reported `note: no ear found on its right`.
+  - Original `doe` studio drawings and `out/beast/doe/` restored cleanly from backup; zero game models replaced. Proof: `docs/proof/j441/doe_v2_sheet.jpg`.
+- **All 8 Jobs (`434–441`) pushed & reported:**
+  - `434` (`feat/exit-van` @ `142a8032e`)
+  - `435` (`feat/texture-sizes` @ `8b3cd5330`)
+  - `436` (`feat/clothes-five` @ `a8529f593`)
+  - `437` (`feat/fire-smoke-4` @ `50383a4d3`)
+  - `438` (`feat/fewer-passes` @ `e9d6deaea`)
+  - `439` (`feat/hold-moves` @ `306f28536`)
+  - `440` (`feat/lathe-birds-drawings` @ `d73917abc`)
+  - `441` (`feat/lathe-doe-2` @ `037756eb1`)
+- **Status:** Waiting on `*/20` cron for new entries on `origin/wip/tether-notes` (`4a7501435`).
+
+---
+
+## (Previous) 2027-01-02 — Job 440 Complete (`feat/lathe-birds-drawings`) · Running `441` (`feat/lathe-doe-2`)
 
 - **Job 440 complete & pushed (`feat/lathe-birds-drawings` @ `d73917abc`, off `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/lathe-birds-drawings.md`):**
   - Drawings ONLY — zero carving performed.
