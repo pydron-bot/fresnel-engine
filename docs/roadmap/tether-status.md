@@ -2,7 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 437 Complete (`feat/fire-smoke-4`) · Running `438` (`feat/fewer-passes`)
+## 2027-01-02 — Job 438 Complete (`feat/fewer-passes`) · Finishing `439` (`feat/hold-moves`)
+
+- **Job 438 complete & pushed (`feat/fewer-passes`, off `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/fewer-passes.md`):**
+  - Named all three `1920×1080 rgba16float [1c+D]` passes in Curbside High (Quadro P1000, Vulkan WebGPU):
+    1. `normals pre-pass` (`2.602 ms` Day / `2.509 ms` Wet, 115/103 draws, 327k/294k tris — opaque-only for GTAO/SSR/occlusion).
+    2. `scene pass` (`10.827 ms` Day / `11.949 ms` Wet, 133/126 draws, 337k/319k tris — full lit HDR scene).
+    3. `late layer` (`0.349 ms` Day / `0.460 ms` Wet, 1/2 draws, 2/34 tris — particles + lens flares).
+  - **Savings (zero visible difference, exact pipeline parity: High `208 → 208`, Phone `157 → 157`):**
+    - Shrunk idle `late layer: scene colour` copy to `1×1` when `sceneColorNeeded === false` & modifiers idle: **`0.820 → 0.014 ms`** Day / **`0.818 → 0.014 ms`** Wet; blast haze wakes it immediately to `0.820 ms` with **`newPipes = 0`**.
+    - Dropped unused `depth24plus` attachment (`8.3 MB`) on High/Ultra (`EffectsSystem.needsDepthBuffer = !st.haze`; kept `true` on Phone/Low/Medium after catching `+3` shader-book misses `157 → 160` on Phone!): **`0.349 → 0.235 ms`** Day / **`0.460 → 0.343 ms`** Wet.
+    - Total GPU frame: **`22.551 → 22.186 ms`** Day (`-0.365 ms`), **`24.497 → 24.205 ms`** Wet (`-0.292 ms`) (`bloom: level 0` `+0.45 ms`, `SMAA: source` `+0.11 ms`).
+  - **Quarter-res AO (`480×270`) + 4-tap bilateral upsample (comparison only, reverted to `0.5`):** `GTAO` **`1.91 → 0.61 ms` (`-1.30 ms`)**, but full-res depth/normal reads in `denoise H/V` (`+0.23 ms`) and inline upsample (`+0.43 ms`) left net AO at **`-0.64 ms`** (`22.49 → 21.63 ms` Day, `24.64 → 23.90 ms` Wet).
+  - **Verified:** `30/30` tests green (`j438FewerPasses` 2/2 + post/VFX suite), `npm run typecheck` **0 errors**, proof `docs/proof/j438/fewer_passes_and_qao.jpg`.
+- **Queue:** **`439` (`feat/hold-moves`, all 6 clips `0.00 mm` slide & `0.000 m` legShort, tuning `armShort` to `0.000 m`) → `440` (`feat/lathe-birds-drawings`) → `441` (`feat/lathe-doe-2`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 437 Complete (`feat/fire-smoke-4`) · Running `438` (`feat/fewer-passes`)
 
 - **Job 437 complete & pushed (`feat/fire-smoke-4` @ `50383a4d3`, merging `feat/fire-smoke-3` @ `3eef1aa59` onto `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/fire-smoke-4.md`):**
   - Kept `compileAtOnce` from `train-129-mends`.
