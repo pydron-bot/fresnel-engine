@@ -9,6 +9,7 @@ What it does:
 - **Swell.** Its `state` goes from calm to storm. It lifts boats.
 - **Short waves** on WebGPU, worked out on the graphics card for every picture, with foam where they fold.
 - **What lies in the water** shows through, bent by the waves. Red light goes first, blue goes furthest. `setWaterType` picks one of four kinds of water.
+- **Calm reflections** (`mirror: true`, off by default). A third-size planar mirror reflects boats, rocks, quay and hills when the sea is calm (`state < 0.42`) and water is in view, clipped at the waterline and fading out smoothly as waves rise.
 - **Waves up a beach** slow down in shallow water, turn to lie along the shore, stand up and break. They follow from the depth you give, so there is nothing to place.
 - **A wake** behind a boat lifts the water.
 - **Spray** flies where the swell meets rocks and walls, or wherever you call `spray.burst`.
@@ -74,6 +75,7 @@ This is a sea and its light, without a sky. With a `GameSky`, take the light fro
 - `floaterCount` adds crates, buoys and rings that ride the waves in three draws: the swell as the coast leaves it, the waves on a beach and the wake.
 - Without a boat (`null`) the last wake dies down in two seconds and the hole of `hullCutout` closes.
 - Warm it up with `pipeline.prewarm({ includeHidden: true })`: spray and specks are hidden until there are any. Or name them: `pipeline.registerPrewarm(water.spray.mesh, specks.mesh)`.
+- `mirror: true` adds a third-size planar mirror for calm water (off by default); call `water.renderMirror(pipeline.renderer, scene, camera)` before `pipeline.render(...)` and toggle it without compiling with `water.setMirror(on)`.
 - Leave out `waterline` and `WaterOnLens` if the camera never goes under.
 
 ## Parts of it on a `StormSea` of your own
@@ -92,18 +94,18 @@ If the wind can turn, call `waves.setWindAngle(sea.windAngle, sea.windShift)` ea
 ## What each quality level gets
 
 - **Phone, low.** The short waves are drawn ripples. The bed shows as a color, from the depths you give.
-- **Medium, high.** Two tiles of short waves, 128 × 128 each. The bed and boats show through, bent by the waves.
+- **Medium, high.** Two tiles of short waves, 128 × 128 each. The bed and boats show through, bent by the waves. On high WebGPU, the page enables **Reflections** (`mirror: true`).
 - **Ultra.** Three tiles, one of them 256 × 256. The rest is as on high.
 
-WebGL 2 has drawn ripples on every tier. Beach waves, wake, spray and the camera under water are the same everywhere.
+WebGL 2 has drawn ripples and sky-only reflections on every tier. Beach waves, wake, spray and the camera under water are the same everywhere.
 
 ## Limits
 
 - Boats feel the swell, the wake and the beach waves. The short waves (10 to 15 cm) are only in the picture.
 - When the wind turns, the waves turn about the camera: near it they swing round calmly, hundreds of meters away they still sweep sideways until the wind has settled. Machines that must agree on the waves give `update` the same place.
 - Seen through the water is what the camera already sees: at the edge of the picture there is nothing to bend in.
-- The surface mirrors the sky, not the boats and hills on it.
+- With `mirror: false` (the default), the surface mirrors the sky, not the boats and hills on it. With `mirror: true` (switched by **Reflections** on high and ultra WebGPU on the page), calm water (`state < 0.42`) reflects above-water boats, rocks, quay and hills from a third-size planar camera and fades smoothly back to the sky as waves rise, with `0` mirror draws in a storm or when no water is in view. Phone, low, medium and WebGL 2 stay sky-only.
+- GPU timing and four-sea-state visual checks of the calm mirror on the Quadro P1000 are pending measurement; other real-GPU and phone timings have not been measured yet (only draws, triangles and bytes have been counted).
 - The arms of the wake turn with the boat. In a tight turn they swing round with the hull instead of staying behind; the foam (`FoamField`) does stay.
 - From medium up the sea is drawn after everything solid and copies the picture once a frame. Things you can see through are drawn after it, so they do not show under water.
 - The wake sends 128 KB to the graphics card a frame while the boat moves (72 KB on phone and low).
-- Time on a real graphics card or phone has not been measured yet; only draws, triangles and bytes have been counted.

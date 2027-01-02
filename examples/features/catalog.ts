@@ -268,15 +268,15 @@ uniforms.uWakeOrigin.value.set(wake.originX, wake.originZ);`,
     tint: 'linear-gradient(135deg,#0c8a96,#0a2f4a)',
     about: [
       '<b>Open sea.</b> Long swell with short waves on top. On WebGPU the short ones are worked out anew every frame, thousands at a time.',
-      '<b>Boat.</b> The wake lifts the water, and the foam stays where it was made. Boats and dolphins ride the same waves you see.',
+      '<b>Boat.</b> The wake lifts the water, and the foam stays where it was made. Boats and dolphins ride the same waves you see. On High and Ultra WebGPU, “Reflections” mirrors boats, rocks, the jetty and hills in calm water.',
       '<b>Beach.</b> Waves turn towards the sand, stand up and break. What lies in the water shows through it, bent by the waves; red light goes first, blue goes furthest.',
       '<b>Under water.</b> The waterline runs across the lens, the sky shows only through a round window overhead, and drops stay on the glass on the way up.',
       'Set “Water” to “As it was” to see the older sea from the same place. For things that push small water about, see <a href="../water-interaction/index.html">Water that reacts</a>.',
     ],
     cost: [
       ['Phone', 'one draw for the sea; no copy of the picture'],
-      ['High and ultra', 'one draw and one copy of the picture a frame; on WebGPU also 2 or 3 tiles of short waves'],
-      ['WebGL 2', 'the same, with drawn ripples instead of the short waves'],
+      ['High and ultra', 'one draw and one copy of the picture a frame; on WebGPU also 2 or 3 tiles of short waves, and a third-size planar mirror only in calm water when water is in view'],
+      ['WebGL 2', 'the same, with drawn ripples instead of the short waves and sky-only reflections'],
       ['Not measured yet', 'time on real graphics cards and phones'],
     ],
     snippet: `import { OpenWaterPro } from 'fresnel-engine/experimental';

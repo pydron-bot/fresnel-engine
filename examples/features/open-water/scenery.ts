@@ -160,10 +160,10 @@ export function trees(scene: THREE.Scene, renderer: THREE.WebGPURenderer, n: Amo
   return { system, wind };
 }
 
-export function sea(renderer: THREE.WebGPURenderer, tier: QualityTier, n: Amounts, foam: FoamField, plain: boolean): OpenWaterPro {
+export function sea(renderer: THREE.WebGPURenderer, tier: QualityTier, n: Amounts, foam: FoamField, plain: boolean, mirror = false): OpenWaterPro {
   const options: OpenWaterProOptions = {
     tier, baselineOnly: plain, windAngle: WIND, depthAt: B.depthAt, shelterAt: B.shelterAt, coastSize: B.SIZE, coastResolution: n.coast, clipLand: true, softShore: true, surfScale: plain ? 0.8 : 0.55,
-    mesh: { ...n.sea, foam, radius: 1600, lamps: 0 }, ...(plain ? {} : { waterType: 'lagoon' as const, barriers: barriers() }),
+    mesh: { ...n.sea, foam, radius: 1600, lamps: 0 }, ...(plain ? {} : { waterType: 'lagoon' as const, barriers: barriers(), ...(mirror ? { mirror: true } : {}) }),
   };
   return new OpenWaterPro(renderer, options);
 }

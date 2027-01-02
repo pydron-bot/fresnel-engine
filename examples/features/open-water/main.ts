@@ -84,8 +84,9 @@ const wood = trees(scene, pipeline.renderer, n);
 await yieldToPaint();
 
 // The new water, and the sea as it was, to compare. Same waves, same clock.
+const canMirror = (tier === 'high' || tier === 'ultra') && pipeline.isWebGPU;
 const foam = new FoamField({ span: 170, resolution: n.foam });
-const water = sea(pipeline.renderer, tier, n, foam, false), plain = sea(pipeline.renderer, tier, n, foam, true);
+const water = sea(pipeline.renderer, tier, n, foam, false, canMirror), plain = sea(pipeline.renderer, tier, n, foam, true, false);
 plain.sea.setColors(0x06324a, 0x1f8f96, 0xb9ab84);
 scene.add(water.group, plain.group);
 const specks = new WaterSpecks(n.specks);
@@ -125,6 +126,7 @@ const SEAS = { calm: 0.04, breeze: 0.3, rough: 0.62, storm: 1 };
 const measure = meter(pipeline);
 const lab = createLab('open-water', [
   { kind: 'select', id: 'water', label: 'Water', value: 'new', options: [{ value: 'new', label: 'New' }, { value: 'plain', label: 'As it was' }], onChange: (v) => { water.group.visible = v === 'new'; plain.group.visible = !water.group.visible; } },
+  ...(canMirror ? [{ kind: 'toggle' as const, id: 'reflect', label: 'Reflections', value: true, onChange: (v: boolean) => { water.setMirror(v); } }] : []),
   { kind: 'select', id: 'hour', label: 'Time of day', value: 'place', options: [{ value: 'place', label: 'Each place its own' }, { value: 'dawn', label: 'Sunrise' }, { value: 'morning', label: 'Morning' }, { value: 'noon', label: 'Noon' }, { value: 'golden', label: 'Late afternoon' }, { value: 'dusk', label: 'Sunset' }, { value: 'night', label: 'Night' }], onChange: (v) => { hour = HOURS[v as keyof typeof HOURS] ?? NaN; settle(); } },
   { kind: 'select', id: 'sea', label: 'Sea', value: 'place', options: [{ value: 'place', label: 'Each place its own' }, { value: 'calm', label: 'Calm' }, { value: 'breeze', label: 'Breeze' }, { value: 'rough', label: 'Rough' }, { value: 'storm', label: 'Storm' }], onChange: (v) => { state = SEAS[v as keyof typeof SEAS] ?? NaN; settle(3); } },
   { kind: 'select', id: 'kind', label: 'Kind of water', value: 'place', options: [{ value: 'place', label: 'Each place its own' }, { value: 'lagoon', label: 'Clear lagoon' }, { value: 'openOcean', label: 'Deep blue' }, { value: 'harbour', label: 'Harbour' }, { value: 'murkyCoast', label: 'Murky green' }], onChange: (v) => { kind = v === 'place' ? '' : v; settle(); } },
@@ -395,6 +397,7 @@ function frame(dt: number, alpha: number): void {
     treesWait = 0.15;
     wood.system.update(camera, look);
   }
+  if (canMirror && water.group.visible) water.renderMirror(pipeline.renderer, scene, camera, { hide: [plain.group, specks.mesh] });
   pipeline.render(dt, undefined, under);
 }
 
@@ -434,6 +437,8 @@ await gpuIdle(pipeline.renderer);
 }
 await gpuIdle(pipeline.renderer);
 frame(1 / 60, 1);
+if (canMirror) water.renderMirror(pipeline.renderer, scene, camera, { hide: [plain.group, specks.mesh], force: true });
+await gpuIdle(pipeline.renderer);
 dark = 1;
 since = 0;
 loop = new EngineLoop({ fixedStep: 1 / 60, onFixedUpdate: steer, onRender: show });
@@ -449,7 +454,7 @@ const drawn = (dt: number): Promise<void> => new Promise((done) => requestAnimat
 }));
 const forScripts = {
   ready: true, tier, backend: pipeline.backendName, pipeline, water, plain, camera, lab, sky, grade, eye, SIZE,
-  stats: () => ({ frames, backend: pipeline.backendName, place: place.id, since, touring, ...pipeline.stats, fps, under: lens.under, depth: lens.depth, failed: pipeline.failed }),
+  stats: () => ({ frames, backend: pipeline.backendName, place: place.id, since, touring, ...pipeline.stats, fps, under: lens.under, depth: lens.depth, mirrorDraws: water.mirrorDraws, mirrorWeight: water.mirrorWeight, failed: pipeline.failed }),
   /** Go to a place and a moment in it, a little of the sea before it. */
   at: (id: PlaceId, t = 0) => {
     next = PLACES.find((p) => p.id === id)!;

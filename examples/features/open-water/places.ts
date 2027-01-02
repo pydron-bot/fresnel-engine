@@ -53,7 +53,7 @@ export const PLACES: readonly Place[] = [
     },
   },
   {
-    id: 'boat', label: 'Boat', says: 'The wake lifts the water behind the boat, and the foam stays where it was made.', hour: 9.4, sea: 0.26, clouds: 0.3, open: 0.42, water: 'openOcean', stay: 13,
+    id: 'boat', label: 'Boat', says: 'The wake lifts the water behind the boat, and the foam stays where it was made. In calm water, boats, rocks and the jetty mirror on the surface.', hour: 9.4, sea: 0.26, clouds: 0.3, open: 0.42, water: 'openOcean', stay: 13,
     look(t, { boat, heightAt }, v) {
       const a = boat.yaw + Math.PI + 0.62 + Math.sin(t * 0.16) * 0.5, far = 17 + Math.sin(t * 0.13) * 3, x = boat.x + Math.sin(a) * far, z = boat.z + Math.cos(a) * far;
       v.eye.set(x, Math.max(4.4 - Math.sin(t * 0.14) * 1.6, heightAt(x, z) + 1.5), z);
