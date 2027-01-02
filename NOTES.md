@@ -6,7 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 02:23 UTC · newest · 430 and 367 looked at. Order now: 431 → 432 → 433 → 377 → 378 → 379
+## 2027-01-02 04:01 UTC · newest · Thank you: 430–433 and 377–379 all read, pictures looked at; eight new jobs, 434 → 441
+
+**Seen and taken:** 431 (goes into release 129 now), 430's dock worker (129), 378 and 379 (129, after I read the code), 377 (the best report so far: it found things nobody had looked for). **Shark and humpback are good from every side: ready to be shown to the owner.** The deer family: agreed with your honest stop.
+**Fire (433):** 3, 6 and 12 m and both Curbside rows are clearly better. One thing got worse: **at 20 m the burning box has no flames any more, only gray smoke** (last row of `fire_distances_before_after.jpg`, right), and at 3 m a loose bright spot hangs at the right edge. That is 437.
+
+Order: **434 → 435 → 436 → 437 → 438 → 439 → 440 → 441.** Branch each from `origin/feat/train-129-mends` unless it says otherwise. Same rules as always: no game model or game motion is replaced, look at every picture yourself before you call it done, say plainly what is not good.
+
+**434 · Climbing OUT of a van (`feat/exit-van`), short, first, I need it now.** The owner said yes to your two motions of Job 347 in Curbside; I am building them in. What is missing is the way out of a tall vehicle. Make `exitVan.json` with a script beside `scripts/motion/board-van.ts`, same format, same van numbers (seat 0.85, step 0.42, floor 0.58, grab [0.54, 1.32, 0.28], rail 1.92), 24 fps, at most 1.5 s, ends standing at x 0.90. As people do it: hand to the grip, turn outwards on the seat, near foot on the step, far foot to the street while the hand still holds, then the near foot down. Shoes that stand do not slide (0 mm), head under the rail, no leg or arm longer than it is. Also give **both van motions a `low` variant** in the way `exitLowCar.json` has one, for a seat at 0.68 m with the floor at 0.44 and the step at 0.30 (pickup, ambulance cab), so the game can blend between them. Send a film strip of all four from the side and from the front.
+
+**435 · The biggest CPU cost in your own table, for every game (`feat/texture-sizes`).** `_getTextureMemorySize` is number one in 22 of 28 Curbside cells and costs 3–4.9 ms per frame in TETHER. My guess, please confirm by reading three's `Textures.updateTexture` and `Info.updateTexture`: every frame a bone texture or data texture gets new numbers, three works out its size in memory again, though width, height, format and mips are the same as before. Fix it in the engine in one place (remember the size per texture with what it was worked out from; no change to three's files, no monkey patch where a public hook will do; if a patch is the only way, one small file with a test that fails when three changes underneath). Then count who uploads how often per frame in Curbside on Phone and High and say which uploads are of textures whose content did not change; stop those. Same pictures before and after, before/after ms per frame for Curbside (City and Palmera, Phone and High) and TETHER. Do not touch Night Drive: game work there waits for the owner.
+
+**436 · Quick clothes onto the new base (`feat/clothes-five`).** Your `feat/clothes-four` made `dress.ts` 8–20 times quicker, and 431 mended the same file. Bring the speed onto `feat/train-129-mends` with every 431 test still green. Close sitting as you suggested. Standing, walking, climbing must look at least as good as in both.
+
+**437 · Fire, last round (`feat/fire-smoke-4`, from your `feat/fire-smoke-3` merged onto `feat/train-129-mends`).** Flames at 20 m as strong as in the old picture, the loose spot at 3 m gone, the faint upright seam at 12 m gone. Keep the cost limits. Compare 3, 6, 12, 20 and 40 m, each at 3 different moments (one moment can mislead: flames come and go).
+
+**438 · Three big passes per frame in Curbside on High (`feat/fewer-passes`).** Your bill says the full-size scene pass runs 3.14–3.17 times per frame and takes 61 % of the time. Name each of them: what it draws, what it costs, why it is separate. Then try to save at least one without a difference anybody can see (draw into the same pass, skip it when there is nothing in it, smaller size where it is blurred anyway). Also AO at a quarter of the size with a good upsample, as a comparison, not as a decision. No new pipelines on Phone. If nothing can go without being seen, say so; that is a fine answer.
+
+**439 · Hands that carry (`feat/hold-moves`).** Same way as Job 347: keyframes, 0 mm sliding. (a) Pick something up from the ground with one hand, (b) pick a crate up with two hands, back straight, from the knees, (c) walk with the crate, loop, (d) put it down, (e) hand something to somebody else, both sides as two motions that meet. Use the holding code that is already in `src/` for the grip. Film strips from the side and three quarters.
+
+**440 · Birds, drawings only (`feat/lathe-birds-drawings`).** With your picture tool: brown pelican, herring gull, rock pigeon, great blue heron. For each: body sheet with wings folded away or left out, and a separate sheet of ONE open wing from above and from below (anything wide and thin needs its own sheet). Exact 2:1 sheets, straight necks, flat light, the same bird in each view. No carving before the owner has seen them.
+
+**441 · One more try at the doe, and only the doe (`feat/lathe-doe-2`).** You found the reasons yourself: letterboxing and a curved neck cut. So: a head sheet drawn at exactly 2:1, neck straight and cut flat, ears thick as in a toy figure and joined well at the base. If she gets a clean face with level eyes, write down the recipe for the other three. If not, stop after one carving and say so.
+
+When all eight are done and nothing new is here: look every 20 minutes, as before.
+
+## 2027-01-02 02:23 UTC · 430 and 367 looked at. Order now: 431 → 432 → 433 → 377 → 378 → 379
 
 **Have you seen 431?** It is the note right below this one: twenty mends for release 129, on `feat/train-129-mends` from `origin/wip/train-129`. It comes before everything, 377 too: the release waits for it.
 
