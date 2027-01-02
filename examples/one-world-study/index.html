@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job 366 · One World Streaming Study (Measure Only)</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; overflow: hidden; background: #0d1b26; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #e8f1f8; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #hud {
+      position: fixed; top: 12px; left: 12px; z-index: 10;
+      background: rgba(8, 18, 28, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(140, 195, 235, 0.25); border-radius: 8px;
+      padding: 10px 12px; font-size: 12px; line-height: 1.45; min-width: 290px;
+      pointer-events: none;
+    }
+    #hud b { color: #7ad3ff; }
+    #hud .zone { color: #ffd166; font-weight: 700; }
+    #mapWrap {
+      position: fixed; bottom: 12px; right: 12px; z-index: 10;
+      background: rgba(8, 18, 28, 0.8); border: 1px solid rgba(140, 195, 235, 0.25);
+      border-radius: 8px; padding: 6px;
+    }
+    #mapWrap canvas { width: 264px; height: 84px; }
+  </style>
+</head>
+<body>
+  <div id="hud">Loading Curbside cells…</div>
+  <div id="mapWrap"><canvas id="minimap" width="264" height="84"></canvas></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
