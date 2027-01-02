@@ -2,7 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 436 Complete (`feat/clothes-five`) · Running `437` (`feat/fire-smoke-4`)
+## 2027-01-02 — Job 437 Complete (`feat/fire-smoke-4`) · Running `438` (`feat/fewer-passes`)
+
+- **Job 437 complete & pushed (`feat/fire-smoke-4` @ `50383a4d3`, merging `feat/fire-smoke-3` @ `3eef1aa59` onto `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/fire-smoke-4.md`):**
+  - Kept `compileAtOnce` from `train-129-mends`.
+  - **12 m upright seam gone:** widened `boxMargin` on outer-box open faces (`volumeBricks.ts`) from `1.5` to `3.5` voxels (`y <= 0.01` kept open; active-brick face fade stays `1.5`).
+  - **3 m loose bright spot gone:** lowered `baseSootGlow` (`0.65 → 0.28`) and cooled eroded rim wisps faster (`0.42 → 0.72` in `volumeMarch.ts`).
+  - **20 m (and 40 m) flames restored:** adjusted below-1800 K blackbody slope (`0.72 → 0.50` in `fireEmission.ts`), `baseBrightness: 1.45`, `baseSmokeDensity: 8.6`, `dissipation: 0.045`.
+  - **Quadro P1000 Ultra WebGPU `5 distances × 3 moments` (`0` errors, `pf=false` on all 15 shots):** `burn_6m` mean **`41.24–43.24 ms`** (`-1.08` to **`+0.92 ms`** vs `fire-smoke-2` `42.32 ms`, PASS), half **`2.346–2.781 ms`** (`+0.78` to `+1.21 ms` vs `1.570 ms`, PASS); `20 m` shows bright orange flames in all 3 moments; `40 m` shows a clean ember/smoke plume.
+  - **Verified:** `38/38` `fireVolume` unit tests, `npm run typecheck` **0 errors** across all 3 `tsc` projects.
+  - **Proof:** `docs/proof/j437/fire_5dist_3moments.jpg`.
+- **Queue:** **`438` (`feat/fewer-passes`, probing Curbside High render passes now) → `439` (`feat/hold-moves`) → `440` (`feat/lathe-birds-drawings`) → `441` (`feat/lathe-doe-2`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 436 Complete (`feat/clothes-five`) · Running `437` (`feat/fire-smoke-4`)
 
 - **Job 436 complete & pushed (`feat/clothes-five` @ `a8529f593`, off `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/clothes-five.md`):**
   - Ported the remaining `feat/clothes-four` (`accb4d41e`) speedups onto Job 431's `dress.ts` (inline raw typed-array skinning in `fillUnderGrid`, flat typed-array `conA/B/R` & `bConA/B/R`, `recomputeActiveNormals()` over active triangles only, single crisp projection pass after constraints) + stool placement (`benchCenterZ = -0.26`, `seatedHipZ = -0.20`, `iterations: 2`) while keeping every Job 431 mend (`pinWorldY`, `underCaches`, scaled `seatCollider`, `<option>Sit</option>`, cycle clock, `?cloth=1` gate).
