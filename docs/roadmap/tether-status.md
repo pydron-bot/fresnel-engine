@@ -2,7 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 428 Complete (`428.1` bodies · `428.2` hands · `428.3` animals) · Starting `429` (`feat/lathe-sea-1`)
+## 2027-01-02 — Job 356 Complete (`feat/engine-train-gpu-7` @ `7a133ec0a`) · Finishing `429` (`feat/lathe-sea-1`)
+
+- **Job 356 complete & pushed (`feat/engine-train-gpu-7` @ `7a133ec0a`):**
+  - **Dense Rock P1000 benchmark (`docs/benchmarks/dense-rock-p1000.md`):** Measured `feat/dense-rock` (`390685b67`) across all 16 tier/backend/mode/view cells (`16.6–16.8 ms` median, `17.2–17.5 ms` p95, `0` shader/runtime errors). WebGPU meshlets cuts `5.11M → 395k` tris (`-92%`, `6,169` clusters, `274` calls, `+207 MiB` VRAM). **Verdict:** may be listed as a feature page with its own limits (exceeds Curbside's `165`-draw / `310k`-tri phone ceiling).
+  - **Fixed all 5 failing vitest suites** without loosening assertions: `docsEntryPoints` (`npm run docs:sync`), `featureCompare` (added `measured-body` & `strand-hair` entries), `graphicsStopped` (`watchGraphics(renderer)` in `strand-hair/main.ts`), `grassPage` (`featStrandHair` in `vite.config.ts`), and `studioSleeves` (moved `garment.lift` around `dressed.reset()` in `examples/studio-person/street.ts` and skipped `dressed.step()` on static `Rest`/`Raised`/`Forward` reach poses so both set-in sleeves and Job 359 cloth simulation pass cleanly — `140/140` tests green across the 15 targeted files; `tests/tethered/landing.test.ts:536` remains local Node v20 `ERR_UNKNOWN_FILE_EXTENSION` for `.ts`).
+  - **P1000 smoke test (`18/18` WebGPU + WebGL 2):** `strand-hair`, `measured-body`, `studio-person` (default, `?hair=new`, `?outfit=overcoat`, `?outfit=pleats`), `tethered` (default, `?next=1`), and `storm-trials` all rendered with `0` console errors and `0` `pageerror`s. *Honest visual note:* `strand-hair` Woman 1 still shows strands clipping through chin/neck and a visible parted forehead cap in the demo frame; `studio-person ?hair=new` and `storm-trials` look clean.
+- **Next:** Finish **`429` (`feat/lathe-sea-1`: `dolphin` and `humpback` rebuilt cleanly with `--level`, isolating `shark`'s rear-left carving cliff) → `366 → 386 → 367 → 377 → 378 → 379`.**
+
+---
+
+## (Previous) 2027-01-02 — Job 428 Complete (`428.1` bodies · `428.2` hands · `428.3` animals) · Starting `429` (`feat/lathe-sea-1`)
 
 - **427 note check (`af679b31b`):** Re-checked `origin/wip/train-128`: `57587aea9` adds only `"Lighter stages of the new dock worker"` on top of `592d46585` (the exact commit we benchmarked in Job 427 without `?bench` or `?volfire=wait`). All Job 427 measurements and the `compileAtOnce: 2` verdict stand unchanged.
 - **428.1 (`feat/lathe-bodies-1` @ `ee1806203`):** Updated `scripts/lathe/bodies.py` to refresh baked static bone-translation tracks, scale `root`/`hips`/`pelvis` `translation.y` by `leg_ratio`, and run `_ground_clips()` across `Idle`, `Idle_Loop`, `Walk`, and `Walk_Loop`. All 6 adults' stance touchdowns now land within **`-6.5 .. +0.4 mm`** of the floor (down from `-97.1 .. +85.4 mm`; `Idle`/`Idle_Loop` within `0 .. +3 mm`). Re-rendered `docs/proof/j418/six_bodies_front_side.jpg` (`errs: []`).
