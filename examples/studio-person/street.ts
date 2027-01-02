@@ -610,8 +610,9 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     wrist.add(object);
   }
   let hangGarment: T.SkinnedMesh | undefined;
+  let garment: ReturnType<typeof tailor> | undefined;
   if (outfit === 'pleats' || outfit === 'overcoat') {
-    const garment = tailor(outfit, level !== 0);
+    garment = tailor(outfit, level !== 0);
     hangGarment = bind(garment.mesh, garment.weights);
   }
   const origin = new T.Vector3(0, 1.566, -0.009),
