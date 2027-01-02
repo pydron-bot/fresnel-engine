@@ -91,3 +91,46 @@ Compare against booting on `?tier=high`: `fx atlases, see-through, lights` took 
    - **Expected saving:** **`~3.0 s` cold / `~1.5–1.8 s` warm & repeat** on P1000 (eliminates the entire redundant `startAsyncApply()` 6-batch scene walk, compile wait, 2 warm frames, and `gpuIdle()`).
 
 Together, those two changes should cut `high → ultra` on the P1000 from **`18.2 s` cold → `~5.0 s` cold** and **`6.0 s` warm → `~3.0 s` warm** (and `ultra ↔ high` repeat switches from **`4.4–5.0 s` → `~2.4 s`**).
+
+---
+
+## Job 427 — After fix (`origin/wip/train-128` @ `592d46585`, measured **in play**)
+
+Measured in play (`?play=1&tier=high&fresneldev=1`, `1280×720`, Quadro P1000 WebGPU, zero game changes kept; `compileAtOnce: 1` tested via a single temporary change to `examples/curbside-city/curbsideFx.ts:273`, reverted before committing). Pipeline counts wrap `GPUDevice.prototype.create{Render,Compute}Pipeline{,Async}`. Note: all Chromium profiles shared the warm NVIDIA disk shader cache from Job 426; `fresh-profile` starts a brand-new Chromium profile (`userDataDir`), `normal-cache` runs after a discarded warm-up visit, and `fresh-early-blast` triggers `blastNearestCars(2)` immediately after unhold while `volumeStats() === null`. **Console errors: `0` across all 8 sessions.**
+
+### Top-line comparison (`compileAtOnce: 2` default vs `compileAtOnce: 1`)
+
+| Config | Session | Transition | Picture held (`tierStepMs.total` / unhold) | `broken pieces` / `shaders` | Max gap in 30 s after (`> 50 ms`) | `volumeStats() != null` | Early blast max (new R/C pipes) | Late blast max (new R/C pipes) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`compileAtOnce: 2`** | `fresh-profile` | `high → ultra` | **`5,787 ms`** / `5,986 ms` | `965` / `2,912 ms` | `58.8 ms` @ `0.22 s` (`1`) | **`6.03 s`** | — | `36.6 ms` (`0/0`) |
+| `compileAtOnce: 2` | `fresh-profile` | `ultra → high` | `2,640 ms` / `2,679 ms` | `38` / `2,299 ms` | — | `null` | — | — |
+| `compileAtOnce: 2` | `fresh-profile` | `high → ultra` (2nd) | `2,669 ms` / `2,706 ms` | `69` / `2,282 ms` | `62.7 ms` @ `5.91 s` (`1`) | **`4.15 s`** | — | `23.2 ms` (`0/0`) |
+| `compileAtOnce: 2` | `warmup-discard` | `high → ultra` | `5,466 ms` / `5,661 ms` | `1,019` / `2,848 ms` | `61.4 ms` (`1`) | `5.71 s` | — | `54.7 ms` |
+| `compileAtOnce: 2` | `warmup-discard` | `ultra → high` | `2,632 ms` / `2,677 ms` | `48` / `2,274 ms` | — | `null` | — | — |
+| `compileAtOnce: 2` | `warmup-discard` | `high → ultra` (2nd) | `2,600 ms` / `2,680 ms` | `70` / `2,212 ms` | `48.2 ms` (`0`) | `3.72 s` | — | `21.3 ms` |
+| **`compileAtOnce: 2`** | `normal-cache` | `high → ultra` | **`5,738 ms`** / `5,938 ms` | `1,283` / `2,790 ms` | `57.1 ms` @ `0.23 s` (`1`) | **`5.98 s`** | — | `56.2 ms` (`0/0`) |
+| `compileAtOnce: 2` | `normal-cache` | `ultra → high` | `2,635 ms` / `2,679 ms` | `39` / `2,292 ms` | — | `null` | — | — |
+| `compileAtOnce: 2` | `normal-cache` | `high → ultra` (2nd) | `2,629 ms` / `2,709 ms` | `68` / `2,243 ms` | `28.1 ms` @ `2.13 s` (`0`) | **`3.92 s`** | — | `33.4 ms` (`0/0`) |
+| `compileAtOnce: 2` | `fresh-early-blast` | `high → ultra` | `5,445 ms` / `5,659 ms` | `984` / `2,671 ms` | `35.5 ms` @ `19.13 s` (`0`) | `8.22 s`\* | **`59.6 ms`** (`0/0`) | `49.1 ms` (`0/0`) |
+| `compileAtOnce: 2` | `fresh-early-blast` | `ultra → high` | `2,577 ms` / `2,617 ms` | `39` / `2,212 ms` | — | `null` | — | — |
+| `compileAtOnce: 2` | `fresh-early-blast` | `high → ultra` (2nd) | `2,600 ms` / `2,635 ms` | `71` / `2,214 ms` | `43.1 ms` @ `0.04 s` (`0`) | `4.02 s` | — | `28.5 ms` (`0/0`) |
+| `compileAtOnce: 1` | `fresh-profile` | `high → ultra` | `5,568 ms` / `5,763 ms` | `797` / `2,722 ms` | `84.4 ms` @ `0.28 s` (`1`) | `6.83 s` | — | `44.9 ms` (`0/0`) |
+| `compileAtOnce: 1` | `fresh-profile` | `ultra → high` | `2,636 ms` / `2,681 ms` | `43` / `2,276 ms` | — | `null` | — | — |
+| `compileAtOnce: 1` | `fresh-profile` | `high → ultra` (2nd) | `2,668 ms` / `2,705 ms` | `74` / `2,282 ms` | `49.9 ms` @ `0.09 s` (`0`) | `5.26 s` | — | `24.6 ms` (`0/0`) |
+| `compileAtOnce: 1` | `warmup-discard` | `high → ultra` | `5,375 ms` / `5,567 ms` | `695` / `2,664 ms` | `57.5 ms` (`2`) | `6.60 s` | — | `53.7 ms` |
+| `compileAtOnce: 1` | `warmup-discard` | `high → ultra` (2nd) | `2,611 ms` / `2,689 ms` | `70` / `2,226 ms` | `27.2 ms` (`0`) | `4.57 s` | — | `40.8 ms` |
+| `compileAtOnce: 1` | `normal-cache` | `high → ultra` | `5,495 ms` / `5,687 ms` | `953` / `2,742 ms` | `57.2 ms` @ `0.23 s` (`1`) | `6.75 s` | — | `53.6 ms` (`0/0`) |
+| `compileAtOnce: 1` | `normal-cache` | `high → ultra` (2nd) | `2,629 ms` / `2,708 ms` | `70` / `2,242 ms` | `29.5 ms` @ `7.56 s` (`0`) | `4.61 s` | — | `26.8 ms` (`0/0`) |
+| `compileAtOnce: 1` | `fresh-early-blast` | `high → ultra` | `5,465 ms` / `5,665 ms` | `641` / `2,639 ms` | `30.1 ms` @ `7.21 s` (`0`) | `8.21 s`\* | `82.5 ms` (`1/14`) | `25.3 ms` (`0/0`) |
+| `compileAtOnce: 1` | `fresh-early-blast` | `high → ultra` (2nd) | `2,634 ms` / `2,668 ms` | `40` / `2,280 ms` | `42.9 ms` @ `0.04 s` (`0`) | `4.74 s` | — | `25.0 ms` (`0/0`) |
+
+\* *In `fresh-early-blast`, the 2.5 s explosion ran before starting the 30 s `volumeStats()` poll, so `fireReadySec` includes the `2.5 s` blast wait.*
+
+### Verdict: keep `compileAtOnce: 2`
+
+- **Huge hold-time win over Job 426:** `high → ultra` dropped from **`18.2 s` cold / `6.0 s` warm (Job 426)** to **`5.4–5.8 s` first switch (including `0.96–1.28 s` one-time `broken pieces` setup) and `2.60–2.67 s` on repeat** — right on target with the Job 426 projection! `ultra → high` dropped from **`4.4 s` → `2.6 s`**.
+- **`compileAtOnce: 2` beats `compileAtOnce: 1`:**
+  - `compileAtOnce: 2` brings volumetric fire online **`0.7–1.1 s` sooner** (`5.7–6.0 s` vs `6.6–6.8 s` first switch, `3.7–4.2 s` vs `4.6–5.3 s` repeat).
+  - Dropping to `1` did **not** remove the single `~57 ms` frame gap at `0.22–0.28 s` after unhold (`fresh-profile` actually rose to `84.4 ms`, `warmup-discard` had `2` gaps > 50 ms vs `1`, and `fresh-early-blast` rose from `59.6 ms` with `0/0` new pipelines to `82.5 ms` with `1/14` pipelines still finishing). The single `~57 ms` bump comes from the one-time volume attach / `compileAhead` transition right as fire finishes, not from compiling 2 vs 1 compute programs concurrently.
+  - Zero frames over `100 ms` across all `30 s` windows, median `16.6–16.9 ms`, p95 `17.8–24.1 ms`.
+- **Note on cold-driver fire compile:** Because our Quadro P1000 kept the NVIDIA disk shader cache from Job 426, this run measures **fresh Chromium profile + warm driver cache**, not a first-ever cold driver compile. Still, the architectural win holds directly for cold D3D12/Vulkan drivers too: `loadFireVolume()` no longer blocks the hold overlay at all, so the picture resumes at `~5.5 s` while the driver finishes compiling in the background.
