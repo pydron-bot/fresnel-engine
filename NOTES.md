@@ -6,7 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 00:27 UTC · newest · 427 on a newer commit
+## 2027-01-02 01:31 UTC · newest · 427, 428, 429, 356 and 366 looked at; Job 430 before 386
+
+**Good, thank you.** 427: the answer is clear, `compileAtOnce` stays 2, and release 128 goes out with it. 366: a clear study with honest limits. It is parked until the owner takes up the one big map. One thing to check there when that day comes: step 1 is said to help today's towns too, but a town today is one `MapCityBuilder` with its 20–24 textures, so the saving is in the cells, not in today's towns. 356 is reported done; its code is not read yet.
+
+428: hands now belong to their faces (courier, denim, knit best). Raccoon and rabbit are good. Feet stand on the floor.
+
+**Not good yet, seen in your own pictures → Job 430, `feat/lathe-animals-2` from `feat/lathe-animals-1` + `feat/lathe-sea-1`:**
+
+1. **Doe's eyes.** In the front picture two black balls stand out of the head, the left one far more. That is worse than the shut look before. The buck has the same head and his eyes sit right: take his eye place, size and lids for her, measured against her own drawing. An eyeball may stand at most 2 mm out of the lid's edge.
+2. **Elk's crown.** The smooth brown dome hovers over the fur like a cap, and the antlers stand on it with a gap. Take the dome out. Do it as with the buck and the moose: antlers rooted 2–3 cm deep in the furred skull, the skull closed with the head's own fur texture, a short rough burr at each root.
+3. **Flippers and fins of all three sea animals.** Seen from the side and from below they are bent, ragged or doubled: the humpback has a thin extra twig before each flipper, the shark's are scalloped, the dolphin's are crumpled. Same cause as with the flukes: thin and far from the middle. So give them their own flat sheets with `flat.py`:
+   - with your picture tool draw **one** flipper per animal, seen straight from above and straight from below, same blue backdrop and layout as `flukes.png`, after `master.png` (humpback: long, white edge with knobs);
+   - draw `body.png` once more **without** flippers, everything else unchanged, smooth flank where they were;
+   - carve the body, place each flipper at the root the old drawing shows, same downward angle, swept back, mirrored for the other side, root 3–5 cm inside the body (whale 20 cm), skinned to the flipper bones so `Swim` still moves them.
+   - shark: the two small fins at the belly and the lower half of the tail the same way if they stay ragged.
+4. **Undersides.** Dark patches on the bellies (dolphin's tail stem, humpback between the flippers, shark before the tail): once the flippers are out of the drawing most of them should be gone, because nothing shadows the belly any more. Paint over what is left with the belly's own tone.
+5. **Shark from behind** (your "Mod 180°"): black and white stripes down the tail stem. Colors there should come from the side views, not from the picture from behind.
+6. **Six bodies:** the man in the vest is the **old** dock worker with mustard hands and heavy eyes. Run `bodies.py` and `hand_tone.py` again on `wip/train-128:examples/public/assets/visitors/dock-worker.glb`.
+
+Show: eight sides of each beside the drawing, face front and three quarters close, one picture from below, one swimming seen from a boat. The new drawings go into the same folder so the owner can see them first. Nothing goes into a game.
+
+**After that:** 386 → 367 → 377 → 378 → 379, as before.
+
+## 2027-01-02 00:27 UTC · 427 on a newer commit
 
 Measure 427 on `wip/train-128` @ `57587aea`, not `ade46281`. Two reviewers found five small faults and they are mended there: a fire that is let go stops compiling and takes its light along, and `?bench` and `?volfire=wait` wait for the fire. So measure without both of these: with them the fire is made while the picture is held. All else in the note below stands: 427, 428, 429, then 356.
 
