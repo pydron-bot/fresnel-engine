@@ -9,6 +9,10 @@ import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const worker = process.argv[2];
 if (!worker) throw Error('Pass the path to dock-worker.glb');
+const glb = readFileSync(worker);
+const clips = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()).animations.map(a => a.name);
+// A worker who can also be the player has Curbside's short names beside the library's.
+const [stand, walk] = ['Idle', 'Walk'].map(name => clips.includes(name) ? name : name + '_Loop');
 const dir = mkdtempSync(join(tmpdir(), 'studio-figures-'));
 console.log(dir);
 const host = await createServer({ configFile: 'vite.config.ts', cacheDir: join(dir, '.vite'),
@@ -82,8 +86,8 @@ try {
     await field('Guard figure').selectOption({ index: 1 });
     await ready();
     const label = name => field(name).locator('option:checked').innerText();
-    assert.equal(await label('Stand clip'), 'Idle_Loop');
-    assert.equal(await label('Walk clip'), 'Walk_Loop');
+    assert.equal(await label('Stand clip'), stand);
+    assert.equal(await label('Walk clip'), walk);
     await field('Stand clip').selectOption({ label: 'Idle_Talking_Loop' });
     await ready();
     await field('Height (m)').fill('1.85');
@@ -105,8 +109,8 @@ try {
     assert.equal(Object.keys(after.models).length, 1);
     const guard = after.layout.nodes.find(n => n.patrolPath);
     assert.equal(guard.figure.height, 1.85);
-    assert.equal(guard.figure.stand, 1);
-    assert.equal(guard.figure.walk, 2);
+    assert.equal(guard.figure.stand, clips.indexOf('Idle_Talking_Loop'));
+    assert.equal(guard.figure.walk, clips.indexOf(walk));
     assert.equal(guard.patrolPath.length, 2);
     assert.ok(Buffer.from(after.models[guard.figure.model].bytes, 'base64').equals(readFileSync(worker)));
     console.log('Custom', after.size, 'extra', after.size - before.size);

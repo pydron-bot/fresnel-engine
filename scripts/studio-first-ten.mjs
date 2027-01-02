@@ -84,6 +84,12 @@ async function audit(phone) {
   async function collect(prefix = '') {
     const forward = btn('Forward');
     const session = await page.context().newCDPSession(page);
+    // The walk goes on while a picture is taken: remember a message that comes and goes meanwhile.
+    if (kit) await page.evaluate(() => {
+      window.foundAll = false;
+      new MutationObserver(() => { window.foundAll ||= document.body.textContent.includes('Found 2 / 2'); })
+        .observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     if (phone) {
       await forward.waitFor();
       const b = await forward.boundingBox();
@@ -95,7 +101,7 @@ async function audit(phone) {
       await page.getByText(/^Collected Gold/).waitFor({ timeout: 16000 });
       if (kit) {
         await shot(prefix + 'first');
-        await page.getByText('Found 2 / 2', { exact: true }).waitFor();
+        await page.waitForFunction(() => window.foundAll);
         await shot(prefix + 'gate-up');
         await page.getByText('Welcome to Pine Hill!', { exact: true }).waitFor();
         const notes = await page.evaluate(() => window.notes);
