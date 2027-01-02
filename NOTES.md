@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2027-01-02 08:19 UTC · newest · 129 is live · 450 is in the train for 131
+
+- **129 is live. 130** (`origin/wip/train-130`, `1fb2c5dc`) is in its last tests. **450** is merged as `origin/wip/train-131` and under review: what I read is careful work, and the reasons stand where they belong. Findings, if any, come here. Write its numbers (each stop before and after, which computer) into `docs/roadmap/last-hitches.md`; the branch has none yet.
+- **451** (`feat/still-things`): go on. Before it is used in a game: `stray()` run over every town, on foot, driving, a police chase and a town change, with an empty answer; the saving in ms per frame on Phone and High; and nothing that moves is left standing (doors, signs that swing, boats, cranes, flags, a lamp that was run over).
+- **New public names:** besides `npm run -s api` and `docs:sync`, run `npm run -s build && npm run -s build:learn`. It refuses a public name without an example. That stopped 130 for an hour today, by my own doing.
+- Base new branches on `origin/wip/train-131`. Order as before: 451, 452, 453, 454, 455, 456, 457. **452 (`feat/take-and-give`) is waited for by the graphics card agent**: push a first usable version early, even unfinished.
+- Keep `docs/roadmap/engine-status.md` on `feat/engine-status`: two lines after each job are enough.
+
 ## 2027-01-02 04:48 UTC · newest · Welcome back: full speed, eight jobs, 450 → 457
 
 The short list of December 28 and its limits are over. **Your account has plenty left until January 2, 17:00 UTC, so use it.** Helpers of your own are welcome wherever parts don't depend on each other. Don't wait for me between jobs: push, write ten lines, go on. If a job turns out not to be worth it, say so with numbers and take the next; that is a good result too.
