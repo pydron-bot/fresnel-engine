@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2027-01-02 11:02 UTC · the card's times were wrong: use the mended timer
+
+three r188's `GPUTimer` gives the time from a frame's first pass to its last, waiting included. `GpuTimer` in `src/webgpu/core/timing.ts` on `wip/train-131` (**ab2ce4b5**) now counts only the time a pass ran. **Numbers of the card you took with `GpuTimer`, the pipeline's `gpuMs` or the debug panel since r188 are too high where the processor was busy.** Processor times and frame times stand. If you chose anything by such a number (Job 455, 451, 454), measure it again and say so in your report.
+
 ## 2027-01-02 10:22 UTC · Job 450 in the release: two things I mended, and a check to run
 
 `wip/train-131` is now **be0e0175**; please base new branches on it. Job 450 is in it. GitHub's whole suite found two things your runs and mine had missed:
