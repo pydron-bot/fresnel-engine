@@ -108,4 +108,29 @@ describe('the environment light in steps', () => {
     b.start(scene);
     expect(b.target).toBe(first);
   });
+
+  it('has the shaders of a new sky compiled beside the game first, drawing nothing and using up no step', async () => {
+    const t = new THREE.RenderTarget(4, 4), { r, renderer } = recorder(), log: string[] = [], nothing = () => {};
+    r.setRenderTarget(t);
+    let compiled = nothing;
+    const inside = r as unknown as Record<string, unknown>, mesh = new THREE.Mesh();
+    Object.assign(inside, {
+      _currentRenderContext: {}, _objects: { get: () => ({}) }, _nodes: { updateBefore: nothing, updateForRender: nothing, updateAfter: nothing },
+      _geometries: { updateForRender: nothing }, _bindings: { updateForRender: nothing },
+      _pipelines: { getForRender: (_: unknown, promises: Promise<unknown>[]) => { log.push('compile'); promises.push(new Promise<void>((done) => (compiled = done))); } },
+      _renderObjectDirect: () => log.push('draw'),
+      render: () => (inside._renderObjectDirect as (o: unknown) => void)(mesh),
+    });
+    const b = new EnvironmentBake(renderer);
+    b.start(scene);
+    const all = b.pending;
+    let ready = false;
+    const ahead = b.ahead().then(() => (ready = true));
+    await Promise.resolve();
+    expect([log, ready, b.pending, r.getRenderTarget()]).toEqual([['compile'], false, all, t]);
+    compiled();
+    await ahead;
+    b.step();
+    expect([log, b.pending]).toEqual([['compile', 'draw'], all - 1]);
+  });
 });
