@@ -496,6 +496,7 @@ def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
     brow_peak_y = float(hc.get('brow_peak_y', 0.382))
     dome_y0 = float(hc.get('dome_y0', 0.388))
     nape_clamp = hc.get('nape_clamp')
+    chin_clamp = hc.get('chin_clamp')  # [y_lo, y_hi, z_lo, z_hi]: taper throat smoothly up to bill root (no shelf!)
 
     M = 48
     ys = np.linspace(y_bot_cut, y_top - 0.002, M)
@@ -510,6 +511,12 @@ def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
             b_z = (cx2 - xs2[-1]) * sc
             if ym < beak_clamp_y and f_z > beak_clamp_z:
                 f_z = (beak_clamp_z - 0.001) + 0.003 * math.exp(-((ym - brow_peak_y) / max(0.008, (y_top - y_bot_cut) * 0.10)) ** 2)
+            if chin_clamp is not None:
+                cy0, cy1, cz0, cz1 = [float(v) for v in chin_clamp]
+                if ym < cy1:
+                    tc = np.clip((ym - cy0) / max(cy1 - cy0, 1e-4), 0.0, 1.0)
+                    tc = tc * tc * (3.0 - 2.0 * tc)
+                    f_z = min(f_z, cz0 + (cz1 - cz0) * tc)
             if nape_clamp is not None:
                 # Taper occipital crest plume smoothly into nape (avoid flat underside shelf).
                 ny_hi, nz_lo = float(nape_clamp[0]), float(nape_clamp[1])
@@ -1548,7 +1555,7 @@ def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_siz
                 if 'eye_keep_box' in hb:
                     ey0, ey1, ez0, ez1 = hb['eye_keep_box']
                     beak_zone &= ~((y_m_v >= ey0) & (y_m_v <= ey1) & (z_m_v >= ez0) & (z_m_v <= ez1))
-            else:
+            elif v['k'] in (0, 1):
                 if hb.get('beak_mode', 'yellow_bill') == 'z_front':
                     x_m_v = (xx_v - v['cx']) / v['scale']
                     bw = float(hb.get('front_beak_hw', 0.015))
@@ -1557,6 +1564,8 @@ def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_siz
                 else:
                     beak_col = (rgb[..., 0] > 145) & ((rgb[..., 0] - rgb[..., 2]) > 35.0) & (y_m_v > by_lo) & (y_m_v < by_hi)
                     beak_zone = binary_dilation(beak_col, iterations=4) & v['mask']
+            else:
+                beak_zone = np.zeros_like(v['mask'])
             if hb.get('beak_mode', 'yellow_bill') == 'z_front':
                 good_face = v['mask'] & ~beak_zone & (y_m_v > by_lo - 0.015) & (y_m_v < by_hi + 0.025)
             else:
