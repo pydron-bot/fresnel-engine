@@ -2,7 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 377 Complete (`feat/frame-bill`) · Starting `378` (`feat/rough-day`)
+## 2027-01-02 — Job 378 Complete (`feat/rough-day`) · Running `379` (`feat/odd-browsers`)
+
+- **Job 378 complete & pushed (`feat/rough-day` @ `e352ff5ba`, off `origin/main` @ `57587aea9`, `docs/roadmap/rough-day.md`, zero edits to `sharedPipelines.ts` / `shaderBeside.ts`):**
+  - Torture-tested all **4 games** + **10 feature pages** (`84` runs, `0` `pipeline creation failed`) across `resize_200x` (200 real `setViewportSize` calls), `tab_hidden_10m`, `gpu_lost_2x` (two `device.destroy()` calls), `storage_denied`, `net_cut_midload`, and `glb_truncated` (50% cut).
+  - **Three real recovery gaps found & mended:**
+    1. **8 feature pages called `watchGraphics(renderer)` before `await renderer.init()`** (`deep-surfaces`, `film-camera`, `glass`, `live-light`, `many-shadows`, `portals`, `rt-trial`, `weathering`), so `renderer.backend.device` was `undefined` and `reason: "destroyed"` never fired (`deep-surfaces` froze silently). Hardened `examples/features/graphicsStopped.ts` to attach after `init()` if called early, and moved `watchGraphics(renderer)` after `await renderer.init()` in all 8 pages.
+    2. **`examples/night-drive/main.ts` had no `device.lost` / `onDeviceLost` handler** (HTML HUD kept running over a destroyed device). Added `showRendererLost()` + `step()` guard after `await renderer.init()`.
+    3. **`examples/curbside-city/index.html` stayed stuck at `0% Loading the game…`** when the network dropped before `main.ts` finished loading. Added an inline capturing `error` listener for `<script>` / stylesheet `<link>` while `#cs-loader` is shown, displaying a plain message + **Reload** button.
+  - **Verified:** `tests/j378RoughDay.test.ts` **5/5 passed**; `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **0 errors** across all 3 `tsc` projects; visually confirmed all 3 mended screenshots on Quadro P1000.
+  - **Leftover notes:** Feature pages (`#lab-loader`) and dev-mode `tethered/index.html` still lack an inline `<script>` error fallback if module/CSS fetches abort before JS boots.
+- **Next:** **`379` (`feat/odd-browsers`, batch 1 running on P1000 now).**
+
+---
+
+## (Previous) 2027-01-02 — Job 377 Complete (`feat/frame-bill`) · Starting `378` (`feat/rough-day`)
 
 - **Job 377 complete & pushed (`feat/frame-bill` @ `44a415756`, off `origin/main` @ `57587aea9`, `docs/roadmap/frame-bill.md`, measure-only):**
   - Measured all 4 games on Quadro P1000 Vulkan WebGPU (`Phone 390×844 @2x`, `High 1920×1080`):
