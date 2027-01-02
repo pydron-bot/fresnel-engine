@@ -12,7 +12,7 @@ import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CollisionWorld, EngineLoop, TouchControls } from '../../../src/index';
-import { GamePipeline } from '../../../src/webgpu';
+import { GamePipeline, NO_DEPTH } from '../../../src/webgpu';
 import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
@@ -130,9 +130,11 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
-// Subtle grid lines on the test pad
+// Subtle grid lines on the test pad — kept out of the depth/normals pre-pass (`NO_DEPTH`) because
+// LineSegments carry no vertex normals and would otherwise cause black GTAO/shadow speckles along the grid.
 const grid = new THREE.GridHelper(32, 32, 0x64748b, 0x475569);
 grid.position.y = 0.01;
+grid.layers.set(NO_DEPTH);
 scene.add(grid);
 
 // Drop platform

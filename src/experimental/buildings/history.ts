@@ -49,6 +49,7 @@ export function details(
   budget: number,
   surfaces: Point[][],
   emit: FaceWriter,
+  surfacePaints?: Paint[],
 ) {
   const { years, period, wear } = ageing(h);
   let state = (seed + 7) >>> 0;
@@ -61,13 +62,15 @@ export function details(
   const base = finishes[period];
   // A broad upward plane is a real roof slope, including the pitch of thatch.
   let roof: Point[] | undefined,
+    roofPaint: Paint | undefined,
     score = 0,
     front = -Infinity,
     left = Infinity,
     right = -Infinity,
     bottom = Infinity,
     top = -Infinity;
-  for (const face of surfaces) {
+  for (let fi = 0; fi < surfaces.length; fi++) {
+    const face = surfaces[fi];
     const [a, b, c, d] = face;
     if (!d) continue;
     const area = Math.abs((b[0] - a[0]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[0] - a[0]));
@@ -75,6 +78,7 @@ export function details(
     if (y > 2 && area > 0.6 && area * y > score) {
       score = area * y;
       roof = face;
+      roofPaint = surfacePaints?.[fi];
     }
     if (face.every((q) => Math.abs(q[2] - a[2]) < 0.001)) {
       const l = Math.min(...face.map((q) => q[0])),
@@ -105,12 +109,15 @@ export function details(
     for (let i = 0; i < Math.min(8, 1 + Math.floor(years / 35)); i++) {
       const u = 0.08 + rand() * 0.66,
         v = 0.06 + rand() * 0.69;
-      const tone = 0.69 + h.upkeep * 0.006;
+      const strawRoof = roofPaint === 'reed' || (roofPaint === undefined && period === 0);
+      const tone = strawRoof
+        ? Math.min(1.08, 0.85 + h.upkeep * 0.004 + (i % 2) * 0.06)
+        : 0.69 + h.upkeep * 0.006;
       add(
         [at(u, v), at(u + 0.15, v), at(u + 0.15, v + 0.18), at(u, v + 0.18)],
-        period === 0 ? 'reed' : 'iron',
+        strawRoof ? 'reed' : 'iron',
         tone,
-        i % 2 ? 0x78645a : 0xa08e74,
+        strawRoof ? (i % 2 ? 0xc2ab84 : 0xd4be92) : (i % 2 ? 0x78645a : 0xa08e74),
       );
     }
   }
