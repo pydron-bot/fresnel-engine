@@ -889,7 +889,22 @@ export function crop(phone: boolean, tint: number, silver = false) {
     );
     // Tufts share the opaque region of the crown map. Short strips
     // follow the skull as they bend away from the fine edge hairs.
-    for (let i = 0; i < (phone ? 170 : 620); i++) {
+    // Move some of the crown budget out to the uneven leading edge.
+    if (silver) {
+      const count = phone ? 65 : 320;
+      for (let i = 0; i < count; i++) {
+        const s = (i / count - 0.5) * 1.92;
+        const drift = 0.029 * Math.sin(i * 2.4);
+        const width = 0.002 + 0.004 * rand();
+        const end = -0.002 - rand() * 0.008;
+        cap.grid(1, 2, (u, v) => {
+          const p = sample(s + drift * v + (u - 0.5) * width * (1 - 0.92 * v), 0.075 * (1 - v) + end * v);
+          p.y += 0.00055 * Math.sin(v * Math.PI);
+          return { p, uv: [0.41 + 0.018 * u, 0.48 + v * 0.04] };
+        });
+      }
+    }
+    for (let i = 0; i < (phone ? (silver ? 74 : 170) : 620); i++) {
       const s = 1.9 * rand() - 0.95,
         base = (back ? 0.027 : 0.045) + rand() * 0.095;
       const drift = Math.sign(s) * (0.007 + rand() * 0.024);
@@ -901,6 +916,24 @@ export function crop(phone: boolean, tint: number, silver = false) {
         return { p, uv: [0.32 + 0.01 * u, 0.47 + 0.04 * v] };
       });
     }
+  }
+  if (silver) {
+    // Short salt-and-pepper hairs sit just above the beard pigment. Attach
+    // each end to its own point on the jaw so the strips follow the cheek.
+    const count = phone ? 34 : 175;
+    for (const sign of [-1, 1])
+      for (let i = 0; i < count; i++) {
+        const x = 10 + rand() * 202;
+        const y = 730 + 45 * rand() - smooth(x, 90, 219) * 102;
+        const run = 4 + 7 * rand();
+        const width = 1 + 1.4 * rand();
+        const color = new T.Color().setScalar(i % 5 ? 4.5 : 9);
+        cap.grid(1, 2, (u, v) => {
+          const p = scalp(sign * (x + (u - 0.5) * width * (1 - 0.93 * v) - 3 * v), y + run * v);
+          p.addScaledVector(new T.Vector3(p.x, -0.03, p.z).normalize(), 0.0004 + 0.00065 * Math.sin(v * Math.PI));
+          return { p, uv: [0.48 + 0.016 * u, 0.45 + 0.02 * v], color };
+        });
+      }
   }
   const map = canvasMap(512, 512, (ctx) => {
     ctx.fillStyle = '#' + tint.toString(16).padStart(6, '0');
@@ -925,6 +958,7 @@ export function crop(phone: boolean, tint: number, silver = false) {
   return cap.build(
     new T.MeshStandardMaterial({
       map,
+      vertexColors: silver,
       side: T.DoubleSide,
       roughness: 0.88,
       transparent: true,
