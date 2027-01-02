@@ -39,8 +39,8 @@ const NIGHT_SKY = new THREE.Color(0x070a14);
 const DAY_SKY = new THREE.Color(0x6ba7e0);
 scene.background = NIGHT_SKY.clone();
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.4, 240);
-camera.position.set(-10, 13, 30);
-camera.lookAt(-10, 0, -6);
+camera.position.set(-10, 3.0, 21);
+camera.lookAt(-10, 0.8, -6);
 scene.add(new THREE.HemisphereLight(0x6b84bd, 0x1a2030, 1.0));
 const sun = new THREE.DirectionalLight(0xffe4c4, 1.1);
 sun.position.set(16, 26, 12);
@@ -142,8 +142,8 @@ function frame(now: number): void {
   last = now;
   elapsed += dt;
   frames++;
-  camera.position.x = -10 + Math.sin(elapsed * 0.25) * 3;
-  camera.lookAt(-10, 0, -6);
+  camera.position.x = -10 + Math.sin(elapsed * 0.25) * 2.2;
+  camera.lookAt(-10, 0.8, -6);
   if (showStreaks) lampStreaks.update(camera, night, wetness, reach);
   else { lampStreaks.mesh.visible = false; lampStreaks.mesh.count = 0; }
   if (showSteam) steam.update(dt, camera.position.x, camera.position.z, night, { windX: 0.9 * windScale, windZ: 0.3 * windScale });

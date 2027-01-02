@@ -25,7 +25,7 @@ function* timber(r: CottageRecipe, p: HouseLayout, level: Distance): Steps<House
       const { shade } = ageing(r.history);
       for (const f of m.data.panels) f.tone *= shade;
       details(r.history,r.seed,level,buildingBudgets[level]-m.data.triangles,m.data.panels.map(f=>f.corners),
-        (points,paint,k)=>m.face(paint,points,k));
+        (points,paint,k)=>m.face(paint,points,k),m.data.panels.map(f=>f.paint));
     }
     yield 'roof';
   }

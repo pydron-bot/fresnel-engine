@@ -352,10 +352,11 @@ function populateAnimals(): void {
 
 function positionCamera(): void {
   if (mode === 'lineup') {
+    // Frame deer, cow and full horse (head to tail) filling over a third of the picture height.
     camera.fov = 30;
     camera.updateProjectionMatrix();
-    camera.position.set(22.5, 1.45, 1.15);
-    controls.target.set(0, 0.85, 1.15);
+    camera.position.set(10.0, 1.35, 4.65);
+    controls.target.set(0, 0.90, 4.65);
     controls.update();
     return;
   }

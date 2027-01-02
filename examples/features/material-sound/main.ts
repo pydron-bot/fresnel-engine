@@ -78,9 +78,9 @@ function fitBench() {
     camera.position.set(0, distance * 0.68, distance * 0.78);
     camera.setViewOffset(w, h, 0, h * 0.215, w, h);
   } else {
-    camera.position.set(-1.1, 5.8, 10.6);
+    camera.position.set(0.0, 4.1, 8.2);
   }
-  controls.target.set(narrow ? 0 : -1.5, 0.45, 0.2);
+  controls.target.set(narrow ? 0 : 0.0, 0.25, 0.0);
   controls.update();
 }
 fitBench();

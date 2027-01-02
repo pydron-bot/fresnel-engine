@@ -28,8 +28,8 @@ import { CurbsideCarDamage } from '../../curbside-city/carDamage';
 const params = new URLSearchParams(location.search);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 1500);
-camera.position.set(15, 6.5, 19);
-camera.lookAt(0, 2.2, 0);
+camera.position.set(8.6, 3.8, 11.2);
+camera.lookAt(0, 1.8, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
