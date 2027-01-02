@@ -16,7 +16,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { attribute, clamp, float, mix, smoothstep, texture, varying, vec2, vec3 } from 'three/tsl';
 import { ARTICULATED_BODY as B, ArticulatedHumanoid } from '../../../src/kits/characters/index';
-import { BodyModel } from '../measured-body/body';
+import { loadBody } from '../measured-body/load';
 import { measure, measuresFor } from '../measured-body/measure';
 import { MeasuredPerson, type Build } from '../measured-body/person';
 import { MeasuredSkin } from '../measured-body/skin';
@@ -351,7 +351,10 @@ const rim = new THREE.DirectionalLight(0xffe0b5, 1.45);
 rim.position.set(-0.6, 2.3, -2.5);
 scene.add(key, fill, rim);
 
-const model = new BodyModel(await (await fetch(new URL('../measured-body/human.body', import.meta.url))).arrayBuffer());
+const model = await loadBody().catch((e: Error) => {
+  document.getElementById('stats')!.textContent = e.message;
+  throw e;
+});
 const jHead = model.joints.indexOf('c_head');
 const jNeck = model.joints.indexOf('c_neck');
 const jEyeL = model.joints.indexOf('l_eye');
@@ -572,8 +575,12 @@ syncBtns();
 
 let frame = 0;
 const t0 = performance.now();
+let last = t0;
 function step(): void {
   const f0 = performance.now();
+  // The hair goes by the clock, not by the screen's rate. A tab that slept goes on from where it was.
+  const dt = Math.min(0.05, Math.max(0, (f0 - last) * 0.001));
+  last = f0;
   const t = (f0 - t0) * 0.001;
 
   const yaw = headMotion ? Math.sin(t * 1.15) * 0.36 : 0;
@@ -598,7 +605,7 @@ function step(): void {
   colliders.head.center[2] = hp[2] + hc.z;
 
   const s0 = performance.now();
-  sim.step(1 / 60, headPosWorld, headQuatArr, colliders, [windStrength, 0, windStrength * 0.25], wetness, t);
+  sim.step(dt, headPosWorld, headQuatArr, colliders, [windStrength, 0, windStrength * 0.25], wetness, t);
   const stepMs = performance.now() - s0;
   const u0 = performance.now();
   hairMesh.sync(sim, wetness, colliders.head.center);

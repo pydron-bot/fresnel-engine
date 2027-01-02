@@ -482,7 +482,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     // still needs the bends, but not as many sides as a wave at the crown.
     const broad = w >= 46;
     const curly = style === 'curl';
-    const steps = !phone ? 46 : (street ? (broad ? 15 : 12) : broad ? 17 : 13) - Number(curly) - (curly && n <= 11 ? 4 : 0);
+    const steps = !phone ? 46 : (street ? (broad ? 15 : 12) : broad ? 17 : 13) - Number(curly) - (curly && n <= 11 ? 5 : 0);
     const sides = !phone ? 12 : !street ? (broad ? 6 : 4) : w < 20 ? 3 : broad && n > 11 ? 5 : 4;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
@@ -508,7 +508,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = (curly ? 0.91 + 0.07 * Math.sin(n) : 1) * smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.98 * smooth(v, 0.69 + 0.07 * Math.sin(n), 1));
+      const fullness = (curly ? (0.9 + 0.07 * Math.sin(n)) * (1 - 0.4 * smooth(v, 0.56, 0.94)) : 1) * smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.98 * smooth(v, 0.69 + 0.07 * Math.sin(n), 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
@@ -572,7 +572,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     const x = (rx + ripple) * Math.sin(angle);
     const z = 1172 + (rz + ripple) * Math.cos(angle);
     return {
-      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v + (style === 'curl' ? 100 * v ** 4 : 0), z), 0),
+      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v + (style === 'curl' ? 29 * v ** 4 : 0), z), 0),
       color: new T.Color().setScalar(0.34),
       uv: [u * 2, 1 - v * 0.9],
     };
@@ -592,9 +592,9 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
       locks.grid(1, phone ? 7 : 23, (u, v) => {
         const p = path.getPoint(v);
         const taper = Math.sin(Math.PI * v);
-        p.y += 0.006 * Math.sin(12 * v + k * side) + (u - 0.5) * 0.014 * taper;
+        p.y += 0.006 * Math.sin(12 * v + k * side) + (u - 0.5) * 0.005 * taper;
         p.x += taper * (side * 0.006 + 0.008 * Math.cos(9 * v + side));
-        p.z += taper * (0.007 * Math.sin(11 * v + k) + (u - 0.5) * 0.012);
+        p.z += taper * (0.007 * Math.sin(11 * v + k) + (u - 0.5) * 0.004);
         return { p, uv: [0.6 + u * 0.06, 1 - v], color: new T.Color().setScalar(1.18) };
       });
     }
@@ -634,6 +634,27 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
         [x - 43, 155, 801], [x + 32, 211, 812],
         [x + (curled ? 49 : -60), curled ? 269 + 39 * Math.sin(k * 4) : 158 + k * 13, 837],
       ], 31, 28, 1.15 + 0.29 * Math.cos(k), 1.6, true);
+    }
+  }
+  // Break up the wide lower ring at the back with overlapping tapered
+  // strips that curl under the silhouette instead of ending in a plane.
+  if (style === 'curl') {
+    const count = phone ? 12 : 56;
+    for (let i = 0; i < count; i++) {
+      const angle = 2.65 * (i / (count - 1) - 0.5);
+      const phase = i * 2.4;
+      locks.grid(1, phone ? 5 : 17, (u, v) => {
+        // Keep the root in the wave. Hook the end across the shorter
+        // underlayer, below the hairline, turning the strand edge-on.
+        const belly = Math.sin(v * Math.PI);
+        const width = (u - 0.5) * Math.pow(belly, 0.72);
+        const t = angle + 0.15 * Math.sin(phase + v * 8) + width * 0.073;
+        const r = 287 + 51 * belly + 16 * Math.cos(phase + 7 * v) - 56 * v ** 5;
+        const h = 541 + v * (314 + 24 * Math.sin(phase) - 61 * angle ** 2);
+        const p = cut(xyz(Math.sin(t) * r, h, 1192 + Math.cos(t) * r), phase);
+        p.y -= 0.005 * v * Math.sin(Math.PI * 1.03 * v) + 0.003 * width;
+        return { p, uv: [0.42 + u * 0.028, 1 - v], color: new T.Color().setScalar(1.24 + 0.35 * Math.cos(phase)) };
+      });
     }
   }
   // Fine escape strands catch sky light between the part and temple.

@@ -11,8 +11,8 @@ import { buildHumanoid, mergeRigidParts } from '../../../src/assets/humanoid';
 import { buildHumanoidRig } from '../../../src/assets/humanoid/rig';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
-import { BodyModel } from './body';
 import { TEN } from './builds';
+import { loadBody } from './load';
 import { measure, measuresFor } from './measure';
 import { MeasuredPerson, type Build } from './person';
 import { MeasuredSkin } from './skin';
@@ -31,7 +31,7 @@ const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
 
 await load.step('scene');
-const model = new BodyModel(await (await fetch(new URL('./human.body', import.meta.url))).arrayBuffer());
+const model = await loadBody();
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 80);
 scene.background = new THREE.Color(0xaab4bd);
 scene.fog = new THREE.Fog(0xaab4bd, 18, 50);
@@ -54,7 +54,7 @@ const flight = (x: number): BoxCollider3D[] => [
   { cx: x, cy: TOP / 2, cz: -1.2, hx: 0.75, hy: TOP / 2, hz: 1.2 },
   ...Array.from({ length: STEPS - 1 }, (_, i) => { const h = (STEPS - 1 - i) * RISE; return { cx: x, cy: h / 2, cz: (i + 0.5) * TREAD, hx: 0.75, hy: h / 2, hz: TREAD / 2 }; }),
 ];
-const stairs = new THREE.Group(), stone = new THREE.MeshStandardNodeMaterial({ color: 0xa59f94, roughness: 0.9 });
+const stairs = new THREE.Group(), block = new THREE.BoxGeometry(), stone = new THREE.MeshStandardNodeMaterial({ color: 0xa59f94, roughness: 0.9 });
 scene.add(stairs);
 
 /** One body with its own DMS, and what is seen of it. */
@@ -80,7 +80,9 @@ function todays(): { root: THREE.Object3D; rig: ReturnType<typeof buildHumanoidR
   root.add(rig.root);
   return { root, rig };
 }
-const cloth = (): THREE.MeshStandardNodeMaterial => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72 });
+const cloth = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72 });
+/** Made once and kept: the scenes come and go. */
+let todayOnce: ReturnType<typeof todays> | null = null;
 
 /** Its measures are kept: the ten are made once. */
 const made = new Map<string, { person: MeasuredPerson; of: ReturnType<typeof measure> }>();
@@ -146,11 +148,11 @@ function play(name: Name): void {
     if (own) { rig.resetStanding(0, name === 'steps' ? TOP : 0, name === 'steps' ? -0.25 : 0, 0); dms.reset(0); if (HELD[name]) hold(rig, HELD[name]!, 0); }
     let group: THREE.Object3D, show: (alpha: number) => void;
     if (l.kind === 'today') {
-      const t = todays();
+      const t = (todayOnce ??= todays());
       group = t.root;
       show = (alpha) => rig.poseHumanoidRig(t.rig.bones, alpha);
     } else {
-      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), skin = new MeasuredSkin(person, of, cloth());
+      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), skin = new MeasuredSkin(person, of, cloth);
       skin.corrected = l.kind === 'corrected' && corrected;
       skins.push(skin);
       group = new THREE.Group();
@@ -159,7 +161,7 @@ function play(name: Name): void {
     }
     group.position.x = x;
     scene.add(group);
-    if (name === 'steps') for (const b of flight(x)) { const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2), stone); mesh.position.set(b.cx, b.cy, b.cz); mesh.castShadow = mesh.receiveShadow = true; stairs.add(mesh); }
+    if (name === 'steps') for (const b of flight(x)) { const mesh = new THREE.Mesh(block, stone); mesh.scale.set(b.hx * 2, b.hy * 2, b.hz * 2); mesh.position.set(b.cx, b.cy, b.cz); mesh.castShadow = mesh.receiveShadow = true; stairs.add(mesh); }
     const a: Actor = { rig, dms, env, group, show, name: l.name };
     actors.push(a);
     lead ??= a;

@@ -808,7 +808,10 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
     snippet: `const model = new BodyModel(await (await fetch('human.body')).arrayBuffer());
 const person = new MeasuredPerson(model, { height: 1.9, weight: -1 });
 const rig = new ArticulatedHumanoid(undefined, undefined, measuresFor(person, measure(person)));`,
-    docs: [{ label: 'The plan', href: GH + 'docs/roadmap/production-plan.md' }],
+    docs: [
+      { label: 'The plan', href: GH + 'docs/roadmap/production-plan.md' },
+      { label: 'Momentum Human Rig’s license (Apache 2.0). Its data is changed here', href: '../../licenses/mhr.txt' },
+    ],
     keywords: ['body', 'dms', 'ragdoll', 'mhr', 'momentum', 'human', 'build', 'skinning', 'corrective', 'blend shapes'],
   },
   {
@@ -1471,26 +1474,27 @@ meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, c
   {
     slug: 'strand-hair',
     title: 'Real strand hair',
-    summary: '128 simulated guide strands lead 1,600 fine strands (or 240 phone ribbons / 64 far locks) draped over Meta’s measured body with wind, wet clumping, and Marschner hair shine.',
+    summary: '160 simulated guide strands lead about 10,000 fine strands (2,900 on a phone, 64 locks far away) on Meta’s measured body, with wind, wet clumping and hair shine.',
     area: 'Physics & Characters',
     layer: 'experimental',
     icon: '💇',
     tint: 'linear-gradient(135deg,#3d251e,#8c5230)',
     about: [
-      'Grows roots directly out of the measured cranial scalp (`feat/dms-body`) and collides every strand against the head ellipsoid, neck, chest, and shoulders.',
+      'Grows the roots out of the scalp of the <a href="../measured-body/index.html">measured body</a> and keeps every guide outside the head, neck, chest and shoulders.',
       'Combines pure TypeScript Position-Based Verlet guide simulation (gravity, head turn/nod inertia, gusty wind, wetness clumping) with the engine’s Kajiya-Kay + Marschner <code>FurLightingModel</code> for shifted white root highlights, hair-colored sheen, and backlit rim glow.',
-      'Switches live between <b>Strands</b> (1,600 tapered ribbons), <b>Ribbons</b> (240 phone-budget cards), and <b>Locks</b> (64 far-distance solid locks).',
+      'Switches live between <b>Strands</b> (about 10,000), <b>Ribbons</b> (about 2,900, for phones) and <b>Locks</b> (64, for far away).',
     ],
     cost: [
-      ['Simulated guides', '128 strands × 8 segments (Verlet PBD, 3 passes)'],
-      ['Strands LOD (High/Ultra)', '1,600 strands (~19,200 tris)'],
-      ['Ribbons LOD (Phone max)', '240 ribbons (~2,400 tris)'],
-      ['Locks LOD (Far)', '64 locks (~512 tris)'],
+      ['Simulated guides', '160 strands × 8 segments'],
+      ['Strands LOD (High/Ultra)', 'about 10,000 strands (~180,000 triangles)'],
+      ['Ribbons LOD (Phone max)', 'about 2,900 ribbons (~29,000 triangles)'],
+      ['Locks LOD (Far)', '64 locks (640 triangles)'],
     ],
-    snippet: `import { StrandHairSim, StrandHairMesh, HAIR_PRESETS } from 'fresnel-engine/experimental';
+    snippet: `import { strandHair } from 'fresnel-engine/experimental';
 
-const sim = new StrandHairSim(scalpRoots, { preset: 'loose', guideCount: 220, segments: 16 });
-const hair = new StrandHairMesh(sim, 'high', 'chestnut');`,
+const sim = new strandHair.StrandHairSim(scalpRoots, { preset: 'loose', guideCount: 220, segments: 16 });
+const hair = new strandHair.StrandHairMesh(sim, 'high', 'chestnut');`,
+    docs: [{ label: 'Momentum Human Rig’s license (Apache 2.0). Its data is changed here', href: '../../licenses/mhr.txt' }],
     keywords: ['hair', 'strands', 'melanin', 'marschner', 'fur', 'physics', 'wet', 'wind', 'ponytail', 'coily'],
   },
   {

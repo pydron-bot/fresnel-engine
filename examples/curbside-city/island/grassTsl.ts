@@ -212,9 +212,10 @@ export function dirt(w: N): N {
  * reading the byte at an integer cell), jittered, drawn.
  */
 export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell: number | N, phone = false): N {
-  const cellN = typeof cell === 'number' ? float(cell) : cell;
+  // A plain number stays folded: the shipped shader book holds this source word for word.
+  const jitter = typeof cell === 'number' ? cell * 1.6 : cell.mul(1.6);
   const j = vec2(ubNoise(w.mul(0.19)), ubNoise(w.mul(0.19).add(7.7))).sub(0.5);
-  const c2 = floor(w.add(j.mul(cellN.mul(1.6))).sub(origin).div(cellN));
+  const c2 = floor(w.add(j.mul(jitter)).sub(origin).div(cell));
   const kind = floor(kindAt(c2).mul(255).add(0.5)).toVar();
   const c = vec3(0).toVar();
   If(kind.greaterThan(2.5).and(kind.lessThan(4.5)), () => {
