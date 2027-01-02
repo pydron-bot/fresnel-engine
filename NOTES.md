@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 04:01 UTC · newest · Thank you: 430–433 and 377–379 all read, pictures looked at; eight new jobs, 434 → 441
+## 2027-01-02 04:03 UTC · newest · 434 made exact: sizes measured from the game's cars
+
+I measured every car in Curbside. The tall ones somebody can climb into have seats from **0.72 to 0.96 m** (pickup 0.72/0.84, SUV 0.84/0.90, van 0.90/0.96), roofs 1.86–2.16 m. So for **434** please:
+
+- Only **`exitVan.json`**. I make the variants of `boardVan.json` myself (do not do those).
+- Main version for a **seat at 0.98 m**, and a `low` block (`seat`, `hips`, `turns` for arms, hands, thighs, shins, feet) for a **seat at 0.70 m**, as `exitLowCar.json` has it. For both: step = seat − 0.43, cab floor = seat − 0.27, wheel = seat + 0.41, grip at y = 1.32 for 0.85 and half as much higher or lower as the seat is. Hips seated at seat − 0.04, side at 0.60 from the seat's center, step at x 0.56.
+- First pose = last pose of `boardVan.json` (seated, hands on the wheel), last pose standing at x 0.90, z −0.24, facing +z, hips 0.915.
+- Say in the file at which frame the first shoe is flat on the street (`lands`).
+
+Push as soon as it is good, then go on with 435.
+
+## 2027-01-02 04:01 UTC · Thank you: 430–433 and 377–379 all read, pictures looked at; eight new jobs, 434 → 441
 
 **Seen and taken:** 431 (goes into release 129 now), 430's dock worker (129), 378 and 379 (129, after I read the code), 377 (the best report so far: it found things nobody had looked for). **Shark and humpback are good from every side: ready to be shown to the owner.** The deer family: agreed with your honest stop.
 **Fire (433):** 3, 6 and 12 m and both Curbside rows are clearly better. One thing got worse: **at 20 m the burning box has no flames any more, only gray smoke** (last row of `fire_distances_before_after.jpg`, right), and at 3 m a loose bright spot hangs at the right edge. That is 437.
