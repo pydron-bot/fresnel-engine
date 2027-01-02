@@ -106,7 +106,7 @@ function make(model, way, { exactPositions = false } = {}) {
     } else {
       const preserve = exactPositions && r === 'positions';
       if (float && BITS[r] && !preserve) v = rounded(v, BITS[r]);
-      if (r === 'positions' && !preserve) for (const [key, pick] of [['min', Math.min], ['max', Math.max]]) if (a[key]) a[key] = a[key].map((_, k) => { let m = v[k]; for (let j = k; j < v.length; j += n) m = pick(m, v[j]); return m; });
+      if (float && r === 'positions' && !preserve) for (const [key, pick] of [['min', Math.min], ['max', Math.max]]) if (a[key]) a[key] = a[key].map((_, k) => { let m = v[k]; for (let j = k; j < v.length; j += n) m = pick(m, v[j]); return m; });
       item = n * v.BYTES_PER_ELEMENT;
       bytes = v;
       if (float && BITS[r] && way !== 'rounded') (bytes = MeshoptEncoder.encodeFilterExp(v, a.count, item, BITS[r], 'SharedComponent')), (filter = 'EXPONENTIAL');

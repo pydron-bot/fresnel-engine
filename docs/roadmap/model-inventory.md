@@ -1,8 +1,8 @@
 # Model inventory
 
-Each path starts under `examples/public/assets`. The first column names the consumer by asset folder. The opening group was observed in a fresh Curbside City chase start on rc.112 with the Phone preset and seed 17. Other rows identify asset ownership, including optional and legacy files. They do not imply a boot download.
+Each path starts under `examples/public/assets`. The first column names the consumer by asset folder. The opening group was observed in a fresh Curbside City chase start on rc.112 with the Phone preset and seed 17. The second Curbside group covers the seven non-rival town, fleet-fallback, foliage and rescue-boat models (story rivals `vex`, `tuna` and `pike` stay out pending carved replacements). Other rows identify asset ownership, including optional and legacy files. They do not imply a boot download.
 
-Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded uses the delivery precision policy, including exact positions for coachwork, street furniture and props. Packed estimates full rounding with meshopt coding. Neither estimate includes a decoder.
+Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded uses the delivery precision policy, keeping exact float positions for coachwork, street furniture, props, forest, vehicles and harbor (and keeping normalized integer positions and bounds untouched for park and resort). Packed estimates full rounding with meshopt coding. Neither estimate includes a decoder.
 
 ## City before play
 
@@ -28,19 +28,24 @@ Triangles count each mesh primitive once, before instancing. Texture share is th
 | curbside/street_furniture.glb | 320132 | 4591 | 0 | 0.0% | 170831 | 126347 | 83774 |
 | curbside/weapons.glb | 107764 | 950 | 0 | 0.0% | 12692 | 11162 | 14318 |
 
+## Curbside second group
+
+| Asset | Bytes | Triangles | Texture bytes | Share | Gzip | Rounded gzip | Packed gzip |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| curbside/park.glb | 702788 | 23790 | 0 | 0.0% | 281319 | 228665 | 186482 |
+| curbside/forest.glb | 843216 | 9002 | 0 | 0.0% | 187632 | 152741 | 167774 |
+| curbside/vehicles.glb | 1587164 | 16486 | 0 | 0.0% | 200758 | 157264 | 172244 |
+| curbside/resort.glb | 666280 | 34032 | 0 | 0.0% | 292518 | 256891 | 158378 |
+| curbside/canopy.glb | 300140 | 3154 | 0 | 0.0% | 92391 | 68159 | 87105 |
+| curbside/harbor.glb | 514532 | 7236 | 0 | 0.0% | 69656 | 51074 | 58279 |
+| curbside/rescue_seven.glb | 259604 | 5164 | 0 | 0.0% | 130571 | 117050 | 96807 |
+
 ## Other models
 
 | Asset | Bytes | Triangles | Texture bytes | Share | Gzip | Rounded gzip | Packed gzip |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| curbside/canopy.glb | 300140 | 3154 | 0 | 0.0% | 92391 | 68159 | 87105 |
-| curbside/forest.glb | 843216 | 9002 | 0 | 0.0% | 187632 | 138785 | 167774 |
-| curbside/harbor.glb | 514532 | 7236 | 0 | 0.0% | 69656 | 49741 | 58279 |
-| curbside/park.glb | 702788 | 23790 | 0 | 0.0% | 281319 | 228188 | 185954 |
 | curbside/pike.glb | 367432 | 4108 | 0 | 0.0% | 91812 | 71732 | 67415 |
-| curbside/rescue_seven.glb | 259604 | 5164 | 0 | 0.0% | 130571 | 117050 | 96807 |
-| curbside/resort.glb | 666280 | 34032 | 0 | 0.0% | 292518 | 256134 | 157858 |
 | curbside/tuna.glb | 370704 | 4126 | 0 | 0.0% | 91500 | 71728 | 68377 |
-| curbside/vehicles.glb | 1587164 | 16486 | 0 | 0.0% | 200758 | 152544 | 172244 |
 | curbside/vex.glb | 391008 | 4166 | 0 | 0.0% | 94451 | 73907 | 71665 |
 | exogenesis/exo-battery.glb | 74564 | 1360 | 0 | 0.0% | 13679 | 12934 | 7324 |
 | exogenesis/exo-bay.glb | 57944 | 960 | 0 | 0.0% | 11624 | 10546 | 6576 |
@@ -103,3 +108,6 @@ Triangles count each mesh primitive once, before instancing. Texture share is th
 | tethered/vm_pulse_carbine.glb | 98664 | 1012 | 30803 | 31.2% | 45744 | 42041 | 39949 |
 | tethered/vm_rail_rifle.glb | 95564 | 996 | 16324 | 17.1% | 29567 | 27942 | 27166 |
 | tethered/vm_scatter_cannon.glb | 111700 | 1180 | 30803 | 27.6% | 46471 | 43768 | 40814 |
+| visitors/dock-worker.glb | 2173140 | 31075 | 681148 | 31.3% | 1539737 | 1312743 | 1115022 |
+| visitors/harbor-cannon.glb | 1248120 | 28056 | 151258 | 12.1% | 365514 | 247016 | 204918 |
+| visitors/harbor-dog.glb | 1815544 | 29280 | 549618 | 30.3% | 1427218 | 1209198 | 967317 |

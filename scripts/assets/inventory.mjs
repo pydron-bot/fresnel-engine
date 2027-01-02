@@ -7,14 +7,40 @@ import { glbs, read, make, part } from '../models-table.mjs';
 
 export const root = 'examples/public/assets';
 export const cache = 'node_modules/.small-models';
-const first = new Set(
-  'coachwork props facades fracture pickups debris weapons player player_f ped_coat ped_slim ped_stocky cop heli island landmarks pigeon crow street_furniture'
-    .split(' ')
-    .map((n) => 'curbside/' + n + '.glb'),
-);
+export const groups = {
+  first: new Set(
+    'coachwork props facades fracture pickups debris weapons player player_f ped_coat ped_slim ped_stocky cop heli island landmarks pigeon crow street_furniture'
+      .split(' ')
+      .map((n) => 'curbside/' + n + '.glb'),
+  ),
+  // Second Curbside group (Job 485), ordered by expected gzip gain.
+  // Story rivals (vex, tuna, pike) stay out pending carved replacements.
+  second: new Set(
+    'park forest vehicles resort canopy harbor rescue_seven'
+      .split(' ')
+      .map((n) => 'curbside/' + n + '.glb'),
+  ),
+};
+const first = groups.first;
+const second = groups.second;
+const secondOrder = [...second];
+export function selectedGroup(argv = process.argv.slice(2)) {
+  const raw = argv.find((a) => a.startsWith('--group='))?.slice('--group='.length) ?? 'first';
+  if (!Object.hasOwn(groups, raw)) throw new Error('Unknown model group: ' + raw);
+  return raw;
+}
+export function inGroup(row, group) {
+  return row.group ? row.group === group : group === 'first' && Boolean(row.first);
+}
 export const models = [...glbs(root)]
   .map((p) => relative(root, p))
-  .sort((a, b) => Number(first.has(b)) - Number(first.has(a)) || a.localeCompare(b, 'en'));
+  .sort(
+    (a, b) =>
+      Number(first.has(b)) - Number(first.has(a)) ||
+      Number(second.has(b)) - Number(second.has(a)) ||
+      (second.has(a) && second.has(b) ? secondOrder.indexOf(a) - secondOrder.indexOf(b) : 0) ||
+      a.localeCompare(b, 'en'),
+  );
 export const gzip = (b) => gzipSync(b, { level: 9 }).length;
 export function embedded(model) {
   const { json } = model;
@@ -48,7 +74,8 @@ export function collect() {
         );
       }, 0);
     const pictures = embedded(model).reduce((n, img) => n + img.data.length, 0);
-    const row = { name, first: first.has(name), triangles, pictures, bytes: file.length, gzip: gzip(file) };
+    const group = first.has(name) ? 'first' : second.has(name) ? 'second' : null;
+    const row = { name, first: first.has(name), group, triangles, pictures, bytes: file.length, gzip: gzip(file) };
     for (const way of ['rounded', 'packed']) {
       const buf = way === 'rounded' ? candidate(name, model) : make(model, way),
         dest = join(cache, way, name);
@@ -62,18 +89,20 @@ export function collect() {
   return rows;
 }
 if (process.argv[1]?.endsWith('/assets/inventory.mjs')) {
+  const active = selectedGroup();
   const rows = collect();
   const lines = [
     '# Model inventory',
     '',
-    'Each path starts under `examples/public/assets`. The first column names the consumer by asset folder. The opening group was observed in a fresh Curbside City chase start on rc.112 with the Phone preset and seed 17. Other rows identify asset ownership, including optional and legacy files. They do not imply a boot download.',
+    'Each path starts under `examples/public/assets`. The first column names the consumer by asset folder. The opening group was observed in a fresh Curbside City chase start on rc.112 with the Phone preset and seed 17. The second Curbside group covers the seven non-rival town, fleet-fallback, foliage and rescue-boat models (story rivals `vex`, `tuna` and `pike` stay out pending carved replacements). Other rows identify asset ownership, including optional and legacy files. They do not imply a boot download.',
     '',
-    'Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded uses the delivery precision policy, including exact positions for coachwork, street furniture and props. Packed estimates full rounding with meshopt coding. Neither estimate includes a decoder.',
+    'Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded uses the delivery precision policy, keeping exact float positions for coachwork, street furniture, props, forest, vehicles and harbor (and keeping normalized integer positions and bounds untouched for park and resort). Packed estimates full rounding with meshopt coding. Neither estimate includes a decoder.',
     '',
   ];
   for (const [title, group] of [
-    ['City before play', rows.filter((r) => r.first)],
-    ['Other models', rows.filter((r) => !r.first)],
+    ['City before play', rows.filter((r) => r.group === 'first')],
+    ['Curbside second group', rows.filter((r) => r.group === 'second')],
+    ['Other models', rows.filter((r) => !r.group)],
   ]) {
     lines.push(
       '## ' + title,
@@ -99,5 +128,13 @@ if (process.argv[1]?.endsWith('/assets/inventory.mjs')) {
     lines.push('');
   }
   writeFileSync('docs/roadmap/model-inventory.md', lines.join('\n'));
-  console.log(rows.length, 'files,', rows.filter((r) => r.first).length, 'first load');
+  console.log(
+    rows.length,
+    'files,',
+    rows.filter((r) => r.group === 'first').length,
+    'first load,',
+    rows.filter((r) => r.group === 'second').length,
+    'second group (active:',
+    active + ')',
+  );
 }
