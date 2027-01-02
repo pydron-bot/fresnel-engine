@@ -24,6 +24,7 @@ import {
   StrandHairMesh, StrandHairSim,
   type HairColliders, type HairColorKind, type HairCutKind, type HairLod, type ScalpRoot, type V3,
 } from '../../../src/experimental/strandHair';
+import { watchGraphics } from '../graphicsStopped';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -325,6 +326,7 @@ renderer.toneMappingExposure = 1.18;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
+watchGraphics(renderer);
 document.body.appendChild(renderer.domElement);
 document.getElementById('backend')!.textContent = (renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend ? 'WebGL2' : 'WebGPU';
 

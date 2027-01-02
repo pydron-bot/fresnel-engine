@@ -742,7 +742,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
       }
       elapsed = 0;
       mode = key;
-      garment?.lift(mode === 'Raised');
+      if (!dressed) garment?.lift(mode === 'Raised');
       if (mode === 'Turn') {
         path = createRouteLocomotion(
           actor,
@@ -869,8 +869,15 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     if (skeleton.boneTexture) skeleton.boneTexture.needsUpdate = true;
     if (dressed) {
       const stepDt = switched || seconds < prevElapsed ? 0 : Math.min(0.05, Math.max(0, seconds - prevElapsed));
-      if (switched || seconds < prevElapsed) dressed.reset();
-      dressed.step(stepDt, { x: wind * 4.2, y: 0, z: -wind * 0.6 });
+      if (switched || seconds < prevElapsed) {
+        // Restore bind pose before resetting dressed cloth, then apply shoulder lift cleanly on top.
+        garment?.lift(false);
+        dressed.reset();
+        garment?.lift(mode === 'Raised');
+      }
+      if (mode !== 'Rest' && mode !== 'Raised' && mode !== 'Forward') {
+        dressed.step(stepDt, { x: wind * 4.2, y: 0, z: -wind * 0.6 });
+      }
     }
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
