@@ -2,7 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 435 Complete (`feat/texture-sizes`) · Verifying `436` (`feat/clothes-five`)
+## 2027-01-02 — Job 436 Complete (`feat/clothes-five`) · Running `437` (`feat/fire-smoke-4`)
+
+- **Job 436 complete & pushed (`feat/clothes-five` @ `a8529f593`, off `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/clothes-five.md`):**
+  - Ported the remaining `feat/clothes-four` (`accb4d41e`) speedups onto Job 431's `dress.ts` (inline raw typed-array skinning in `fillUnderGrid`, flat typed-array `conA/B/R` & `bConA/B/R`, `recomputeActiveNormals()` over active triangles only, single crisp projection pass after constraints) + stool placement (`benchCenterZ = -0.26`, `seatedHipZ = -0.20`, `iterations: 2`) while keeping every Job 431 mend (`pinWorldY`, `underCaches`, scaled `seatCollider`, `<option>Sit</option>`, cycle clock, `?cloth=1` gate).
+  - **Verified:** `62/62` tests green (`j431Train129Mends` 6/6, `cloth` 39/39, `studioDress` 5/5, `studioPersonHair` 12/12); `npm run typecheck` **0 errors** across all 3 `tsc` projects; Quadro P1000 High `0` errors (`pleats` `60–98 ms` wall / 2 frames, `overcoat` `47–87 ms`).
+  - **Proof:** `docs/proof/j436/clothes_five_sheet.jpg`. Sitting closed per Job 436 (honest note: rear top corner of stool peeks `~2 cm` through back of `overcoat · SIT`).
+- **Queue:** **`437` (`feat/fire-smoke-4`, running 5×3 P1000 capture now) → `438` (`feat/fewer-passes`) → `439` (`feat/hold-moves`) → `440` (`feat/lathe-birds-drawings`) → `441` (`feat/lathe-doe-2`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 435 Complete (`feat/texture-sizes`) · Verifying `436` (`feat/clothes-five`)
 
 - **Job 435 complete & pushed (`feat/texture-sizes` @ `8b3cd5330`, off `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/texture-sizes.md`):**
   - **Root cause disproved the guess:** reading three r188 source + live CDP call stacks proved `_getTextureMemorySize` was called by **our own `src/webgpu/core/perfProbe.ts` (`bytesOf`)**, NOT `Info.updateTexture`. r188 changed `_getTextureMemorySize(texture, options)` to require a second `options` arg, while `perfProbe.ts` passed only `(of)` inside a silent `try/catch` — throwing & catching a `TypeError` on every single `updateTexture` call and returning `0` bytes!
