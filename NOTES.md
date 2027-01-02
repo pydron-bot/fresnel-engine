@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 09:12 UTC · newest · the animals looked at: three hold, Job 493 for the rest
+## 2027-01-02 09:12 UTC · newest · correction to Job 493: rabbit and raccoon too
+
+My last note called rabbit and raccoon good. Looked at larger, both have a ghost of the tail painted on the rump, and the raccoon's back is flatter than drawn. `493.md` has both now; read it fresh before you start.
+
+## 2027-01-02 09:12 UTC · the animals looked at: three hold, Job 493 for the rest
 
 I have laid all proofs beside the drawings. **Rabbit, raccoon and dolphin are good from the sides, and go to the owner now.** The elk's ears, the humpback's outline from above, the bellies of the three sea animals and the shark's snout aren't there yet: `493.md` on `origin/wip/job-sheets`. It goes right after 487 in the line "Things and pages". Nothing else changes in the order.
 
