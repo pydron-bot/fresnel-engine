@@ -2,7 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 441 Complete (`feat/lathe-doe-2`) · Full Queue (`434–441`) Cleared, Polling Every 20 Min
+## 2027-01-02 — Jobs 442 & 443 Complete (`feat/gather-130`, `feat/depth-once`) · Running `444` (`feat/quarter-shade`)
+
+- **Job 442 complete & pushed (`feat/gather-130` @ `81e431136`, off `origin/wip/train-129` @ `4c7ded799`, `docs/roadmap/gather-130.md`):**
+  - Merged `feat/texture-sizes` (`8b3cd5330`), `feat/clothes-five` (`a8529f593`), `feat/fire-smoke-4` (`50383a4d3`), and `feat/fewer-passes` (`e9d6deaea`) with **0 file overlap** vs `c75bb736c..origin/wip/train-129` and **0 merge conflicts** (internal `feat/fire-smoke-4` conflict kept `compileAtOnce`).
+  - Regenerated `scripts/api/api.json` and `scripts/codemod-7.0/symbol-map.json` for Job 435's new `estimateTextureBytes` export (`37` total changed files, all listed 1 line each in `gather-130.md`).
+  - **Quadro P1000 WebGPU (`1920×1080`, `map=city`, `0` errors, `pf=false`):** Day GPU **`23.16 → 22.83 ms`** (`-0.33 ms`, CPU `35.3 → 34.2 ms`), Wet Night GPU **`26.82 → 24.96 ms`** (`-1.86 ms`, CPU `38.4 → 34.5 ms`), `late layer: scene colour` `0.82 → 0.014 ms`. High **`208/368`**, Phone standalone 2× check **`157/535`** (exact parity).
+  - **Verification:** `typecheck` (all 3 `tsc` projects) **0 errors**; `vitest` **`745/746` files green** (`apiSurface` + `codemod70` `26/26`, all `7` contention timeouts passed on re-run; only pre-existing Node v20 `.ts` spawn test `tests/tethered/landing.test.ts:536` fails). Ready for release 130.
+- **Job 443 complete & pushed (`feat/depth-once` @ `6aab53a93`, off `origin/wip/train-129` @ `4c7ded799`, `docs/roadmap/depth-once.md`):**
+  - Reuses `prePass.renderTarget.depthTexture` in `scenePass` (`autoClearDepth = false`, `depthLoadOp: 'load'`, `-8.3 MB` VRAM) when `prePass` exists, `aa !== 'MSAA 4×'`, and `view === 'final'`; detaches before dispose.
+  - Caught & fixed `islandPaving.ts:961` (`LessDepth` turned City road pure black on desktop); switched desktop paving to `LessEqualDepth` while keeping `LessDepth` on Phone/Low (`opts.phone`).
+  - **Quadro P1000 WebGPU (`1920×1080`, `hour=13`, `rain=0`, `0` errors, `pf=false`, `newPipes=0`):**
+    - `city_high`: `22.787 → 19.861 ms` (**`-2.926 ms`, `-12.8%`**), `pipes 208 → 207`
+    - `city_ultra`: `24.300 → 19.979 ms` (**`-4.321 ms`, `-17.8%`**), `pipes 210 → 210`
+    - `palmera_high`: `22.533 → 18.624 ms` (**`-3.909 ms`, `-17.3%`**), `pipes 193 → 193`
+    - `palmera_ultra`: `23.016 → 18.953 ms` (**`-4.063 ms`, `-17.7%`**), `pipes 193 → 193`
+    - `northridge_high`: `19.328 → 17.068 ms` (**`-2.260 ms`, `-11.7%`**), `pipes 176 → 176`
+    - `northridge_ultra`: `21.800 → 17.680 ms` (**`-4.120 ms`, `-18.9%`**), `pipes 177 → 177`
+  - **Wet night `city_ultra`:** `210` pipes, `0` errors, spotless. **Phone:** **`157/535`** (2/2 runs, `0` errors). Proof: `docs/proof/j443/depth_once_sheet.jpg`. `j443DepthOnce` `2/2`, `typecheck` (3 projects) **0 errors**.
+- **Queue:** **`444` (`feat/quarter-shade`, benchmarking half vs quarter AO on P1000 now)** → `445` (`feat/lathe-ears`, drawings ready) → `446` (`feat/quality-pictures`, audit done: 15 both / 52 software-only / 3 neither) → `447` (`feat/hold-moves-2`, waiting on `origin/feat/take-and-give`, still absent on remote).
+
+---
+
+## (Previous) 2027-01-02 — Job 441 Complete (`feat/lathe-doe-2`) · Full Queue (`434–441`) Cleared, Polling Every 20 Min
 
 - **Job 441 complete & pushed (`feat/lathe-doe-2` @ `037756eb1`, off `origin/feat/train-129-mends` @ `c75bb736c`, `docs/roadmap/lathe-doe-2.md`):**
   - **Honest verdict: STOP after one carving — keep the old doe model** (do **not** run `buck`, `elk`, `moose` with this recipe).
