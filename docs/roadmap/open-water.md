@@ -105,7 +105,14 @@ WebGL 2 has drawn ripples and sky-only reflections on every tier. Beach waves, w
 - When the wind turns, the waves turn about the camera: near it they swing round calmly, hundreds of meters away they still sweep sideways until the wind has settled. Machines that must agree on the waves give `update` the same place.
 - Seen through the water is what the camera already sees: at the edge of the picture there is nothing to bend in.
 - With `mirror: false` (the default), the surface mirrors the sky, not the boats and hills on it. With `mirror: true` (switched by **Reflections** on high and ultra WebGPU on the page), calm water (`state < 0.42`) reflects above-water boats, rocks, quay and hills from a third-size planar camera and fades smoothly back to the sky as waves rise, with `0` mirror draws in a storm or when no water is in view. Phone, low, medium and WebGL 2 stay sky-only.
-- GPU timing and four-sea-state visual checks of the calm mirror on the Quadro P1000 are pending measurement; other real-GPU and phone timings have not been measured yet (only draws, triangles and bytes have been counted).
+- **Measured on Quadro P1000 WebGPU (`1920 × 1080`, `0` errors, `newPipes = 0`):**
+  - Boat (calm): `23.959 → 24.333 ms` (**`+0.374 ms`**, `14` mirror draws, `w = 1.0`).
+  - Beach (calm): `23.875 → 24.430 ms` (**`+0.555 ms`**, `16` mirror draws, `w = 1.0`).
+  - Ultra Boat (calm): `26.997 → 27.527 ms` (**`+0.530 ms`**, `14` mirror draws, `w = 1.0`).
+  - Breeze (`sea = 0.30`): `w = 0.286`, smooth fade (`+0.33 ms`, `14` mirror draws).
+  - Rough (`0.62`), Storm (`1.0`), and Phone (calm): **`0` mirror draws, `w = 0`**.
+  - Cold-load gate (Part 2): High `11.7–16.4 s`, Ultra `13.0 s`, WebGL 2 High `12.8 s`, Phone `6.6 s` (exceeds `5 s` gate — load-split optimization follows in Part 2).
+  - Proof sheet: `docs/proof/j483/calm_mirror_sheet.jpg`. Other real-GPU and phone timings have not been measured yet.
 - The arms of the wake turn with the boat. In a tight turn they swing round with the hull instead of staying behind; the foam (`FoamField`) does stay.
 - From medium up the sea is drawn after everything solid and copies the picture once a frame. Things you can see through are drawn after it, so they do not show under water.
 - The wake sends 128 KB to the graphics card a frame while the boat moves (72 KB on phone and low).
