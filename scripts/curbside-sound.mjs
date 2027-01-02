@@ -114,7 +114,10 @@ try {
   const space = page.locator('[data-setting="sound3d"] button');
   const test = page.locator('[data-setting="testSound"] button');
   await ready();
-  assert.deepEqual(await levels(), []);
+  // The outputs are made behind the title, so that the touch needn't: nothing may be heard from them before it.
+  const early = await levels();
+  console.log('Before the touch', early, await page.evaluate(() => window.states()));
+  assert.ok(early.every((v) => v === 0));
   await page.touchscreen.tap(402, 210);
   await audible();
   await inSpace(true);

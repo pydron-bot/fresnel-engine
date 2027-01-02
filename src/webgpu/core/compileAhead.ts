@@ -2,6 +2,21 @@ import type * as THREE from 'three/webgpu';
 import { flushLateLinks } from './lateLinks';
 
 type Handle = (...a: unknown[]) => void;
+/** What is asked of a picture a shader draws for itself on the way (three's `RTTNode`). */
+interface OwnPicture { isRTTNode?: boolean; autoUpdate?: boolean; textureNeedsUpdate?: boolean }
+
+/**
+ * `_nodes.updateBefore(ro)` where nothing is drawn. A picture that is drawn once (`rtt(…, { autoUpdate: false })`: the
+ * noise of the clouds in three's `SkyMesh`) is ticked off by it all the same, and would stay empty for good: it is asked
+ * for again, for the first real drawing.
+ */
+export function updateBeforeUndrawn(nodes: { updateBefore(ro: unknown): void }, ro: unknown): void {
+  const list = (ro as { getNodeBuilderState?(): { updateBeforeNodes?: OwnPicture[] } }).getNodeBuilderState?.().updateBeforeNodes;
+  const once = list?.filter((n) => n.isRTTNode && n.autoUpdate === false && n.textureNeedsUpdate);
+  nodes.updateBefore(ro);
+  if (once) for (const n of once) n.textureNeedsUpdate = true;
+}
+
 interface Internals {
   _renderObjectDirect?: Handle;
   _currentRenderContext: unknown;
@@ -29,7 +44,7 @@ export function compileAhead(renderer: THREE.WebGPURenderer, draw: () => void): 
     const ro = this._objects!.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
     ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
     ro.group = group;
-    this._nodes.updateBefore(ro);
+    updateBeforeUndrawn(this._nodes, ro);
     this._geometries.updateForRender(ro);
     this._nodes.updateForRender(ro);
     this._bindings.updateForRender(ro);

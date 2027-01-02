@@ -25,6 +25,7 @@
 import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF, uniform } from 'three/tsl';
 import { FirstDraws } from '../core/firstDraws';
+import { updateBeforeUndrawn } from '../core/compileAhead';
 import { gpuIdle } from '../core/gpuIdle';
 import { dropSpareCanvas, holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
@@ -1996,7 +1997,7 @@ export class GamePipeline {
           spend();
           current = { name: `${name}: what is drawn on the way to it`, ms: 0 };
         }
-        this._nodes.updateBefore(ro);
+        updateBeforeUndrawn(this._nodes, ro);
         if (skipped) return;
         if (pieces && completed > 0 && performanceNow() > deadline) {
           skipped = true;

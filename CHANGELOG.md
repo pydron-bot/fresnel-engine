@@ -15,6 +15,7 @@
 **For your own game**
 - `pictureLoader()` loads a picture without the page standing still while it is unpacked: one of 2048 pixels held it for 113 to 137 ms, and now for 3. With `{ once: true }` the unpacked copy goes as soon as the card has its own. Older browsers get them the old way.
 - `EnvironmentBake.ahead()` makes the shaders of the sky's reflections before they are needed, and `AudioBus.dispose()` ends its loops on a context that goes on.
+- Shaders prepared ahead (`GamePipeline.prewarm` and the sky's light) no longer use up a picture that is drawn only once: the clouds of three's own `SkyMesh` stayed away after it.
 - `dressPerson`: the hem of a long pleated skirt no longer shows notches when walking, running or turning.
 - High and Ultra copy the picture for the glow again. Reading it without the copy, new in rc.130, cost the card more than the copy it saved (0.14 ms).
 
