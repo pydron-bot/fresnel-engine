@@ -2,7 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 378 Complete (`feat/rough-day`) · Running `379` (`feat/odd-browsers`)
+## 2027-01-02 — Job 379 Complete (`feat/odd-browsers`) · Full Queue Cleared, Polling for Next Notes
+
+- **Job 379 complete & pushed (`feat/odd-browsers` @ `9f952ec67`, off `origin/main` @ `57587aea9`, `docs/roadmap/odd-browsers.md`):**
+  - Forced 5 degraded capability profiles by wrapping `navigator.gpu.requestAdapter` and `WebGL2RenderingContext.prototype.getExtension` across 12 targets (all 4 games + 8 feature pages, `60` checks, `0` `pipeline creation failed`):
+    - **All 48 WebGPU constraint runs passed cleanly** (`no_timestamp_query`, `no_float32_filterable`, `no_rg11b10_renderable`, `min_webgpu_limits` clamped to W3C baseline minimums), including `fire-volume`, `clustered-lighting`, `explosions`, and `foliage-wind` explicitly re-verified past `#lab-loader`.
+    - **`webgl2_no_float_rt` (no `EXT_color_buffer_float` / `EXT_color_buffer_half_float`) drew pure black/blank behind the live HUD on every rendered target with `0` console errors** because `src/webgpu/post/` creates 15+ `HalfFloatType` render targets and Three.js r188 `PMREMGenerator` relies on half-float targets.
+  - **Mends:**
+    1. `src/webgpu/core/renderer.ts`: exported `NO_FLOAT_RT_MESSAGE` + `hasWebGL2FloatRenderTarget()` (allows WebGPU and Node mocks lacking `gl.getExtension`; checks `EXT_color_buffer_float || EXT_color_buffer_half_float` on live WebGL 2) and called it in `createGpuRenderer()` after `init()` (protects Curbside, Storm Rescue on next `build:storm-rescue`, TETHER, and all `GamePipeline`/`createGpuRenderer` feature pages).
+    2. `examples/night-drive/main.ts` & `examples/features/deep-surfaces/main.ts`: added the same check after `await renderer.init()`, showing `showRendererLost()` (*"Graphics not supported"*, `why: 'Missing EXT_color_buffer_float / EXT_color_buffer_half_float'`).
+    3. `examples/features/effects-system/main.ts`: passed `onFatal: graphicsStopped` to `createGpuRenderer()` so startup failures show the plain card instead of hanging on `"loading…"`.
+  - **Verified:** `tests/j379OddBrowsers.test.ts` **4/4 passed**; `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **0 errors** across all 3 `tsc` projects; visually verified plain error screens on `curbside`, `tether`, `decals`, `night-drive`, `deep-surfaces`, and `effects-system` under `webgl2_no_float_rt`.
+- **Full priority queue complete & pushed:**
+  - `431` → `feat/train-129-mends` (pushed)
+  - `430` follow-up → `feat/lathe-animals-2` @ `b0fd106ab` (`dock-worker.glb`)
+  - `432` → `feat/lathe-heads-1` @ `bcee6370a` (`shark`/`humpback` ready; honest stop on deer family)
+  - `433` → `feat/fire-smoke-3` @ `3eef1aa59`
+  - `377` → `feat/frame-bill` @ `44a415756`
+  - `378` → `feat/rough-day` @ `e352ff5ba`
+  - `379` → `feat/odd-browsers` @ `9f952ec67`
+- **Waiting:** Polling `origin/wip/tether-notes` (`e9d21cca7`) and `origin/feat/lathe-drawings-5` (`ab604ffde`) every 20 minutes for new jobs.
+
+---
+
+## (Previous) 2027-01-02 — Job 378 Complete (`feat/rough-day`) · Running `379` (`feat/odd-browsers`)
 
 - **Job 378 complete & pushed (`feat/rough-day` @ `e352ff5ba`, off `origin/main` @ `57587aea9`, `docs/roadmap/rough-day.md`, zero edits to `sharedPipelines.ts` / `shaderBeside.ts`):**
   - Torture-tested all **4 games** + **10 feature pages** (`84` runs, `0` `pipeline creation failed`) across `resize_200x` (200 real `setViewportSize` calls), `tab_hidden_10m`, `gpu_lost_2x` (two `device.destroy()` calls), `storage_denied`, `net_cut_midload`, and `glb_truncated` (50% cut).
