@@ -88,6 +88,47 @@ function page() {
   return { win: win as unknown as Window & typeof globalThis & { curbsideDemo: unknown }, html, body, canvas, timers, intervals, frames, tick };
 }
 
+describe('the sound of a page getting ready, on the context the page keeps', () => {
+  const rig = () => {
+    vi.useFakeTimers();
+    const p = page(), all: { stopped: boolean; wired: boolean }[] = [];
+    class Source extends Target {
+      stopped = false;
+      wired = true;
+      start() { all.push(this); }
+      stop() { this.stopped = true; }
+      disconnect() { this.wired = false; }
+    }
+    const win = Object.assign(p.win, { AudioBufferSourceNode: Source, setTimeout: (fn: () => void, ms?: number) => setTimeout(fn, ms) }) as typeof p.win;
+    const scope = new PageScope(win), clean = StandbyPage.globalsOf(win);
+    scope.open();
+    return { p, scope, all, play: () => new Source().start(), prepare: () => scope.prepare([], { html: [], body: [] }, clean), on: () => all.map((s) => !s.stopped && s.wired) };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('goes on when it is on screen and the town before it is long silent, and ends with its own town', () => {
+    const { p, scope, play, prepare, on } = rig();
+    play();
+    const next = prepare();
+    next.run(() => { play(); play(); });
+    scope.goLive(p.canvas as never);
+    expect(on()).toEqual([true, true, true]);
+    vi.advanceTimersByTime(5000);
+    expect(on()).toEqual([false, true, true]);
+    scope.close();
+    vi.advanceTimersByTime(5000);
+    expect(on()).toEqual([false, false, false]);
+  });
+
+  it('ends at once when they turn back; the town they are in plays on', () => {
+    const { scope, play, prepare, on } = rig();
+    play();
+    prepare().run(play);
+    scope.drop();
+    expect(on()).toEqual([true, false]);
+  });
+});
+
 describe('a page getting ready behind the one on screen', () => {
   let p: ReturnType<typeof page>;
   let scope: PageScope;

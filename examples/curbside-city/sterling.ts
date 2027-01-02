@@ -283,7 +283,7 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
     parent.add(group);
   }
   const ready = Promise.allSettled([
-    pictureLoader().loadAsync(
+    pictureLoader({ once: true }).loadAsync(
       curbsideAssetUrl('curbside/materials/freight.webp') + '?v=' + CURBSIDE_GAME_VERSION,
     ),
     new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/harbor.glb') + '?v=' + CURBSIDE_GAME_VERSION),

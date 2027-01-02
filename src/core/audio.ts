@@ -31,6 +31,7 @@ export class AudioBus {
   private master: GainNode | null = null;
   private windGain: GainNode | null = null;
   private engineOsc: OscillatorNode | null = null;
+  private wind: AudioBufferSourceNode | null = null;
   private engineGain: GainNode | null = null;
   private enabled = false;
   /** 6.19: master level 0 … 2 (× the bus's own 0.32), e.g. a game's SFX volume setting. */
@@ -143,6 +144,7 @@ export class AudioBus {
     this.master = master;
     // 6.19: silence a hidden tab (the loops would otherwise hang at their last level).
     this.unwatch = suspendWhenHidden(ctx, () => this.enabled);
+    this.wind = noise;
     this.windGain = windGain;
     this.engineOsc = osc;
     this.engineGain = engGain;
@@ -264,10 +266,16 @@ export class AudioBus {
   dispose(): void {
     this.unwatch?.();
     this.unwatch = null;
+    // (On a context that goes on they would play to nobody for as long as it does.)
+    for (const source of [this.wind, this.engineOsc]) {
+      source?.stop();
+      source?.disconnect();
+    }
     this.master?.disconnect();
     if (this.ctx && !this.shared) void this.ctx.close();
     this.ctx = null;
     this.master = null;
+    this.wind = null;
     this.windGain = null;
     this.engineOsc = null;
     this.engineGain = null;

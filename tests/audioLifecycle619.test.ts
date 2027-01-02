@@ -90,6 +90,16 @@ describe('6.19 audio lifecycle', () => {
     expect(made).toHaveBeenCalledTimes(1);
   });
 
+  it('AudioBus: dispose stops its loops, on a context that goes on too', () => {
+    const fa = fakeAudio();
+    vi.stubGlobal('window', { AudioContext: fa.AudioContext });
+    const ctx = new fa.AudioContext() as AudioContext, bus = new AudioBus({ context: () => ctx });
+    bus.prepare();
+    expect([fa.log.started, fa.log.stopped]).toEqual([2, 0]);
+    bus.dispose();
+    expect([fa.log.stopped, ctx.state]).toEqual([2, 'running']);
+  });
+
   it('CarEngineAudio.prepare: the noise is there before the first car, once for every game on the context', () => {
     const fa = fakeAudio();
     const ctx = new fa.AudioContext() as AudioContext, made = vi.spyOn(ctx, 'createBuffer');

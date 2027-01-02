@@ -1,6 +1,24 @@
-import type { AudioBus } from '../../src/index';
+import { inSteps, musicDrumSteps, type AudioBus, type Rest } from '../../src/index';
+import { stingDrums } from './music/cues';
 import type { CurbsideSettings } from './parityUi';
 import type { CurbsideAudioController } from './radioAudio';
+
+/**
+ * A place's sound got ready while it is made, out of sight: {@link CurbsideSound.prepare}, and then the fanfares' drums a
+ * few at a time. Should they turn back meanwhile, what hangs on the page's audio context is taken off it again.
+ */
+export async function soundAhead(
+  host: { ifLetGo?(undo: () => void): void; audio(): AudioContext | null },
+  bus: Pick<AudioBus, 'dispose'>,
+  sound: CurbsideSound,
+  rest?: Rest,
+  more?: (context: AudioContext) => void,
+): Promise<AudioContext | null> {
+  host.ifLetGo?.(() => bus.dispose());
+  const context = sound.prepare(() => host.audio(), more);
+  if (context) await inSteps(musicDrumSteps(context, stingDrums()), rest);
+  return context;
+}
 
 /** The player's preference, temporary silence and the browser's activation gate are independent. */
 export class CurbsideSound {

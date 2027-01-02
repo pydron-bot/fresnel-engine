@@ -80,6 +80,7 @@ export async function loadFleet(useCoachwork: boolean, base: string, version: st
   const read = (file: string) =>
     VehicleGlbLibrary.load(`${base}${file}.glb?v=${version}`, `${base}vehicle_decals.png?v=${version}`, {
       decalMaxSize: small ? 1024 : undefined,
+      once: true,
       rest,
     });
   if (useCoachwork) {

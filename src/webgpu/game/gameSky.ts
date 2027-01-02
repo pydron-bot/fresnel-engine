@@ -1164,6 +1164,8 @@ export class GameSky implements PipelineSkySource {
     let ready: Promise<void> | undefined;
     this.pipeline.inWorld(() => (ready = bake.ahead()));
     await ready;
+    // (Compiling takes its time, and the world may have been let go meanwhile: then this is where it ends.)
+    await pause();
     while (bake.pending) {
       // (Between the steps another world may have been drawn.)
       this.pipeline.inWorld(() => this.bakeStep(true));

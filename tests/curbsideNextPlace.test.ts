@@ -6,6 +6,7 @@ import { letGoOf } from '../examples/curbside-city/travel/lettingGo';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CurbsideHost } from '../examples/curbside-city/game';
 import type { StandbyPage } from '../examples/curbside-city/standbyPage';
+import { soundAhead, type CurbsideSound } from '../examples/curbside-city/sound';
 import { NextPlace } from '../examples/curbside-city/travel/nextPlace';
 
 let now = 0;
@@ -115,6 +116,21 @@ describe('a map got ready behind the running one', () => {
     p.next.drop();
     p.next.goLive();
     expect(undone).toEqual(['the report, in its page']);
+  });
+
+  it('let go while the fanfares’ drums are made, its sound goes with it', async () => {
+    const bus = { dispose: vi.fn() }, sound = { prepare: (context: () => unknown) => context() } as unknown as CurbsideSound;
+    const made = { copyToChannel() {}, getChannelData: () => new Float32Array(48000) };
+    const ctx = { sampleRate: 48000, createBuffer: () => made } as unknown as AudioContext;
+    let done = false;
+    const p = place(async (h) => {
+      await soundAhead({ ifLetGo: h.ifLetGo, audio: () => ctx }, bus, sound, (what) => ((now += 5), h.rest!(what)));
+      done = true;
+    });
+    for (let i = 0; i < 3; i++) await frame();
+    expect([done, bus.dispose.mock.calls.length]).toEqual([false, 0]);
+    p.next.drop();
+    expect(bus.dispose).toHaveBeenCalledTimes(1);
   });
 
   it('each piece is known by its name, also what nobody named', async () => {

@@ -27,7 +27,7 @@ export async function streetPictures(phone: boolean, color = marks) {
       defaultSize: [sizes[i], sizes[i], 0.3],
     })),
   };
-  const loader = pictureLoader();
+  const loader = pictureLoader({ once: true });
   const loaded = await Promise.allSettled(urls.map((url) => loader.loadAsync(url)));
   const dispose = () => {
     for (const result of loaded) if (result.status === 'fulfilled') result.value.dispose();

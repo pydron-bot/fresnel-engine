@@ -307,12 +307,13 @@ export class VehicleGlbLibrary {
    * Pass `{ strict: true }` to reject with a typed `VehicleGlbLoadError` instead.
    * `decalMaxSize` (6.17.4): scale the decal atlas down to at most this many pixels a side before upload (the
    * 2048×1536 atlas is 16 MB of GPU memory with its mips; 1024 is 4 MB, plenty at a phone's resolution).
+   * `once`: keep no copy of the decal atlas in memory once it is on the GPU (`pictureLoader`'s `once`).
    * `rest`: called after each vehicle taken in; what it returns is waited for (a game being played goes on meanwhile).
    */
-  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number; rest?: Rest } = {}): Promise<VehicleGlbLibrary> {
+  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number; once?: boolean; rest?: Rest } = {}): Promise<VehicleGlbLibrary> {
     const lib = new VehicleGlbLibrary();
     const gltfLoader = new GLTFLoader();
-    const texLoader = pictureLoader({ flipY: false });
+    const texLoader = pictureLoader({ flipY: false, once: opts.once });
 
     const [gltf, decals] = await Promise.all([
       gltfLoader.loadAsync(vehiclesGlbUrl).catch((err: unknown) => {

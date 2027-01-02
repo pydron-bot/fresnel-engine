@@ -18,6 +18,7 @@ import { holdInCustody } from '../examples/curbside-city/people/custody';
 import { CarDoor, cutDoor, doorOf } from '../examples/curbside-city/people/carDoor';
 import { FILMED, likeFilm } from '../examples/curbside-city/people/doors';
 import { LaidGround } from '../examples/curbside-city/people/ground';
+import { bodySkeleton } from '../examples/curbside-city/people/skeleton';
 import { PlayerBody, playerLibrary, type PlayerNow } from '../examples/curbside-city/people/playerBody';
 import { buildIslandLook, type IslandLook } from '../examples/curbside-city/island/islandLook';
 import { LeafWatch } from './helpers/carDoorLeaf';
@@ -218,6 +219,21 @@ beforeAll(async () => {
     });
     Seen.soles[f] = [...all.values()];
   }
+});
+
+describe('the bones of a model', () => {
+  it.each(['player', 'player_f'])('are the same straight from the file of %s as in a rig without its body parts, which leads it in a fall', async (name) => {
+    const file = readFileSync(resolve(__dirname, `../examples/public/assets/curbside/${name}.glb`));
+    const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
+    const rig = clone(scene), parts: THREE.Object3D[] = [];
+    rig.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o); });
+    for (const o of parts) o.removeFromParent();
+    expect(parts.length).toBeGreaterThan(5);
+    const skeleton = bodySkeleton(scene);
+    expect(skeleton.names.length).toBeGreaterThan(15);
+    expect(skeleton.names.filter((_, i) => !skeleton.bind(rig)[i])).toEqual([]);
+    expect(bodySkeleton(rig).names).toEqual(skeleton.names);
+  });
 });
 
 describe('the player as they are seen', () => {
