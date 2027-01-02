@@ -364,28 +364,180 @@ def morph(
     # Preserve column-major layout expected by glTF 2.0
     skin["inverseBindMatrices"] = append_acc(new_ibm.transpose(0, 2, 1).astype(np.float32).reshape(-1, 16), 5126, "MAT4")
 
-    # Update animation translation tracks on hips/pelvis proportionally to new leg height (keeps Walk/Run grounded!)
-    h_ratio = float(j_new_pos[jnames.index("hips") if "hips" in jnames else jnames.index("pelvis"), 1] / max(1e-4, landmarks["hips"][1]))
-    hip_node = skin_joints[jnames.index("hips") if "hips" in jnames else jnames.index("pelvis")]
+    # Update animation translation tracks:
+    # 1. Replace bone-length translation channels on non-root/non-hip moved joints with their new local offsets
+    #    (prevents baked raw-rig clips like dock-worker `Walk` from snapping morphed leg/spine bones back!).
+    # 2. Scale `root` / `hips` / `pelvis` `translation.y` by the legs' new length ratio (`leg_ratio`).
+    hip_name = "hips" if "hips" in jnames else "pelvis"
+    hip_si = jnames.index(hip_name)
+    hip_node = skin_joints[hip_si]
+    root_node = skin_joints[jnames.index("root")] if "root" in jnames else -1
+    orig_leg = max(1e-4, float(landmarks["hips"][1] - landmarks["ankle"][1]))
+    new_leg = max(1e-4, float(j_new_pos[hip_si, 1] - (j_new_pos[jnames.index("footL"), 1] if "footL" in jnames else j_new_pos[jnames.index("foot_l"), 1])))
+    leg_ratio = new_leg / orig_leg
+    joint_node_to_si = {ji: si for si, ji in enumerate(skin_joints)}
+
     for anim in g.get("animations", []):
         for ch in anim.get("channels", []):
             tgt = ch.get("target", {})
-            if tgt.get("node") == hip_node and tgt.get("path") == "translation":
-                samp = anim["samplers"][ch["sampler"]]
-                vals = read_acc(samp["output"]).astype(np.float32)
-                vals[:, 1] *= h_ratio
+            if tgt.get("path") != "translation":
+                continue
+            ni = tgt.get("node")
+            samp = anim["samplers"][ch["sampler"]]
+            vals = read_acc(samp["output"]).astype(np.float32)
+            if ni == root_node:
+                vals[:, 1] *= leg_ratio
                 samp["output"] = append_acc(vals, 5126, "VEC3")
+            elif ni == hip_node:
+                # For raw rigs where pelvis stores rest-relative bob around 0, shift/scale cleanly
+                if abs(float(vals[:, 1].mean())) < 0.08:
+                    vals[:, 1] *= leg_ratio
+                else:
+                    vals[:, 1] *= leg_ratio
+                samp["output"] = append_acc(vals, 5126, "VEC3")
+            elif ni in joint_node_to_si:
+                # Constant offset tracks baked per bone (e.g. dock-worker `Walk`)
+                ptp = float(np.ptp(vals, axis=0).max())
+                if ptp < 1e-4 and "translation" in nodes[ni]:
+                    nt = np.asarray(nodes[ni]["translation"], dtype=np.float32)
+                    vals[:] = nt[None, :]
+                    samp["output"] = append_acc(vals, 5126, "VEC3")
 
+    # Save first, then ground Idle/Walk clips against the actual skinned sole height (`soles.py` math!)
     _save_glb(out_path, g, buf)
+    _ground_clips(out_path, ("Idle", "Idle_Loop", "Walk", "Walk_Loop"))
+    g, raw_b = _load_glb(out_path)
     meta = {
         "in": str(in_path.name), "out": str(out_path.name),
         "tall": tall, "heavy": heavy, "broad": broad, "age": age,
         "heightM": round(float(deform(np.array([[0, y_max, 0]]))[0, 1] - new_y_min), 3),
-        "hipScaleY": round(h_ratio, 4),
+        "hipScaleY": round(leg_ratio, 4),
         "bytes": out_path.stat().st_size,
     }
     print(f"Morphed {in_path.name} -> {out_path.name}  tall={tall} heavy={heavy} broad={broad} age={age}  height≈{meta['heightM']}m  {meta['bytes']/1e3:.0f} KB")
     return meta
+
+
+def _quat_mat(q: np.ndarray) -> np.ndarray:
+    x, y, z, w = q / max(1e-12, float(np.linalg.norm(q)))
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ], dtype=np.float64)
+
+
+def _ground_clips(path: Path, clip_names: tuple[str, ...]) -> None:
+    """Shift each clip's root/pelvis vertical translation so the lowest skinned sole
+    sits cleanly on y = 0.000 m across 13 evenly spaced frames (matching `soles.py`).
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from glb import Glb
+
+    m = Glb(str(path))
+    g = m.g
+    nodes = g["nodes"]
+    up = {c: i for i, nd in enumerate(nodes) for c in nd.get("children", [])}
+    skin = g["skins"][0]
+    joints = skin["joints"]
+    jnames = [nodes[ji].get("name", "").lower() for ji in joints]
+    ibms = m.acc(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+
+    verts, j_arrs, w_arrs = [], [], []
+    for mesh in g["meshes"]:
+        if "phone" in mesh.get("name", "").lower() or mesh.get("name") == "Card" or mesh.get("name", "").startswith("eye-"):
+            continue
+        for pr in mesh["primitives"]:
+            at = pr["attributes"]
+            if "JOINTS_0" not in at or "WEIGHTS_0" not in at:
+                continue
+            p = m.acc(at["POSITION"])
+            # Sample lowest vertices (y < 0.25) so grounding is fast & exact
+            low = p[:, 1] < 0.28
+            if not low.any():
+                continue
+            verts.append(np.c_[p[low], np.ones(int(low.sum()))])
+            j_arrs.append(m.acc(at["JOINTS_0"])[low].astype(int))
+            w = m.acc(at["WEIGHTS_0"])[low].astype(np.float64)
+            w /= np.maximum(w.sum(1, keepdims=True), 1e-8)
+            w_arrs.append(w)
+    if not verts:
+        return
+    V = np.vstack(verts)
+    J = np.vstack(j_arrs)
+    W = np.vstack(w_arrs)
+
+    root_ni = joints[jnames.index("root")] if "root" in jnames else -1
+    hip_ni = joints[jnames.index("hips")] if "hips" in jnames else (joints[jnames.index("pelvis")] if "pelvis" in jnames else -1)
+
+    g_raw, raw_b = _load_glb(path)
+    buf = bytearray(raw_b)
+    changed = False
+
+    for anim in g.get("animations", []):
+        if anim["name"] not in clip_names:
+            continue
+        key_tracks = {}
+        trans_ch = {}
+        for ch in anim["channels"]:
+            ni, pth = ch["target"]["node"], ch["target"]["path"]
+            samp = anim["samplers"][ch["sampler"]]
+            tx = m.acc(samp["input"])[:, 0]
+            ty = m.acc(samp["output"])
+            key_tracks[(ni, pth)] = (tx, ty)
+            if pth == "translation":
+                trans_ch[ni] = ch
+        if not key_tracks:
+            continue
+        end = max(float(tx[-1]) for tx, _ in key_tracks.values())
+        mins = []
+        for t in np.linspace(0.0, end, 13):
+            cache = {}
+            def world(i: int) -> np.ndarray:
+                if i in cache:
+                    return cache[i]
+                nd = nodes[i]
+                L = np.eye(4, dtype=np.float64)
+                def at(pth: str, default):
+                    if (i, pth) not in key_tracks:
+                        return np.asarray(default, dtype=np.float64)
+                    tx, ty = key_tracks[(i, pth)]
+                    q = np.array([np.interp(t, tx, ty[:, k]) for k in range(ty.shape[1])], dtype=np.float64)
+                    return q / max(1e-12, float(np.linalg.norm(q))) if pth == "rotation" else q
+                L[:3, :3] = _quat_mat(at("rotation", nd.get("rotation", [0, 0, 0, 1])))
+                L[:3, 3] = at("translation", nd.get("translation", [0, 0, 0]))
+                M = (world(up[i]) @ L) if i in up else L
+                cache[i] = M
+                return M
+            S = np.array([world(i) for i in joints]) @ ibms
+            y_vals = np.einsum("ni,nij,nj->n", W, S[J][:, :, 1], V)
+            mins.append(float(y_vals.min()))
+        # Shift so the lowest sole across the whole clip sits right on y = 0.000 m
+        dy = -min(mins)
+        if abs(dy) < 0.001:
+            continue
+        # Prefer root if animated, else hip/pelvis if animated, else root
+        tgt_ni = root_ni if root_ni in trans_ch else (hip_ni if hip_ni in trans_ch else -1)
+        if tgt_ni < 0:
+            continue
+        # Convert world +dy into parent's local frame (handles Z-up/rotated pelvis cleanly!)
+        _, w_now, _ = _node_mats(nodes)
+        p_rot = w_now[up[tgt_ni]][:3, :3] if tgt_ni in up else np.eye(3)
+        local_delta = p_rot.T @ np.array([0.0, dy, 0.0], dtype=np.float64)
+        ch = trans_ch[tgt_ni]
+        a_raw = g_raw["animations"][g["animations"].index(anim)]
+        s_idx = a_raw["channels"][anim["channels"].index(ch)]["sampler"]
+        out_acc_idx = a_raw["samplers"][s_idx]["output"]
+        oa = g_raw["accessors"][out_acc_idx]
+        ov = g_raw["bufferViews"][oa["bufferView"]]
+        off = ov.get("byteOffset", 0) + oa.get("byteOffset", 0)
+        arr = np.frombuffer(buf, dtype=np.float32, count=oa["count"] * 3, offset=off).reshape(oa["count"], 3).copy()
+        arr += local_delta.astype(np.float32)[None, :]
+        buf[off:off + arr.nbytes] = arr.tobytes()
+        changed = True
+        print(f"    grounded {anim['name']:10s}: dy={dy*1000:+.1f} mm on {nodes[tgt_ni].get('name')}")
+    if changed:
+        _save_glb(path, g_raw, buf)
 
 
 def main():
