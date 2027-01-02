@@ -2,7 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 367 Complete (`feat/fire-smoke-2`) · Starting `377` (`feat/frame-bill`)
+## 2027-01-02 — Job 431 Complete (`feat/train-129-mends`) + `dock-worker.glb` staged · Starting `432` (`feat/lathe-heads-1`)
+
+- **Job 431 complete & pushed (`feat/train-129-mends` off `origin/wip/train-129` @ `f2848fcfa`, `docs/roadmap/train-129-mends.md`):**
+  - Separate commits per area: **Hair** (`58004ad44`, items 1–6), **Bodies & clothes** (`04169e754`, items 7–11), **Materials & baker** (`6396e95a1`, items 12–18), **TETHER `?next=1` effects** (`aad8eae61`, items 19–20), **Regression tests** (`89dfd266b`, `tests/j431Train129Mends.test.ts` covering items 7, 8, 12–16, 18–20), **Proofs & strict TS casts**.
+  - **Verification:** `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **0 errors** across all 3 `tsc` projects; `tests/studioPersonHair.test.ts` 12/12; cloth/studio/materials/effects tests green; full `vitest` **741/742 files passed** (`tests/soundSpace.test.ts` passed 47/47 cleanly in isolation after parallel heap noise; only `tests/tethered/landing.test.ts:536` failed with `ERR_UNKNOWN_FILE_EXTENSION ".ts"` under Node v20.20.2).
+  - **Baker (`scripts/lathe/skin_bake.py` on `harbor-cannon.glb`, 126 materials sharing normal image 1):** mean normal Z went from **`-0.66`** back to **`+0.9319`** (source `+0.9939`).
+  - **Quadro P1000 (`1280×720`, WebGPU & WebGL 2, `0` errors, `0` `pipeline creation failed`):**
+    - Hair depth pass (`256×256 rgba16float`): `0.105` *(zero-area)* → **`0.230 ms`** (**`+0.125 ms`** delta, well under `1 ms`), clean shadow with WebGPU/WebGL 2 parity (`mean_abs 0.558` vs `0.556`, `2.85%` px `> 5`), **kept**.
+    - Deep prop relief (`harbor-cannon.glb`): `4.215 →` **`3.225 ms`** (**`-0.99 ms`, `-23.5%`** from `.once()`), `vertexColors` restored; fallback slab now renders generated brick/mortar POM (`1.783 → 2.545 ms`).
+    - Skin detail (`dock-worker.glb`): `2.410 → 2.343 ms`, clean parity across WebGPU & WebGL 2.
+  - **Proofs:** `docs/proof/j431/{hair_shadow_before_after,skin_relief_before_after}.jpg`.
+- **Job 430 follow-up:** hand-toned `dock-worker.glb` committed & pushed on `feat/lathe-animals-2` @ **`b0fd106ab`** under `docs/lathe/stages/dock-worker.glb` for release 129.
+- **Note on Job 377 (paused for 431→432→433):** Batch 1 + Batch 2 complete (28/28 Curbside town/weather/tier cells + TETHER + `storm-trials`, `0` Curbside errors; `_getTextureMemorySize` is #1 CPU function in 22/28 Curbside cells and both TETHER tiers). Will finish `external/storm-rescue`, Night Drive, and pass breakdown right after 432 and 433.
+- **Next:** **`432` (`feat/lathe-heads-1`) → `433` (`feat/fire-smoke-3`) → `377` (`feat/frame-bill`) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 367 Complete (`feat/fire-smoke-2`) · Starting `377` (`feat/frame-bill`)
 
 - **Job 367 complete & pushed (`feat/fire-smoke-2`, `docs/roadmap/fire-smoke-2.md`, `35/35` unit tests unchanged & passing):**
   - **Root causes found:** empty Ultra scene (`auto=none`) already takes `28.53 ms` (`39.7` rp/f) at `1080p` on Quadro P1000 (`f32`, no `shader-f16`), so FireVolume's true baseline delta was `+12.1 ms` (incl. `3.77 ms` half-res march with 8-tap `quadratic`). Flicker/static came from frame-varying white-noise `fireProJitter(pixel, time)`. Feature page slider `min: 8` also silently clamped `?distance=2` to `8 m`.
