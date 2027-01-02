@@ -11,9 +11,12 @@ async function pictureFile(): Promise<string> {
   return URL.createObjectURL(await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!))));
 }
 
-/** Load a picture without the page standing still while it is unpacked. Its rows come turned over, as the GPU wants them. */
+/**
+ * Load a picture without the page standing still while it is unpacked. Its rows come turned over, as the GPU wants them. With `once`
+ * the unpacked copy goes as soon as the GPU has its own: 16 MB for a picture of 2048. For what is never sent again.
+ */
 export async function picturesWithoutAStop() {
-  const url = await pictureFile(), map = await pictureLoader().loadAsync(url), model = await pictureLoader({ flipY: false }).loadAsync(url);
+  const url = await pictureFile(), map = await pictureLoader({ once: true }).loadAsync(url), model = await pictureLoader({ flipY: false }).loadAsync(url);
   const first = (image: ImageBitmap): string => {
     const paint = new OffscreenCanvas(2, 2).getContext('2d')!;
     paint.drawImage(image, 0, 0);
