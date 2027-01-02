@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 444 Complete (`feat/quarter-shade`) · Carving `445` (`feat/lathe-ears`)
+## 2027-01-02 — Job 445 Complete (`feat/lathe-ears`) · Running `446` (`feat/quality-pictures`, Batch 1/7)
+
+- **Job 445 complete & pushed (`feat/lathe-ears` @ `9109d5e2e`, off `origin/wip/train-129` @ `4c7ded799`, `docs/roadmap/lathe-ears.md`):**
+  - **PROVEN breakthrough on the white-tailed doe:** drawing the head **earless/bald** slashed `animal.sh doe look` head disagreement from **`2.70%` → `1.00%`** (`mean match 79.62%`, `side 3: 93.16%`, `side 7: 92.36%`, eyes `29.6 / 31.1 mm`, `1.0 mm` Y diff).
+  - Added **`scripts/lathe/ears.py`** (modeled after `scripts/lathe/flat.py`): builds a watertight cupped loft (`28×20` grid) from a 4-view single-ear sheet, snaps ear bases onto the actual skull surface and sinks them `embed = 0.048 m` (caught & fixed a `~2 cm` floating gap from pass 1!), mirrors cleanly across `X = 0`, weights to `Head` joint `8`, and packs front/back ear paint into the body atlas strip (**`4,100` tris for both ears, `0` extra materials/draws, `0` NaNs, `95–99%` natural taupe colour match**).
+  - Proof: `docs/proof/j445/doe_ears_sheet.jpg` (all 8 sides + 4 head close-ups vs shredded `OLD` baseline on Quadro P1000 WebGPU). Honest residual defects on the carved head itself (not the ears): faint rectangular nape seam (`head.png`/`body.png` blend) and small grey specks beside the muzzle tip. Original doe restored cleanly from backup; zero game models replaced.
+- **Job 446 (`feat/quality-pictures`, running Batch 1/7 on Quadro P1000 WebGPU):**
+  - Audited all `70` feature pages (`examples/public/quality/index.json`): **`15` have both hardware GPU pictures & `ms` costs**, **`52` have software previews only (`0` `ms` costs)**, **`3` have neither** (`measured-body`, `strand-hair`, unlisted `skin-materials`).
+  - `decals` smoke test passed (`66–78 KB` each, `< 150 KB`, `15.5 MiB` total). Batch 1 (`active-ragdoll, animals, animation, baked-light, buildings, burning, cloth, colour-grade`) now publishing via `scripts/features-compare.mjs --publish`.
+- **Job 447 (`feat/hold-moves-2`):** still waiting on `origin/feat/take-and-give` (absent on remote).
+
+---
+
+## (Previous) 2027-01-02 — Job 444 Complete (`feat/quarter-shade`) · Carving `445` (`feat/lathe-ears`)
 
 - **Job 444 complete & pushed (`feat/quarter-shade`, off `origin/wip/train-129` @ `4c7ded799`, `docs/roadmap/quarter-shade.md`):**
   - Added opt-in `quarterAo: false` (`DEFAULTS` + `GROUPS` toggle; all `PRESETS` untouched, **off by default**).
