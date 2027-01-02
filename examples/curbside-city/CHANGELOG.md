@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.124.0] - 2027-01-02 — Shorter stops
+
+- The first touch no longer makes the sound: that is ready behind the title.
+- On the way to the next town its sky, its signs, its pictures and the player's motions are made ready in smaller pieces or beside the game.
+- The first spike strip and the fanfares no longer hold a picture up in play.
+- Unpacked pictures are let go of once the graphics card has them.
+
 ## [0.123.1] - 2027-01-02 — Fire inside the smoke
 
 - On Ultra a burning car shows flames inside its smoke, where there was a gray box. The smoke of a blast clears by itself, and fire burns at its own speed at every frame rate.

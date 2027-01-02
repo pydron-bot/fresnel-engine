@@ -1,5 +1,23 @@
 # Changelog
 
+## 9.0.0-rc.131
+
+### Shorter stops, and what each quality level looks like
+
+**Curbside City 0.124.0**
+- The short stops on the way to the next town and at the first touch are shorter. What ran in them is made ready earlier, in smaller pieces, or beside the page: the sound behind the title, Palmera's signs four at a time, the next town's sky while you still drive, pictures unpacked outside the game's own time. [Each one with its numbers](docs/roadmap/last-hitches.md), measured on a desktop computer; an iPhone wasn't there to try.
+- Pictures unpacked ahead are let go of once the graphics card has them, so that this costs no memory: 17 to 25 MB of them are held on the way to Port Sterling and back, where keeping them would take 369 MB.
+
+**The feature pages**
+- Every page has pictures of all five quality levels side by side, and what each costs a real graphics card (Quadro P1000), on the [features page](https://deeek.org/fresnel-engine/features/index.html). They also show which pages still cost far too much. Those are next.
+- The glints of street lamps on a wet road are no longer cut off at an edge. Roofs of reed are mended with reed.
+
+**For your own game**
+- `pictureLoader()` loads a picture without the page standing still while it is unpacked: one of 2048 pixels held it for 113 to 137 ms, and now for 3. With `{ once: true }` the unpacked copy goes as soon as the card has its own. Older browsers get them the old way.
+- `EnvironmentBake.ahead()` makes the shaders of the sky's reflections before they are needed, and `AudioBus.dispose()` ends its loops on a context that goes on.
+- `dressPerson`: the hem of a long pleated skirt no longer shows notches when walking, running or turning.
+- High and Ultra copy the picture for the glow again. Reading it without the copy, new in rc.130, cost the card more than the copy it saved (0.14 ms).
+
 ## 9.0.0-rc.130
 
 ### Fire inside the smoke, and a clock that works again
