@@ -4,7 +4,7 @@
  * Licensed under the MIT License (full text in ASSETS_CREDITS.md under "Code attributions").
  */
 /** Below this density smoke is not kept: the solver gives up a brick in which nothing is denser (`grid.cutoff`). */
-export const SMOKE_CUTOFF = 0.05;
+export const SMOKE_CUTOFF = 0.036;
 
 export const lightingWgsl = /* wgsl */ `// volume-common.wgsl supplies the shared uniform, field, sampler, bricks and optical model.
 @group(0) @binding(3) var lightOutput: texture_storage_3d<rgba16float, write>;

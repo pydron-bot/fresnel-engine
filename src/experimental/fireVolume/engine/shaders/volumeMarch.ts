@@ -9,7 +9,7 @@ export const volumeMarchWgsl = /* wgsl */ `// Camera raymarch shared by the full
 // brick and the number of boxes.
 // Samples per voxel along a ray, unless the ray's length in the boxes needs more than
 // \`raySteps\` of them.
-const FIRE_PRO_STEP_VOXELS: f32 = .5;
+const FIRE_PRO_STEP_VOXELS: f32 = .65;
 fn min3(v: vec3f) -> f32 {
   return min(v.x, min(v.y, v.z));
 }
@@ -99,6 +99,84 @@ fn fireProJitter(_pixel: vec2u, _time: f32) -> f32 {
   return 0.5;
 }
 
+// Compact branchless 3D hash noise + 2-octave fBm for close-up flame tongues & cauliflower smoke.
+fn fireProHash3(p: vec3i) -> f32 {
+  var n = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(p.z) * 2147483647u;
+  n = (n ^ (n >> 13u)) * 1274126177u;
+  return f32((n ^ (n >> 16u)) & 65535u) * (1.0 / 65535.0);
+}
+
+fn fireProNoise3(p: vec3f) -> f32 {
+  let i = vec3i(floor(p));
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let c000 = fireProHash3(i);
+  let c100 = fireProHash3(i + vec3i(1, 0, 0));
+  let c010 = fireProHash3(i + vec3i(0, 1, 0));
+  let c110 = fireProHash3(i + vec3i(1, 1, 0));
+  let c001 = fireProHash3(i + vec3i(0, 0, 1));
+  let c101 = fireProHash3(i + vec3i(1, 0, 1));
+  let c011 = fireProHash3(i + vec3i(0, 1, 1));
+  let c111 = fireProHash3(i + vec3i(1, 1, 1));
+  let x00 = mix(c000, c100, u.x);
+  let x10 = mix(c010, c110, u.x);
+  let x01 = mix(c001, c101, u.x);
+  let x11 = mix(c011, c111, u.x);
+  return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+}
+
+fn fireProFbm2(p: vec3f) -> f32 {
+  return fireProNoise3(p) * 0.65 + fireProNoise3(p * 2.07 + vec3f(7.3, 13.1, 3.7)) * 0.35;
+}
+
+// Erodes thin rims with 2-octave 3D noise advected strictly by simulated gas velocity
+// (time enters only through velocity), fading out smoothly above 12 m so 20 m stays unchanged.
+fn fireProApplyDetail(
+  fIn: vec4f,
+  p: vec3f,
+  rayOrigin: vec3f,
+  cell: vec3f,
+  velocityField: texture_3d<f32>,
+  linearSampler: sampler,
+  pages: texture_2d<f32>,
+  box: FireProBox,
+  velocityShift: u32,
+  velocityDivisor: f32,
+  simTime: f32
+) -> vec4f {
+  let detailW = smoothstep(12.0, 4.0, length(p - rayOrigin));
+  if detailW <= 0.01 {
+    return fIn;
+  }
+  let smokeRim = smoothstep(0.68, 0.05, fIn.x);
+  let flameRim = smoothstep(0.92, 0.14, fIn.z);
+  if smokeRim <= 0.01 && flameRim <= 0.01 {
+    return fIn;
+  }
+  let vel = clamp(
+    fireProField(velocityField, linearSampler, pages, box, velocityShift, cell / velocityDivisor).xyz,
+    vec3f(-8.0),
+    vec3f(8.0),
+  );
+  let phaseA = fract(simTime * 0.55);
+  let phaseB = fract(simTime * 0.55 + 0.5);
+  let blend = abs(phaseA * 2.0 - 1.0);
+  let q = p * 2.55;
+  var n = 0.0;
+  if blend < 0.92 {
+    n += fireProFbm2(q - vel * (phaseA * 0.55)) * (1.0 - blend);
+  }
+  if blend > 0.08 {
+    n += fireProFbm2(q - vel * (phaseB * 0.55) + vec3f(11.3, 4.7, 2.9)) * blend;
+  }
+  // Contrast-shaped billow erosion keeps cauliflower puffs plump and carves thin flame tongues.
+  let billow = smoothstep(0.24, 0.80, n) * detailW;
+  let sx = max(0.0, fIn.x * (1.0 - billow * smokeRim * 0.65));
+  let fz = max(0.0, fIn.z - billow * flameRim * 0.82);
+  let sy = max(0.0, fIn.y * (1.0 - billow * flameRim * 0.72));
+  return vec4f(sx, sy, fz, fIn.w);
+}
+
 // Source radiance (scattering + emission) and extinction of one visible sample at \`cell\`,
 // in field cells of \`1 << shift\`-cell bricks.
 fn fireProShade(
@@ -183,8 +261,11 @@ fn fireProMarch(
   ray: FireProRay,
   stepSize: f32,
   jitter: f32,
+  simTime: f32,
   fields: texture_3d<f32>,
   smokeField: texture_3d<f32>,
+  velocityField: texture_3d<f32>,
+  velocityDivisor: f32,
   pages: texture_2d<f32>,
   boxes: texture_2d<f32>,
   grid: vec4f,
@@ -206,6 +287,7 @@ fn fireProMarch(
   let exitSide = select(vec3f(0), vec3f(1), rd > vec3f(0));
   let voxel = grid.x;
   let shift = u32(grid.y);
+  let velocityShift = shift - u32(log2(max(1.0, velocityDivisor)));
   let lightShift = fireProPoolShift(textureDimensions(fields).x, textureDimensions(lighting).x, shift);
   let lightRatio = f32(1u << (shift - lightShift));
   let brickSize = voxel * exp2(grid.y);
@@ -245,10 +327,15 @@ fn fireProMarch(
       continue;
     }
     // Smoke was smoothed once on its own lattice. Flame keeps the authored filter.
-    let f = fireProRenderField(
+    var f = fireProRenderField(
       fields, smokeField, linearSampler, pages, cursor.box, shift, cell,
       select(0.0, reconstructionFilter, flags.x > 0.0),
     );
+    let eFade = fireProEdgeFade(pages, cursor.box, shift, cell);
+    f = vec4f(f.xyz * eFade, f.w);
+    if eFade > 0.01 && f.x + fireProGlow(f.z) > .002 {
+      f = fireProApplyDetail(f, p, ray.origin, cell, velocityField, linearSampler, pages, cursor.box, velocityShift, velocityDivisor, simTime);
+    }
     if f.x + fireProGlow(f.z) > .002 {
       let sample = fireProShade(
         f, cell, direct, lighting, linearSampler, pages, cursor.box, lightShift, lightRatio, lut, optical, smoke,
