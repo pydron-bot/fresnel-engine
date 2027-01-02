@@ -8,7 +8,10 @@ import { hair, roots, crop } from './hair';
 import { dress, type OutfitPreset } from './body';
 import { smooth, type Pose } from './mesh';
 import { createChestnutStrandHair, type ChestnutHairRig } from './strandHairFit';
-import { buildHairShadowSkinMultiplier, type HairPresetId } from '../../src/experimental/strandHair';
+import {
+  buildHairShadowSkinMultiplier, createHairDepthShadowPass,
+  type HairDepthShadowPass, type HairPresetId,
+} from '../../src/experimental/strandHair';
 import image from './diffuse.jpg?url';
 
 const url = new URL(location.href);
@@ -58,6 +61,10 @@ const melaninOverride = melaninParam
   : undefined;
 const strandHairRigs = new Map<string, ChestnutHairRig>();
 let activeHairRig: ChestnutHairRig | null = null;
+let pageShadowPass: HairDepthShadowPass | null = null;
+let lastTickMs: number | null = null;
+const tmpHairLightDir = new T.Vector3();
+const tmpHeadMeshes: T.Mesh[] = [];
 const hairWindVec: [number, number, number] = [Number(url.searchParams.get('wind') ?? 0), 0, 0];
 let hairYawOverride = url.searchParams.has('yaw') ? Number(url.searchParams.get('yaw')) : null;
 let hairPitchOverride = url.searchParams.has('pitch') ? Number(url.searchParams.get('pitch')) : null;
@@ -146,7 +153,6 @@ function create(phone: boolean, street = false, outfit: OutfitPreset = 'default'
       ? crop(phone, people[id].hair, id === 'sienna')
       : hair(phone, street, adult?.hair, id === 'petrol' ? 'silver' : id === 'cornflower' ? 'curl' : 'bob'),
     roots(phone, adult?.brows, !cropped),
-    ...(id ? [] : [(() => { const b = roots(phone, adult?.brows, false); b.mesh.name = 'Brows'; b.mesh.visible = false; return b; })()]),
   ];
   if (id === 'cornflower') {
     for (const { mesh } of pieces) if (mesh.name === 'Face' || mesh.name === 'Neck') nape(mesh);
@@ -191,11 +197,45 @@ picker.onchange = () => {
 };
 const levels = new Map<string, ReturnType<typeof street>>();
 let visible: ReturnType<typeof street> | undefined;
+function ensureBrowsPiece(pieces: ReturnType<typeof create>) {
+  const existing = pieces.find((p) => p.mesh.name === 'Brows');
+  if (existing) return existing;
+  const rootsPart = pieces.find((p) => p.mesh.name === 'Roots');
+  if (!rootsPart) return null;
+  const srcGeo = rootsPart.mesh.geometry;
+  const uv = srcGeo.attributes.uv;
+  const idx = srcGeo.index;
+  if (!uv || !idx) return null;
+  const browIndices: number[] = [];
+  for (let i = 0; i < idx.count; i += 3) {
+    const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+    if (uv.getY(a) <= 0.245 && uv.getY(b) <= 0.245 && uv.getY(c) <= 0.245) browIndices.push(a, b, c);
+  }
+  const browGeo = new T.BufferGeometry();
+  for (const [k, attr] of Object.entries(srcGeo.attributes)) browGeo.setAttribute(k, attr);
+  browGeo.setIndex(browIndices);
+  browGeo.computeBoundingSphere();
+  const mesh = new T.Mesh(browGeo, rootsPart.mesh.material);
+  mesh.name = 'Brows';
+  mesh.visible = false;
+  const piece: ReturnType<typeof create>[number] = {
+    mesh,
+    vertices: [],
+    pose() {
+      mesh.position.copy(rootsPart.mesh.position);
+      mesh.rotation.copy(rootsPart.mesh.rotation);
+    },
+  };
+  pieces.push(piece);
+  scene.add(mesh);
+  return piece;
+}
 function render(
   extra: Partial<Pose> = {},
   time = lastTime,
   angle = lastAngle,
   inspection?: { distance: number; azimuth: number; bare: boolean; aimY?: number },
+  dt = 1 / 60,
 ) {
   lastTime = time;
   lastAngle = angle;
@@ -275,21 +315,31 @@ function render(
     }
     const pose = { turn: hairHeadTurn, blink: 0, look: 0, smile: Number(smiling), ...extra };
     const bare = inspection?.bare ?? bareButton.getAttribute('aria-pressed') === 'true';
-    const useNewHair = !id && (hairModeSel?.value === 'new' || url.searchParams.get('hair') === 'new');
+    const useNewHair = !id && (hairModeSel ? hairModeSel.value === 'new' : url.searchParams.get('hair') === 'new');
     const hairTier = tier.value === 'Ultra' ? 'ultra' : phone ? 'phone' : 'high';
     const presetId = (presetSel?.value || url.searchParams.get('preset') || 'bob') as HairPresetId | 'bob';
     const radius = inspection?.distance ?? hairDistOverride ?? (view.value === 'Waist' ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3);
+    pageShadowPass?.disable();
     let fade = 1.0;
     if (useNewHair && !bare) {
+      ensureBrowsPiece(current);
+      if (hairTier !== 'phone' && !pageShadowPass) pageShadowPass = createHairDepthShadowPass(256);
       const key = `${presetId}:${hairTier}`;
-      if (!strandHairRigs.has(key)) strandHairRigs.set(key, createChestnutStrandHair(presetId, hairTier, melaninOverride));
+      if (!strandHairRigs.has(key)) {
+        for (const [oldKey, oldRig] of strandHairRigs) {
+          oldRig.group.removeFromParent();
+          oldRig.dispose();
+          strandHairRigs.delete(oldKey);
+        }
+        strandHairRigs.set(key, createChestnutStrandHair(presetId, hairTier, melaninOverride, undefined, hairTier === 'phone' ? null : pageShadowPass));
+      }
       const nextRig = strandHairRigs.get(key)!;
       if (activeHairRig && activeHairRig !== nextRig) activeHairRig.group.removeFromParent();
       activeHairRig = nextRig;
       scene.add(activeHairRig.group);
       fade = activeHairRig.mesh.setLodDistance(radius, 3.5, 5.5);
       activeHairRig.setViewport(camera.fov, reqSize);
-      activeHairRig.step(1 / 60, pose.turn, [hairWindVec[0] || wind * 6, 0, hairWindVec[2]], 0, time);
+      activeHairRig.step(dt, pose.turn, [hairWindVec[0] || wind * 6, 0, hairWindVec[2]], 0, time);
       const skinH = closeSkin.get(phone);
       if (skinH && activeHairRig.shadowPass && !(skinH.material.userData as { hairShadowAttached?: boolean }).hairShadowAttached) {
         const prevColorNode = skinH.material.colorNode;
@@ -355,8 +405,13 @@ function render(
     camera.position.set(Math.sin(a) * horiz, cy + Math.sin(pitch) * radius, 0.015 + Math.cos(a) * horiz);
     camera.lookAt(0, cy, 0.015);
     if (activeHairRig && activeHairRig.shadowPass) {
-      const headMeshes = current.filter((p) => p.mesh.name === 'Face' || p.mesh.name === 'Neck').map((p) => p.mesh);
-      activeHairRig.updateShadow(renderer, scene, camera, light.position.clone().normalize(), headMeshes);
+      tmpHeadMeshes.length = 0;
+      for (let i = 0; i < current.length; i++) {
+        const m = current[i].mesh;
+        if (m.name === 'Face' || m.name === 'Neck') tmpHeadMeshes.push(m);
+      }
+      tmpHairLightDir.copy(light.position).normalize();
+      activeHairRig.updateShadow(renderer, scene, camera, tmpHairLightDir, tmpHeadMeshes);
     }
   }
   renderer.updateFrame();
@@ -371,6 +426,8 @@ function render(
 function tick(ms: number) {
   if (!playing) return;
   const t = ms / 1000;
+  const dt = lastTickMs === null ? 1 / 60 : Math.min(0.05, Math.max(0, (ms - lastTickMs) * 0.001));
+  lastTickMs = ms;
   render(
     {
       turn: Math.sin(t * 1.14) * 0.51,
@@ -379,6 +436,9 @@ function tick(ms: number) {
       smile: smiling ? 1 : 0.5 - 0.5 * Math.cos(t * 1.85),
     },
     t,
+    lastAngle,
+    undefined,
+    dt,
   );
   frame = requestAnimationFrame(tick);
 }
@@ -402,8 +462,10 @@ live.onclick = () => {
   playing = !playing;
   live.setAttribute('aria-pressed', String(playing));
   cancelAnimationFrame(frame);
-  if (playing) frame = requestAnimationFrame(tick);
-  else render();
+  if (playing) {
+    lastTickMs = null;
+    frame = requestAnimationFrame(tick);
+  } else render();
 };
 render();
 Object.assign(window, {

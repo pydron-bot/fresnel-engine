@@ -419,6 +419,7 @@ function makeChestnutRig(
   meshOpts: StrandHairMeshOptions,
   withMantle: boolean,
   styleOverride?: Partial<(typeof HAIR_PRESETS)['short']>,
+  sharedShadowPass?: HairDepthShadowPass | null,
 ): ChestnutHairRig {
   const rawStyle = HAIR_PRESETS[preset];
   const merged = styleOverride ? { ...rawStyle, ...styleOverride } : rawStyle;
@@ -450,7 +451,8 @@ function makeChestnutRig(
     sim.step(1 / 60, HEAD_PIVOT, [0, 0, 0, 1], CHESTNUT_COLLIDERS, [0, 0, 0], 0, i / 60);
   }
 
-  const shadowPass = tier === 'phone' ? null : createHairDepthShadowPass(256);
+  const ownsShadowPass = sharedShadowPass === undefined && tier !== 'phone';
+  const shadowPass = tier === 'phone' ? null : (sharedShadowPass ?? createHairDepthShadowPass(256));
   const lod: HairLod = tier === 'ultra' ? 'ultra' : tier === 'phone' ? 'phone' : 'high';
   const melanin: HairMelanin = melaninOverride ?? style.melanin;
   const hairMesh = new StrandHairMesh(sim, lod, melanin, seed, shadowPass, meshOpts);
@@ -530,12 +532,14 @@ function makeChestnutRig(
     },
     dispose() {
       hairMesh.dispose();
-      shadowPass?.dispose();
+      if (ownsShadowPass) shadowPass?.dispose();
       scalpCap.traverse((o) => {
         const m = o as T.Mesh;
         if (m.isMesh) {
           m.geometry.dispose();
-          (m.material as T.Material).dispose();
+          const mat = m.material as T.MeshStandardMaterial;
+          mat.alphaMap?.dispose();
+          mat.dispose();
         }
       });
       if (tieBand) {
@@ -551,6 +555,7 @@ export function createChestnutBobStrandHair(
   tier: 'high' | 'ultra' | 'phone',
   melaninOverride?: HairMelanin,
   seed = 358,
+  sharedShadowPass?: HairDepthShadowPass | null,
 ): ChestnutHairRig {
   const { roots } = buildChestnutBobGuides(seed);
   return makeChestnutRig(
@@ -578,6 +583,7 @@ export function createChestnutBobStrandHair(
       repulsion: 0.02,
       flyawayCount: 360,
     },
+    sharedShadowPass,
   );
 }
 
@@ -586,8 +592,9 @@ export function createChestnutStrandHair(
   tier: 'high' | 'ultra' | 'phone',
   melaninOverride?: HairMelanin,
   seed = 353,
+  sharedShadowPass?: HairDepthShadowPass | null,
 ): ChestnutHairRig {
-  if (preset === 'bob') return createChestnutBobStrandHair(tier, melaninOverride, seed);
+  if (preset === 'bob') return createChestnutBobStrandHair(tier, melaninOverride, seed, sharedShadowPass);
   const roots = sampleChestnutScalp(220);
-  return makeChestnutRig(roots, preset, tier, melaninOverride, seed, {}, false);
+  return makeChestnutRig(roots, preset, tier, melaninOverride, seed, {}, false, undefined, sharedShadowPass);
 }

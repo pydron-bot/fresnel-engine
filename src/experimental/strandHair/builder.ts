@@ -75,6 +75,7 @@ export interface HairDepthShadowPass {
   readonly uEnabled: N;
   readonly uMelanin: N;
   update(renderer: Renderer, scene: Scene, camera: Camera, lightDirWorld: Vector3, hairMeshes: readonly Mesh[], headMeshes?: readonly Mesh[]): void;
+  disable(): void;
   dispose(): void;
 }
 
@@ -87,19 +88,51 @@ export function createHairDepthShadowPass(size = 256): HairDepthShadowPass {
     depthBuffer: true,
     stencilBuffer: false,
   });
-  const hairDepthMat = new MeshBasicNodeMaterial({ side: DoubleSide });
-  hairDepthMat.name = 'strand-hair-depth-only';
-  hairDepthMat.colorNode = vec4(positionView.z.negate(), float(1.0), float(0.0), float(1.0));
+  const hairDepthMats = new WeakMap<Mesh, MeshBasicNodeMaterial>();
+  const hairDepthMatList: MeshBasicNodeMaterial[] = [];
   const headDepthMat = new MeshBasicNodeMaterial();
   headDepthMat.name = 'strand-head-depth-only';
   headDepthMat.colorNode = vec4(positionView.z.negate(), float(0.0), float(1.0), float(1.0));
 
-  const uLightDirScreen = uniform(new Vector2(0.0, 1.0));
+  const getHairDepthMat = (mesh: Mesh): MeshBasicNodeMaterial => {
+    let dm = hairDepthMats.get(mesh);
+    if (!dm) {
+      dm = new MeshBasicNodeMaterial({ side: DoubleSide });
+      dm.name = 'strand-hair-depth-only';
+      const srcMat = mesh.material as NodeMaterial | undefined;
+      if (srcMat && 'positionNode' in srcMat && srcMat.positionNode) {
+        dm.positionNode = srcMat.positionNode;
+      }
+      dm.colorNode = vec4(positionView.z.negate(), float(1.0), float(0.0), float(1.0));
+      hairDepthMats.set(mesh, dm);
+      hairDepthMatList.push(dm);
+    }
+    return dm;
+  };
+
+  const uLightDirScreen = uniform(new Vector2(0.0, -1.0));
   const uTexelSize = uniform(new Vector2(1 / size, 1 / size));
   const uEnabled = uniform(0.0);
   const uMelanin = uniform(new Vector2(1.95, 1.05));
   const tmpLView = new Vector3();
   const saved = new Map<Mesh, unknown>();
+  const hidden: Mesh[] = [];
+  const hairSet = new Set<Mesh>();
+  const headSet = new Set<Mesh>();
+  const visit = (obj: { isMesh?: boolean; visible: boolean; material?: unknown }): void => {
+    if (!obj.isMesh || !obj.visible) return;
+    const m = obj as Mesh;
+    if (hairSet.has(m)) {
+      saved.set(m, m.material);
+      m.material = getHairDepthMat(m);
+    } else if (headSet.has(m)) {
+      saved.set(m, m.material);
+      m.material = headDepthMat;
+    } else {
+      hidden.push(m);
+      m.visible = false;
+    }
+  };
 
   return {
     target,
@@ -110,29 +143,19 @@ export function createHairDepthShadowPass(size = 256): HairDepthShadowPass {
     update(renderer, scene, camera, lightDirWorld, hairMeshes, headMeshes = []) {
       tmpLView.copy(lightDirWorld).normalize().transformDirection(camera.matrixWorldInverse);
       const lx = tmpLView.x;
-      const ly = tmpLView.y;
+      // Negate ly because screenUV has its origin at the top in Three.js r188.
+      const ly = -tmpLView.y;
       const len = Math.hypot(lx, ly);
       if (len > 1e-4) uLightDirScreen.value.set(lx / len, ly / len);
-      else uLightDirScreen.value.set(0, 1);
+      else uLightDirScreen.value.set(0, -1);
 
       saved.clear();
-      const hidden: Mesh[] = [];
-      const hairSet = new Set<Mesh>(hairMeshes);
-      const headSet = new Set<Mesh>(headMeshes);
-      scene.traverse((obj) => {
-        const m = obj as Mesh;
-        if (!m.isMesh || !m.visible) return;
-        if (hairSet.has(m)) {
-          saved.set(m, m.material);
-          m.material = hairDepthMat;
-        } else if (headSet.has(m)) {
-          saved.set(m, m.material);
-          m.material = headDepthMat;
-        } else {
-          hidden.push(m);
-          m.visible = false;
-        }
-      });
+      hidden.length = 0;
+      hairSet.clear();
+      headSet.clear();
+      for (let i = 0; i < hairMeshes.length; i++) hairSet.add(hairMeshes[i]);
+      for (let i = 0; i < headMeshes.length; i++) headSet.add(headMeshes[i]);
+      scene.traverse(visit as never);
       const prevTarget = renderer.getRenderTarget();
       const prevShadow = renderer.shadowMap.enabled;
       const prevBg = scene.background;
@@ -144,13 +167,17 @@ export function createHairDepthShadowPass(size = 256): HairDepthShadowPass {
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.enabled = prevShadow;
       scene.background = prevBg;
-      for (const m of hidden) m.visible = true;
+      for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
       for (const [m, mat] of saved) m.material = mat as Mesh['material'];
       uEnabled.value = 1.0;
     },
+    disable() {
+      uEnabled.value = 0.0;
+    },
     dispose() {
       target.dispose();
-      hairDepthMat.dispose();
+      for (let i = 0; i < hairDepthMatList.length; i++) hairDepthMatList[i].dispose();
+      hairDepthMatList.length = 0;
       headDepthMat.dispose();
     },
   };
