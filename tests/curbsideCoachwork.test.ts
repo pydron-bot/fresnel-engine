@@ -227,6 +227,7 @@ describe('Curbside Blender coachwork', () => {
     expect(result.lib).toBe(base);
     expect(read).toHaveBeenLastCalledWith('art/vehicles.glb?v=test', 'art/vehicle_decals.png?v=test', {
       decalMaxSize: 1024,
+      once: true,
     });
     expect(base.roots.get('sports')).toBe(car);
     expect(pack.roots.size).toBe(0);
