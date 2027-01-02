@@ -249,6 +249,8 @@ export const GAME_SETTING_OVERRIDES: Settings = {
   csm: false,
   dynRes: false,
   sssMode: 'wrap',
+  // No preset speaks of it: without this, `clearOverrides('quarterAo')` would leave it on.
+  quarterAo: false,
   view: 'final',
   grade: 'off',
 };
@@ -617,7 +619,7 @@ export class GamePipeline {
    * It is the renderer's: every {@link fork} has the same one, so what it has learnt outlives a change of world.
    */
   readonly governor: GpuBudgetGovernor;
-  /** GPU timestamp query reader (active when `renderer.trackTimestamp` is true). */
+  /** The card's time for what {@link render} draws: on with `renderer.trackTimestamp`, or with the governor from the start. */
   readonly gpuTimer: GpuTimer | null;
   /** Persistent shader warmup manifest & WGSL determinism / compile-stall monitor (Item 4). */
   readonly shaderCache: ShaderWarmupCache;
@@ -660,12 +662,10 @@ export class GamePipeline {
     if (urlParams?.get('leanWgsl') !== '0') installLeanWgsl();
     const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
     const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
+    opts = { ...opts, renderer: { ...opts.renderer, trackTimestamp: wantTimestamps } };
     const info = await createGpuRenderer({
-      // Nothing in a game reads GPU timestamps (Render Lab's GpuTimer does): unread, three's WebGL 2 pools filled up
-      // and reset mid-pass (v6.6.2: "beginQuery: a query is already active"). Opt in with `renderer.trackTimestamp`
-      // or enable the GPU budget governor (`?governor=1`).
-      trackTimestamp: wantTimestamps,
-      ...(opts.renderer ?? {}),
+      // The card's time is read only for who asks (`renderer.trackTimestamp`), or for the GPU budget governor.
+      ...opts.renderer,
       forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
       onFatal: (m) => holder.live ? holder.live.onFatal(m) : onFatal(m),
       // Before the pipeline exists (a loss during the first awaits), `fail` is reached through the holder.
@@ -912,6 +912,7 @@ export class GamePipeline {
     this.perf = PerfProbe.attach(info.renderer);
     this.instanceCuller = new InstanceCuller(info.renderer);
     this.gpuTimer = from ? from.gpuTimer : new GpuTimer(info.renderer);
+    if (!from && !opts.renderer?.trackTimestamp) this.gpuTimer!.setEnabled(false);
     this._tier = opts.tier ?? tierFromUrlOrDevice();
     this.maxPixelRatioByTier = { ...(from?.maxPixelRatioByTier ?? {}), ...opts.maxPixelRatioByTier };
     this.shaderCache = from ? from.shaderCache : new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
@@ -2250,6 +2251,7 @@ export class GamePipeline {
       this.instanceCuller.begin(this.camera);
     }
     this._clusteredLights?.update(this.camera);
+    if (!this.inInternalRender) this.gpuTimer?.begin('main');
     try {
       this.post!.update(f);
       this.post!.render();
@@ -2261,11 +2263,12 @@ export class GamePipeline {
       this.instanceCuller.end();
       this.overrides.restore(f);
       if (!this.inInternalRender) {
+        this.gpuTimer?.end();
         const now = performanceNow();
         const frameMs = this.lastRenderTs > 0 ? now - this.lastRenderTs : dt * 1000;
         this.lastRenderTs = now;
-        if (this.gpuTimer?.supported) this.gpuTimer.poll();
-        const gpuMs = this.gpuTimer?.supported && this.gpuTimer.total > 0 ? this.gpuTimer.total : null;
+        this.gpuTimer?.poll();
+        const gpuMs = this.gpuTimer?.enabled && this.gpuTimer.total > 0 ? this.gpuTimer.total : null;
         if (this.governor?.enabled) this.governor.sample({ gpuMs, frameMs });
         const local = sky?.cloudSystem?.formation;
         if (local && 'companions' in local && local.adaptive) local.budget.sample(frameMs, gpuMs);

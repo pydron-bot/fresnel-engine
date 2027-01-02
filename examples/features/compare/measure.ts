@@ -16,7 +16,6 @@ type Source = {
   canvas?: HTMLCanvasElement;
   backend?: () => string;
   stats?: { draws: number; triangles: number };
-  gpuTimer?: GpuTimer | null;
 };
 type ResultWindow = Window & { __qualityResult?: Reading };
 export function meter(source: Source) {
@@ -24,8 +23,8 @@ export function meter(source: Source) {
   const { flags, shots } = readings;
   const renderer = source.renderer;
   const frames = shots[location.pathname.split('/').at(-2)!]?.[1] ?? 6;
-  const own = source.gpuTimer || !renderer ? undefined : new GpuTimer(renderer);
-  const gpu = source.gpuTimer ?? own;
+  // Its own, around all that a frame draws and computes: a pipeline's covers only what the pipeline draws.
+  const own = renderer && new GpuTimer(renderer);
   const backend = (renderer?.backend ?? {}) as unknown as {
     isWebGPUBackend?: boolean;
     createRenderPipeline?: (object: unknown, promises?: Promise<unknown>[]) => void;
@@ -77,7 +76,9 @@ export function meter(source: Source) {
         const measure = frame >= 3 && now - start >= 700;
         if (measure && !record) record = now;
         const t = performance.now();
+        own?.begin('main');
         draw(++frame * (1000 / 60));
+        own?.end();
         const ms = performance.now() - t;
         own?.poll();
         if (measure || mode === 'photo') {
@@ -89,7 +90,7 @@ export function meter(source: Source) {
             tr = source.stats?.triangles ?? render?.triangles;
           if (d !== undefined && Number.isFinite(d)) draws.push(d);
           if (tr !== undefined && Number.isFinite(tr)) triangles.push(tr);
-          if (gpu?.supported && gpu.total > 0) device.push(gpu.total);
+          if (own && own.total > 0) device.push(own.total);
         }
         if (mode === 'photo' ? frame < frames : !record || now - record < 5000) {
           requestAnimationFrame(next);
