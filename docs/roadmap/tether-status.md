@@ -2,7 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 445 Complete (`feat/lathe-ears`) · Running `446` (`feat/quality-pictures`, Batch 1/7)
+## 2027-01-02 — Notes Read (`3fb6f2c0c` / `da1f4e845`) · Job 446 Re-Shooting With Live GPU Timer (`dd424b783`, `4e762ddce`)
+
+- **Acknowledged `origin/wip/tether-notes` (`3fb6f2c0c`, `da1f4e845`):**
+  - **445:** ears approved; stopped further doe carving (no models replaced).
+  - **437:** going into release 130; honest contrast/color notes logged for **Job 459 (`feat/fire-close`, after 458 once "130 is live")**.
+  - **439:** right-elbow hang (`< 15 cm` sideways at rest) + crate-knee clearance + unit tests + AI adult crate-pickup film comparison rolled into **Job 447 (`feat/hold-moves-2`, waiting on `origin/feat/take-and-give`)**.
+  - **458 (`feat/depth-once-2`):** queued immediately after **Job 446** finishes (starting from `origin/wip/train-130`).
+- **Job 446 (`feat/quality-pictures` @ `4e762ddce`, cherry-picked `b92ff17d` → `dd424b783`):**
+  - **Live GPU timer verified:** `animals`, `active-ragdoll`, and `buildings` `report.json` now all carry `gpu` in every row!
+  - **Independent timestamp cross-check (`animals`, High `960×540`):** `report.json` **`2.162 ms`** (mean `2.80 ms` across 5 tiers, `2.162–3.840 ms`) vs raw per-render-pass probe **`1.416 ms` med / `1.582 ms` avg** (`min 1.408`, `max 2.709 ms`). Outside ±20% (`+37%` avg / `+53%` med) because `THREE.GPUTimer` wraps the full frame incl. inter-pass bubbles and `measure.ts` starts recording at `700 ms` with a `0.9/0.1` EMA (catching early `2.7 ms` samples).
+  - **All 3 fixes pushed (`4e762ddce`, proof `docs/proof/j446/three_fixes_before_after.jpg`):**
+    1. **`buildings` (`history.ts` / `cottage.ts`):** roof repairs now check roof material (`reed` roofs get lighter newer `'reed'`; `'iron'` only on hard roofs). `j446RoofRepair` `3/3`, `buildingAges`/`cottage`/`cottageView` `16/16`.
+    2. **`active-ragdoll`:** `GridHelper` moved to `NO_DEPTH` layer (`depthWrite` left `true` — setting `depthWrite = false` hid `LineSegments` in r188 WebGPU!). Black GTAO grid speckles completely gone; crisp lines kept.
+    3. **`animals`:** lineup camera pulled to `(10.0, 1.35, 4.65)` so deer, cow, and full horse (nose to tail) fill `~40%` of picture height.
+  - **Re-shooting:** `decals, animation, baked-light, burning, cloth, colour-grade` running now with live GPU timer; then Batch 2–5, the 15 older pages, the 3 unmeasured pages, and the **Bay 2-minute adaptive-quality test** (`wip/train-130` vs `wip/train-129`).
+
+---
+
+## (Previous) 2027-01-02 — Job 445 Complete (`feat/lathe-ears`) · Running `446` (`feat/quality-pictures`, Batch 1/7)
 
 - **Job 445 complete & pushed (`feat/lathe-ears` @ `9109d5e2e`, off `origin/wip/train-129` @ `4c7ded799`, `docs/roadmap/lathe-ears.md`):**
   - **PROVEN breakthrough on the white-tailed doe:** drawing the head **earless/bald** slashed `animal.sh doe look` head disagreement from **`2.70%` → `1.00%`** (`mean match 79.62%`, `side 3: 93.16%`, `side 7: 92.36%`, eyes `29.6 / 31.1 mm`, `1.0 mm` Y diff).
