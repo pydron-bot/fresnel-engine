@@ -86,4 +86,4 @@ Smaller numbers need no decoder. `--meshopt` packs further, with the package `me
 - A part an extension draws many times gets the collision shape of one. The build says so; put the others where you need them.
 - At most 5,000 parts, 5,000 materials and 20 million triangles, counted as often as they are drawn. A second material of the same name is called `Paint (2)`.
 - Two parts of the same shape and place can't be told apart, and a mirrored one counts as another shape. A point's turn on a part whose mirror was applied keeps up and forward, not left and right.
-- Coarser levels are chosen by your game; nothing switches them by itself yet.
+- Coarser levels can now be switched automatically for single and skinned models via `ModelLevelSwitcher`, or converted for `InstanceCuller` via `modelLevelsToInstanceLod()` ([measurements and proof](model-levels.md)). No game opts into it yet.
