@@ -277,6 +277,7 @@ import {
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { prepareAurora } from './island/aurora';
+import { stingDrums } from './music/cues';
 import { createCurbsideSky, hazeUnder, lightningFlashForTier, lowViewFar, skyGradeSteps } from './island/sky';
 import { sharedShadersOn } from './sharedShaders';
 import { CurbsideSky3d, isSky3dEligible, wantsRichPaintedClouds } from './sky3d';
@@ -478,7 +479,7 @@ import { moments } from './lastMoments';
 import { endMapAssets, mapKtx2 } from './pageAssets';
 import { cpuTextureTrackerOf, releaseUploadedCpuAttributes } from '../../src/webgpu/core/dropCpuData';
 import { gpuIdle } from '../../src/webgpu/core/gpuIdle';
-import { detectDevice, trackFetchProgress } from '../../src/index';
+import { detectDevice, musicDrumSteps, pictureLoader, trackFetchProgress } from '../../src/index';
 import {
   agxGradeNode,
   AreaCardWidget,
@@ -1505,10 +1506,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (settings.crtFilter) document.body.classList.add('crt-on');
   const levelChange = new LevelChange(() => pipeline.tier);
   const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy, () => host.soundOpened());
-  sound.prepare(() => host.audio(), (context) => {
-    carAudio.prepare(context);
+  const earlySound = sound.prepare(() => host.audio(), (context) => {
     if (audio.output) audio.kit.step(context, audio.output, 0);
   });
+  if (earlySound) await inSteps(musicDrumSteps(earlySound, stingDrums()), rest);
   host.ifLetGo?.(() => audio.dispose());
   host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
@@ -2887,6 +2888,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // indicators, hazards and beacons (two draws for all of them), and the player's engine and tyres.
   const carFx = new CurbsideCarFx(scene, particles, citySurfaceHeight);
   const carAudio = new CarEngineAudio((arch) => createEngine(arch as VehicleArchetype));
+  if (earlySound) carAudio.prepare(earlySound);
   const carSound = createCarSound();
   // Their two batches compile behind the loading screen (empty until the first car moves, skids or night falls).
   pipeline.registerPrewarm(...carFx.meshes);
@@ -3935,7 +3937,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const loadFronts = () => fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
       .then(async g => {
         const atlas = urlParams.get('materials') === '0' ? undefined :
-          await new THREE.TextureLoader().loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
+          await pictureLoader().loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
             .catch(e => { console.warn('[Curbside] using plain shop glazing', e); return undefined; });
         fronts.install(g.scene, atlas);
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve();

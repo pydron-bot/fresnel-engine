@@ -30,16 +30,19 @@ export class CurbsideSound {
    * While the place is being made ready, out of sight: everything the first touch would otherwise make and wait for
    * (the context itself, the bus, the mixer; `more`: what the game hangs on them). Nothing sounds, and sound isn't on.
    */
-  prepare(context: () => AudioContext | null, more: (context: AudioContext) => void = () => {}): void {
-    if (!this.settings.sound) return;
+  prepare(context: () => AudioContext | null, more: (context: AudioContext) => void = () => {}): AudioContext | null {
+    if (!this.settings.sound) return null;
     try {
       const ctx = context();
-      if (!ctx) return;
+      if (!ctx) return null;
       this.bus.prepare?.();
       this.radio.prepare?.(ctx);
       more(ctx);
-    } catch {
+      return ctx;
+    } catch (e) {
       // Then the touch makes it all, as it may.
+      console.warn('[Curbside] sound is not ready before the touch:', e);
+      return null;
     }
   }
 

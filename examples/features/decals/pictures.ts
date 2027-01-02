@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { pictureLoader } from '../../../src/index';
 import type { PlacedDecalAtlas } from '../../../src/experimental/decals';
 import { keys, sizes, titles } from '../../studio/decals/document';
 import marks from '../../studio/decals/marks.webp?url';
@@ -26,7 +27,7 @@ export async function streetPictures(phone: boolean, color = marks) {
       defaultSize: [sizes[i], sizes[i], 0.3],
     })),
   };
-  const loader = new T.TextureLoader();
+  const loader = pictureLoader();
   const loaded = await Promise.allSettled(urls.map((url) => loader.loadAsync(url)));
   const dispose = () => {
     for (const result of loaded) if (result.status === 'fulfilled') result.value.dispose();

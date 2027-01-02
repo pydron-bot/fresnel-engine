@@ -677,23 +677,33 @@ export class CurbsideWeapons {
     );
   }
 
+  /**
+   * What every strip is made of, shared with the one in {@link prewarmGroup}. A strip with materials of its own has no
+   * street light (the game gives that to the prewarmed ones), and so a shader that is only made when the first is laid.
+   */
+  private stingerParts: { base: THREE.Mesh; stripe: THREE.Mesh; spike: THREE.Mesh } | null = null;
+
   private makeStinger(): THREE.Group {
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(4.8, 0.06, 0.36),
-      new THREE.MeshStandardNodeMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.7 }),
-    );
+    const parts = (this.stingerParts ??= {
+      base: new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 0.06, 0.36),
+        new THREE.MeshStandardNodeMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.7 }),
+      ),
+      stripe: new THREE.Mesh(
+        new THREE.BoxGeometry(4.82, 0.07, 0.08),
+        new THREE.MeshStandardNodeMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
+      ),
+      spike: new THREE.Mesh(
+        new THREE.ConeGeometry(0.055, 0.18, 4),
+        new THREE.MeshStandardNodeMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 }),
+      ),
+    });
+    const g = new THREE.Group(), base = parts.base.clone(), stripe = parts.stripe.clone();
     base.position.y = 0.04;
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(4.82, 0.07, 0.08),
-      new THREE.MeshStandardNodeMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
-    );
     stripe.position.y = 0.05;
     g.add(base, stripe);
-    const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 4);
-    const spikeMat = new THREE.MeshStandardNodeMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
     for (let i = -8; i <= 8; i++) {
-      const sp = new THREE.Mesh(spikeGeo, spikeMat);
+      const sp = parts.spike.clone();
       sp.position.set(i * 0.28, 0.12, 0);
       g.add(sp);
     }

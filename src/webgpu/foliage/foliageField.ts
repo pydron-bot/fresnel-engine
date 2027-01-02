@@ -138,6 +138,8 @@ const STRIDE = 12;
 /** How far the camera moves (m) and turns (rad) before the cells are gone through again. */
 const MOVE = 2.2;
 const TURN = 0.09;
+/** A cell with so many plants is enough to make in one frame (up to 6 ms on a desktop); the next waits for the next. */
+const MANY = 64;
 /** Bands overlap by this share of their distance while one level fades into the next. */
 const BLEND = 0.08;
 /** The pictures: how many round, and from which heights (radians). */
@@ -464,7 +466,7 @@ export class FoliageField {
     }
   }
 
-  /** Make the cover of cells that came near, two at most in a frame, and forget those left behind. */
+  /** Make the cover of cells that came near, two at most in a frame (one, if it is full), and forget those left behind. */
   private growCover(eye: THREE.Vector3): boolean {
     const cover = this.cover, reach = this.coverReach;
     if (!cover || reach <= 0) return false;
@@ -488,6 +490,7 @@ export class FoliageField {
       this.grown.set(cellKey(x, z), plants.length ? this.pack(plants) : null);
       this.stats.cover += plants.length;
       made++;
+      if (plants.length >= MANY) break;
     }
     if (made) {
       for (const [key, cell] of this.grown) {

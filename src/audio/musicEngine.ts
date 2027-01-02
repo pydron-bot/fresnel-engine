@@ -15,6 +15,7 @@
 import { DRUM_HITS, parseSteps } from './drums';
 import { KICKS, KIT_DRUMS, KIT_RATE, COMP_TONES, renderComp, renderKitDrum, renderPicked, renderStringBass, type CompTone, type KitDrum, type StringBass } from './bandKit';
 import { MUSIC_OVERLAYS, type LeadTone, type MusicBar, type MusicChord, type MusicDef, type MusicDrum, type MusicLayer, type MusicOverlay } from './musicTypes';
+import type { Steps } from '../core/steps';
 import { holdParamAt } from './lifecycle';
 import { envelope, getNoiseBuffer } from './noise';
 import { midiHz, noteMidi, parseNotes } from './notes';
@@ -130,6 +131,29 @@ function kitBuffer(c: BaseAudioContext, name: KitDrum): AudioBuffer {
   let b = kit.get(name);
   if (!b) kit.set(name, (b = bufferOf(c, renderKitDrum(name))));
   return b;
+}
+
+/** The bass notes and chords of short pieces (`once`), kept for the next of a kind: a fanfare comes back within minutes. */
+const SHORT_PIECES = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>();
+const KEPT = 48;
+function shortPieces(c: BaseAudioContext): Map<string, AudioBuffer> {
+  let kept = SHORT_PIECES.get(c);
+  if (!kept) SHORT_PIECES.set(c, (kept = new Map()));
+  return kept;
+}
+
+/**
+ * Make drum sounds ahead of the first music that plays them, one a step: `await inSteps(musicDrumSteps(context), rest)`
+ * behind a loading screen. What is missing when a bar starts is made on the spot, up to 14 ms for one drum on a desktop,
+ * in the frame that asked for the music. Each is made once for a context (all of them: 0.1 s, 2 MB), so name the ones
+ * that must be there at once, as a fanfare's; a longer piece makes its own while the one before still plays.
+ */
+export function* musicDrumSteps(context: BaseAudioContext, drums: Iterable<string> = KIT_DRUMS): Steps<void> {
+  for (const name of drums) {
+    if (!KIT.has(name)) continue;
+    kitBuffer(context, name as KitDrum);
+    yield `music: ${name}`;
+  }
 }
 
 function chordOf(c: MusicChord): Chord | null {
@@ -529,7 +553,7 @@ export class ProceduralMusicEngine {
   private readonly verb: BiquadFilterNode;
   private readonly feedback: GainNode;
   private readonly faders = new Map<string, Fader>();
-  private readonly samples = new Map<string, AudioBuffer>();
+  private readonly samples: Map<string, AudioBuffer>;
   private pending: (() => void)[] | null = null;
   private readonly sounding_: { from: number; to: number; cost: number }[] = [];
   private bars: ScoreBar[] | null | undefined;
@@ -582,6 +606,7 @@ export class ProceduralMusicEngine {
     private readonly opts: MusicEngineOptions = {},
   ) {
     this.lookahead = opts.lookahead ?? LOOKAHEAD;
+    this.samples = opts.once ? shortPieces(c) : new Map();
     if (opts.dry) this.tail = 1.5;
     if (this.written(mood())) {
       const seed = Math.round(fin(mood().seed, 1));
@@ -826,7 +851,7 @@ export class ProceduralMusicEngine {
   private releaseNodes(): void {
     for (const f of this.faders.values()) this.nodes.push(f.node);
     this.faders.clear();
-    this.samples.clear();
+    if (!this.opts.once) this.samples.clear();
     this.pending = [];
     for (const n of this.nodes) {
       try { (n as AudioScheduledSourceNode).stop?.(); } catch { /* already stopped */ }
@@ -1070,7 +1095,10 @@ export class ProceduralMusicEngine {
 
   private sample(key: string, make: () => Float32Array): AudioBuffer {
     let b = this.samples.get(key);
-    if (!b) this.samples.set(key, (b = bufferOf(this.c, make())));
+    if (!b) {
+      this.samples.set(key, (b = bufferOf(this.c, make())));
+      if (this.opts.once && this.samples.size > KEPT) this.samples.delete(this.samples.keys().next().value!);
+    }
     return b;
   }
   private bassSample(tone: StringBass, midi: number): AudioBuffer {

@@ -7,7 +7,7 @@ import { attribute, clamp, float, mix, normalWorld, positionLocal, smoothstep, t
 import { WEATHER_CLIMATES } from '../../src/experimental/weathering/rules';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { inSteps, type CollisionWorld, type Rest, type Steps } from '../../src/index';
+import { inSteps, pictureLoader, type CollisionWorld, type Rest, type Steps } from '../../src/index';
 import { CURBSIDE_GAME_VERSION, curbsideAssetUrl } from './curbsideRelease';
 
 export const cranes = [
@@ -283,7 +283,7 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
     parent.add(group);
   }
   const ready = Promise.allSettled([
-    new T.TextureLoader().loadAsync(
+    pictureLoader().loadAsync(
       curbsideAssetUrl('curbside/materials/freight.webp') + '?v=' + CURBSIDE_GAME_VERSION,
     ),
     new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/harbor.glb') + '?v=' + CURBSIDE_GAME_VERSION),

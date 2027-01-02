@@ -15,6 +15,7 @@ export {
   type FreezeStaticStats,
 } from './core/staticTransforms';
 export { allAtOnce, inSteps, named, type Rest, type Steps } from './core/steps';
+export { pictureLoader, type PictureLoader } from './core/pictureLoader';
 export { retryFetch, type RetryFetchOptions } from './core/retryFetch';
 export { LoadProgress, trackFetchProgress, yieldToPaint, type LoadProgressState, type LoadStage } from './core/loadProgress';
 export {
@@ -409,6 +410,7 @@ export {
 } from './audio/musicTypes';
 export {
   ProceduralMusicEngine,
+  musicDrumSteps,
   scoreBars,
   parsePhrase,
   type ScoreBar,

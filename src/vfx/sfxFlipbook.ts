@@ -17,6 +17,7 @@ import {
   perspectiveDepthToViewZ, positionGeometry, positionView, sin, smoothstep, texture,
   uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
+import { pictureLoader } from '../core/pictureLoader';
 import type { QualityTier } from '../core/quality';
 import { declareTwinShape, idOf } from '../webgpu/core/twinShape';
 import { billboardCorner } from './particles';
@@ -299,7 +300,7 @@ export class SfxFlipbookLayer {
   readonly cellSize: 128 | 256;
   readonly capacityPerKind: number;
   private readonly pools = new Map<SfxFlipbookKind, AtlasPool>();
-  private readonly loader = new THREE.TextureLoader();
+  private readonly loader = pictureLoader();
   private readonly camPos = new THREE.Vector3();
   private readonly camFwd = new THREE.Vector3();
   private nextHandle = 1;
@@ -352,7 +353,6 @@ export class SfxFlipbookLayer {
           try {
             tex = await this.loader.loadAsync(url);
             tex.generateMipmaps = true;
-            tex.flipY = true;
             formats.push('webp');
           } catch (err) {
             console.warn(`[SfxFlipbookLayer] Failed to load ${url}:`, err);

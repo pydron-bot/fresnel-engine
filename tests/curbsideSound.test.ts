@@ -112,8 +112,10 @@ describe('Curbside sound', () => {
     const off = fixture(false), context = vi.fn(() => null);
     off.sound.prepare(context);
     expect(context).not.toHaveBeenCalled();
-    const on = fixture();
+    const on = fixture(), warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(() => on.sound.prepare(() => { throw new Error('blocked'); })).not.toThrow();
+    expect(warned).toHaveBeenCalledOnce();
+    warned.mockRestore();
     on.sound.activate();
     expect(on.bus.isEnabled).toBe(true);
   });

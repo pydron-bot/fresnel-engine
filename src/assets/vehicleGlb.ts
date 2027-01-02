@@ -18,6 +18,7 @@ import { declareTwinShape } from '../webgpu/core/twinShape';
 import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, rollWheels, steerWheels } from './carShading';
 import { applyCarWear } from './carWear';
 import { textureContext } from '../core/paper';
+import { pictureLoader } from '../core/pictureLoader';
 
 /** Node materials created by the library (`createBatchMaterial`). */
 export type VehicleMaterial = THREE.MeshStandardNodeMaterial;
@@ -311,7 +312,7 @@ export class VehicleGlbLibrary {
   static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number; rest?: Rest } = {}): Promise<VehicleGlbLibrary> {
     const lib = new VehicleGlbLibrary();
     const gltfLoader = new GLTFLoader();
-    const texLoader = new THREE.TextureLoader();
+    const texLoader = pictureLoader({ flipY: false });
 
     const [gltf, decals] = await Promise.all([
       gltfLoader.loadAsync(vehiclesGlbUrl).catch((err: unknown) => {
@@ -324,9 +325,9 @@ export class VehicleGlbLibrary {
       decalsUrl
         ? texLoader.loadAsync(decalsUrl).then(
             (t) => {
-              if (opts.decalMaxSize) downscaleImage(t, opts.decalMaxSize);
+              const whole = t.image as Partial<ImageBitmap> | null;
+              if (opts.decalMaxSize && downscaleImage(t, opts.decalMaxSize)) whole?.close?.();
               t.colorSpace = THREE.SRGBColorSpace;
-              t.flipY = false;
               t.anisotropy = 4;
               return t;
             },
