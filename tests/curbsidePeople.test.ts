@@ -622,8 +622,8 @@ describe('a car door', () => {
       expect(s.body.cars.door.place?.side, name).toBe(side);
       // As in the clip, or the quick way into what is higher.
       const film = likeFilm(s.body.cars.door.place!);
-      expect(film, name).toBe(!/van|firetruck|vehicles sports/.test(name));
-      expect(t, name).toBeLessThan(film ? 1.3 + FILMED : 1.65);
+      expect(film, name).toBe(!/firetruck|vehicles sports/.test(name));
+      expect(t, name).toBeLessThan(film ? 1.6 + FILMED : 1.65);
       expect(off.some(Number.isFinite), `${name}: pulled by nobody`).toBe(true);
       expect(Math.max(...off.filter(Number.isFinite)), `${name}: the hand from the handle`).toBeLessThan(0.03);
       expect(fast, name).toBeLessThan(12);
@@ -762,7 +762,7 @@ describe('a car door', () => {
     s.go(0.3);
     expect(doors.door.mesh.parent).toBe(c.root);
     expect(doors.door.mesh.visible).toBe(true);
-    s.go(1);
+    s.go(FILMED + 1);
     expect(doors.at).toBeNull();
     expect(doors.door.mesh.visible).toBe(false);
     // Gone while they are still on their way out: they come along, and do not jump.
@@ -788,9 +788,10 @@ describe('a car door', () => {
     s.body.elsewhere();
     s.body.getOut(c, 2.5, 0, () => true);
     let last: THREE.Vector3 | null = null, fast = 0, t = 0;
-    s.go(1.2, () => {
+    s.go(FILMED + 1, () => {
       t += 1 / 60;
-      if (t > 0.3 && t < 0.6) c.root.position.x -= 0.35;
+      // As soon as there is a shoe on the street.
+      if (t > FILMED * 0.4 && t < FILMED * 0.4 + 0.3) c.root.position.x -= 0.35;
       const hips = s.at('hips');
       if (last) fast = Math.max(fast, hips.distanceTo(last) * 60);
       last = hips;
@@ -804,7 +805,7 @@ describe('a car door', () => {
     const c = car('coachwork sedan'), s = new Seen(), { cars: doors } = s.body;
     s.body.elsewhere();
     s.body.getOut(c, 2.5, 0, () => true);
-    s.go(0.13);
+    s.go(0.3);
     expect(doors.step).toBe('out');
     expect(doors.door.angle).toBeGreaterThan(0.5);
     doors.stop(s.body);
@@ -898,7 +899,7 @@ describe('a car door', () => {
       s.stick.sprint = push > 0;
       const leaf = new LeafWatch();
       let deep = 0, t = 0;
-      s.go(1.3, () => {
+      s.go(push ? 1.3 : FILMED + 1, () => {
         t += 1 / 60;
         for (const b of parts) leaf.see(s.body.cars.door, c.root, b, s.at(b), `at ${t.toFixed(2)} s`);
         // Their soles, once they are out of the car.
@@ -920,7 +921,7 @@ describe('a car door', () => {
       s.body.elsewhere();
       s.body.getOut(c, x, z, () => true);
       expect(s.body.cars.step).toBe('out');
-      s.go(1.3, () => { for (const b of ['hips', 'chest', 'neck', 'head', 'lowerArmL', 'handL', 'lowerArmR', 'handR', 'shinL', 'footL', 'shinR', 'footR']) leaf.see(s.body.cars.door, c.root, b, s.at(b), `at ${s.t.toFixed(2)} s`); });
+      s.go(FILMED + 2.5, () => { for (const b of ['hips', 'chest', 'neck', 'head', 'lowerArmL', 'handL', 'lowerArmR', 'handR', 'shinL', 'footL', 'shinR', 'footR']) leaf.see(s.body.cars.door, c.root, b, s.at(b), `at ${s.t.toFixed(2)} s`); });
       expect(leaf.near, `${name} ${side}: ${leaf.where}`).toBeGreaterThan(0.03);
       expect(Math.hypot(s.body.character.x - x, s.body.character.z - z)).toBeLessThan(0.01);
     }
@@ -945,7 +946,7 @@ describe('a car door', () => {
       s.stick.moveY = push;
       s.now.hold = 'aim';
       let last: THREE.Vector3 | null = null, fast = 0, t = 0, met = 0;
-      s.go(1.4, () => {
+      s.go(push ? 1.4 : FILMED + 1.3, () => {
         t += 1 / fps;
         const hips = s.at('hips');
         if (last) fast = Math.max(fast, hips.distanceTo(last) * fps);
@@ -956,7 +957,8 @@ describe('a car door', () => {
         if (!met && Math.hypot(s.body.character.x - s.actor.renderPosition.x, s.body.character.z - s.actor.renderPosition.z) < 0.01) met = t;
       });
       expect(met, `stick ${push} at ${fps}`).toBeGreaterThan(0);
-      expect(met).toBeLessThan(0.95);
+      // Nobody in a hurry takes the time it takes; at the stick they are off.
+      expect(met).toBeLessThan(push ? 0.95 : FILMED + 1);
       expect(fast, `side ${side} stick ${push} at ${fps}`).toBeLessThan(14);
       expect(s.body.cars.at).toBeNull();
     }

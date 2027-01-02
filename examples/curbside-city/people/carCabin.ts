@@ -109,13 +109,20 @@ export function openCabin(from: THREE.BufferGeometry, d: DoorPlace, hole: readon
   const s = d.side, far = -d.out * 0.84, near = d.out * 0.97, hips = Math.min(d.belt - 0.42, d.roof - 0.9), cushion = Math.max(d.bottom + 0.12, hips - 0.14), floor = Math.max(d.bottom + 0.03, Math.min(cushion - 0.1, hips - 0.3)), sits = (d.front + d.rear) / 2 - 0.25;
   const back = sits - 0.42, foot = d.front + 0.22, belt = d.belt;
   const face = (c: THREE.Vector3[], look: readonly number[]): void => quad(s > 0 ? c : c.reverse(), look);
-  face([V(s * far, floor, foot), V(s * near, floor, foot), V(s * near, floor, back), V(s * far, floor, back)], FLOOR);
+  // Something tall has a step in its doorway, as far under the seat as the clip has it (`boardVan.json`).
+  const step = Math.max(d.bottom + 0.03, hips - 0.43), edge = floor - step > 0.08 ? d.out * 0.74 : near;
+  face([V(s * far, floor, foot), V(s * edge, floor, foot), V(s * edge, floor, back), V(s * far, floor, back)], FLOOR);
+  if (edge < near) {
+    face([V(s * edge, step, foot), V(s * near, step, foot), V(s * near, step, back), V(s * edge, step, back)], EDGE);
+    face([V(s * edge, step, foot), V(s * edge, step, back), V(s * edge, floor, back), V(s * edge, floor, foot)], WALL);
+  }
   // the far side, the wall behind the seats, and the one before the feet
   face([V(s * far, floor, foot), V(s * far, floor, back), V(s * far, belt, back), V(s * far, belt, foot)], WALL);
   face([V(s * far, floor, back), V(s * near, floor, back), V(s * near * 0.98, belt, back - 0.12), V(s * far, belt, back - 0.12)], WALL);
   face([V(s * near, floor, foot), V(s * far, floor, foot), V(s * far, belt - 0.12, foot - 0.1), V(s * near, belt - 0.12, foot - 0.1)], FLOOR);
   // the sill, down to the shell's own edge
-  face([V(s * near, d.bottom - 0.04, foot), V(s * near, d.bottom - 0.04, back), V(s * near, floor, back), V(s * near, floor, foot)], FLOOR);
+  const sill = edge < near ? step : floor;
+  face([V(s * near, d.bottom - 0.04, foot), V(s * near, d.bottom - 0.04, back), V(s * near, sill, back), V(s * near, sill, foot)], FLOOR);
   for (const x of [d.out * 0.42, -d.out * 0.42]) {
     box(x, (cushion + floor) / 2 + 0.01, sits + 0.1, 0.44, cushion - floor - 0.02, 0.5, SEAT, 0.03);
     for (const e of [-1, 1]) box(x + e * 0.2, cushion, sits + 0.1, 0.06, 0.05, 0.48, EDGE, 0.01);

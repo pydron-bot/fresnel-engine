@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
 import { CarDoor } from './carDoor';
-import { AT_REST, boardClips, FILMED, filmClips, InAndOut, smooth, type Car } from './doors';
+import { AT_REST, boardClips, FILM_NAMES, filmClips, InAndOut, smooth, type Car, type FilmKind } from './doors';
 import { Shove } from './shove';
 import { BODY, bodySkeleton } from './skeleton';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
@@ -39,6 +39,12 @@ const MOUNTS = 0.9;
 const LEAN = 0.011;
 const MOST_LEAN = 0.15;
 
+/** Faster than this the game has them go while they still get out, m/s: then they hurry. */
+const HURRY_FROM = 0.6;
+/** How fast the body goes after where the game has it, m/s; and from a car when there is no hurry. */
+const RUNS_AFTER = 6;
+const WALKS_AFTER = 2.6;
+
 /** What the arms can hold, and what they do once, by the names the weapons have for them. */
 const HOLDS = { aim: 'Aim', aimboth: 'AimBoth', aimrocket: 'AimRocket' } as const;
 const ACTS = { shoot: 'Shoot', shootboth: 'ShootBoth', shootrocket: 'ShootRocket', punch: 'Punch', punch2: 'Punch2', uppercut: 'Uppercut', throw: 'Throw', stagger: 'Stagger' } as const;
@@ -54,10 +60,12 @@ const RESTS: readonly { readonly bone: string; readonly points: readonly (readon
   { bone: 'hips', points: [[0, -0.12]] as const },
 ];
 
-type Params = { speed: number; pace: number; board: number; low: number };
+type Params = { speed: number; pace: number; board: number; low: number; film: number };
 const GAIT = { by: 'speed', at: [[0, 'Idle'], [PEOPLE_WALK_SPEED, 'Walk'], [PEOPLE_RUN_SPEED, 'Run']], follow: 0.05 } as const;
+/** In and out as in the clips, left and right, for a high seat and a low one. */
+const FILMS = Object.fromEntries(FILM_NAMES.flatMap((k) => ['Left', 'Right'].map((side) => [`${k}${side}`, { motion: { play: { by: 'low' as const, at: [[0, `${k}${side}`], [1, `${k}Low${side}`]] as const }, rate: 'film' as const } }])));
 const GRAPH: AnimGraph<Params> = {
-  params: { speed: 0, pace: 1, board: 1, low: 0 },
+  params: { speed: 0, pace: 1, board: 1, low: 0, film: 1 },
   layers: [
     {
       name: 'body',
@@ -69,7 +77,7 @@ const GRAPH: AnimGraph<Params> = {
         kneel: { motion: 'Arrested' },
         boardleft: { motion: { play: 'BoardLeft', rate: 'board' } },
         boardright: { motion: { play: 'BoardRight', rate: 'board' } },
-        ...(FILMED > 0 ? { filmleft: { motion: { by: 'low', at: [[0, 'FilmLeft'], [1, 'FilmLowLeft']] } }, filmright: { motion: { by: 'low', at: [[0, 'FilmRight'], [1, 'FilmLowRight']] } } } : {}),
+        ...FILMS,
         rise: { motion: { play: 'GetUpFast', rate: 0.75 }, next: 'ground', fade: 0.2 },
       },
     },
@@ -167,7 +175,7 @@ export function playerLibrary(model: THREE.Object3D, clips: readonly THREE.Anima
   const once = { loop: false } as const;
   return new AnimLibrary(skeleton, [...clips, ...boardClips(skeleton), ...filmClips(skeleton)], {
     Walk: { speed: PEOPLE_WALK_SPEED }, Run: { speed: PEOPLE_RUN_SPEED }, GetUpFast: once, BoardLeft: once, BoardRight: once,
-    ...(FILMED > 0 ? { FilmLeft: once, FilmRight: once, FilmLowLeft: once, FilmLowRight: once } : {}),
+    ...Object.fromEntries(FILM_NAMES.flatMap((k) => ['Left', 'Right', 'LowLeft', 'LowRight'].map((end) => [k + end, once]))),
     ...Object.fromEntries(Object.values(ACTS).map((name) => [name, once])),
   });
 }
@@ -282,13 +290,19 @@ export class PlayerBody {
   }
 
   /** In a car's seat or up from it. */
-  board(side: 1 | -1, up: boolean, film?: number): void {
-    if (film !== undefined) {
-      this.animator.set('low', film);
-      return void this.animator.go(side > 0 ? 'filmleft' : 'filmright', { fade: 0.12 });
+  board(side: 1 | -1, up: boolean, film?: { kind: FilmKind; low: number }): void {
+    if (film) {
+      this.animator.set('low', film.low);
+      this.pace(1);
+      return void this.animator.go(`${film.kind}${up ? 'out' : 'in'}${side > 0 ? 'Left' : 'Right'}`, { fade: up ? 0 : 0.12 });
     }
     this.animator.set('board', up ? -1 : 1);
     this.animator.go(side > 0 ? 'boardleft' : 'boardright', { fade: up ? 0 : 0.08, at: up ? 1 : 0 });
+  }
+
+  /** How fast they get out, 1: as in the clip. */
+  pace(rate: number): void {
+    this.animator.set('film', rate);
   }
 
   /** On the legs at this speed. */
@@ -305,14 +319,14 @@ export class PlayerBody {
   }
 
   /** The body is here, the game has it there: it catches up. */
-  private behind(x: number, z: number): void {
+  private behind(x: number, z: number, pace = RUNS_AFTER): void {
     const { character: c, late } = this;
     late.x = c.x - x;
     late.z = c.z - z;
     late.vx = this.vx;
     late.vz = this.vz;
     late.time = 0;
-    late.seconds = Math.max(0.3, Math.hypot(late.x, late.z) / 6);
+    late.seconds = Math.max(0.3, Math.hypot(late.x, late.z) / pace);
     this.was.x = x;
     this.was.z = z;
     this.drawn.x = c.x;
@@ -343,12 +357,14 @@ export class PlayerBody {
     if (this.cars.step !== 'none') {
       if (now.led || now.seat || now.kneels) this.cars.stop(this);
       else if (this.cars.step === 'out') {
-        const out = this.cars.goOut(dt, this);
+        // Whoever moves the stick or aims is not kept waiting.
+        const goes = dt > 0 ? Math.hypot(now.x - this.was.x, now.z - this.was.z) / dt : 0;
+        const hurry = now.aims || goes > HURRY_FROM, out = this.cars.goOut(dt, this, hurry);
         if (out) return this.shown(dt, now);
         // The speed they come with is on top of the way the game goes.
         this.vx -= this.goes.x;
         this.vz -= this.goes.z;
-        this.behind(this.was.x, this.was.z);
+        this.behind(this.was.x, this.was.z, hurry ? RUNS_AFTER : WALKS_AFTER);
         this.vx += this.goes.x;
         this.vz += this.goes.z;
       } else {
