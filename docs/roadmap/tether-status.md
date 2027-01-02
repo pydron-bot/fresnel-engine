@@ -2,7 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Jobs 442 & 443 Complete (`feat/gather-130`, `feat/depth-once`) · Running `444` (`feat/quarter-shade`)
+## 2027-01-02 — Job 444 Complete (`feat/quarter-shade`) · Carving `445` (`feat/lathe-ears`)
+
+- **Job 444 complete & pushed (`feat/quarter-shade`, off `origin/wip/train-129` @ `4c7ded799`, `docs/roadmap/quarter-shade.md`):**
+  - Added opt-in `quarterAo: false` (`DEFAULTS` + `GROUPS` toggle; all `PRESETS` untouched, **off by default**).
+  - Packed `depth+normal` once into `480×270 rgba16float` (`NearestFilter`, nearest-of-2×2 foreground tap), ran `denoise H/V` strictly against that L2-resident buffer, and upsampled inline with one depth-guided 4-tap bilateral filter + nearest-depth fallback (zero full-res normal fetches).
+  - **Quadro P1000 WebGPU (`1920×1080`, Curbside High, `0` errors, `pf=false`, `newPipes=0`, `+1` static pipe when ON):**
+    - Pure AO: **`2.791 → 1.141 ms` (`-1.650 ms`, `-59.1%`, beats `>= 1.0 ms` goal by `+0.65 ms`!)**
+    - Breakdown: `GTAO` `1.916 → 0.606 ms`, `denoise H` `0.405 → 0.043 ms`, `denoise V` `0.470 → 0.055 ms`, `dn` `+0.247 ms`, inline upsample `+0.190 ms` (vs naive Job 438 `-0.646 ms`).
+    - Total quarter GPU **`20.804 ms`** (vs `22.55–22.79 ms` clean `train-129` baseline → `-1.75` to `-1.98 ms`). Honest note: same-session `half` runs sat higher at `25.62–25.89 ms` from host contention on `prePass`/`scenePass` while AO/SMAA/bloom matched Job 438.
+  - **200% `NEAREST` zoom proof (`docs/proof/j444/quarter_shade_sheet.jpg`):** razor-sharp pole, curb, mailbox, planter, car, and taxi edges with **zero halos**.
+  - **Verified:** `j444QuarterShade` `2/2`, `webgpuCore` `19/19`, `postPasses6210` `7/7`, `curbsideGradeWiring` `8/8`, `typecheck` (3 projects) **0 errors**.
+- **Queue:** **`445` (`feat/lathe-ears`, `animal.sh doe look` dropped head disagreement `2.70% → 1.00%`; carving earless doe now, `ears.py` ready)** → `446` (`feat/quality-pictures`, audit complete: 15 both / 52 software-only / 3 neither) → `447` (`feat/hold-moves-2`, waiting on `origin/feat/take-and-give`).
+
+---
+
+## (Previous) 2027-01-02 — Jobs 442 & 443 Complete (`feat/gather-130`, `feat/depth-once`) · Running `444` (`feat/quarter-shade`)
 
 - **Job 442 complete & pushed (`feat/gather-130` @ `81e431136`, off `origin/wip/train-129` @ `4c7ded799`, `docs/roadmap/gather-130.md`):**
   - Merged `feat/texture-sizes` (`8b3cd5330`), `feat/clothes-five` (`a8529f593`), `feat/fire-smoke-4` (`50383a4d3`), and `feat/fewer-passes` (`e9d6deaea`) with **0 file overlap** vs `c75bb736c..origin/wip/train-129` and **0 merge conflicts** (internal `feat/fire-smoke-4` conflict kept `compileAtOnce`).
