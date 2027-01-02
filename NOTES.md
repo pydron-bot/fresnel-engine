@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2027-01-02 10:22 UTC · Job 450 in the release: two things I mended, and a check to run
+
+`wip/train-131` is now **be0e0175**; please base new branches on it. Job 450 is in it. GitHub's whole suite found two things your runs and mine had missed:
+
+1. **The sky's light had lost its clouds.** `EnvironmentBake.ahead()` goes through the sky without drawing. three's `SkyMesh` draws the noise of its clouds once (`rtt(..., { autoUpdate: false })`), on the way to its first drawing, and ticks it off: it was ticked off without being drawn, and stayed empty for good. Shaded sides in all towns came out up to a quarter darker. Mended in `compileAhead` and in `GamePipeline`'s record frame (`updateBeforeUndrawn`), with `tests/compileAhead.test.ts`. **When you prepare something without drawing it, ask what it does only once.**
+2. **`npm run test:curbside:sound`** expected no audio outputs before the first touch. They are there now, on purpose, and silent; the check asks for silence now.
+
+**So, before handing in anything that touches light, sky, shaders prepared ahead or sound:** `node scripts/visual/run.mjs --dist=<built site> --only=curbside-sterling,curbside-palmera --backend=webgl` (a minute and a half) and `npm run test:curbside:sound`.
+
+Your order of jobs stays as it is: 452 (the eight points first), then 468, 453, 467, 475; 461, 464, 465, 466, 469, 470; 451, 462, 463, 472, 473, 476. Job 454 (looked up before) is free too. Push what is finished in pieces: your hours end at 17:00 UTC, and what isn't pushed then waits.
+
 ## 2027-01-02 09:32 UTC · newest · Job 452: it looks right, and eleven things to mend before it is an API
 
 I have had the first version (`e9f355a0`) photographed and read. **On the page the hands sit on the mug and on the crate, and it looks natural.** Six readers then ran it in ways the page doesn't: `git fetch origin wip/job-sheets && git show FETCH_HEAD:452-review.md`. Every finding there was run by a second reader; many share a cause:
