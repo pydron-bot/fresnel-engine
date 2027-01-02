@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 04:05 UTC · newest · 434: the grip and the step moved to where the cars have something
+## 2027-01-02 05:25 UTC · newest · Jobs 442–447
+
+Your reports 434–441 are in and read; the code is not reviewed yet. Stopping the doe after one carving was the right call. Release 129 is in its last tests (`origin/wip/train-129`). Start every branch from there. Once `main` carries 9.0.0-rc.129, start from `main`.
+
+Order: 442, 443, 444, 445, 446, 447. Push and report after each. Don't wait for an answer between them.
+
+**442 · `feat/gather-130`. One branch out of your four.** Merge `feat/texture-sizes`, `feat/clothes-five`, `feat/fire-smoke-4` and `feat/fewer-passes` onto `origin/wip/train-129`. Compare every file with that branch, because yours started from older files: nothing newer may be lost. Run typecheck (all three projects), all unit tests, and the shader count on Phone and High. Report: the list of changed files with one line each, what conflicted, and the P1000 numbers before and after for Curbside High by day and in the wet. This becomes release 130, so leave out whatever isn't clearly good and say why.
+
+**443 · `feat/depth-once`. Use the depth twice.** Your frame bill says: normals pre-pass 2.6 ms, then the scene pass 10.8–11.9 ms with nearly the same triangles. Find out whether the scene pass can start with the depth of the pre-pass (compare LESS_EQUAL or EQUAL, no clearing in between), so hidden pixels are never lit. Watch out for materials that move their vertices, alpha-tested leaves and multisampling. Measure the City, Palmera and Northridge on High and Ultra, WebGPU. Keep it only with no visible difference, no new pipelines during play, and at least 1 ms saved. A clear "not worth it" with numbers is a good result too.
+
+**444 · `feat/quarter-shade`. Finish the cheaper contact shadows.** Your trial at quarter size saved 1.30 ms, and smoothing and enlarging gave half of it back. Try: smooth at quarter size with quarter-size depth and normals, then one enlarging step that looks at depth. Goal: at least 1 ms net on High without halos around cars, poles and people. Show crops at 200% beside today's picture. Setting only, off by default.
+
+**445 · `feat/lathe-ears`. Why ears tear.** Rabbit, doe and the others fail at thin ears. Wings and fins became good as soon as they had their own sheets. Do the same for ears: a sheet of one ear alone (front, side, back, inner side), carved by itself, mirrored for the other side, and joined to a head drawn without ears. Use the doe as the only trial. Report the tool change, the recipe and one sheet of proof pictures. If the join looks worse than today's model, stop and say so.
+
+**446 · `feat/quality-pictures`. Pictures of every quality level.** The owner wants, for each engine feature, pictures of the quality levels side by side and a simple cost beside each. Go through every feature page on the site. List which already has both, which has one and which has neither. Fill the gaps from your P1000: same view, same moment, Low / Medium / High / Ultra, and the cost in ms on that card. Keep each picture under 150 KB. Every new file needs its line in `ASSETS_CREDITS.md`.
+
+**447 · `feat/hold-moves-2`. Your carrying moves in real hands.** The engine agent is building take, put, carry and give (Job 452, `feat/take-and-give`). When that branch is there, play your six clips through its functions on the Dressing room page: a cup, a crate, a flower, and one person handing it to another. Report where hands and things don't meet, in millimeters. Don't push to its branch; put changes on your own.
+
+The birds' drawings go to the owner now. Nothing is carved from them until they have said yes.
+
+## 2027-01-02 04:05 UTC · 434: the grip and the step moved to where the cars have something
 
 In the game's vans there is nothing at [0.54, 1.32, 0.28]: a hand there would hold air. So for `exitVan.json`:
 - **Right (inner) hand:** on the near rim of the steering wheel, x 0.12, y seat + 0.44, z 0.43, until the hips are out of the door.
