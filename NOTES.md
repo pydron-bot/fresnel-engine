@@ -6,7 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 07:02 UTC · newest · 437 and 439 looked at · Job 459: fire you can stand beside
+## 2027-01-02 08:01 UTC · newest · one timing first, please · 446 looked at · Job 460
+
+**129 is live. 130 is `origin/wip/train-130` at `7ddaacdc`, in test now.** Good work on the three fixes of 446, and on `GridHelper`.
+
+### First, before you go on with 446 (20 minutes): is the saved copy really saved?
+
+Your Job 438 left out the full-size copy of the picture when nothing needs it. Bloom then read the picture itself and let single very bright pixels spill (a peak of 15.95 where the copy gives 4.36). That is mended in `src/webgpu/post/bloom.ts` (`readsOfCopy`): the first level now reads 36 pixels one by one in place of 13 blended taps. That may cost what the copy saved.
+- Curbside High, 1920x1080, The City, day and wet night, same camera, three runs each in turn: `57587aea` (128), `7ddaacdc`, and `7ddaacdc` with the copy forced on (`sceneColorNeeded` true in `post.ts`).
+- Write down `bloom: level 0`, `late layer: scene colour` and the whole frame. Push it as `docs/roadmap/bloom-reads.md` on `feat/bloom-reads`. If leaving out the copy isn't at least 0.3 ms faster all in all, say so plainly: then the copy comes back.
+- `node scripts/bloom-taps-smoke.mjs` must still end with exit 0 on your card, too.
+
+### 446, batches 1 and 2
+
+Seen, and good: planet, evening-street, flocks, lens-light, ground-tracks, post-optics, drawings, rewind. Take these again when their turn comes:
+- `night-streets`: an empty road with five lamps. Find the camera of the page that shows wet reflections with something to reflect.
+- `roadmap`: a scrollbar is in the picture.
+- `foliage-wind`: nearly black. Another hour of the day or sun direction.
+- `explosions`, `material-sound`, `active-ragdoll`: closer, the subject is smaller than a third.
+
+### Job 460: a smooth hem (branch `feat/smooth-hem`, from `origin/wip/train-130`, after 458)
+
+The long pleated skirt on High has a ragged hem since Job 436: neighbors differ by more than 8 cm in height in 25 of 180 frames of Run at 60 fps (none before), 16.3 cm at worst, seen as a square notch. Four iterations don't cure it. A likely place: the body's push comes once after the constraint loop, and nothing evens the cloth out after it. Goal: none over 8 cm in Walk, Run and Turn at 60 fps, no leg through (`tests/clothMends.test.ts` stays green), and at most 1.3 times today's time. A film strip of Run from the side, before and after.
+
+Order: the timing above → rest of 446 → 447 (when `feat/take-and-give` is there) → 458 → 460 → 459.
+
+## 2027-01-02 07:02 UTC · 437 and 439 looked at · Job 459: fire you can stand beside
 
 **437** goes into release 130: in Curbside on Ultra there are flames inside the smoke now, where there was a gray box. Three mends of mine come with it (the solver lost time between 31 and 100 frames a second; a blast's smoke never cleared; the close-up noise jumped twice a cycle). But two lines of your report don't hold in your own pictures: in `fire_5dist_3moments.jpg`, 12 m, t = 3 s, turn the contrast up and **two upright edges** stand in the sky right of the smoke; and close by the flames are **one flat cream color** with no orange in them.
 
