@@ -177,7 +177,7 @@ with tempfile.TemporaryDirectory() as td:
     expect(hB.applied).toBe(true);
     expect(hB.depthUniform).toBe(hA.depthUniform);
 
-    const pomMat = meshA.material as THREE.MeshStandardNodeMaterial;
+    const pomMat = meshA.material as unknown as THREE.MeshStandardNodeMaterial;
     expect(pomMat.vertexColors).toBe(true);
     expect(pomMat.flatShading).toBe(true);
     expect(pomMat.alphaTest).toBe(0.5);
@@ -205,14 +205,14 @@ with tempfile.TemporaryDirectory() as td:
     const skinMat = new THREE.MeshStandardMaterial({ name: 'SharedSkin', roughness: 0.5 });
     const sA = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skinMat);
     const sB = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skinMat);
-    const wm = { width: 4, height: 4, rgba: new Uint8Array(4 * 4 * 4).fill(255) };
+    const wm = { width: 4, height: 4, rgba: new Uint8Array(4 * 4 * 4).fill(255), slots: ['skin_pores', 'none', 'none', 'none'] as const };
     const dsA = applySkinMicroDetail(sA, { enabled: true, tier: 'high', slots: ['skin_pores', 'none', 'none', 'none'], weightMap: wm });
     const dsB = applySkinMicroDetail(sB, { enabled: true, tier: 'high', slots: ['skin_pores', 'none', 'none', 'none'], weightMap: wm });
     expect(dsB.strengthUniform).toBe(dsA.strengthUniform);
     dsA.dispose();
-    expect((skinMat as THREE.MeshStandardNodeMaterial).normalNode).toBeTruthy();
+    expect((skinMat as unknown as THREE.MeshStandardNodeMaterial).normalNode).toBeTruthy();
     dsB.dispose();
-    expect((skinMat as THREE.MeshStandardNodeMaterial).normalNode).toBeUndefined();
+    expect((skinMat as unknown as THREE.MeshStandardNodeMaterial).normalNode).toBeUndefined();
   });
 
   it('Item 19 & 20: TETHER ?next=1 effects play once on CPU without fixed-y=0.02 bounce jump', () => {

@@ -100,8 +100,8 @@ export function geomCotangentFrame(uvNode: N): { T: N; B: N; Nv: N } {
  *   - glTF TANGENT frame with B = -dP/dv: keep dy (+1)
  *   - Degenerate UV (dot == 0): +1 (safe, no NaN)
  */
-export function detailBitangentSign(B: N, geomB: N): N {
-  return dot(B, geomB).greaterThan(0.0).select(float(-1.0), float(1.0));
+export function detailBitangentSign(B: N, geomB: N): ReturnType<typeof float> {
+  return dot(B, geomB).greaterThan(0.0).select(float(-1.0), float(1.0)) as ReturnType<typeof float>;
 }
 
 /** Uploads a `TileSheetData` buffer as a `THREE.DataArrayTexture` with repeat & real hardware mipmaps. */
@@ -331,7 +331,7 @@ export function applySkinMicroDetail(root: THREE.Object3D, opts: SkinMicroDetail
             dx.addAssign(samp.r.mul(2.0).sub(1.0).mul(float(sl.normalStrength)).mul(weights[i]));
             dy.addAssign(samp.g.mul(2.0).sub(1.0).mul(float(sl.normalStrength)).mul(weights[i]));
           }
-          const detailN = vec3(dx, dy.mul(dySign), float(1.0)).normalize().toVar();
+            const detailN = vec3(dx, dy.mul(dySign), float(1.0)).normalize().toVar();
 
           // Reoriented Normal Mapping (RNM)
           const t = vec3(baseN.x, baseN.y, baseN.z.add(1.0)).toVar();
