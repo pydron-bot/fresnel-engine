@@ -63,6 +63,9 @@ const strandHairRigs = new Map<string, ChestnutHairRig>();
 let activeHairRig: ChestnutHairRig | null = null;
 let pageShadowPass: HairDepthShadowPass | null = null;
 let lastTickMs: number | null = null;
+let motionStartMs: number | null = null;
+let lastMotionKey = '';
+const MOTION_CYCLES: Record<string, number> = { Stop: 2.0, Climb: 2.4, Sit: 5.3 };
 const tmpHairLightDir = new T.Vector3();
 const tmpHeadMeshes: T.Mesh[] = [];
 const hairWindVec: [number, number, number] = [Number(url.searchParams.get('wind') ?? 0), 0, 0];
@@ -428,6 +431,13 @@ function tick(ms: number) {
   const t = ms / 1000;
   const dt = lastTickMs === null ? 1 / 60 : Math.min(0.05, Math.max(0, (ms - lastTickMs) * 0.001));
   lastTickMs = ms;
+  const mKey = `${outfitPicker.value}:${motion.value}`;
+  if (motionStartMs === null || lastMotionKey !== mKey) {
+    motionStartMs = ms;
+    lastMotionKey = mKey;
+  }
+  const cycle = MOTION_CYCLES[motion.value];
+  const mTime = cycle ? ((ms - motionStartMs) / 1000) % cycle : t;
   render(
     {
       turn: Math.sin(t * 1.14) * 0.51,
@@ -435,7 +445,7 @@ function tick(ms: number) {
       blink: Math.max(0, 1 - Math.abs((t % 3) - 1.4) * 9),
       smile: smiling ? 1 : 0.5 - 0.5 * Math.cos(t * 1.85),
     },
-    t,
+    mTime,
     lastAngle,
     undefined,
     dt,
@@ -464,6 +474,7 @@ live.onclick = () => {
   cancelAnimationFrame(frame);
   if (playing) {
     lastTickMs = null;
+    motionStartMs = null;
     frame = requestAnimationFrame(tick);
   } else render();
 };

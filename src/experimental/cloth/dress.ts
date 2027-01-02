@@ -802,6 +802,126 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     lastStepMs: 0,
   };
 
+  let pinWorldY = 0;
+
+  // Precompute static under-mesh indices and reuse typed buffers + 384 bucket arrays across every step.
+  interface CachedUnderMesh {
+    mesh: THREE.SkinnedMesh;
+    vertIds: Int32Array;
+    triIds: Int32Array;
+    vertWorld: Float32Array;
+  }
+  const underCaches: CachedUnderMesh[] = [];
+  let underMaxVerts = 0;
+  for (const mesh of underMeshes) {
+    const pos = mesh.geometry.attributes.position;
+    const si = mesh.geometry.attributes.skinIndex;
+    const sw = mesh.geometry.attributes.skinWeight;
+    if (!pos || !si || !sw) continue;
+    const ex = excludedBoneSet(mesh.skeleton, underExclude);
+    const vKeep = new Uint8Array(pos.count);
+    const vList: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (!vertexIsExcluded(si, sw, i, ex)) {
+        vKeep[i] = 1;
+        vList.push(i);
+      }
+    }
+    const idx = mesh.geometry.index;
+    const tList: number[] = [];
+    if (idx) {
+      for (let t = 0; t < idx.count; t += 3) {
+        const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+        if (vKeep[a] && vKeep[b] && vKeep[c]) tList.push(a, b, c);
+      }
+    }
+    underCaches.push({
+      mesh,
+      vertIds: new Int32Array(vList),
+      triIds: new Int32Array(tList),
+      vertWorld: new Float32Array(pos.count * 3),
+    });
+    underMaxVerts += vList.length + tList.length / 3;
+  }
+  const underCap = Math.max(1, underMaxVerts);
+  const underX = new Float32Array(underCap);
+  const underY = new Float32Array(underCap);
+  const underZ = new Float32Array(underCap);
+  const underR = new Float32Array(underCap);
+  const underDx = new Float32Array(underCap);
+  const underDz = new Float32Array(underCap);
+  const gridYBins = 12;
+  const gridABins = 32;
+  const gridBuckets: number[][] = Array.from({ length: gridYBins * gridABins }, () => []);
+  const pooledGrid: UnderGrid = {
+    x: underX, y: underY, z: underZ, r: underR, dx: underDx, dz: underDz,
+    count: 0, yMin: 0, ySpan: 1, yBins: gridYBins, aBins: gridABins, buckets: gridBuckets,
+  };
+
+  function fillUnderGrid(hipX: number, hipZ: number, yMin: number, yMax: number): UnderGrid {
+    let count = 0;
+    for (let u = 0; u < underCaches.length; u++) {
+      const uc = underCaches[u];
+      const mesh = uc.mesh;
+      mesh.skeleton.update();
+      if (mesh.skeleton.boneTexture) mesh.skeleton.boneTexture.needsUpdate = true;
+      const bm = mesh.skeleton.boneMatrices;
+      if (!bm) continue;
+      const pos = mesh.geometry.attributes.position;
+      const si = mesh.geometry.attributes.skinIndex;
+      const sw = mesh.geometry.attributes.skinWeight;
+      const mw = mesh.matrixWorld;
+      const vw = uc.vertWorld;
+      for (let i = 0; i < uc.vertIds.length; i++) {
+        const vi = uc.vertIds[i];
+        skinPointInto(bm, mesh.bindMatrix, mesh.bindMatrixInverse, si, sw, vi, pos.getX(vi), pos.getY(vi), pos.getZ(vi), tmpMat, tmpLocal);
+        tmpWorld.copy(tmpLocal).applyMatrix4(mw);
+        const o3 = vi * 3;
+        vw[o3] = tmpWorld.x;
+        vw[o3 + 1] = tmpWorld.y;
+        vw[o3 + 2] = tmpWorld.z;
+        if (tmpWorld.y >= yMin && tmpWorld.y <= yMax) {
+          underX[count] = tmpWorld.x;
+          underY[count] = tmpWorld.y;
+          underZ[count] = tmpWorld.z;
+          count++;
+        }
+      }
+      const ti = uc.triIds;
+      for (let t = 0; t < ti.length; t += 3) {
+        const a3 = ti[t] * 3, b3 = ti[t + 1] * 3, c3 = ti[t + 2] * 3;
+        const cy = (vw[a3 + 1] + vw[b3 + 1] + vw[c3 + 1]) / 3;
+        if (cy >= yMin && cy <= yMax) {
+          underX[count] = (vw[a3] + vw[b3] + vw[c3]) / 3;
+          underY[count] = cy;
+          underZ[count] = (vw[a3 + 2] + vw[b3 + 2] + vw[c3 + 2]) / 3;
+          count++;
+        }
+      }
+    }
+    const ySpan = Math.max(0.05, yMax - yMin);
+    for (let i = 0; i < gridBuckets.length; i++) gridBuckets[i].length = 0;
+    const invTau = gridABins / (Math.PI * 2);
+    for (let i = 0; i < count; i++) {
+      const rx = underX[i] - hipX;
+      const rz = underZ[i] - hipZ;
+      const r = Math.hypot(rx, rz);
+      underR[i] = r;
+      if (r < 0.015) continue;
+      underDx[i] = rx / r;
+      underDz[i] = rz / r;
+      const yb = Math.max(0, Math.min(gridYBins - 1, Math.floor(((underY[i] - yMin) / ySpan) * gridYBins)));
+      let ang = Math.atan2(rz, rx);
+      if (ang < 0) ang += Math.PI * 2;
+      const ab = Math.min(gridABins - 1, Math.floor(ang * invTau));
+      gridBuckets[yb * gridABins + ab].push(i);
+    }
+    pooledGrid.count = count;
+    pooledGrid.yMin = yMin;
+    pooledGrid.ySpan = ySpan;
+    return pooledGrid;
+  }
+
   function computeTargets() {
     garment.updateMatrixWorld(true);
     garment.skeleton.update();
@@ -810,6 +930,35 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     const mw = garment.matrixWorld;
     const bm = garment.skeleton.boneMatrices;
     if (!bm) return;
+
+    if (hasHang && hang) {
+      let pinSumY = 0;
+      let pinCount = 0;
+      const pinBase = hang.pin * hang.stride;
+      for (let c = 0; c < hang.stride; c++) {
+        const vi = pinBase + c;
+        if (vi >= totalVerts) break;
+        skinPointInto(
+          bm,
+          garment.bindMatrix,
+          garment.bindMatrixInverse,
+          siAttr,
+          swAttr,
+          vi,
+          restPos[vi * 3],
+          restPos[vi * 3 + 1],
+          restPos[vi * 3 + 2],
+          tmpMat,
+          tmpLocal,
+        );
+        tmpWorld.copy(tmpLocal).applyMatrix4(mw);
+        pinSumY += tmpWorld.y;
+        pinCount++;
+      }
+      pinWorldY = pinCount > 0 ? pinSumY / pinCount : hipPos.y + (effectiveHangLineY - 0.90);
+    } else {
+      pinWorldY = hipPos.y + (effectiveHangLineY - 0.90);
+    }
 
     for (let k = 0; k < activeCount; k++) {
       const vi = activeIdx[k];
@@ -1230,8 +1379,6 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     computeTargets();
     const seat = seatedAmount();
-    // Compute exact world Y of the pinned waistband/hip ring (never hardcode hipPos.y!).
-    const pinWorldY = hipPos.y + (effectiveHangLineY - 0.90);
 
     let minY = Infinity, maxY = -Infinity;
     for (let k = 0; k < activeCount; k++) {
@@ -1286,11 +1433,10 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
       prevHipPos.copy(hipPos);
     }
 
-    // Skin and bucket the actual worn under-mesh(es) ONCE per step (they don't move during cloth substeps).
-    const underList: SkinnedVertList = underMeshes.length
-      ? skinUnderMeshes(underMeshes, underExclude, minY - 0.03, maxY + 0.03, tmpMat, tmpLocal, tmpWorld)
-      : { x: new Float32Array(0), y: new Float32Array(0), z: new Float32Array(0), count: 0 };
-    const underGrid = buildUnderGrid(underList, hipPos.x, hipPos.z, minY - 0.03, maxY + 0.03);
+    // Skin and bucket the actual worn under-mesh(es) ONCE per step using precomputed indices and pooled buffers.
+    const underGrid = underCaches.length
+      ? fillUnderGrid(hipPos.x, hipPos.z, minY - 0.03, maxY + 0.03)
+      : (pooledGrid.count = 0, pooledGrid);
 
     // Distance constraints (high stretch stiffness, low wool bending stiffness) + worn-mesh & seat plane projection.
     for (let it = 0; it < iterations; it++) {
