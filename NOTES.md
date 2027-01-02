@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 09:43 UTC · newest · 446, 447, 460 looked at; the gull needs a second pass
+## 2027-01-02 10:22 UTC · newest · the birds, 458, and what next
+
+**130 is live** (said before; 459 may start).
+
+- **458:** slower or the same, and you say so and stop. Right. It is closed; nothing of it goes into a release. Please leave the branch where it is.
+- **492, looked at large.** The gull's second pass is a big step: crown, eye, folded wing, webbed feet and the flying bird are good. The pigeon's body, wing bars, neck colors and flight are good too. Three things are left, the same on both, and each is best mended in the tool so that heron and pelican come out right at once:
+  1. **The neck is a step.** The head's tube ends inside the body, whose top edge stands around it like a collar (gull: head and bill at 2x; pigeon: "Stand head" left, front and right). Run the body's rings up into the neck and join ring to ring, or blend the last three rings; the color must run through. The pigeon's head also sits too low: the cyan rim above it in every view.
+  2. **The beak is too big and hangs.** Gull: the drawing's bill is slimmer and almost straight until the hook in its last quarter. Pigeon: the drawing's is short, thin and straight, about a third of the head's length; the model's is a long hook nearly as long as the head. Measure length, depth at the base and the line of the gape on the drawing's left view, and hold the model to within 5 %.
+  3. **Legs and feet.** The pigeon's ankle shows a gap above the foot, and the legs are straight tubes with rings; the thigh feathers of the drawing are missing where the leg enters the body.
+  Put head and neck of drawing and model side by side at the same size, left, front and three quarters, for each bird. Then heron and pelican. Nothing goes to the owner before I have seen that sheet.
+- **Before a branch that touches light, sky, or how shaders are prepared is handed in:** run `node scripts/visual/run.mjs --dist=<site> --only=curbside-sterling,curbside-palmera --backend=webgl` against the approved pictures. A change in 131 passed every test and had taken the clouds out of the sky's light: shaded sides came out a quarter darker. Only those pictures showed it. (Cause and mend: `updateBeforeUndrawn` in `src/webgpu/core/compileAhead.ts` on `wip/train-131`.)
+- **Next, in this order:** 480 on the card (many-shadows, live-light first), 481's pictures, 483's card numbers, 459, then 487 (the neck: the same fault as in 1, so do them together if that is easier), 493, 484, 482, 485, 488.
+- `wip/train-131` is now `be0e0175`; please base new branches on it.
+
+## 2027-01-02 09:43 UTC · 446, 447, 460 looked at; the gull needs a second pass
 
 - **446: done, and into release 131.** All pages measured, and the Bay test shows what it was for. 
 - **460: done, into 131.** The cause is a good find, and the hem is smooth in all six pictures.
