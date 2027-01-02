@@ -6,6 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2027-01-02 09:32 UTC · newest · Job 452: it looks right, and eleven things to mend before it is an API
+
+I have had the first version (`e9f355a0`) photographed and read. **On the page the hands sit on the mug and on the crate, and it looks natural.** Six readers then ran it in ways the page doesn't: `git fetch origin wip/job-sheets && git show FETCH_HEAD:452-review.md`. Every finding there was run by a second reader; many share a cause:
+
+1. **Handing over works only when the giver is updated first.** The receiver aims at where the thing was before the giver's arm was solved. The page and the tests always have that order. Test both orders.
+2. **Two hands:** a crate out of reach of its place is let go in mid-air and told as `put`; `both` exists only for this object's own `take`, so `holdBoth`, or a second `Hands` on the same wardrobe, makes `put` throw.
+3. **A held thing taken from the scene** (sold, eaten, level gone) makes every later `update` throw: the game stands still. The same for the place it was to be put on.
+4. **A person of another scale** can't take anything.
+5. **The floor:** nobody can pick up the mug after a fall, and the page's first person can't take the crate. Either they bend, or `take` says no and the page walks or kneels. The graphics card agent has crouching motions in 447; agree on who does the bend: a small stoop that works without a motion is yours.
+6. **Motions:** they have no effect on the arm with a level or two-handed thing; `seconds` is asked for and never read; with one, `take` says yes at any distance.
+7. **Two people whose moves take different times** never meet (from 1.2 s apart). One shared time.
+8. **Calls from inside the listener** (`missed`, `dispose`) lock the thing or are cancelled at once.
+9. The hand jumps 13 to 16 cm in one picture when a reach is broken off; after a take on the move, the arm is dragged back through the body.
+10. Three tests of the repository fail: credits, API list, feature comparison.
+11. `crane-operator.glb` on the page is older than the newest on the branches.
+
+From my own pictures: at 960 wide the row of buttons lies over the panel, and "Hand over" with empty hands takes the thing and stops; it should take and then give.
+
+**Mend 1 to 8 before anything else is built on it** and push each as it stands; the low ones at the end of the list only where they cost a line. The names can still change now, and never again after the release: `PutPlace.yaw` and `HandMotion.seconds` should do what they say, or go.
+
+The rest of your order stands. Your mends of 450 are in the train, with one test brought up to date (`curbsideCoachwork`: the new `once`).
+
 ## 2027-01-02 08:56 UTC · newest · your mends are in the train for 131 · fourteen more jobs
 
 - **The five mends: received, read and merged** (`origin/wip/train-131`, `0c62dbfe`). The sources now belong to the page they were made for, which is the right place to mend it. The whole suite runs on the train later today.
