@@ -52,6 +52,7 @@ import {
   type SimulationOptions,
   type Vec3,
 } from './options';
+import type { Turns } from '../../../webgpu/core/inTurns';
 
 /** The twelve edges of a unit box, as pairs of corners. */
 const BOX_EDGES: [Vec3, Vec3][] = [
@@ -198,10 +199,10 @@ export class FireSimulation extends Object3D {
       );
     if (this.initialization) return this.initialization;
     this.owner = renderer;
-    this.initialization = this.initializeResources(renderer, atOnce);
+    this.initialization = this.initializeResources(renderer, { atOnce, wanted: () => !this.disposed });
     return this.initialization;
   }
-  private async initializeResources(renderer: WebGPURenderer, atOnce: number): Promise<void> {
+  private async initializeResources(renderer: WebGPURenderer, turns: Turns): Promise<void> {
     if (renderer.reversedDepthBuffer || renderer.logarithmicDepthBuffer)
       throw new Error(
         'FireSimulation requires conventional depth; reversed and logarithmic depth are not supported.',
@@ -222,7 +223,7 @@ export class FireSimulation extends Object3D {
         brickSize: this.options.brickSize,
         smokeDivisor: this.options.smokeDivisor,
         scalarMacCormack: this.options.scalarMacCormack,
-      }, atOnce);
+      }, turns);
       this.assertAlive();
       fluid.showSolverField(solverField(this.debugField));
       surface = await SceneVolumeRenderer.create(
@@ -232,7 +233,7 @@ export class FireSimulation extends Object3D {
         () => this.options,
         this.debugField,
         this.sceneDepthNode,
-        atOnce,
+        turns,
       );
       this.assertAlive();
       this.fluid = fluid;

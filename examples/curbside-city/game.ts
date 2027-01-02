@@ -2688,7 +2688,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const flashes = new DynamicFlashLights();
   const volFireLight = new VolumeFireLight(flashes);
   const allowVolFire = urlParams.get('volfire') !== '0';
-  const fireWaits = urlParams.get('volfire') === 'wait';
+  /** The benchmark measures the fire itself, not its compiling; `?volfire=wait` is for other checks. */
+  const fireWaits = urlParams.get('volfire') === 'wait' || urlParams.has('bench');
   /**
    * 6.9.0: explosions, fire, smoke, sparks and muzzle flashes on the engine's effects layer (`./curbsideFx.ts`:
    * `EffectsSystem` + the SFX Lab flipbooks), drawn after TAA and motion blur, before bloom and the grade. One per tier
@@ -2718,9 +2719,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         console.warn('[Curbside] KTX2 unavailable, the effects use the WebP atlases:', err);
       }
       await fx.loadAtlases(fxAtlasBase, ktx2);
-      // Behind another place (or for a check that asks: `?volfire=wait`) the volumetric fire comes with the rest. Where
-      // somebody looks at a picture that is held, it comes later (`lightFireInPlay`): 10 to 15 s of compiling the first time.
-      if (allowVolFire && (fireWaits || (!!host.rest && firstPrewarm))) await fx.loadFireVolume(pipeline.renderer, volFireLight, camera);
       // The transcoder's workers are for this alone: not kept through play (nor two maps' at once on the way across).
       endMapAssets(pipeline);
       fxAtlasesFor = fx;
@@ -2732,7 +2730,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.rest) void loadFxAtlases().catch(() => { /* asked for again before the prewarm */ });
   /** Ultra's volumetric fire, compiled beside the game. Every fire is sprites until it is there, as on the other levels. */
   function lightFireInPlay(): void {
-    if (allowVolFire && !halted) void curbsideFx.loadFireVolume(pipeline.renderer, volFireLight, camera, true);
+    if (allowVolFire && !fireWaits && !halted) void curbsideFx.loadFireVolume(pipeline.renderer, volFireLight, camera, true);
   }
   /** A new tier, a new effects layer (its budget and atlases); the tier change's prewarm loads and compiles it. */
   function swapFxTier(t: QualityTier): void {
@@ -12426,6 +12424,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (pipeline.tier === 'phone') cpuTextureTrackerOf(pipeline.renderer);
         await host.wait(withoutShaders(async () => {
           await loadFxAtlases();
+          // Behind another place the volumetric fire comes with the rest. Where somebody looks at a picture that is held,
+          // it comes later (`lightFireInPlay`): 10 to 15 s of compiling the first time.
+          if (allowVolFire && (fireWaits || (!!host.rest && firstPrewarm))) await curbsideFx.loadFireVolume(pipeline.renderer, volFireLight, camera);
           await pipeline.graphicsCaughtUp();
         }));
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');

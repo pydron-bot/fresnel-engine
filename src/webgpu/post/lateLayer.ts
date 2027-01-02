@@ -111,7 +111,10 @@ export class LateLayerPassNode extends THREE.PassNode {
   private compile(frame: THREE.NodeFrame): Promise<void> {
     const undo = this.layer.forPrewarm();
     try {
-      return compileAhead(frame.renderer as unknown as THREE.WebGPURenderer, () => super.updateBefore(frame));
+      return compileAhead(frame.renderer as unknown as THREE.WebGPURenderer, () => {
+        this.layer.beforeDraw?.(frame.renderer as unknown as THREE.Renderer, true); // (What an extra draws aside, `LensFlares`, too.)
+        super.updateBefore(frame);
+      });
     } catch (error) {
       return Promise.reject(error);
     } finally {

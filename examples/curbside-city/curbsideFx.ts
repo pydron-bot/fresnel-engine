@@ -539,7 +539,7 @@ export class CurbsideFx implements CurbsideFxSink {
     this.system.setWind(windX, windZ);
     this.system.setRain(rain);
     if (this.volume) {
-      this.volumeLight?.begin();
+      this.volumeLight;
       this.volume.setLighting(sunDir, sunColor, skyColor, night);
       this.volume.setWind(windX, windZ);
       this.volume.setRain(rain);
@@ -575,7 +575,7 @@ export class CurbsideFx implements CurbsideFxSink {
     this.cars.clear();
     this.pools.clear();
     this.handovers.length = 0;
-    this.volumeLight?.begin();
+    this.volumeLight;
   }
 
   dispose(): void {
@@ -583,6 +583,7 @@ export class CurbsideFx implements CurbsideFxSink {
     // (A material compiled for the lens outlives the town, and would keep all of it through this.)
     this.flares.land = null;
     this.system.dispose(); // (The volume in it too.)
+    this.volumeLight?.begin(); // (The street keeps no light of a fire whose volume goes: nobody else would put it out.)
     this.volume = this.volumeLight = null;
   }
 

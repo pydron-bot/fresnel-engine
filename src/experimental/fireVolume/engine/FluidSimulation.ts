@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Daniel Greenheck
  * Licensed under the MIT License (full text in ASSETS_CREDITS.md under "Code attributions").
  */
-import { inTurns } from '../../../webgpu/core/inTurns';
+import { inTurns, type Turns } from '../../../webgpu/core/inTurns';
 import { GPUBufferUsage, GPUTextureUsage, GPUMapMode, type GPUBuffer, type GPUTexture, type GPUSampler, type GPUBindGroup, type GPUComputePipeline, type GPUComputePassEncoder, type GPUCommandEncoder, type GPUDevice , type GPUTextureFormat } from './gpuTypes';
 import { ForceFields } from './ForceFields';
 import { BufferUploads } from './BufferUploads';
@@ -417,7 +417,7 @@ export class FluidSimulation {
     });
     this.allocate();
   }
-  static async create(device: GPUDevice, grid: SimulationGrid, atOnce = Infinity): Promise<FluidSimulation> {
+  static async create(device: GPUDevice, grid: SimulationGrid, turns: Turns = {}): Promise<FluidSimulation> {
     for (const feature of ['texture-formats-tier1'] as const)
       if (!device.features.has(feature))
         throw new Error(
@@ -433,7 +433,7 @@ export class FluidSimulation {
       const errors = info.messages.filter((m: any) => m.type === 'error');
       if (errors.length)
         throw new Error(errors.map((m: any) => `Fluid WGSL ${m.lineNum}: ${m.message}`).join('\n'));
-      await inTurns(Object.entries(FLUID_KERNELS), atOnce, async ([entryPoint, bindings]) => {
+      await inTurns(Object.entries(FLUID_KERNELS), turns, async ([entryPoint, bindings]) => {
         const layout = device.createPipelineLayout({
           bindGroupLayouts: [
             device.createBindGroupLayout({
@@ -462,7 +462,7 @@ export class FluidSimulation {
         );
       });
       sim.pressureSolver = await PressureSolver.create(
-        device, sim.velocityUniform, sim.velocityBrickCells, sim.useF16, atOnce,
+        device, sim.velocityUniform, sim.velocityBrickCells, sim.useF16, turns,
       );
       sim.pressureSolver.setBricks(sim.pressureBricks());
       sim.noise = await createCurlNoise(device);

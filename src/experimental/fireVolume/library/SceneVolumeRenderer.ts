@@ -63,6 +63,7 @@ import { volumeReconstructionWgsl as reconstructionSource } from '../engine/shad
 import { volumeMarchWgsl as marchSource } from '../engine/shaders/volumeMarch';
 import { volumeBricksWgsl as bricksSource } from '../engine/shaders/volumeBricks';
 import { poolWgsl as poolSource } from '../engine/shaders/pool';
+import type { Turns } from '../../../webgpu/core/inTurns';
 
 const fireEmission = wgsl(emissionSource);
 const shadeVolume = wgslFn(source.slice(source.indexOf('fn fireProSceneVolume')), [
@@ -235,7 +236,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     options: () => ResolvedSimulationOptions,
     field: DebugField,
     sceneDepthNode?: Node | null,
-    atOnce = Infinity,
+    turns: Turns = {},
   ): Promise<SceneVolumeRenderer> {
     const result = new SceneVolumeRenderer(renderer, simulation, options, sceneDepthNode);
     try {
@@ -244,7 +245,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
         result.params,
         result.gpuSampler,
         result.blackbody,
-        atOnce,
+        turns,
       );
       result.slicer = await VolumeSlices.create(simulation.device, result.gpuSampler);
       result.setDebug(field);

@@ -321,6 +321,20 @@ describe('the volume in Curbside', () => {
     expect(fx.volumeStats()!.volumetricFires).toBe(1);
   });
 
+  it('leaves no light in the street when its level goes while a car burns', async () => {
+    const flashes = new DynamicFlashLights();
+    const light = new VolumeFireLight(flashes);
+    const { fx } = await curbside(light);
+    for (let i = 0; i < 6; i++) { fx.carFire(fx, 0, 0, 0, BURNING, false, true, DT); fx.endCarFires(); frame(fx); }
+    const add = vi.spyOn(flashes, 'addFrameLight');
+    light.step();
+    expect(add).toHaveBeenCalled();
+    add.mockClear();
+    fx.dispose();
+    light.step();
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it('is let go, and nobody waits on, when the level is changed again before a frame compiled it', async () => {
     const fx = new CurbsideFx('ultra');
     const loading = fx.loadFireVolume(fakeRenderer().renderer, null, camera, true);
