@@ -28,9 +28,17 @@ describe("the sky's light, a step at a time", () => {
   it('waits after every step but the last, and is in use when it is whole', async () => {
     const { sky, log, env } = rig();
     await sky.prepareEnvironment(async () => void log.push('wait'));
-    expect(log).toEqual(['hour set', 'start', 'shaders', 'compiled', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'finish']);
+    expect(log).toEqual(['hour set', 'start', 'shaders', 'compiled', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'wait', 'step', 'finish']);
     expect(sky.scene.environment).toBe(env.texture);
     expect(sky.envHeld).toBe(false);
+  });
+
+  it('draws nothing into a world that was let go while its shaders compiled', async () => {
+    const { sky, log } = rig();
+    // (What waits for a town let go never goes on.)
+    void sky.prepareEnvironment(() => new Promise(() => {}));
+    await new Promise((r) => setTimeout(r));
+    expect(log).toEqual(['hour set', 'start', 'shaders', 'compiled']);
   });
 
   it('is made again for another hour, and not for the same one', async () => {

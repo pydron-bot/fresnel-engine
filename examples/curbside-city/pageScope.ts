@@ -13,7 +13,7 @@
  * A second session may get ready meanwhile, in a page of its own ({@link PageScope.prepare}, `standbyPage.ts`): what
  * its code attaches is noted there while it runs, and becomes this scope's when it takes over ({@link PageScope.goLive}).
  */
-import { StandbyPage, type PageFunctions } from './standbyPage';
+import { endSounds, StandbyPage, type PageFunctions } from './standbyPage';
 
 type Listener = [target: EventTarget, type: string, fn: EventListenerOrEventListenerObject, opts: boolean | EventListenerOptions | undefined];
 
@@ -156,9 +156,10 @@ export class PageScope {
       const start = at.start as (...a: unknown[]) => void;
       at.start = function (this: AudioScheduledSourceNode, ...a: unknown[]) {
         start.apply(this, a);
-        if (!self.on || self.sounds.has(this)) return;
-        self.sounds.add(this);
-        const { sounds } = self;
+        // (The next session gets its sound ready too: that isn't the one on screen's to stop when it goes.)
+        const sounds = self.nextPage?.sounds ?? (self.on ? self.sounds : null);
+        if (!sounds || sounds.has(this)) return;
+        sounds.add(this);
         add.call(this, 'ended', () => sounds.delete(this), { once: true });
       };
     }
@@ -275,6 +276,7 @@ export class PageScope {
     next.leave();
     const took = this.close();
     this.open();
+    this.sounds = next.sounds;
     this.behind = null;
     this.stoodIn = next;
     this.away = false;
@@ -316,16 +318,7 @@ export class PageScope {
     const { sounds } = this;
     this.sounds = new Set();
     if (sounds.size) {
-      this.page.setTimeout(() => {
-        for (const n of sounds) {
-          try {
-            n.stop();
-          } catch {
-            // Never started, or its context closed.
-          }
-          n.disconnect();
-        }
-      }, SOUND_TAIL);
+      this.page.setTimeout(() => endSounds(sounds), SOUND_TAIL);
     }
     // Unwrapped again: a wrapper left in place would keep its session (and, wrapped by the next, every one after).
     const g = this.globals;

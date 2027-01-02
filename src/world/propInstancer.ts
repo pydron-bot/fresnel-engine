@@ -127,6 +127,8 @@ export interface NearFurnitureOptions {
   emissiveUrl: string;
   /** Distance (m) within which placed props seamlessly swap to the detailed model. */
   radius: number;
+  /** Keep no copy of the pictures in memory once they are on the GPU: see `pictureLoader`'s `once` (default false). */
+  once?: boolean;
   /** Optional max texture edge length (e.g. `512` on phone) to downscale the atlas into releasable `DataTexture`s. */
   maxAtlasSize?: number;
 }
@@ -735,7 +737,7 @@ export class PropInstancer implements KnockProps {
   async attachNearFurniture(opts: NearFurnitureOptions): Promise<number> {
     if (this.glbBatches.length === 0 || opts.radius <= 0) return 0;
     const gltfLoader = new GLTFLoader();
-    const texLoader = pictureLoader({ flipY: false });
+    const texLoader = pictureLoader({ flipY: false, once: opts.once });
     const cap = opts.maxAtlasSize;
     const shrink = (raw: THREE.Texture, colorSpace: THREE.ColorSpace, anisotropy = 1): THREE.Texture => {
       const img = raw.image as { width?: number; height?: number } | null;

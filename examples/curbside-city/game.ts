@@ -74,7 +74,7 @@ import { curbsideGroundSteps, VehicleSurfaces, type GroundMapSource } from './lo
 import { CitySounds, CurbsideAudioBus, ROAD_REACH, isDiesel, moving, nearest, nearestFirst, roadOf, spot, type CityHeard, type PassingCar, type SirenSound } from './citySounds';
 import { SoundsAround } from './soundsAround';
 import { PassingStorm, wetGrip } from './passingStorm';
-import { CurbsideSound } from './sound';
+import { CurbsideSound, soundAhead } from './sound';
 import { CurbsideAudioController, type MusicScene } from './radioAudio';
 import { radioSignal } from './music/signal';
 import {
@@ -277,7 +277,6 @@ import {
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { prepareAurora } from './island/aurora';
-import { stingDrums } from './music/cues';
 import { createCurbsideSky, hazeUnder, lightningFlashForTier, lowViewFar, skyGradeSteps } from './island/sky';
 import { sharedShadersOn } from './sharedShaders';
 import { CurbsideSky3d, isSky3dEligible, wantsRichPaintedClouds } from './sky3d';
@@ -479,7 +478,7 @@ import { moments } from './lastMoments';
 import { endMapAssets, mapKtx2 } from './pageAssets';
 import { cpuTextureTrackerOf, releaseUploadedCpuAttributes } from '../../src/webgpu/core/dropCpuData';
 import { gpuIdle } from '../../src/webgpu/core/gpuIdle';
-import { detectDevice, musicDrumSteps, pictureLoader, trackFetchProgress } from '../../src/index';
+import { detectDevice, pictureLoader, trackFetchProgress } from '../../src/index';
 import {
   agxGradeNode,
   AreaCardWidget,
@@ -1506,11 +1505,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (settings.crtFilter) document.body.classList.add('crt-on');
   const levelChange = new LevelChange(() => pipeline.tier);
   const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || levelChange.busy, () => host.soundOpened());
-  const earlySound = sound.prepare(() => host.audio(), (context) => {
+  const earlySound = await soundAhead(host, audio, sound, rest, (context) => {
     if (audio.output) audio.kit.step(context, audio.output, 0);
   });
-  if (earlySound) await inSteps(musicDrumSteps(earlySound, stingDrums()), rest);
-  host.ifLetGo?.(() => audio.dispose());
   host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
   audio.kit.plain = settings.sound3d === false;
@@ -3937,7 +3934,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const loadFronts = () => fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
       .then(async g => {
         const atlas = urlParams.get('materials') === '0' ? undefined :
-          await pictureLoader().loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
+          await pictureLoader({ once: true }).loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
             .catch(e => { console.warn('[Curbside] using plain shop glazing', e); return undefined; });
         fronts.install(g.scene, atlas);
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve();
@@ -4095,6 +4092,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               ormUrl: `${curbsideAssetBase}street_furniture_orm_${atlasSz}.jpg${q}`,
               emissiveUrl: `${curbsideAssetBase}street_furniture_emissive_${atlasSz}.jpg${q}`,
               radius: isPhoneTier ? 28 : 38,
+              once: true,
               ...(isPhoneTier ? { maxAtlasSize: 512 } : {}),
             }).catch((e) => console.warn('[Curbside] near street furniture skipped:', e));
           }
@@ -12578,7 +12576,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); trackEmitter.reset(); reactGround.dispose(); },
     () => curbsideFx.dispose(), () => sky3d.dispose(sky), () => sky.dispose(), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
-    () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
+    () => audio.dispose(), () => carAudio.dispose(), () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
     () => sterlingDecals?.dispose(), () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void normalsPack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
   ], rest) };
 }

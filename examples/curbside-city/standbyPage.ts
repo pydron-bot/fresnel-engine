@@ -46,6 +46,8 @@ export class StandbyPage {
   private readonly attached: Listening[] = [];
   private readonly intervals = new Map<number, Timer>();
   private nextInterval = -1;
+  /** What it has playing already, silent: on a context the page keeps, which goes on when this page is dropped. */
+  readonly sounds = new Set<AudioScheduledSourceNode>();
   private readonly globals: Record<string, unknown> = {};
   private readonly console: Record<string, unknown>;
   private readonly theirs: Record<string, unknown> = {};
@@ -337,6 +339,7 @@ export class StandbyPage {
     this.waitingListeners.length = 0;
     for (const { target, type, fn, opts } of this.attached.splice(0)) target.removeEventListener(type, fn, opts);
     this.intervals.clear();
+    endSounds(this.sounds);
     this.letGo();
   }
 
@@ -346,6 +349,19 @@ export class StandbyPage {
     this.world = this.onEnter = this.onLeave = this.inTurn = null;
     this.seat.page = null;
   }
+}
+
+/** Stop these for good, and take them off what they played on. */
+export function endSounds(sounds: Set<AudioScheduledSourceNode>): void {
+  for (const n of sounds) {
+    try {
+      n.stop();
+    } catch {
+      // Never started, or its context closed.
+    }
+    n.disconnect();
+  }
+  sounds.clear();
 }
 
 function byId(root: Element, id: string): HTMLElement | null {
