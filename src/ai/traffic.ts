@@ -4140,7 +4140,6 @@ export class TrafficSystem {
       // Kept off the junctions: there it would stand in the way of whoever is turning.
       if ((1 - t) * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.to)) continue;
       if (t * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.from)) continue;
-      if (!this.mayAppear(a, edge, t)) continue;
       const pos = this.graph.lanePosition(edge, t, 2.6);
       const dx = pos.x - cx;
       const dz = pos.z - cz;
@@ -4159,6 +4158,8 @@ export class TrafficSystem {
         }
       }
       if (!clear) continue;
+      // (Last: on a road that ends it counts the cars all the way up, which took a phone's whole frame asked of every road.)
+      if (!this.mayAppear(a, edge, t)) continue;
 
       this.placeOnLane(a, edge, t);
       return true;
