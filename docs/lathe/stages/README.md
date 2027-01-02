@@ -4,7 +4,7 @@ Open a picture at its natural size. The rows are **2, 8 and 25 meters** from the
 
 | Model | Full triangles | Phone triangles | Card | Stand | Walk |
 | --- | ---: | ---: | ---: | --- | --- |
-| Dock worker | 31,087 | 6,111 | 2 | [Standing](dock-worker.webp) | [12 frames](dock-worker-walk.webp) |
+| Dock worker | 31,075 | 6,111 | 2 | [Standing](dock-worker.webp) | [12 frames](dock-worker-walk.webp) |
 | Harbor dog | 29,280 | 6,096 | 2 | [Standing](harbor-dog.webp) | [12 frames](harbor-dog-walk.webp) |
 | Harbor cannon | 28,056 | 5,940 | 2 | [Stationary](harbor-cannon.webp) | No walk in the source |
 
