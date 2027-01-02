@@ -34,7 +34,6 @@ let rainOverride: number | null = null;
 let autoPlay = false;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
-watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -42,6 +41,7 @@ renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x98bddf);

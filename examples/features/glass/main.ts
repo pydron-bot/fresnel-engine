@@ -28,13 +28,13 @@ let thicknessMul = 1.15;
 let autoSweep = false;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
-watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.15, 180);
 const controls = new OrbitControls(camera, renderer.domElement);

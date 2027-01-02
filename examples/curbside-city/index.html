@@ -195,6 +195,26 @@
       })();
     </script>
     <div id="paused" hidden></div>
+    <script>
+      (function () {
+        var el = document.getElementById('cs-loader-label');
+        function showLoadFail() {
+          if (!el || document.getElementById('cs-net-reload')) return;
+          el.textContent = 'Could not load the game. Check your connection and reload.';
+          var b = document.createElement('button');
+          b.id = 'cs-net-reload';
+          b.type = 'button';
+          b.textContent = 'Reload';
+          b.style.cssText = 'margin-left:12px;padding:6px 14px;border:0;border-radius:6px;background:#f5b43c;color:#111;font-weight:700;cursor:pointer';
+          b.onclick = function () { location.reload(); };
+          el.parentNode && el.parentNode.appendChild(b);
+        }
+        window.addEventListener('error', function (ev) {
+          var t = ev && ev.target;
+          if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet')) && document.getElementById('cs-loader')) showLoadFail();
+        }, true);
+      })();
+    </script>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

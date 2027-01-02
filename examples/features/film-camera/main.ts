@@ -40,12 +40,12 @@ let stockId: FilmStockId = presentation === 'plain' ? 'plain' : presentation ===
 const isPhone = params.get('tier') === 'phone';
 
 const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
-watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // Handled directly inside cameraOptics post chain!
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xda9b6c);

@@ -28,7 +28,6 @@ let freezeTraffic = params.get('freeze') === '1';
 let showAtlas = params.get('atlas') === '1';
 
 const renderer = new THREE.WebGPURenderer({ antialias: currentTier !== 'phone', powerPreference: 'high-performance' });
-watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentTier === 'phone' ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -36,6 +35,7 @@ renderer.toneMappingExposure = 1.25;
 renderer.autoClear = true;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x091224);

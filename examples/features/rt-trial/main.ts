@@ -46,7 +46,6 @@ let mode: RtTrialMode = initialMode;
 let camPreset = (params.get('cam') ?? 'hero').toLowerCase();
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL });
-watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -55,6 +54,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const backend = renderer.backend as { isWebGPUBackend?: boolean; device?: unknown; adapter?: { info?: { description?: string; vendor?: string } } } | undefined;
 const isWebGPU = !!backend?.isWebGPUBackend;
