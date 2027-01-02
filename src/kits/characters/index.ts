@@ -6,7 +6,8 @@
  */
 
 export { CrowdImpact } from './crowdImpact';
-export { Wardrobe, type HandPose, type HandSide, type HoldFit, type WearFit, type WearPlace, type WearSpot } from './dress';
+export { Wardrobe, type HandPose, type HandSide, type HoldFit, type WearFit, type ThingPoint, type WearPlace, type WearSpot } from './dress';
+export { Hands, type HandEvent, type HandMotion, type HandMove, type HandsOptions, type PutPlace } from './hands';
 export { CharacterActor, RAGDOLL_REST_HEIGHT, type CharacterControlInput } from '../../physics/character';
 export {
   ActiveRagdollController,
