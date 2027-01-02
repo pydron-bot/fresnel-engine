@@ -395,8 +395,8 @@ def loft_body_from_hull(
 # Custom clean anatomical parts: hooked beak, articulated legs/webbed feet, tail fan, airfoil wings
 # ---------------------------------------------------------------------------
 
-def build_beak(root_pos, tip_pos, base_w, base_h, droop, n_len, n_rad, uv_rect, joint_idx):
-    """Build a closed curved gull beak (culmen ridge, gentle hook tip, lower gonys angle)."""
+def build_beak(root_pos, tip_pos, base_w, base_h, droop, n_len, n_rad, uv_rect, joint_idx, root_flare=True):
+    """Build a tall, laterally compressed hooked gull bill with a feathered root flange (no cone seam)."""
     root = np.asarray(root_pos, dtype=np.float64)
     tip = np.asarray(tip_pos, dtype=np.float64)
     fwd = tip - root
@@ -412,32 +412,39 @@ def build_beak(root_pos, tip_pos, base_w, base_h, droop, n_len, n_rad, uv_rect, 
 
     for i in range(n_len):
         t = i / (n_len - 1)
-        # Subtle curved droop peaking into a clean gull hook at the very tip.
-        y_off = -droop * (t ** 2.1)
-        # Width tapers sharply toward tip.
-        hw = 0.5 * base_w * ((1.0 - t) ** 0.72 + 0.04)
-        # Upper half (culmen) arches smoothly; lower half bulges slightly at gonys (t ~ 0.62) before tapering!
-        h_top = 0.52 * base_h * ((1.0 - 0.85 * (t ** 1.35)) + 0.04 * math.sin(math.pi * t))
-        gonys = 0.22 * math.exp(-((t - 0.62) / 0.16) ** 2)
-        h_bot = 0.48 * base_h * ((1.0 - 0.88 * (t ** 1.25)) + gonys)
+        # Gentle arch along mid-culmen curving into a pronounced raptorial gull hook at the tip!
+        y_off = 0.0022 * math.sin(math.pi * min(t / 0.72, 1.0)) - droop * (t ** 2.6)
+        # Flared feathered root collar (t = 0..0.18) blends smoothly out of forehead/lores/chin.
+        flare = math.exp(-((t / 0.13) ** 2)) if root_flare else 0.0
+        # Laterally compressed bill: noticeably taller than wide!
+        hw = 0.5 * base_w * ((1.0 - t) ** 0.76 + 0.05) * (1.0 + 0.44 * flare)
+        # Tall upper maxilla arching forward, strongly curving down near the hooked tip.
+        h_top = 0.54 * base_h * ((1.0 - 0.72 * (t ** 1.65)) + 0.08 * math.sin(math.pi * t)) * (1.0 + 0.36 * flare)
+        # Authentic swollen lower gonys angle near t = 0.62!
+        gonys = 0.28 * math.exp(-((t - 0.62) / 0.15) ** 2)
+        h_bot = 0.46 * base_h * ((1.0 - 0.84 * (t ** 1.45)) + gonys) * (1.0 + 0.30 * flare)
+        # Slight upward curve into face at the very top root (forehead feathers overlap bill ridge!).
+        t_shift = 0.0
         if i == n_len - 1:
-            hw, h_top, h_bot = 0.0012, 0.0012, 0.0012
-        center = root + fwd * (t * length) + up * y_off
+            hw, h_top, h_bot = 0.0010, 0.0014, 0.0010
+        center = root + fwd * (t * length + t_shift) + up * y_off
         for j, th in enumerate(thetas):
             ct = math.cos(th)
             st = math.sin(th)
-            # Slight ridge along top culmen and pinched keel along bottom mandible.
-            rx = hw * st * (1.0 - 0.25 * max(0.0, ct))
-            ry = (h_top * ct if ct >= 0 else h_bot * ct)
-            pos_list.append(center + right * rx + up * ry)
-            # Map u: root -> tip, v: top (culmen) -> bottom (gonys) symmetrically!
-            vv = 0.5 * (1.0 - ct)  # 0 at top, 1 at bottom
+            # Crisp narrow culmen ridge on top, rounded cheek sides, pinched keel on lower mandible.
+            pinch = 1.0 - 0.38 * max(0.0, ct) - 0.22 * max(0.0, -ct)
+            rx = hw * st * pinch
+            # Slightly pull very top forehead root back along -fwd so feathers taper organically onto culmen.
+            z_feather = -0.0045 * flare * max(0.0, ct)
+            ry = h_top * ct if ct >= 0 else h_bot * ct
+            pos_list.append(center + fwd * z_feather + right * rx + up * ry)
+            vv = 0.5 * (1.0 - ct)
             uv_list.append([u0 + t * (u1 - u0), v0 + vv * (v1 - v0)])
 
-    # Cap tip cleanly
+    # Hooked tip cap curving slightly downward.
     tip_idx = len(pos_list)
-    pos_list.append(root + fwd * (length + 0.0015) - up * (droop * 1.04))
-    uv_list.append([u1, v0 + 0.5 * (v1 - v0)])
+    pos_list.append(root + fwd * (length + 0.0018) - up * (droop * 1.18))
+    uv_list.append([u1, v0 + 0.52 * (v1 - v0)])
 
     stride = n_rad + 1
     faces = []
@@ -460,6 +467,194 @@ def build_beak(root_pos, tip_pos, base_w, base_h, droop, n_len, n_rad, uv_rect, 
     joints = np.zeros((len(pos), 4), dtype=np.uint8)
     weights = np.zeros((len(pos), 4), dtype=np.float32)
     joints[:, 0] = joint_idx
+    weights[:, 0] = 1.0
+    return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
+
+
+def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
+    """Build a silky-round standing gull head/crown/neck directly from body.png cardinal silhouettes.
+
+    Matches front, back, and left profile crown arcs smoothly to a rounded spherical apex
+    (zero barrel bevel, zero flat top, zero cone spike) and overlaps cleanly into stand_body.
+    """
+    figs = figures(sheet_path)
+    s0, _ = figs[0]
+    s2, _ = figs[2]
+    s4, _ = figs[4]
+    b0 = box(s0)
+    b2 = box(s2)
+    b4 = box(s4)
+    sc = 0.42 / (b0[1] - b0[0])
+    cx0 = 0.5 * (b0[2] + b0[3])
+    cx2 = 0.5 * (b2[2] + b2[3])
+    cx4 = 0.5 * (b4[2] + b4[3])
+    y_bot_cut = float(cfg['stand_head_y_range'][0])
+    y_top = float(cfg['stand_head_y_range'][1])
+
+    # Sample raw profile bounds densely along Y (exclude projecting beak z > 0.149!)
+    M = 48
+    ys = np.linspace(y_bot_cut, y_top - 0.002, M)
+    fz_arr = np.zeros(M)
+    bz_arr = np.zeros(M)
+    hw_arr = np.zeros(M)
+    for i, ym in enumerate(ys):
+        yy2 = int(np.clip(round(b2[1] - ym / sc), b2[0], b2[1] - 1))
+        xs2 = np.flatnonzero(s2[yy2])
+        if len(xs2):
+            f_z = (cx2 - xs2[0]) * sc
+            b_z = (cx2 - xs2[-1]) * sc
+            # Clamp projecting beak out of face profile smoothly so forehead flows cleanly down into beak root!
+            if ym < 0.392 and f_z > 0.148:
+                f_z = 0.147 + 0.004 * math.exp(-((ym - 0.382) / 0.012) ** 2)
+            fz_arr[i], bz_arr[i] = f_z, b_z
+        elif i > 0:
+            fz_arr[i], bz_arr[i] = fz_arr[i - 1], bz_arr[i - 1]
+        # Average front and back half-width (exclude beak in front).
+        yy0 = int(np.clip(round(b0[1] - ym / sc), b0[0], b0[1] - 1))
+        xs0 = np.flatnonzero(s0[yy0])
+        yy4 = int(np.clip(round(b4[1] - ym / sc), b4[0], b4[1] - 1))
+        xs4 = np.flatnonzero(s4[yy4])
+        w0 = 0.5 * (xs0[-1] - xs0[0]) * sc if len(xs0) else 0.0
+        w4 = 0.5 * (xs4[-1] - xs4[0]) * sc if len(xs4) else w0
+        hw_arr[i] = 0.5 * (w0 + w4) if (w0 > 0 and w4 > 0) else max(w0, w4)
+
+    fz_arr = gaussian_filter1d(fz_arr, 1.3, mode='nearest')
+    bz_arr = gaussian_filter1d(bz_arr, 1.3, mode='nearest')
+    hw_arr = gaussian_filter1d(hw_arr, 1.4, mode='nearest')
+    cz_arr = 0.5 * (fz_arr + bz_arr)
+    hz_arr = np.maximum(0.5 * (fz_arr - bz_arr), 0.010)
+    # Match spherical rounding right over the skull dome (y > 0.390)!
+    dome_y0 = 0.388
+    dome_r_z = float(np.interp(dome_y0, ys, hz_arr))
+    dome_r_x = float(np.interp(dome_y0, ys, hw_arr))
+    dome_cz = float(np.interp(dome_y0, ys, cz_arr))
+    dome_h = y_top - dome_y0
+
+    # Pack rings denser across the curved skull & crown dome!
+    u_lat = np.linspace(0.0, 1.0, n_lat)
+    y_vals = np.empty(n_lat)
+    split = max(3, int(n_lat * 0.42))
+    y_vals[:split] = np.linspace(y_bot_cut, dome_y0, split, endpoint=False)
+    # Spherical latitude distribution from 0 -> 88 deg (leaving pole vertex at 90 deg!)
+    angs = np.linspace(0.0, math.radians(82.0), n_lat - split)
+    y_vals[split:] = dome_y0 + dome_h * np.sin(angs)
+
+    u0, v0, u1, v1 = uv_rect
+    pos_list, uv_list = [], []
+    # theta=0 faces +Z (front face), theta=pi/2 faces +X (left cheek/eye), theta=pi faces -Z (nape/back)
+    thetas = np.linspace(0.0, 2.0 * math.pi, n_lon + 1)
+    for i, ym in enumerate(y_vals):
+        if ym < dome_y0:
+            cz = float(np.interp(ym, ys, cz_arr))
+            hz = float(np.interp(ym, ys, hz_arr))
+            hx = float(np.interp(ym, ys, hw_arr))
+            # Smoothly flush bottom collar inside stand_body neck so transition is seamless (zero shade step!).
+            if i == 0:
+                hz *= 0.99
+                hx *= 0.99
+        else:
+            sin_p = np.clip((ym - dome_y0) / max(dome_h, 1e-5), 0.0, 0.995)
+            cos_p = math.sqrt(max(0.0, 1.0 - sin_p * sin_p))
+            # Blend smoothly between measured silhouette & pure spherical ellipse so crown is silky round!
+            mz = float(np.interp(ym, ys, hz_arr))
+            mx = float(np.interp(ym, ys, hw_arr))
+            # Slightly fuller rounded skull brow/occiput (0.68 ellipse + 0.32 raw silhouette)
+            hz = max(0.004, 0.65 * (dome_r_z * cos_p) + 0.35 * mz)
+            hx = max(0.004, 0.65 * (dome_r_x * cos_p) + 0.35 * mx)
+            cz = 0.65 * dome_cz + 0.35 * float(np.interp(ym, ys, cz_arr))
+        # UV v: 0 at crown top, 1 at neck base (generous space on face/eye!)
+        v_frac = 1.0 - (ym - y_bot_cut) / max(y_top - y_bot_cut, 1e-5)
+        for th in thetas:
+            ct = math.cos(th)
+            st = math.sin(th)
+            # Soft cheek contour: slight narrowing toward brow ridge (+Z), gentle rounded occiput (-Z).
+            brow = 1.0 - 0.14 * max(0.0, ct) * np.clip((ym - 0.365) / 0.035, 0.0, 1.0)
+            x = hx * st * brow
+            z = cz + hz * ct
+            pos_list.append([x, ym, z])
+            # Half-symmetric u in [0, 1]: 0 at front midline (+Z) -> 0.5 at left cheek (+X) -> 1 at back (-Z)!
+            ang_u = (th % (2.0 * math.pi)) / math.pi
+            uu = ang_u if ang_u <= 1.0 else (2.0 - ang_u)
+            uv_list.append([u0 + np.clip(uu, 0.0, 1.0) * (u1 - u0), v0 + np.clip(v_frac, 0.0, 1.0) * (v1 - v0)])
+
+    # Smooth rounded crown pole vertex at exact y_top!
+    top_idx = len(pos_list)
+    pos_list.append([0.0, y_top, float(0.65 * dome_cz + 0.35 * cz_arr[-1])])
+    uv_list.append([u0 + 0.5 * (u1 - u0), v0])
+
+    stride = n_lon + 1
+    faces = []
+    for i in range(n_lat - 1):
+        for j in range(n_lon):
+            a = i * stride + j
+            b = a + 1
+            c = a + stride
+            d = c + 1
+            faces.append([a, b, c])
+            faces.append([b, d, c])
+    base = (n_lat - 1) * stride
+    for j in range(n_lon):
+        faces.append([top_idx, base + j, base + j + 1])
+
+    pos = np.asarray(pos_list, dtype=np.float32)
+    uv = np.asarray(uv_list, dtype=np.float32)
+    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32), center=np.array([0.0, 0.36, dome_cz]))
+    nor = compute_vertex_normals(pos, faces)
+    # Smooth seam normals across theta=0 / theta=2*pi duplicate vertices!
+    for i in range(n_lat):
+        a = i * stride
+        b = i * stride + n_lon
+        avg = norm(nor[a] + nor[b])
+        nor[a] = avg
+        nor[b] = avg
+    # Smooth neck weight transition into stand_body at bottom collar!
+    w_h = np.clip((pos[:, 1] - cfg['stand_neck_y'][0]) / (cfg['stand_neck_y'][1] - cfg['stand_neck_y'][0]), 0.0, 1.0)
+    w_h = w_h * w_h * (3.0 - 2.0 * w_h)
+    joints = np.zeros((len(pos), 4), dtype=np.uint8)
+    weights = np.zeros((len(pos), 4), dtype=np.float32)
+    joints[:, 0], joints[:, 1] = j_body, j_head
+    weights[:, 0], weights[:, 1] = 1.0 - w_h, w_h
+    return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
+
+
+def build_standing_tail_plate(cfg, uv_rect, j_body):
+    """Add crisp white square tail fan beneath the folded stacked black/white primary tips."""
+    u0, v0, u1, v1 = uv_rect
+    # Sample bottom-back edge of stand_body chart where white tail feathers sit cleanly!
+    tail_u0, tail_u1 = u0 + 0.72 * (u1 - u0), u1
+    tail_v0, tail_v1 = v0 + 0.02 * (v1 - v0), v0 + 0.22 * (v1 - v0)
+    # Thin horizontal white tail protruding slightly past/under primary wedge (matching body.png back/profile).
+    tc = cfg['stand_tail']
+    n_w, n_l = 6, 3
+    pos_list, uv_list, faces = [], [], []
+    for is_top in (True, False):
+        base = len(pos_list)
+        for il in range(n_l + 1):
+            t = il / n_l
+            z = tc['root_z'] + (tc['tip_z'] - tc['root_z']) * t
+            y = tc['root_y'] + (tc['tip_y'] - tc['root_y']) * t
+            hw = 0.5 * (tc['width_root'] + (tc['width_tip'] - tc['width_root']) * t)
+            th = 0.5 * (0.011 * (1.0 - t) + 0.003 * t)
+            for iw in range(n_w + 1):
+                sx = (iw / n_w) * 2.0 - 1.0
+                x = sx * hw
+                camber = 0.0025 * (1.0 - sx * sx)
+                pos_list.append([x, y + camber + (th if is_top else -th), z])
+                uv_list.append([tail_u0 + abs(sx) * (tail_u1 - tail_u0), tail_v0 + t * (tail_v1 - tail_v0)])
+        stride = n_w + 1
+        for il in range(n_l):
+            for iw in range(n_w):
+                a = base + il * stride + iw
+                b, c, d = a + 1, a + stride, a + stride + 1
+                faces.append([a, c, b] if is_top else [a, b, c])
+                faces.append([b, c, d] if is_top else [b, d, c])
+    pos = np.asarray(pos_list, dtype=np.float32)
+    uv = np.asarray(uv_list, dtype=np.float32)
+    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32))
+    nor = compute_vertex_normals(pos, faces)
+    joints = np.zeros((len(pos), 4), dtype=np.uint8)
+    weights = np.zeros((len(pos), 4), dtype=np.float32)
+    joints[:, 0] = j_body
     weights[:, 0] = 1.0
     return {'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights}
 
@@ -540,8 +735,8 @@ def merge_parts(parts):
     }
 
 
-def build_webbed_foot(ankle, fwd_dir, up_dir, toe_len, toe_spread_deg, thick, uv_rect, joint_idx, detail='near'):
-    """Build a webbed 3-toe foot + optional hallux planted flat along fwd_dir / up_dir."""
+def build_webbed_foot(ankle, fwd_dir, up_dir, toe_len, toe_spread_deg, thick, uv_rect, joint_idx, detail='near', arched=True):
+    """Build a 3D sculpted webbed 3-toe foot with arched phalanges, curved scalloped webs & tiny horn claws."""
     ankle = np.asarray(ankle, dtype=np.float64)
     fwd = norm(np.asarray(fwd_dir, dtype=np.float64))
     up = norm(np.asarray(up_dir, dtype=np.float64))
@@ -549,106 +744,132 @@ def build_webbed_foot(ankle, fwd_dir, up_dir, toe_len, toe_spread_deg, thick, uv
     up = norm(np.cross(side, fwd))
     parts = []
     u0, v0, u1, v1 = uv_rect
-    # Slight sub-uv split: leg/toe flesh (top 65%) vs darker web membrane (bottom 35%)
-    toe_uv = (u0, v0, u1, v0 + 0.62 * (v1 - v0))
-    web_uv = (u0, v0 + 0.66 * (v1 - v0), u1, v1)
+    # Atlas bands: [0..0.24] white feathered thigh cuff, [0.26..0.68] pink leg/toes, [0.70..0.90] darker web, [0.92..1.0] dark horn claw
+    toe_uv = (u0, v0 + 0.28 * (v1 - v0), u1, v0 + 0.66 * (v1 - v0))
+    web_uv = (u0, v0 + 0.70 * (v1 - v0), u1, v0 + 0.90 * (v1 - v0))
+    claw_uv = (u0, v0 + 0.92 * (v1 - v0), u1, v1)
 
     angles = [-math.radians(toe_spread_deg), 0.0, math.radians(toe_spread_deg)]
     lengths = [toe_len * 0.86, toe_len, toe_len * 0.86]
-    tips = []
-    n_rad = 6 if detail == 'near' else 4
+    toe_curves = []
+    n_rad = 7 if detail == 'near' else 4
+    arch_amp = thick * (0.95 if arched else 0.15)
     for ang, ln in zip(angles, lengths):
         d = math.cos(ang) * fwd + math.sin(ang) * side
-        p0 = ankle + up * (thick * 0.55)
-        p1 = ankle + d * (0.55 * ln) + up * (thick * 0.35)
-        p2 = ankle + d * ln + up * (thick * 0.18)
-        tips.append(p2)
+        # 4-station 3D arched phalanx profile: knuckle pad -> arched mid-toe -> distal knuckle -> grounded tip!
+        p0 = ankle + up * (thick * 0.72)
+        p1 = ankle + d * (0.36 * ln) + up * (thick * 0.55 + arch_amp)
+        p2 = ankle + d * (0.74 * ln) + up * (thick * 0.42 + 0.35 * arch_amp)
+        p3 = ankle + d * ln + up * (thick * 0.18)
+        toe_curves.append([p0, p1, p2, p3])
         if detail != 'far':
-            parts.append(build_tube([p0, p1, p2], [thick * 0.9, thick * 0.72, thick * 0.42], n_rad, toe_uv, joint_idx))
+            parts.append(build_tube(
+                [p0, p1, p2, p3],
+                [thick * 0.98, thick * 0.82, thick * 0.68, thick * 0.42],
+                n_rad, toe_uv, joint_idx,
+            ))
+            if detail == 'near' and arched:
+                # Tiny downward-curved dark horn claw at each toe tip!
+                c0 = p3
+                c1 = p3 + d * (thick * 1.15) - up * (thick * 0.18)
+                parts.append(build_tube([c0, c1], [thick * 0.36, thick * 0.10], 5, claw_uv, joint_idx))
 
-    # Build the taut webbed triangular pad spanning left toe -> mid toe -> right toe!
-    # Two slight-thickness closed wedges (top + bottom face + crisp perimeter).
-    h_top = thick * 0.42
-    h_bot = 0.0
-    mids = [0.5 * (ankle + t) for t in tips]
-    # Web edge vertices: 0=ankle, 1=left_mid, 2=left_tip, 3=mid_tip, 4=right_tip, 5=right_mid
-    # Curve slight concave scallop between left->mid and mid->right tips!
-    scallop_l = ankle + 0.78 * (0.5 * (tips[0] + tips[1]) - ankle)
-    scallop_r = ankle + 0.78 * (0.5 * (tips[1] + tips[2]) - ankle)
-    ring = [
-        ankle + up * (thick * 0.25),
-        tips[0],
-        scallop_l,
-        tips[1],
-        scallop_r,
-        tips[2],
-    ]
-    top_v = [ankle + up * h_top] + [p + up * (thick * 0.32) for p in ring[1:]]
-    bot_v = [ankle + up * h_bot] + [p + up * h_bot for p in ring[1:]]
-    pos = np.asarray(top_v + bot_v, dtype=np.float32)
+    # Build TWO sculpted 3D double-surface concave-scalloped arched webbing bays!
     wu0, wv0, wu1, wv1 = web_uv
-    uvs = [
-        [0.5 * (wu0 + wu1), wv0],
-        [wu0, wv1],
-        [wu0 + 0.25 * (wu1 - wu0), wv0 + 0.78 * (wv1 - wv0)],
-        [0.5 * (wu0 + wu1), wv1],
-        [wu0 + 0.75 * (wu1 - wu0), wv0 + 0.78 * (wv1 - wv0)],
-        [wu1, wv1],
-    ]
-    uv = np.asarray(uvs + uvs, dtype=np.float32)
-    faces = []
-    # Top fan (0..5), bottom fan (6..11), perimeter rim
-    for k in range(1, 5):
-        faces.append([0, k + 1, k])
-        faces.append([6, 6 + k, 6 + k + 1])
-    for k in range(6):
-        kn = (k + 1) % 6
-        faces.append([k, kn, 6 + k])
-        faces.append([kn, 6 + kn, 6 + k])
-    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32))
-    nor = compute_vertex_normals(pos, faces)
-    joints = np.zeros((len(pos), 4), dtype=np.uint8)
-    weights = np.zeros((len(pos), 4), dtype=np.float32)
-    joints[:, 0] = joint_idx
-    weights[:, 0] = 1.0
-    parts.append({'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights})
+    nu, nv = (4, 4) if detail == 'near' else (2, 2)
+    for bay in (0, 1):
+        cA, cB = toe_curves[bay], toe_curves[bay + 1]
+        pos_list, uv_list, faces = [], [], []
+        for is_top in (True, False):
+            base = len(pos_list)
+            for iv in range(nv + 1):
+                sv = iv / nv  # 0 at ankle -> 1 at scalloped trailing edge
+                # Interpolate along each bounding toe curve (4 pts)
+                def eval_c(cv, s):
+                    sf = s * 3.0
+                    k0 = min(2, int(sf))
+                    f = sf - k0
+                    return cv[k0] * (1.0 - f) + cv[k0 + 1] * f
+                # Scallop curves inward mid-bay near the edge (sv -> 1)!
+                pA = eval_c(cA, sv)
+                pB = eval_c(cB, sv)
+                for iu in range(nu + 1):
+                    su = iu / nu  # 0 on toe A -> 1 on toe B
+                    sag_back = 1.0 - 0.18 * math.sin(math.pi * su) * (sv ** 1.4)
+                    p = ankle + (pA * (1.0 - su) + pB * su - ankle) * sag_back
+                    # Slight concave vertical web dish between the raised arched toes!
+                    web_dip = -0.32 * thick * math.sin(math.pi * su) * (0.4 + 0.6 * sv) if arched else 0.0
+                    half_th = thick * (0.28 * (1.0 - 0.45 * sv)) * (1.0 - 0.35 * math.sin(math.pi * su))
+                    p_off = p + up * (web_dip + (half_th if is_top else -half_th))
+                    # Keep underside strictly above ground y = 0!
+                    if up[1] > 0.7 and p_off[1] < 0.0:
+                        p_off[1] = 0.0
+                    pos_list.append(p_off)
+                    uv_list.append([wu0 + su * (wu1 - wu0), wv0 + sv * (wv1 - wv0)])
+            stride = nu + 1
+            for iv in range(nv):
+                for iu in range(nu):
+                    a = base + iv * stride + iu
+                    b, c, d = a + 1, a + stride, a + stride + 1
+                    faces.append([a, c, b] if is_top else [a, b, c])
+                    faces.append([b, c, d] if is_top else [b, d, c])
+        pos = np.asarray(pos_list, dtype=np.float32)
+        uv = np.asarray(uv_list, dtype=np.float32)
+        faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32))
+        nor = compute_vertex_normals(pos, faces)
+        joints = np.zeros((len(pos), 4), dtype=np.uint8)
+        weights = np.zeros((len(pos), 4), dtype=np.float32)
+        joints[:, 0] = joint_idx
+        weights[:, 0] = 1.0
+        parts.append({'pos': pos, 'nor': nor, 'uv': uv, 'faces': faces, 'joints': joints, 'weights': weights})
 
-    # Tiny hind hallux toe on standing near/mid LODs
+    # Articulated hind hallux toe on standing near/mid LODs
     if detail != 'far':
-        h0 = ankle + up * (thick * 0.5)
-        h1 = ankle - fwd * (toe_len * 0.24) + up * (thick * 0.25)
-        parts.append(build_tube([h0, h1], [thick * 0.55, thick * 0.3], 5, toe_uv, joint_idx))
+        h0 = ankle + up * (thick * 0.72)
+        h1 = ankle - fwd * (toe_len * 0.14) + up * (thick * 0.55)
+        h2 = ankle - fwd * (toe_len * 0.28) + up * (thick * 0.20)
+        parts.append(build_tube([h0, h1, h2], [thick * 0.60, thick * 0.48, thick * 0.28], 5, toe_uv, joint_idx))
 
     return merge_parts(parts)
 
 
 def build_standing_legs(cfg, uv_rect, j_leg_l, j_leg_r, detail='near'):
-    """Build both standing gull legs (tibia + tarsus + webbed feet flat on y = 0)."""
+    """Build articulated gull legs: white-feathered thigh cuff, real heel bend, tapered tarsus & 3D webbed feet."""
     lc = cfg['stand_legs']
     parts = []
-    n_rad = 8 if detail == 'near' else (6 if detail == 'mid' else 4)
+    n_rad = 9 if detail == 'near' else (6 if detail == 'mid' else 4)
     u0, v0, u1, v1 = uv_rect
-    leg_uv = (u0, v0, u1, v0 + 0.62 * (v1 - v0))
+    # White feathered cuff band [0..0.24], pink leg flesh [0.26..0.68]
+    cuff_uv = (u0, v0, u1, v0 + 0.24 * (v1 - v0))
+    leg_uv = (u0, v0 + 0.26 * (v1 - v0), u1, v0 + 0.68 * (v1 - v0))
     for side, j_idx in ((1.0, j_leg_l), (-1.0, j_leg_r)):
         hip = np.array([side * lc['hip_x'], lc['hip_y'], lc['hip_z']], dtype=np.float64)
-        knee = np.array([side * lc['ankle_x'], lc['ankle_y'], lc['ankle_z']], dtype=np.float64)
-        heel = np.array([side * lc['foot_x'], 0.004, lc['foot_z']], dtype=np.float64)
-        # Subtle slight natural outward toe angle (8 deg)
+        cuff_bot = np.array([side * lc['hip_x'], lc['cuff_y'], lc['cuff_z']], dtype=np.float64)
+        heel = np.array([side * lc['heel_x'], lc['heel_y'], lc['heel_z']], dtype=np.float64)
+        mid_tars = np.array([side * lc['foot_x'], 0.5 * (lc['heel_y'] + 0.012), 0.5 * (lc['heel_z'] + lc['foot_z']) + 0.002], dtype=np.float64)
+        foot_pad = np.array([side * lc['foot_x'], 0.008, lc['foot_z']], dtype=np.float64)
         fwd = np.array([side * math.sin(math.radians(8.0)), 0.0, math.cos(math.radians(8.0))])
-        if detail == 'far':
-            parts.append(build_tube([hip, heel], [lc['leg_r'] * 1.15, lc['leg_r'] * 0.85], n_rad, leg_uv, j_idx))
-        else:
-            mid = 0.5 * (hip + knee) + np.array([0.0, 0.0, -0.002])
+        # Feathered white tibiotarsus cuff emerging organically out of the belly plumage!
+        if detail != 'far':
             parts.append(build_tube(
-                [hip, mid, knee, heel],
-                [lc['leg_r'] * 1.45, lc['leg_r'] * 1.0, lc['leg_r'] * 1.08, lc['leg_r'] * 0.92],
-                n_rad, leg_uv, j_idx
+                [hip + np.array([0.0, 0.018, 0.002]), hip, cuff_bot],
+                [lc['leg_r'] * 2.9, lc['leg_r'] * 2.2, lc['leg_r'] * 1.18],
+                n_rad, cuff_uv, j_idx,
+            ))
+        # Articulated pink leg with prominent rearward intertarsal ("heel") joint bend & slight taper!
+        if detail == 'far':
+            parts.append(build_tube([hip, foot_pad], [lc['leg_r'] * 1.15, lc['leg_r'] * 0.85], n_rad, leg_uv, j_idx))
+        else:
+            parts.append(build_tube(
+                [cuff_bot + np.array([0.0, 0.008, 0.0]), heel, mid_tars, foot_pad],
+                [lc['leg_r'] * 1.18, lc['leg_r'] * 1.24, lc['leg_r'] * 0.88, lc['leg_r'] * 1.06],
+                n_rad, leg_uv, j_idx,
             ))
         foot = build_webbed_foot(
             [side * lc['foot_x'], 0.0, lc['foot_z']],
             fwd, [0.0, 1.0, 0.0],
             lc['toe_len'], lc['toe_spread_deg'], lc['toe_thick'],
-            uv_rect, j_idx, detail=detail,
+            uv_rect, j_idx, detail=detail, arched=True,
         )
         parts.append(foot)
     return merge_parts(parts)
@@ -1075,7 +1296,7 @@ def fit_orthographic_views(full_pos, full_faces, sheet_path, use_views=(0, 1, 2,
     return out
 
 
-def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_size=512, side_only=True, white_balance=True, head_y_min=None):
+def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_size=512, side_only=True, white_balance=True, head_y_min=None, is_head_chart=False, is_stand_body=False, is_fly_body=False):
     """Rasterize 3D positions & normals of body_part into uv_rect and paint from fitted 8 views.
 
     When side_only=True (half-symmetric unwrap), use only views 0,1,2,3,4 (front -> left -> back)
@@ -1176,6 +1397,26 @@ def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_siz
         fx = (x_f - x_lo)[..., None]
         fy = (y_f - y_lo)[..., None]
         rgb = v['rgb']
+        # On the dedicated head chart, scrub ANY remnant of the drawn beak/mouth/red spot & replace with pure white face feathers!
+        if is_head_chart:
+            h_v, w_v = v['mask'].shape
+            yy_v, xx_v = np.mgrid[0:h_v, 0:w_v]
+            y_m_v = (v['cy'] - yy_v) / v['scale']
+            # Strictly scrub ONLY the projecting beak region (in front of z = 0.145 m) so the pale-yellow eye at z = 0.124 m is 100% preserved!
+            if v['k'] == 2:
+                z_m_v = (v['cx'] - xx_v) / v['scale']
+                beak_zone = (z_m_v > 0.144) & (y_m_v > 0.340) & (y_m_v < 0.402) & v['mask']
+                beak_zone = binary_dilation(beak_zone, iterations=3) & (z_m_v > 0.139) & v['mask']
+                # Also erase the thin dark mouth-gape line tucked below the eye (y < 0.382, z > 0.125) without touching the eye at y=0.392!
+                beak_zone |= (z_m_v > 0.125) & (y_m_v > 0.362) & (y_m_v < 0.382) & (rgb.mean(-1) < 195) & v['mask']
+            else:
+                beak_col = (rgb[..., 0] > 145) & ((rgb[..., 0] - rgb[..., 2]) > 35.0) & (y_m_v > 0.340) & (y_m_v < 0.402)
+                beak_zone = binary_dilation(beak_col, iterations=4) & v['mask']
+            good_face = v['mask'] & ~beak_zone & (rgb.mean(-1) > 155)
+            if beak_zone.any() and good_face.any():
+                rgb = rgb.copy()
+                nn_f = distance_transform_edt(~good_face, return_distances=False, return_indices=True)
+                rgb[beak_zone] = rgb[nn_f[0][beak_zone], nn_f[1][beak_zone]]
         c = (
             rgb[y_lo, x_lo] * (1 - fx) * (1 - fy)
             + rgb[y_lo, x_lo + 1] * fx * (1 - fy)
@@ -1184,22 +1425,45 @@ def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_siz
         )
         c_max_rg = np.maximum(c[..., 0], c[..., 1])
         not_blue = (c[..., 2] - c_max_rg) < 22.0
-        # Reject yellow/orange beak pixels AND pinkish leg pixels (prevent bleed onto white cheek/belly feathers!).
-        not_beak = ~((c[..., 0] > 165) & (c[..., 1] > 100) & ((c[..., 0] - c[..., 2]) > 55.0))
-        not_pink_leg = ~((P[..., 1] < 0.22) & (c[..., 0] > 125) & ((c[..., 0] - c[..., 1]) > 18.0) & (c[..., 2] > 75))
+        # On the head chart, only reject yellow beak colors IN FRONT OF the eye (z > 0.136 m) so the yellow iris stays razor-sharp!
+        beak_px = (c[..., 0] > 150) & (c[..., 1] > 85) & ((c[..., 0] - c[..., 2]) > 42.0)
+        not_beak = ~(beak_px & (P[..., 2] > 0.136)) if is_head_chart else ~beak_px
+        not_pink_leg = ~((P[..., 1] < 0.22) & (c[..., 0] > 125) & ((c[..., 0] - c[..., 1]) > 16.0) & (c[..., 2] > 75))
+        if is_fly_body:
+            mauve = (P[..., 2] < -0.02) & (P[..., 1] < 0.19) & ((c[..., 0] - c[..., 1]) > 7.0) & ((c[..., 2] - c[..., 1]) > 2.0) & (c.mean(-1) < 205)
+            not_pink_leg = not_pink_leg & ~mauve
         wt = np.where((ndv > 0.14) & in_bounds & in_mask & vis & not_blue & not_beak & not_pink_leg, np.maximum(0.0, ndv) ** 5.0, 0.0)
-        # Inside head region, let left profile (view 2) own the entire eye/cheek -> ZERO ghost eye sliver!
-        if head_y_min is not None and v['k'] in (0, 1, 3, 4):
+        if is_head_chart:
+            # Give left profile (view 2) 100% ownership of the lateral cheek & pale-yellow eye!
+            is_lat_face = (np.abs(N[..., 0]) > 0.20) & (P[..., 2] > 0.088)
+            if v['k'] == 2:
+                wt = np.where(is_lat_face & in_bounds & in_mask & not_blue, np.maximum(wt, 1.0), wt)
+            else:
+                wt = np.where(is_lat_face, 0.0, wt)
+            if v['k'] == 0:
+                wt = np.where((P[..., 1] > 0.348) & (P[..., 1] < 0.390) & (P[..., 2] > 0.130), wt * 0.05, wt)
+        elif head_y_min is not None and v['k'] in (0, 1, 3, 4):
             in_head = P[..., 1] >= head_y_min
             is_side = np.abs(N[..., 0]) > 0.28
             wt = np.where(in_head & is_side, wt * 0.005, wt)
-        # Keep back view (4) strictly on rear-facing rump/tail surfaces so dark tail band never wraps onto white flank!
         if v['k'] == 4:
-            wt = np.where(ndv < 0.35, 0.0, wt)
-        # Apply gentle gain mostly to bright feathers so black wingtips stay jet black!
+            if is_stand_body:
+                wt = np.where((P[..., 2] < -0.02) & (ndv > 0.16), wt, 0.0)
+            else:
+                wt = np.where(ndv < 0.35, 0.0, wt)
         lum = c.mean(-1, keepdims=True)
-        g_eff = 1.0 + (gains[vi] - 1.0) * np.clip(lum / 180.0, 0.0, 1.0)
+        g_eff = 1.0 + (gains[vi] - 1.0) * np.clip((lum - 85.0) / 110.0, 0.0, 1.0)
         c = (c * g_eff).clip(0, 255)
+        if is_head_chart:
+            bright_white = (lum > 165) & (np.ptp(c, axis=-1, keepdims=True) < 22)
+            c = np.where(bright_white, np.clip(c * 1.06, 0, 255), c)
+        if is_stand_body:
+            # Boost crisp contrast on folded wing white scapular crescent & white-tipped black primaries!
+            near_tail = (P[..., 2] < -0.08)[..., None]
+            white_cr = near_tail & (lum > 175) & (np.ptp(c, axis=-1, keepdims=True) < 26)
+            black_pr = near_tail & (lum < 95)
+            c = np.where(white_cr, np.clip(c * 1.12, 0, 255), c)
+            c = np.where(black_pr, np.clip(c * 0.72, 0, 255), c)
         acc_col += c * wt[..., None]
         acc_w += wt[..., None]
 
@@ -1225,54 +1489,60 @@ def bake_body_chart(atlas_rgb, atlas_alpha, body_part, views, uv_rect, atlas_siz
 
 
 def paint_beak_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_size=512):
-    """Paint a crisp herring-gull beak chart (u: root->tip, v: top culmen -> bottom gonys)."""
+    """Paint a high-res herring-gull bill chart with white feathered root collar, curved mouth line, nostril & red gonys."""
     figs = figures(body_sheet_path)
-    s, rgb = figs[2]  # left profile: bird faces left, beak is crisp yellow with red gonys spot!
+    s, rgb = figs[2]
     beak = s & (rgb[..., 0] > 165) & (rgb[..., 1] > 75) & (rgb[..., 2] < 105) & (rgb[..., 0] - rgb[..., 2] > 85)
     by, bx = np.where(beak)
     if len(bx) > 20:
-        crop = rgb[by.min():by.max() + 1, bx.min():bx.max() + 1]
-        # Flip horizontally so left edge = root, right edge = tip!
-        crop = crop[:, ::-1, :].copy()
+        crop = rgb[by.min():by.max() + 1, bx.min():bx.max() + 1][:, ::-1, :]
         bm = beak[by.min():by.max() + 1, bx.min():bx.max() + 1][:, ::-1]
-        # Fill background inside beak crop from nearest beak pixel.
-        ni = distance_transform_edt(~bm, return_distances=False, return_indices=True)
-        crop = crop[ni[0], ni[1]]
+        base_y = np.percentile(crop[bm][:, :3], 68, axis=0)
     else:
-        crop = np.full((32, 64, 3), [235, 190, 48], dtype=np.float32)
+        base_y = np.array([238.0, 194.0, 48.0])
+    base_y = np.clip(base_y, [222.0, 178.0, 40.0], [248.0, 214.0, 74.0])
 
     x0 = int(round(uv_rect[0] * atlas_size))
     y0 = int(round(uv_rect[1] * atlas_size))
     x1 = int(round(uv_rect[2] * atlas_size))
     y1 = int(round(uv_rect[3] * atlas_size))
     cw, ch = x1 - x0, y1 - y0
-    # Resize clean crop into beak chart, AND synthesize crisp subtle red gonys spot & nostril!
-    im = np.asarray(Image.fromarray(crop.clip(0, 255).astype(np.uint8)).resize((cw, ch), Image.LANCZOS)).astype(np.float32)
-    # Crisp herring-gull bill shading, subtle nostril & bright red gonys spot on lower mandible!
     yy, xx = np.mgrid[0:ch, 0:cw]
     u = xx / max(1, cw - 1)
     v = yy / max(1, ch - 1)
-    base_y = np.percentile(im[:, :int(cw * 0.55)], 65, axis=(0, 1))
-    base_y = np.clip(base_y, [218, 174, 38], [248, 212, 72])
+
+    # Rich golden horn-yellow gradient (brighter on dorsal culmen, warmer amber toward tip)
     im = np.broadcast_to(base_y, (ch, cw, 3)).astype(np.float32).copy()
-    im *= (0.94 + 0.10 * (1.0 - v))[..., None]
-    im = im * (1.0 - 0.18 * (u ** 2)[..., None]) + np.array([235.0, 180.0, 38.0]) * (0.18 * (u ** 2)[..., None])
-    nostril = np.exp(-((u - 0.35) / 0.065) ** 2 - ((v - 0.32) / 0.048) ** 2)
-    im = im * (1.0 - 0.55 * nostril[..., None])
-    spot = np.exp(-((u - 0.68) / 0.13) ** 2 - ((v - 0.78) / 0.18) ** 2)
-    spot = np.clip((spot - 0.15) / 0.62, 0.0, 1.0)
-    im = im * (1.0 - 0.92 * spot[..., None]) + np.array([222.0, 42.0, 26.0]) * (0.92 * spot[..., None])
-    line = np.exp(-((v - 0.58) / 0.022) ** 2) * np.clip(u / 0.10, 0.0, 1.0) * np.clip((1.0 - u) / 0.08, 0.0, 1.0)
-    im = im * (1.0 - 0.25 * line[..., None])
-    tip_hi = np.clip((u - 0.88) / 0.12, 0.0, 1.0)
-    im = im * (1.0 - 0.30 * tip_hi[..., None]) + np.array([242.0, 224.0, 175.0]) * (0.30 * tip_hi[..., None])
+    im *= (0.93 + 0.11 * (1.0 - v))[..., None]
+    im = im * (1.0 - 0.18 * (u ** 1.8)[..., None]) + np.array([238.0, 180.0, 34.0]) * (0.18 * (u ** 1.8)[..., None])
+    # Subtle dark elongate slit nostril angled slightly forward-down along culmen
+    nu = (u - 0.36) * math.cos(0.14) + (v - 0.33) * math.sin(0.14)
+    nv = -(u - 0.36) * math.sin(0.14) + (v - 0.33) * math.cos(0.14)
+    nostril = np.exp(-(nu / 0.072) ** 2 - (nv / 0.036) ** 2)
+    im = im * (1.0 - 0.62 * nostril[..., None])
+    # Soft natural mouth commissure curving downward into the hooked tip (no straight laser line!)
+    mouth_v = 0.56 + 0.08 * (u ** 2.2) - 0.03 * math.sin(math.pi * 0.0)
+    line = np.exp(-((v - mouth_v) / 0.014) ** 2) * np.clip((u - 0.12) / 0.08, 0.0, 1.0) * np.clip((0.97 - u) / 0.06, 0.0, 1.0)
+    im = im * (1.0 - 0.24 * line[..., None])
+    # Iconic bright crimson-red herring-gull gonys spot on the swollen lower mandible (u ~ 0.65, v ~ 0.78)
+    spot = np.exp(-((u - 0.65) / 0.13) ** 2 - ((v - 0.78) / 0.17) ** 2)
+    spot = np.clip((spot - 0.18) / 0.60, 0.0, 1.0)
+    im = im * (1.0 - 0.90 * spot[..., None]) + np.array([220.0, 42.0, 26.0]) * (0.90 * spot[..., None])
+    # Subtle warm ivory horn tip on the extreme hook!
+    tip_hi = np.clip((u - 0.87) / 0.13, 0.0, 1.0)
+    im = im * (1.0 - 0.32 * tip_hi[..., None]) + np.array([244.0, 228.0, 182.0]) * (0.32 * tip_hi[..., None])
+    # Soft organic white feathered collar along the root (u=0..0.11, smooth taper — zero jagged sawtooth!).
+    wisp = 0.014 * np.sin(v * 20.0) + 0.008 * np.cos(v * 38.0)
+    feather_blend = np.clip((0.105 + wisp - u) / 0.075, 0.0, 1.0)
+    feather_blend = feather_blend * feather_blend * (3.0 - 2.0 * feather_blend)
+    feather_col = np.array([232.0, 232.0, 234.0], dtype=np.float32)
+    im = im * (1.0 - feather_blend[..., None]) + feather_col * feather_blend[..., None]
 
     pad = 3
     p_y0, p_y1 = max(0, y0 - pad), min(atlas_size, y1 + pad)
     p_x0, p_x1 = max(0, x0 - pad), min(atlas_size, x1 + pad)
     atlas_rgb[p_y0:p_y1, p_x0:p_x1] = np.clip(im.mean(axis=(0, 1)), 0, 255).astype(np.uint8)
     atlas_rgb[y0:y1, x0:x1] = im.clip(0, 255).astype(np.uint8)
-    # Bleed exact edge rows/cols into gutter!
     atlas_rgb[p_y0:y0, x0:x1] = atlas_rgb[y0:y0 + 1, x0:x1]
     atlas_rgb[y1:p_y1, x0:x1] = atlas_rgb[y1 - 1:y1, x0:x1]
     atlas_rgb[p_y0:p_y1, p_x0:x0] = atlas_rgb[p_y0:p_y1, x0:x0 + 1]
@@ -1281,7 +1551,7 @@ def paint_beak_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_siz
 
 
 def paint_legs_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_size=512):
-    """Sample clean pinkish gull leg & webbed foot tone directly from body.png."""
+    """Paint 4-band legs chart: white feathered thigh cuff, pink scaly tarsus, darker 3D web & dark horn claws."""
     figs = figures(body_sheet_path)
     s, rgb = figs[0]
     b = box(s)
@@ -1299,14 +1569,19 @@ def paint_legs_chart(atlas_rgb, atlas_alpha, body_sheet_path, uv_rect, atlas_siz
     yy, xx = np.mgrid[0:ch, 0:cw]
     u = xx / max(1, cw - 1)
     v = yy / max(1, ch - 1)
-    # Subtle leg scale striations (top 62%) and slightly darker translucent web membrane (bottom 38%)
-    scale_tex = 1.0 + 0.05 * np.sin(v * 70.0) * (v < 0.65)
-    im = np.broadcast_to(base_col, (ch, cw, 3)).astype(np.float32).copy() * scale_tex[..., None]
-    web = v >= 0.62
-    im[web] *= 0.88
-    # Subtle darker shading near toe webbing crease & tiny pale horn nails along bottom edge
-    crease = np.exp(-((v - 0.66) / 0.04) ** 2) * 0.14
-    im = im * (1.0 - crease[..., None])
+    im = np.broadcast_to(base_col, (ch, cw, 3)).astype(np.float32).copy()
+    # [0.24..0.69] subtle scutellate tarsus scales
+    scale_tex = 1.0 + 0.055 * np.sin(v * 95.0) * ((v >= 0.24) & (v < 0.69))
+    im *= scale_tex[..., None]
+    # [0.00..0.24] soft white feathered tibiotarsus cuff fading naturally into pink flesh!
+    cuff = np.clip((0.22 + 0.02 * np.sin(u * 26.0) - v) / 0.06, 0.0, 1.0)
+    im = im * (1.0 - cuff[..., None]) + np.array([224.0, 224.0, 228.0]) * cuff[..., None]
+    # [0.69..0.91] slightly darker translucent webbing with faint vein shading
+    web = (v >= 0.69) & (v < 0.91)
+    im[web] *= (0.86 + 0.04 * np.sin(u[web] * 18.0))[..., None]
+    # [0.91..1.00] dark slate-brown horn claws
+    claw = v >= 0.91
+    im[claw] = np.array([72.0, 62.0, 60.0])
     pad = 3
     p_y0, p_y1 = max(0, y0 - pad), min(atlas_size, y1 + pad)
     p_x0, p_x1 = max(0, x0 - pad), min(atlas_size, x1 + pad)
@@ -1980,14 +2255,13 @@ def make_details_sheet(cfg, stand_mesh, fly_mesh, mid_fly, far_fly, atlas_rgba, 
 # Main build pipeline
 # ---------------------------------------------------------------------------
 
-def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_name):
+def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_name, src_stand):
     L = cfg['lods'][lod_name]
     uv = cfg['atlas_rects']
     dy_fly = cfg['fly_body_y_offset']
 
     # Joint weight helpers
     def stand_body_weights(pos):
-        # Smooth neck blend from stand_body (2) -> stand_head (3) across y in [0.275 .. 0.345]
         w_h = np.clip((pos[:, 1] - cfg['stand_neck_y'][0]) / (cfg['stand_neck_y'][1] - cfg['stand_neck_y'][0]), 0.0, 1.0)
         w_h = w_h * w_h * (3.0 - 2.0 * w_h)
         j = np.zeros((len(pos), 4), dtype=np.uint8)
@@ -2005,29 +2279,40 @@ def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_nam
         w[:, 0], w[:, 1] = 1.0 - w_h, w_h
         return j, w
 
-    # Standing parts
-    # Smoothly rounded crown dome & clean tail end offsets
-    s_body = loft_body_from_hull(
-        stand_hull, cfg['stand_spine'], L['stand_slices'], L['stand_rings'],
-        uv['stand_body'], stand_body_weights,
-        max_r=0.14, smooth_sigma=(1.1, 1.3),
-        tail_flatten=(0.24, 0.56),
-        half_uv=True, head_boost=0.12,
-        cap_start_offset=0.0, cap_end_offset=0.0045,
-    )
+    # Standing parts: separate high-res silky round head/crown dome + folded-wing torso + white square tail + feathered tall beak + articulated 3D legs/feet!
     if lod_name == 'far':
+        s_body = loft_body_from_hull(
+            stand_hull, cfg['stand_spine_full'], L['stand_slices'], L['stand_rings'],
+            uv['stand_body'], stand_body_weights,
+            max_r=0.14, smooth_sigma=(1.1, 1.3),
+            tail_flatten=(0.24, 0.56),
+            half_uv=True, head_boost=0.0,
+            cap_start_offset=0.0, cap_end_offset=0.003,
+        )
         sb = cfg['stand_beak']
-        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], 2, 3, uv['beak'], 3)
+        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], 2, 3, uv['beak'], 3, root_flare=False)
         lc = cfg['stand_legs']
-        leg_uv = (uv['legs'][0], uv['legs'][1], uv['legs'][2], uv['legs'][1] + 0.62 * (uv['legs'][3] - uv['legs'][1]))
+        leg_uv = (uv['legs'][0], uv['legs'][1] + 0.28 * (uv['legs'][3] - uv['legs'][1]), uv['legs'][2], uv['legs'][1] + 0.66 * (uv['legs'][3] - uv['legs'][1]))
         leg_l = build_tube([[lc['hip_x'], lc['hip_y'], lc['hip_z']], [lc['foot_x'], 0.0, lc['foot_z']]], [lc['leg_r'], lc['leg_r'] * 0.9], 3, leg_uv, 4, cap_ends=False)
         leg_r = build_tube([[-lc['hip_x'], lc['hip_y'], lc['hip_z']], [-lc['foot_x'], 0.0, lc['foot_z']]], [lc['leg_r'], lc['leg_r'] * 0.9], 3, leg_uv, 5, cap_ends=False)
         stand_mesh = merge_parts([s_body, s_beak, leg_l, leg_r])
     else:
+        s_body = loft_body_from_hull(
+            stand_hull, cfg['stand_spine'], L['stand_slices'], L['stand_rings'],
+            uv['stand_body'], stand_body_weights,
+            max_r=0.14, smooth_sigma=(0.95, 1.15),
+            tail_flatten=(0.24, 0.60),
+            half_uv=True, head_boost=0.0,
+            cap_start_offset=0.0, cap_end_offset=0.0,
+        )
+        s_head = build_standing_head(src_stand, cfg, uv['stand_head'], L['head_lat'], L['head_lon'], 2, 3)
         sb = cfg['stand_beak']
-        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], L['beak_len'], L['beak_rad'], uv['beak'], 3)
+        s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], L['beak_len'], L['beak_rad'], uv['beak'], 3, root_flare=True)
         s_legs = build_standing_legs(cfg, uv['legs'], 4, 5, detail=lod_name)
-        stand_mesh = merge_parts([s_body, s_beak, s_legs])
+        s_parts = [s_body, s_head, s_beak, s_legs]
+        if lod_name == 'near':
+            s_parts.append(build_standing_tail_plate(cfg, uv['stand_body'], 2))
+        stand_mesh = merge_parts(s_parts)
 
     # Flying parts (torso already shifted vertically by dy_fly inside hull!)
     fly_spine = [[p[0], p[1] + dy_fly, p[2]] for p in cfg['fly_spine']]
@@ -2043,7 +2328,8 @@ def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_nam
         [fb['root'][0], fb['root'][1], fb['root'][2]],
         [fb['tip'][0], fb['tip'][1], fb['tip'][2]],
         fb['base_w'], fb['base_h'], fb['droop'],
-        max(3, L['beak_len'] - 1), max(4, L['beak_rad'] - 1), uv['beak'], 8,
+        max(3, L['beak_len'] - 3), max(4, L['beak_rad'] - 3), uv['beak'], 8,
+        root_flare=(lod_name != 'far'),
     )
     f_tail = build_tail_fan(cfg, uv['fly_tail'], 9, n_w=L['tail_w'], n_l=L['tail_l'])
     fly_parts = [f_body, f_beak, f_tail]
@@ -2077,7 +2363,6 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
         f_pts *= float(cfg['fly_scale'])
     f_pts[:, 1] += float(cfg['fly_body_y_offset'])
 
-    # Clean filters strip the shredded legs/icicles/old beak before smooth lofting!
     sc = cfg['stand_hull_filter']
     stand_hull = HullVolume(
         s_pts, grid_res=120,
@@ -2091,8 +2376,7 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
 
     wing_masks, wing_bbox = segment_wing_sheet(src_wing)
 
-    # Build Near geometry first so texture baking samples exact final vertices!
-    stand_near, fly_near = build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, 'near')
+    stand_near, fly_near = build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, 'near', src_stand)
 
     # Bake single shared 512 x 512 RGBA atlas!
     S = int(cfg.get('atlas_size', 512))
@@ -2100,7 +2384,6 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
     atlas_alpha = np.full((S, S), 255, dtype=np.uint8)
     uv = cfg['atlas_rects']
 
-    # Build flying body without wings so orthographic fitting & check.py compare 1:1 with flying-body.png!
     dy_fly = float(cfg['fly_body_y_offset'])
     fly_spine = [[p[0], p[1] + dy_fly, p[2]] for p in cfg['fly_spine']]
     L_n = cfg['lods']['near']
@@ -2108,9 +2391,10 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
     s_body_ref = loft_body_from_hull(
         stand_hull, cfg['stand_spine'], L_n['stand_slices'], L_n['stand_rings'],
         uv['stand_body'], zero_w,
-        max_r=0.14, smooth_sigma=(1.1, 1.3), tail_flatten=(0.24, 0.56),
-        half_uv=True, head_boost=0.12, cap_start_offset=0.0, cap_end_offset=0.0045,
+        max_r=0.14, smooth_sigma=(0.95, 1.15), tail_flatten=(0.24, 0.60),
+        half_uv=True, head_boost=0.0, cap_start_offset=0.0, cap_end_offset=0.0,
     )
+    s_head_ref = build_standing_head(src_stand, cfg, uv['stand_head'], L_n['head_lat'], L_n['head_lon'], 2, 3)
     f_body_ref = loft_body_from_hull(
         fly_hull, fly_spine, L_n['fly_slices'], L_n['fly_rings'],
         uv['fly_body'], zero_w,
@@ -2119,7 +2403,7 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
     )
     fly_body_only_mesh = merge_parts([
         f_body_ref,
-        build_beak(cfg['fly_beak']['root'], cfg['fly_beak']['tip'], cfg['fly_beak']['base_w'], cfg['fly_beak']['base_h'], cfg['fly_beak']['droop'], max(3, L_n['beak_len'] - 1), max(4, L_n['beak_rad'] - 1), uv['beak'], 8),
+        build_beak(cfg['fly_beak']['root'], cfg['fly_beak']['tip'], cfg['fly_beak']['base_w'], cfg['fly_beak']['base_h'], cfg['fly_beak']['droop'], max(3, L_n['beak_len'] - 3), max(4, L_n['beak_rad'] - 3), uv['beak'], 8, root_flare=True),
         build_tail_fan(cfg, uv['fly_tail'], 9, n_w=L_n['tail_w'], n_l=L_n['tail_l']),
         build_flying_legs(cfg, uv['legs'], 10, detail='near'),
     ])
@@ -2128,8 +2412,9 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
     stand_views = fit_orthographic_views(stand_near['pos'], stand_near['faces'], src_stand)
     fly_views = fit_orthographic_views(fly_body_only_mesh['pos'], fly_body_only_mesh['faces'], src_fly)
 
-    bake_body_chart(atlas_rgb, atlas_alpha, s_body_ref, stand_views, uv['stand_body'], S, side_only=True, head_y_min=cfg['stand_neck_y'][1])
-    bake_body_chart(atlas_rgb, atlas_alpha, f_body_ref, fly_views, uv['fly_body'], S, side_only=True, head_y_min=dy_fly + 0.12)
+    bake_body_chart(atlas_rgb, atlas_alpha, s_body_ref, stand_views, uv['stand_body'], S, side_only=True, is_stand_body=True)
+    bake_body_chart(atlas_rgb, atlas_alpha, s_head_ref, stand_views, uv['stand_head'], S, side_only=True, is_head_chart=True, white_balance=False)
+    bake_body_chart(atlas_rgb, atlas_alpha, f_body_ref, fly_views, uv['fly_body'], S, side_only=True, head_y_min=dy_fly + 0.12, is_fly_body=True)
     paste_wing_chart(atlas_rgb, atlas_alpha, wing_masks[0], wing_bbox, uv['wing_top'], S)
     paste_wing_chart(atlas_rgb, atlas_alpha, wing_masks[1], wing_bbox, uv['wing_bot'], S)
     paint_beak_chart(atlas_rgb, atlas_alpha, src_stand, uv['beak'], S)
@@ -2138,7 +2423,7 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
 
     atlas_rgba = np.dstack([atlas_rgb, atlas_alpha])
     buf = io.BytesIO()
-    Image.fromarray(atlas_rgba, mode='RGBA').save(buf, format='WEBP', quality=88, method=6, alpha_quality=92)
+    Image.fromarray(atlas_rgba, mode='RGBA').save(buf, format='WEBP', quality=90, method=6, alpha_quality=92)
     atlas_webp = buf.getvalue()
     print(f'Atlas {S}x{S} RGBA WebP: {len(atlas_webp):,} bytes')
 
@@ -2147,7 +2432,7 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
     stats = {}
     built = {}
     for lod in ('near', 'mid', 'far'):
-        sm, fm = (stand_near, fly_near) if lod == 'near' else build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod)
+        sm, fm = (stand_near, fly_near) if lod == 'near' else build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod, src_stand)
         full = merge_parts([sm, fm])
         out_path = os.path.join(bird_dir, f'{prefix}_{lod}.glb')
         nbytes = export_glb(out_path, full, atlas_webp, joints_def, local_pos, ibm, clips, name=f'{prefix}_{lod}')
@@ -2159,7 +2444,6 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
 
     if proof_dir:
         os.makedirs(proof_dir, exist_ok=True)
-        # Save atlas preview for visual inspection
         Image.fromarray(atlas_rgba, mode='RGBA').save(os.path.join(proof_dir, f'{prefix}_atlas_512.png'))
         sm_matches = make_check_sheet(stand_near, atlas_rgba, src_stand, stand_views, os.path.join(proof_dir, f'{prefix}_standing_check.jpg'), f'{prefix} standing (near {len(stand_near["faces"])} tris)')
         fm_matches = make_check_sheet(fly_body_only_mesh, atlas_rgba, src_fly, fly_views, os.path.join(proof_dir, f'{prefix}_flying_check.jpg'), f'{prefix} flying body (no wings, near {len(fly_body_only_mesh["faces"])} tris)')
