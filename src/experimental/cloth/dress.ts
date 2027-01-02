@@ -1272,46 +1272,67 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
 
   function projectUnderMeshes(grid: UnderGrid) {
     if (!grid.count) return;
-    const yStep = Math.max(1, Math.ceil((bandHalfY / grid.ySpan) * grid.yBins));
-    const aStep = Math.max(2, Math.ceil((Math.acos(Math.max(-1, Math.min(1, coneCos))) / (Math.PI * 2)) * grid.aBins) + 1);
-    const invTau = grid.aBins / (Math.PI * 2);
+    // Feather the push smoothly across a narrow band outside `coneCos` so adjacent columns
+    // straddling the cone edge wrap around a kicking leg instead of forming a radial cliff
+    // whose triangle midpoint cuts back inside the leg.
+    const outerCos = Math.max(-1, coneCos - 0.12);
+    const cosSpan = Math.max(1e-4, coneCos - outerCos);
+    const yBins = grid.yBins, aBins = grid.aBins;
+    const yMin = grid.yMin, ySpan = grid.ySpan;
+    const gY = grid.y, gR = grid.r, gDx = grid.dx, gDz = grid.dz, gBuckets = grid.buckets;
+    const yStep = Math.max(1, Math.floor((bandHalfY / ySpan) * yBins) + 1);
+    const aStep = Math.max(2, Math.floor((Math.acos(outerCos) / (Math.PI * 2)) * aBins) + 1);
+    const invTau = aBins / (Math.PI * 2);
 
     // Push each hanging cloth vertex radially outside actual posed under-mesh vertices
     // in its neighboring (yBand, angleBin) spatial buckets — guaranteeing zero leg-through-cloth.
     for (let k = 0; k < activeCount; k++) {
       const w = blendW[k];
       if (w <= 0.001) continue;
-      const px = simPos[k * 3], py = simPos[k * 3 + 1], pz = simPos[k * 3 + 2];
+      const i3 = k * 3;
+      const px = simPos[i3], py = simPos[i3 + 1], pz = simPos[i3 + 2];
       const rx = px - hipPos.x, rz = pz - hipPos.z;
       const r = Math.sqrt(rx * rx + rz * rz);
       if (r < 0.015) continue;
       const dx = rx / r, dz = rz / r;
-      const yc = Math.max(0, Math.min(grid.yBins - 1, Math.floor(((py - grid.yMin) / grid.ySpan) * grid.yBins)));
+      const yc = Math.max(0, Math.min(yBins - 1, Math.floor(((py - yMin) / ySpan) * yBins)));
       let ang = Math.atan2(rz, rx);
       if (ang < 0) ang += Math.PI * 2;
-      const ac = Math.min(grid.aBins - 1, Math.floor(ang * invTau));
+      const ac = Math.min(aBins - 1, Math.floor(ang * invTau));
+      const ybLo = Math.max(0, yc - yStep), ybHi = Math.min(yBins - 1, yc + yStep);
 
       let reqR = r;
-      for (let yb = Math.max(0, yc - yStep); yb <= Math.min(grid.yBins - 1, yc + yStep); yb++) {
-        const rowOff = yb * grid.aBins;
+      let minNeedR = r - clearance;
+      for (let yb = ybLo; yb <= ybHi; yb++) {
+        const rowOff = yb * aBins;
         for (let da = -aStep; da <= aStep; da++) {
-          const ab = (ac + da + grid.aBins) % grid.aBins;
-          const bkt = grid.buckets[rowOff + ab];
+          const ab = (ac + da + aBins) % aBins;
+          const bkt = gBuckets[rowOff + ab];
           for (let bi = 0; bi < bkt.length; bi++) {
             const ui = bkt[bi];
-            if (Math.abs(grid.y[ui] - py) > bandHalfY) continue;
-            const cos = grid.dx[ui] * dx + grid.dz[ui] * dz;
-            if (cos < coneCos) continue;
-            const need = grid.r[ui] + clearance;
-            if (need > reqR) reqR = need;
+            const ur = gR[ui];
+            if (ur <= minNeedR) continue;
+            const dy = gY[ui] - py;
+            if (dy > bandHalfY || dy < -bandHalfY) continue;
+            const cos = gDx[ui] * dx + gDz[ui] * dz;
+            if (cos < outerCos) continue;
+            const rawNeed = ur + clearance;
+            let need = rawNeed;
+            if (cos < coneCos) {
+              const t = (cos - outerCos) / cosSpan;
+              need = r + (rawNeed - r) * (t * t * (3 - 2 * t));
+              if (need <= reqR) continue;
+            }
+            reqR = need;
+            minNeedR = need - clearance;
           }
         }
       }
 
       if (reqR > r) {
         const push = reqR - r;
-        simPos[k * 3] += dx * push;
-        simPos[k * 3 + 2] += dz * push;
+        simPos[i3] += dx * push;
+        simPos[i3 + 2] += dz * push;
       }
     }
   }
@@ -1330,16 +1351,21 @@ export function dressPerson(garment: THREE.SkinnedMesh, opts: DressPersonOptions
   const tmpFwdV = new THREE.Vector3();
 
   function seatedAmount(): number {
-    let best = 0;
+    if (!thighBones.length) return 0;
+    const m = hipBone.matrixWorld.elements;
+    const hfx = m[8], hfz = m[10];
+    const hfl = Math.sqrt(hfx * hfx + hfz * hfz) || 1;
+    const fx = hfx / hfl, fz = hfz / hfl;
+    // Require both thighs pitched forward together against the horizontal hip axis
+    // so a striding or leaning runner never triggers the seated thigh drape or seat plane.
+    let pair = Infinity;
     for (const tb of thighBones) {
       tb.getWorldQuaternion(tmpQuat);
       tmpFwdV.set(0, -1, 0).applyQuaternion(tmpQuat);
-      const m = hipBone.matrixWorld.elements;
-      const hx = m[8], hy = m[9], hz = m[10];
-      const fDot = tmpFwdV.x * hx + tmpFwdV.y * hy + tmpFwdV.z * hz;
-      if (fDot > best) best = fDot;
+      const fDot = tmpFwdV.x * fx + tmpFwdV.z * fz;
+      if (fDot < pair) pair = fDot;
     }
-    return clamp01((best - 0.15) / 0.65);
+    return clamp01((pair - 0.40) / 0.45);
   }
 
   /** Horizontal seat plane collider: resting rear skirt/coat panels flat on top of the seat and spilling off its edges. */

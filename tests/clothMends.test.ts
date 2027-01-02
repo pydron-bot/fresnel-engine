@@ -162,6 +162,63 @@ it('the pleated skirt on High keeps the legs in while running', () => {
   expect(deepest).toBeLessThan(0.001);
 });
 
+it.each(['Walk', 'Run', 'Turn'] as const)(
+  'the pleated skirt on High keeps a smooth hem in %s at 60 fps',
+  (mode) => {
+    const { group, play, measureCloth } = street(0, [], undefined, 'pleats');
+    const skirt = garmentOf(group);
+    const { rows, stride } = skirt.geometry.userData.hang as { rows: number; stride: number };
+    const pos = skirt.geometry.attributes.position;
+    const si = skirt.geometry.attributes.skinIndex;
+    const sw = skirt.geometry.attributes.skinWeight;
+    const rBase = (rows - 1) * stride;
+    let over8 = 0, worstDy = 0, through = 0;
+
+    for (let f = 0; f < 180; f++) {
+      play(mode, f / 60, still);
+      if (measureCloth()!.penetratingCount) through++;
+      skirt.updateMatrixWorld(true);
+      skirt.skeleton.update();
+      const bm = skirt.skeleton.boneMatrices!;
+      const bme = skirt.bindMatrix.elements;
+      const bie = skirt.bindMatrixInverse.elements;
+      const mwe = skirt.matrixWorld.elements;
+      const hemY = new Float32Array(stride);
+      for (let c = 0; c < stride; c++) {
+        const vi = rBase + c;
+        const px = pos.getX(vi), py = pos.getY(vi), pz = pos.getZ(vi);
+        const bx = bme[0] * px + bme[4] * py + bme[8] * pz + bme[12];
+        const by = bme[1] * px + bme[5] * py + bme[9] * pz + bme[13];
+        const bz = bme[2] * px + bme[6] * py + bme[10] * pz + bme[14];
+        let sx = 0, sy = 0, sz = 0;
+        for (let k = 0; k < 4; k++) {
+          const w = sw.getComponent(vi, k);
+          if (w <= 0) continue;
+          const o = Math.round(si.getComponent(vi, k)) * 16;
+          sx += (bm[o] * bx + bm[o + 4] * by + bm[o + 8] * bz + bm[o + 12]) * w;
+          sy += (bm[o + 1] * bx + bm[o + 5] * by + bm[o + 9] * bz + bm[o + 13]) * w;
+          sz += (bm[o + 2] * bx + bm[o + 6] * by + bm[o + 10] * bz + bm[o + 14]) * w;
+        }
+        const lx = bie[0] * sx + bie[4] * sy + bie[8] * sz + bie[12];
+        const ly = bie[1] * sx + bie[5] * sy + bie[9] * sz + bie[13];
+        const lz = bie[2] * sx + bie[6] * sy + bie[10] * sz + bie[14];
+        hemY[c] = mwe[1] * lx + mwe[5] * ly + mwe[9] * lz + mwe[13];
+      }
+      let frameMax = 0;
+      for (let c = 0; c < stride; c++) {
+        const dy = Math.abs(hemY[(c + 1) % stride] - hemY[c]);
+        if (dy > frameMax) frameMax = dy;
+      }
+      if (frameMax > 0.08) over8++;
+      if (frameMax > worstDy) worstDy = frameMax;
+    }
+    expect(over8, mode).toBe(0);
+    expect(worstDy, mode).toBeLessThanOrEqual(0.08);
+    expect(through, mode).toBe(0);
+  },
+  30_000,
+);
+
 describe('the stool', () => {
   for (const outfit of ['overcoat', 'pleats'] as const)
     for (const level of [0, 1, 2])
