@@ -167,10 +167,48 @@ function surfaceMaterial(
 }
 
 let kitNoiseTex: THREE.DataTexture | null = null;
-/** Tileable 64×64 RG8 noise texture (G is R shifted by (17, 37) for 1-fetch 3D smooth value noise). */
-function getKitNoiseTexture(): THREE.DataTexture {
-  if (kitNoiseTex) return kitNoiseTex;
-  const N = 64;
+let kitSmoothNoiseTex: THREE.DataTexture | null = null;
+
+/** Job 490 switch (`?dirt=new`), strictly OFF by default. */
+export const dirtNewOn = (search = typeof location === 'undefined' ? '' : location.search): boolean =>
+  new URLSearchParams(search).get('dirt') === 'new';
+
+/** Optional strength override (`?dirtStrength=0.6|1.0|1.4`) when comparing `?dirt=new` levels. */
+export const dirtStrengthOf = (search = typeof location === 'undefined' ? '' : location.search): number => {
+  const raw = new URLSearchParams(search).get('dirtStrength');
+  if (raw === null) return 1.0;
+  const v = Number(raw);
+  return Number.isFinite(v) ? Math.max(0, Math.min(2, v)) : 1.0;
+};
+
+/** Deterministic integer hash in [0, 1) for periodic noise grids. */
+function gridHash(x: number, y: number, seed: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth periodic (seam-free) value noise octave with `freq` cells across `[0, N)`. */
+function periodicOctave(x: number, y: number, N: number, freq: number, seed: number): number {
+  const u = (x / N) * freq;
+  const v = (y / N) * freq;
+  const x0 = Math.floor(u) % freq;
+  const y0 = Math.floor(v) % freq;
+  const x1 = (x0 + 1) % freq;
+  const y1 = (y0 + 1) % freq;
+  const fx = u - Math.floor(u);
+  const fy = v - Math.floor(v);
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const n00 = gridHash(x0, y0, seed);
+  const n10 = gridHash(x1, y0, seed);
+  const n01 = gridHash(x0, y1, seed);
+  const n11 = gridHash(x1, y1, seed);
+  return (n00 + (n10 - n00) * sx) * (1 - sy) + (n01 + (n11 - n01) * sx) * sy;
+}
+
+/** Build the legacy 64×64 white-noise RGBA tile bytes (kept verbatim for default off). */
+export function buildLegacyDirtData(N = 64): Uint8Array {
   const r = new Uint8Array(N * N);
   let seed = 0x9e3779b9;
   for (let i = 0; i < N * N; i++) {
@@ -179,36 +217,97 @@ function getKitNoiseTexture(): THREE.DataTexture {
     r[i] = ((seed ^ (seed >>> 16)) >>> 24) & 255;
   }
   const data = new Uint8Array(N * N * 4);
+  const mask = N - 1;
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const i = (y * N + x) * 4;
       data[i] = r[y * N + x];
-      data[i + 1] = r[((y + 37) & 63) * N + ((x + 17) & 63)];
+      data[i + 1] = r[((y + 37) & mask) * N + ((x + 17) & mask)];
       data[i + 2] = 0;
       data[i + 3] = 255;
     }
   }
+  return data;
+}
+
+/**
+ * Build smooth tiling multi-octave RGBA noise (`4`, `8`, `16` cells per tile) whose broad
+ * stains span multiple metres on both the 9 m and 31 m reads, re-centered to match the legacy
+ * tile's average brightness (G is R shifted by (17, 37) for the same 1-fetch 2-channel layout).
+ */
+export function buildSmoothDirtData(N = 64): Uint8Array {
+  const raw = new Float32Array(N * N);
+  let sum = 0;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const val =
+        periodicOctave(x, y, N, 4, 101) * 0.60 +
+        periodicOctave(x, y, N, 8, 211) * 0.28 +
+        periodicOctave(x, y, N, 16, 307) * 0.12;
+      raw[y * N + x] = val;
+      sum += val;
+    }
+  }
+  const mean = sum / (N * N);
+  let varSum = 0;
+  for (let i = 0; i < N * N; i++) {
+    const d = raw[i] - mean;
+    varSum += d * d;
+  }
+  const std = Math.max(1e-5, Math.sqrt(varSum / (N * N)));
+  // Target mean ~127.5 (within 2% of legacy white noise) and std ~64 so broad dirt keeps the same mood.
+  const targetMean = 127.5;
+  const targetStd = 64;
+  const r = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) {
+    const v = targetMean + ((raw[i] - mean) / std) * targetStd;
+    r[i] = Math.max(0, Math.min(255, Math.round(v)));
+  }
+  const data = new Uint8Array(N * N * 4);
+  const mask = N - 1;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4;
+      data[i] = r[y * N + x];
+      data[i + 1] = r[((y + 37) & mask) * N + ((x + 17) & mask)];
+      data[i + 2] = 0;
+      data[i + 3] = 255;
+    }
+  }
+  return data;
+}
+
+/** Tileable 64×64 RG8 noise texture (G is R shifted by (17, 37) for 1-fetch 3D smooth value noise). */
+export function getKitNoiseTexture(smooth = dirtNewOn()): THREE.DataTexture {
+  if (smooth && kitSmoothNoiseTex) return kitSmoothNoiseTex;
+  if (!smooth && kitNoiseTex) return kitNoiseTex;
+  const N = 64;
+  const data = smooth ? buildSmoothDirtData(N) : buildLegacyDirtData(N);
   const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearFilter;
-  t.generateMipmaps = false;
+  t.minFilter = smooth ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  t.generateMipmaps = smooth;
   t.needsUpdate = true;
-  kitNoiseTex = t;
+  if (smooth) kitSmoothNoiseTex = t;
+  else kitNoiseTex = t;
   return t;
 }
 
 /**
  * Large-scale variation so tiled surfaces don't repeat visibly: slow world-space
- * 3D value noise backed by a 64×64 tileable noise texture (two octaves, ~9 m and ~31 m)
+ * noise backed by a 64×64 tileable noise texture (two octaves, ~9 m and ~31 m)
  * darkens and warms the albedo by up to ~20% and roughens grimy patches.
+ * Note: `?next=1` (`nextEngine.ts` `overrideForKit`) replaces all kit surfaces and has no macro dirt at all.
  */
-function addMacroVariation(m: THREE.MeshStandardNodeMaterial): void {
+function addMacroVariation(m: THREE.MeshStandardNodeMaterial, smooth = dirtNewOn(), strength = dirtStrengthOf()): void {
   // Project along a diagonal so vertical walls and horizontal decking share the same dirt field.
   const plane = positionWorld.xz.add(positionWorld.y.mul(0.61));
-  const broad = texture(getKitNoiseTexture(), plane.div(31)).r;
-  const grit = texture(getKitNoiseTexture(), plane.div(9)).g;
-  const dirt = broad.mul(0.62).add(grit.mul(0.38));
+  const noiseTex = getKitNoiseTexture(smooth);
+  const broad = texture(noiseTex, plane.div(31)).r;
+  const grit = texture(noiseTex, plane.div(9)).g;
+  const baseDirt = broad.mul(0.62).add(grit.mul(0.38));
+  const dirt = smooth && strength !== 1.0 ? baseDirt.sub(0.5).mul(strength).add(0.5).clamp(0, 1) : baseDirt;
   m.colorNode = materialColor.rgb.mul(mix(vec3(1.13,1.15,1.18),vec3(0.76,0.68,0.59),dirt));
   m.roughnessNode = specularAaRoughness(materialRoughness.mul(dirt.mul(0.44).add(0.77)).clamp(0.16, 1), normalWorldGeometry);
 }
