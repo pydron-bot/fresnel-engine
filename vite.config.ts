@@ -269,6 +269,7 @@ export default defineConfig({
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
         featWorldRoads: resolve(__dirname, 'examples/features/world-roads/index.html'),
+        featDressingRoom: resolve(__dirname, 'examples/features/dressing-room/index.html'),
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
         featStreetMinds: resolve(__dirname, 'examples/features/street-minds/index.html'),
         featDecals: resolve(__dirname, 'examples/features/decals/index.html'),

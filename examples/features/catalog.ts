@@ -46,6 +46,23 @@ for (const r of bus.tick(dt)) react(r);`,
     keywords: ['street', 'pedestrian', 'crowd', 'AI', 'attention', 'people'],
   },
   {
+    slug: 'dressing-room', title: 'Dressing room', area: 'Physics & Characters', layer: 'kit:characters',
+    icon: '☕', tint: 'linear-gradient(125deg,#3b5a4c,#b9773c)',
+    summary: 'Put a hat, glasses and a backpack on somebody, then have them take a mug, walk with it and hand it to somebody else.',
+    about: ['A person has places for things: head, eyes, back, hands. They are measured once on the body, so one hat fits everybody.',
+      'The arm reaches for a thing while the legs go on walking. It changes hands in one step: it is always with one person, or in the room. Whoever falls drops it.',
+      'Drag to look around. Come closer, and the view goes along.'],
+    cost: [['A move', 'Two bones an arm, worked out again each frame'], ['Shaders', 'None of its own'], ['A hat or a mug', 'One draw']],
+    snippet: `const ana = new Hands(anaModel, { ground: scene }), ben = new Hands(benModel, { ground: scene });
+ana.wardrobe.wear(hat);
+ana.take(mug);
+// a moment later
+ana.give(ben);
+// once a frame, after the animation
+for (const h of [ana, ben]) h.update(dt);`,
+    keywords: ['clothes', 'hat', 'hands', 'hold', 'carry', 'pick up', 'give', 'people', 'inverse kinematics'],
+  },
+  {
     slug: 'clustered-lighting',
     title: 'Clustered local lighting',
     summary: 'Up to 254 dynamic point and spot lights on any PBR material, with no shader recompiles when lights come and go.',

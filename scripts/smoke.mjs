@@ -162,6 +162,26 @@ async function flocksSmoke(page, _vp, errors) {
   if (sea.place !== 'sea' || !sea.hunting || sea.draws > 6 || sea.frames <= lake.frames + 3) errors.push(`under water: ${JSON.stringify(sea)}`);
 }
 
+/** The dressing room: every thing changes hands, and the hand is at its handle. */
+async function dressingRoomSmoke(page, _vp, errors) {
+  const room = (js) => page.evaluate(js);
+  const held = async (what, wanted, by) => {
+    const s = await room(() => { globalThis.__fresnel.finish(); return globalThis.__fresnel.stats(); });
+    if (s.busy || String(s.held) !== wanted || s.actor !== by) errors.push(`${what}: ${JSON.stringify(s)}`);
+  };
+  await held('the mug taken', 'mug', 'Dock worker');
+  for (const [move, wanted, by] of [['walk', 'mug', 'Dock worker'], ['give', 'mug', 'Crane operator'], ['put', '', 'Crane operator']]) {
+    await page.evaluate((m) => globalThis.__fresnel.start(m), move);
+    await held(move, wanted, by);
+  }
+  await room(() => { globalThis.__fresnel.choose('he'); globalThis.__fresnel.lab.set('thing', 'crate'); globalThis.__fresnel.start('take'); });
+  await held('a crate', 'crate', 'Curbside, he');
+  await room(() => globalThis.__fresnel.start('fall'));
+  await held('a fall', '', 'Curbside, he');
+  const far = await room(() => globalThis.__fresnel.stats().gaps.filter((g) => !(g.mm < 6)));
+  if (far.length) errors.push(`a hand away from its handle: ${JSON.stringify(far)}`);
+}
+
 /** Faces: the four nearest and the one in front have one, the mouth opens in speech, and the switch gives the still heads back. */
 async function facesSmoke(page, _vp, errors) {
   const after = (js, seconds) => page.evaluate(([o, s]) => { globalThis.__fresnel.set(o); globalThis.__fresnel.run(s); return globalThis.__fresnel.stats(); }, [js, seconds]);
@@ -499,6 +519,8 @@ const PAGES = [
   // Flocks: a falcon, a bang, to roost; then under water with the shark.
   { name: 'feature-flocks', path: 'features/flocks/index.html', query: 'tier=phone&warm=2', keys: ['KeyF:900', 'KeyB:500', 'KeyR:500'], vulkan: true, waitFrames: 2, after: flocksSmoke },
   // Faces: the crowd, a blink, speech, and back to one.
+  // The dressing room: dressed, a mug taken, walked with and handed over, then somebody falls with a crate.
+  { name: 'feature-dressing-room', path: 'features/dressing-room/index.html', query: 'tier=phone', keys: ['KeyG:300', 'KeyB:300', 'KeyT'], vulkan: true, waitFrames: 2, after: dressingRoomSmoke },
   { name: 'feature-faces', path: 'features/faces/index.html', query: 'tier=phone', keys: ['KeyC:600', 'KeyB:300', 'KeyT:600', 'KeyO'], vulkan: true, waitFrames: 2, after: facesSmoke },
   // Ropes: tow, stern line off, the hook swings; then from the start again.
   { name: 'night-drive', path: 'night-drive/index.html', query: 'tier=phone&view=chase', keys: [], vulkan: true, click: false, after: nightDriveSmoke },

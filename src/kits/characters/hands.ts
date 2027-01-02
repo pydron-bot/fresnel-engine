@@ -34,6 +34,8 @@ export interface HandEvent {
   /** `missed`: the move ended, and the thing stayed where it was. */
   readonly what: 'took' | 'put' | 'gave' | 'received' | 'dropped' | 'missed';
   readonly thing: THREE.Object3D;
+  /** For `took`, `put`, `gave` and `received`: how far the hand was from where it had to be, mm. */
+  readonly off?: number;
   /** The other person, for `gave` and `received`. */
   readonly other?: Hands;
   /** For `dropped`: how fast the hand went, m/s in the world. */
@@ -260,8 +262,9 @@ export class Hands {
     if (way.lengthSq() < 1e-6) way.set(0, 0, 1);
     way.normalize();
     const arm = this.arms.R, far = this.reachOf(arm) * 0.72, yaw = Math.atan2(way.x, way.z);
-    // The right shoulder in line with it.
-    const aside = this.person.worldToLocal(arm.upper.getWorldPosition(new THREE.Vector3())).x * 0.6;
+    // The right shoulder in line with it; what takes two hands, in the middle.
+    const two = !!this.both || (thing instanceof THREE.Object3D && !!(thing.userData.fit as HoldFit | undefined)?.both);
+    const aside = two ? 0 : this.person.worldToLocal(arm.upper.getWorldPosition(new THREE.Vector3())).x * 0.6;
     return { x: at.x - way.x * far - way.z * aside, z: at.z - way.z * far + way.x * aside, yaw };
   }
 
@@ -500,27 +503,27 @@ export class Hands {
   private exchange(move: Move): void {
     const ready = (h: Hands, w: Move): boolean => w.time >= w.seconds && w.arms.every((x) => x.there >= 1 && x.off <= TOUCH);
     if (!ready(this, move)) return;
-    const { thing, place, other: them } = move;
+    const { thing, place, other: them } = move, gap = (w: Move): number => 1000 * Math.max(...w.arms.map((x) => x.off)), off = gap(move);
     if (move.kind === 'take') {
       this.move = null;
       moving.delete(thing);
       this.hold(thing, move.arms);
-      this.tell({ what: 'took', thing });
+      this.tell({ what: 'took', thing, off });
     } else if (move.kind === 'put') {
       this.move = null;
       moving.delete(thing);
       this.letGo(thing, place!.on);
-      this.tell({ what: 'put', thing });
+      this.tell({ what: 'put', thing, off });
     } else {
       const giver = move.kind === 'give' ? this : them!, taker = giver === this ? them! : this;
       if (!giver.move || !taker.move || !ready(giver, giver.move) || !ready(taker, taker.move)) return;
-      const { arms } = taker.move;
+      const { arms } = taker.move, gave = gap(giver.move), got = gap(taker.move);
       giver.move = taker.move = null;
       moving.delete(thing);
       giver.letGo(thing, giver.ground);
       taker.hold(thing, arms);
-      giver.tell({ what: 'gave', thing, other: taker });
-      taker.tell({ what: 'received', thing, other: giver });
+      giver.tell({ what: 'gave', thing, off: gave, other: taker });
+      taker.tell({ what: 'received', thing, off: got, other: giver });
     }
   }
 
