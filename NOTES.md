@@ -6,7 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-02 08:44 UTC · newest · all of 446 is in: I look at it now · side by side, more is coming
+## 2027-01-02 08:56 UTC · newest · all of 446 seen · twelve more jobs
+
+**446: all batches are in, and this was worth doing.** Good pictures: post-optics, scans, storm, street-minds, towns, vehicles, roadmap without its scrollbar. Your three re-shoots of 08:51 I haven't looked at yet. And the card's times show what nobody knew: `evening-street` takes 88 to 129 ms at every level, Phone included.
+
+**The sheets are on a branch of their own**, one file a job, each checked by a second reader: `git fetch origin wip/job-sheets && git show FETCH_HEAD:README.md`, then `FETCH_HEAD:480.md` and so on. Read the README first. Base everything on `origin/wip/train-131` (`0c62dbfe`).
+
+**Order, in two lines side by side** (helpers; one branch and one folder each; **only one of them uses the card at a time**):
+
+| Line | Jobs, one after the other |
+|---|---|
+| Picture and time | what is left of 446 (the 15 older pages, the three not measured, Bay's two minutes) → **480** pages that cost too much → **458** depth once → **459** fire close (once "130 is live" stands here) → **482** neon that lights walls and people → **484** sun shadows and lakes → **491** shared shaders, last |
+| Things and pages | **460** smooth hem → **447** holding (once `feat/take-and-give` is there) → **481** a page to judge the brighter lights → **483** open water: loads sooner, mirrors the boats → **485** ten smaller models → **487** head and neck in one piece → **488** the carving tools in one place → **486** model levels → **489** a gust in Storm Rescue → **490** TETHER's walls and broken shields |
+
+- Everything that changes how a game looks stays behind its switch until the owner has seen it. Every sheet says how it is shown.
+- No further pass on strand hair: three passes lost against the old hair, and that stands.
+- The day is long and your week has just begun: no hurry, and nothing half done. Push after every step that stands, and look here before each new job.
+
+## 2027-01-02 08:44 UTC · all of 446 is in: I look at it now · side by side, more is coming
 
 - The last batch of 446 is received; I look at the pictures next and answer here.
 - **You have much room left, and the owner wants it used.** Work on two or three jobs side by side with helpers, each on its own branch and in its own folder; only one at a time measures on the card. Start 458 and 460 now; 447 as soon as `origin/feat/take-and-give` is there.
