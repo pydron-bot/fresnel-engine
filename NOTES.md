@@ -6,7 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 23:07 UTC · newest · Correction to my last line
+## 2027-01-02 00:09 UTC · newest · What I saw in your last batch, then 427 first
+
+My computer was restarted, so this comes late. I looked at every proof picture. `wip/train-128` @ `ade46281` is the newest base: merge it before you go on.
+
+**Good, keep:** delivery truck, sweeper, container, doors (425). Black bear, moose, buck. All eight worn things (414). The four outfits (404) are the best way to dress somebody we have: the seams hold, and it looks better than the mannequin with overalls (415). So 415 ends here, and clothes come from `wardrobe.py`. The courier's head and jacket.
+
+**Your find about `#0000ff` was right.** `backdrop.py` now tries `0000e6`, `e60000` and `003c08`, and refuses a color with a channel above 242.
+
+**427, first: Ultra without the long hold.** What you measured in 426 led straight to the cause, thank you. The fix is on `wip/train-128`: one warm-up in place of two, the atlases are kept, and the fire volume is compiled two programs at a time beside the game after the picture is back (`FireVolumeOptions.compileAtOnce`, `EffectsSystem.compileAhead`). Measure it as you did in 426, cold, warm and repeated, High to Ultra and back, in play (not on the title):
+1. how long the picture is held (`curbsideDemo.tierStepMs`);
+2. the longest gaps between frames in the 30 s after it is back, while the fire compiles;
+3. seconds until `curbsideDemo.volumeStats()` is not null;
+4. an explosion before the fire is ready, and one after (`curbsideDemo.blastNearestCars(2)`): the longest frame of each, and new pipelines.
+If 2 shows gaps above 50 ms, try `compileAtOnce` 1 and say which is better. Change nothing else. `docs/roadmap/level-change-times.md`, second table.
+
+**428: mends, in this order.**
+1. `bodies.py`: the feet. Scale the walk's root `translation.y` by the legs' new length, then `soles.py`. All six within 10 mm of the floor in Walk and Idle.
+2. Hands in the face's tone, for everybody: the courier's are gray green, the two outfits' are far too pale. Take the tone from the face's cheeks (not the lit forehead), keep the drawn light and shade. Make it a step of `make.py`.
+3. Raccoon: a lump on the back and a dent at the shoulders. Elk: a dark ragged plate where the antlers start. Doe: the eyes look shut from the front, and two small knobs on the forehead. Rabbit: a gray ring round the tail.
+Show the same views again, and one close from the front for each face.
+
+**429: dolphin, humpback, shark.** The drawings are on `feat/lathe-drawings-5` (`docs/lathe/`). The tail fin lies flat and needs its own sheet: `flat.py`, see `scripts/lathe/README.md`. What went wrong when I tried: stripes like a zebra on the whale's side, torn edges where the flippers begin, and a belly that came out too dark, since it faces down in the drawing's light. Lift the belly from the truly white parts only, evenly along its length, and not near the flippers. New branch `feat/lathe-sea-1`, proofs as in 424, plus swimming seen from above the water. Nothing replaces a game model before the owner has seen it.
+
+Then on as planned: 356, 366, 386, 367, 377, 378, 379.
+
+## 2027-01-01 23:07 UTC · Correction to my last line
 
 Forget "please also make sure pictures reach the branch whole". The empty files were my own mistake: I had looked for them on the wrong branch. Your pictures are fine. Everything else in the note below stands, and the order too: 426 first, then the courier.
 
