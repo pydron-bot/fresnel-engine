@@ -663,7 +663,7 @@ def build_standing_head(sheet_path, cfg, uv_rect, n_lat, n_lon, j_body, j_head):
 
     pos = np.asarray(pos_list, dtype=np.float32)
     uv = np.asarray(uv_list, dtype=np.float32)
-    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32), center=np.array([0.0, 0.36, dome_cz]))
+    faces = ensure_outward_winding(pos, np.asarray(faces, dtype=np.int32), center=np.array([0.0, 0.5 * (y_bot_cut + y_top), dome_cz]))
     nor = compute_vertex_normals(pos, faces)
     # Smooth seam normals across theta=0 / theta=2*pi duplicate vertices!
     for i in range(n_lat):
@@ -2612,18 +2612,177 @@ def _beak_kwargs(bcfg, is_far=False):
     )
 
 
-def join_stand_body_and_head(s_body, s_head, n_slices, n_rings, n_lat, n_lon):
-    """Eliminate the collar step between stand_body and stand_head by matching the bottom
-    3 rings of stand_head smoothly onto stand_body's surface (positions & normals), while
-    tucking stand_body's upper end cap cleanly inside the joined neck tube."""
+def join_stand_body_and_head(s_body, s_head, n_slices, n_rings, n_lat, n_lon, stitch_neck=False):
+    """Eliminate the collar step between stand_body and stand_head.
+
+    When stitch_neck=True, remove stand_body's top end-cap disc and pinched final ring,
+    and stitch stand_head's bottom ring 1:1 (position, normal, and skin weights!) directly
+    onto stand_body's open upper neck ring so turning the head in Idle_Look never exposes
+    a flat cap disc, horizontal cut, or spike."""
     b_pos = s_body['pos'].astype(np.float64)
     b_nor = s_body['nor'].astype(np.float64)
+    b_faces = s_body['faces'].astype(np.int32)
     h_pos = s_head['pos'].astype(np.float64)
     h_nor = s_head['nor'].astype(np.float64)
+    h_faces = s_head['faces'].astype(np.int32)
 
     b_stride = n_rings + 1
     h_stride = n_lon + 1
-    # Exclude the two pole vertices at end of s_body
+
+    if stitch_neck and n_slices >= 4:
+        open_si = n_slices - 2
+        end_ring_start = (n_slices - 1) * b_stride
+        end_ring_end = n_slices * b_stride
+        end_pole_idx = n_slices * b_stride + 1
+        is_drop = ((b_faces >= end_ring_start) & (b_faces < end_ring_end)) | (b_faces == end_pole_idx)
+        b_faces_open = b_faces[~is_drop.any(axis=1)]
+
+        open_row = b_pos[open_si * b_stride : open_si * b_stride + n_rings].copy()
+        open_cx = float(open_row[:, 0].mean())
+        open_cy = float(open_row[:, 1].mean())
+        open_cz = float(open_row[:, 2].mean())
+
+        # Move unused pinched top ring & pole vertices safely to the open ring centroid (keeps bounds clean).
+        b_pos[end_ring_start:end_ring_end] = np.array([open_cx, open_cy, open_cz])
+        if end_pole_idx < len(b_pos):
+            b_pos[end_pole_idx] = np.array([open_cx, open_cy, open_cz])
+
+        def make_periodic_interp(th_src, val_src):
+            order = np.argsort(th_src)
+            ts = th_src[order]
+            vs = val_src[order]
+            ts_pad = np.concatenate([[ts[-1] - 2.0 * math.pi], ts, [ts[0] + 2.0 * math.pi]])
+            vs_pad = np.concatenate([vs[-1:], vs, vs[:1]], axis=0)
+            def query(th_q):
+                if vs.ndim == 1:
+                    return np.interp(th_q, ts_pad, vs_pad)
+                return np.stack([np.interp(th_q, ts_pad, vs_pad[:, c]) for c in range(vs.shape[1])], axis=-1)
+            return query
+
+        th_b = np.arctan2(open_row[:, 0] - open_cx, open_row[:, 2] - open_cz)
+        pos_b_fn = make_periodic_interp(th_b, open_row)
+
+        # Stitch s_head ring 0 EXACTLY onto stand_body's open neck ring polyline!
+        h_r0_orig = h_pos[:h_stride].copy()
+        th_h = np.arctan2(h_r0_orig[:, 0] - open_cx, h_r0_orig[:, 2] - open_cz)
+        r0_snapped = pos_b_fn(th_h)
+        r0_snapped[-1] = r0_snapped[0]
+        h_pos[:h_stride] = r0_snapped
+
+        # Smoothly remap any lower head rings below y_lock monotonically between ring 0's tilted edge & y_lock!
+        y_bot_orig = float(h_r0_orig[:, 1].min())
+        h_y_top = float(h_pos[:, 1].max())
+        y_lock = max(float(r0_snapped[:, 1].max()) + 0.012, y_bot_orig + 0.42 * (h_y_top - y_bot_orig))
+        # Ensure we never move beak/eye zone (cap y_lock well below mid-head!)
+        y_lock = min(y_lock, y_bot_orig + 0.46 * (h_y_top - y_bot_orig))
+        orig_ys = np.array([float(h_pos[i * h_stride : (i + 1) * h_stride, 1].mean()) for i in range(n_lat)])
+        below_idx = [i for i in range(1, n_lat - 1) if orig_ys[i] < y_lock]
+        if below_idx:
+            # Fraction of vertical travel between ring 0's exact rim and y_lock
+            denom = max(y_lock - float(orig_ys[0]), 1e-4)
+            for i in below_idx:
+                s = np.clip((orig_ys[i] - float(orig_ys[0])) / denom, 0.0, 1.0)
+                # Ensure strictly monotonic spacing above ring 0 even if orig_ys[i] <= open_cy
+                s_min = i / float(len(below_idx) + 1)
+                s_eff = max(s_min, s)
+                y_target = r0_snapped[:, 1] * (1.0 - s_eff) + y_lock * s_eff
+                h_pos[i * h_stride : (i + 1) * h_stride, 1] = y_target
+                # Ease (x, z) softly from snapped ring 0 -> original head profile!
+                w_xz = 1.0 - (s_eff ** 0.85)
+                h_pos[i * h_stride : (i + 1) * h_stride, 0] = (
+                    h_pos[i * h_stride : (i + 1) * h_stride, 0] * (1.0 - w_xz) + r0_snapped[:, 0] * w_xz
+                )
+                h_pos[i * h_stride : (i + 1) * h_stride, 2] = (
+                    h_pos[i * h_stride : (i + 1) * h_stride, 2] * (1.0 - w_xz) + r0_snapped[:, 2] * w_xz
+                )
+
+        # Gentle vertical ring smoothing over rings i=1..min(4, n_lat-2) while ring 0 stays pinned to s_body!
+        n_sm = min(4, n_lat - 2)
+        for _ in range(3):
+            tmp = h_pos.copy()
+            for i in range(1, n_sm):
+                sm = 0.22 * tmp[(i - 1) * h_stride : i * h_stride] + 0.56 * tmp[i * h_stride : (i + 1) * h_stride] + 0.22 * tmp[(i + 1) * h_stride : (i + 2) * h_stride]
+                h_pos[i * h_stride : (i + 1) * h_stride, 0] = sm[:, 0]
+                h_pos[i * h_stride : (i + 1) * h_stride, 2] = sm[:, 2]
+            for i in range(n_sm + 1):
+                a = i * h_stride
+                b = a + n_lon
+                mid = 0.5 * (h_pos[a] + h_pos[b])
+                h_pos[a] = mid
+                h_pos[b] = mid
+
+        # Recompute clean outward normals on the open body tube & stitched head, then share ring-0 normals!
+        b_nor_clean = compute_vertex_normals(b_pos, b_faces_open).astype(np.float64)
+        h_nor_clean = compute_vertex_normals(h_pos, h_faces).astype(np.float64)
+        for si in range(open_si + 1):
+            r0, r1 = si * b_stride, (si + 1) * b_stride
+            cz = float(b_pos[r0:r1, 2].mean())
+            rad = np.column_stack([b_pos[r0:r1, 0], np.zeros(b_stride), b_pos[r0:r1, 2] - cz])
+            flip = np.einsum('ij,ij->i', b_nor_clean[r0:r1], rad) < -0.05
+            b_nor_clean[r0:r1][flip] *= -1.0
+        for i in range(n_lat):
+            r0, r1 = i * h_stride, (i + 1) * h_stride
+            cz = float(h_pos[r0:r1, 2].mean())
+            rad = np.column_stack([h_pos[r0:r1, 0], np.zeros(h_stride), h_pos[r0:r1, 2] - cz])
+            flip = np.einsum('ij,ij->i', h_nor_clean[r0:r1], rad) < -0.05
+            h_nor_clean[r0:r1][flip] *= -1.0
+
+        b_nor_open = b_nor_clean[open_si * b_stride : open_si * b_stride + n_rings].copy()
+        h_nor_r0 = h_nor_clean[:n_lon].copy()
+        th_h_u = np.arctan2(h_pos[:n_lon, 0] - open_cx, h_pos[:n_lon, 2] - open_cz)
+        n_b_on_h = make_periodic_interp(th_b, b_nor_open)(th_h)
+        n_h_on_b = make_periodic_interp(th_h_u, h_nor_r0)(th_b)
+        shared_h0 = norm(0.5 * h_nor_clean[:h_stride] + 0.5 * n_b_on_h)
+        shared_h0[-1] = shared_h0[0]
+        shared_b0 = norm(0.5 * b_nor_open + 0.5 * n_h_on_b)
+        h_nor_clean[:h_stride] = shared_h0
+        b_nor_clean[open_si * b_stride : open_si * b_stride + n_rings] = shared_b0
+        b_nor_clean[open_si * b_stride + n_rings] = shared_b0[0]
+
+        for si in range(open_si + 1):
+            a = si * b_stride
+            b = a + n_rings
+            avg = norm(b_nor_clean[a] + b_nor_clean[b])
+            b_nor_clean[a] = avg
+            b_nor_clean[b] = avg
+        for i in range(n_lat):
+            a = i * h_stride
+            b = a + n_lon
+            avg = norm(h_nor_clean[a] + h_nor_clean[b])
+            h_nor_clean[a] = avg
+            h_nor_clean[b] = avg
+
+        # Match EXACT skin weights at the stitched ring so Idle_Look rotation NEVER separates head & body!
+        h_j_out = s_head['joints'].copy()
+        h_w_out = s_head['weights'].astype(np.float64).copy()
+        if 'weights' in s_body and 'joints' in s_body:
+            b_w_open = s_body['weights'][open_si * b_stride : open_si * b_stride + n_rings].astype(np.float64)
+            b_j_open = s_body['joints'][open_si * b_stride : open_si * b_stride + n_rings]
+            # Extract real head-joint weight (joint 3) along open_si (handles dummy zero_w during atlas bake too)
+            if (b_j_open[:, 1] == 3).any() or (b_j_open[:, 0] == 3).any():
+                b_wh = np.where(b_j_open[:, 1] == 3, b_w_open[:, 1], np.where(b_j_open[:, 0] == 3, b_w_open[:, 0], 0.0))
+                wh_on_h = np.clip(make_periodic_interp(th_b, b_wh)(th_h), 0.0, 1.0)
+                wh_on_h[-1] = wh_on_h[0]
+                n_ease = min(4, n_lat - 2)
+                for i in range(n_ease + 1):
+                    alpha = i / float(max(1, n_ease + 1))
+                    # Smooth ease from exact body weight at ring 0 -> head's own weight at ring n_ease+1
+                    r0, r1 = i * h_stride, (i + 1) * h_stride
+                    w_orig = h_w_out[r0:r1, 1]
+                    w_new = np.clip(wh_on_h * (1.0 - alpha) + np.maximum(w_orig, wh_on_h) * alpha, 0.0, 1.0)
+                    if i == 0:
+                        w_new = wh_on_h
+                    w_new[-1] = w_new[0]
+                    h_j_out[r0:r1, 0] = 2
+                    h_j_out[r0:r1, 1] = 3
+                    h_w_out[r0:r1, 0] = 1.0 - w_new
+                    h_w_out[r0:r1, 1] = w_new
+                    h_w_out[r0:r1, 2:] = 0.0
+
+        s_body_out = {**s_body, 'pos': b_pos.astype(np.float32), 'nor': b_nor_clean.astype(np.float32), 'faces': b_faces_open.astype(np.int32)}
+        s_head_out = {**s_head, 'pos': h_pos.astype(np.float32), 'nor': h_nor_clean.astype(np.float32), 'joints': h_j_out, 'weights': h_w_out.astype(np.float32)}
+        return s_body_out, s_head_out
+
     b_ring_pts = b_pos[:n_slices * b_stride]
     b_y_top = float(b_ring_pts[:, 1].max())
     # Estimate body neck centerline (x=0, z=mean z of top 3 slices below cap)
@@ -2770,7 +2929,7 @@ def join_stand_body_and_head(s_body, s_head, n_slices, n_rings, n_lat, n_lon):
     return s_body_out, s_head_out
 
 
-def blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv_body, uv_head, atlas_size=512):
+def blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv_body, uv_head, atlas_size=512, stitch_neck=False, n_slices=0, n_rings=0):
     """Run stand_body's neck color continuously into the bottom rings of stand_head
     so zero color/luminance step shows across the joined neck collar."""
     bx0 = int(round(uv_body[0] * atlas_size))
@@ -2782,8 +2941,6 @@ def blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv_body, uv_head, a
     hx1 = int(round(uv_head[2] * atlas_size))
     hy1 = int(round(uv_head[3] * atlas_size))
 
-    # Build simple KDTree mapping stand_body UV positions -> baked RGB colors
-    # Rasterize UV vertices directly (fast and accurate for matching neck cross-section color!)
     b_pos = s_body_ref['pos'].astype(np.float64)
     b_uv = s_body_ref['uv'].astype(np.float64)
     h_pos = s_head_ref['pos'].astype(np.float64)
@@ -2793,15 +2950,26 @@ def blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv_body, uv_head, a
     y_top = float(h_pos[:, 1].max())
     y_band = y_bot + 0.24 * (y_top - y_bot)
 
-    # Sample body vertices in upper neck overlap band
-    b_near = b_pos[:, 1] >= (y_bot - 0.04 * (y_top - y_bot))
-    if b_near.sum() < 12:
-        return
-    b_px = np.clip((b_uv[b_near, 0] * (atlas_size - 1)).round().astype(int), bx0, bx1 - 1)
-    b_py = np.clip((b_uv[b_near, 1] * (atlas_size - 1)).round().astype(int), by0, by1 - 1)
-    b_col = atlas_rgb[b_py, b_px].astype(np.float32)
-    b_pts = b_pos[b_near]
-    kdt = cKDTree(b_pts)
+    if stitch_neck and n_slices >= 4 and n_rings >= 4:
+        # Sample body colors EXACTLY from the stitched open neck ring (zero bleed from lower chest/back!).
+        open_si = n_slices - 2
+        b_stride = n_rings + 1
+        b_pts = b_pos[open_si * b_stride : (open_si + 1) * b_stride]
+        b_uvs = b_uv[open_si * b_stride : (open_si + 1) * b_stride]
+        b_px = np.clip((b_uvs[:, 0] * (atlas_size - 1)).round().astype(int), bx0, bx1 - 1)
+        b_py = np.clip((b_uvs[:, 1] * (atlas_size - 1)).round().astype(int), by0, by1 - 1)
+        b_col = atlas_rgb[b_py, b_px].astype(np.float32)
+        kdt = cKDTree(b_pts)
+    else:
+        # Sample body vertices in upper neck overlap band
+        b_near = b_pos[:, 1] >= (y_bot - 0.04 * (y_top - y_bot))
+        if b_near.sum() < 12:
+            return
+        b_px = np.clip((b_uv[b_near, 0] * (atlas_size - 1)).round().astype(int), bx0, bx1 - 1)
+        b_py = np.clip((b_uv[b_near, 1] * (atlas_size - 1)).round().astype(int), by0, by1 - 1)
+        b_col = atlas_rgb[b_py, b_px].astype(np.float32)
+        b_pts = b_pos[b_near]
+        kdt = cKDTree(b_pts)
 
     # Build per-u body color along the bottom edge of stand_head chart using stand_head's bottom-ring UVs!
     cw = hx1 - hx0
@@ -2832,10 +3000,10 @@ def blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv_body, uv_head, a
     xs = np.arange(cw)
     for c_i in range(3):
         u_prof[:, c_i] = np.interp(xs, xs[ok], u_prof[ok, c_i] / u_cnt[ok])
-    u_prof = np.stack([gaussian_filter1d(u_prof[:, c_i], 3.0, mode='nearest') for c_i in range(3)], axis=-1)
+    u_prof = np.stack([gaussian_filter1d(u_prof[:, c_i], 1.8 if stitch_neck else 3.0, mode='nearest') for c_i in range(3)], axis=-1)
 
-    # Smoothly cross-fade bottom 26% of stand_head chart (v near hy1) from body's color -> head's color!
-    blend_rows = max(8, int(round(ch * 0.26)))
+    # Smoothly cross-fade bottom of stand_head chart (v near hy1) from body's color -> head's color!
+    blend_rows = max(8, int(round(ch * (0.40 if stitch_neck else 0.26))))
     y_start = hy1 - blend_rows
     patch = atlas_rgb[y_start:hy1, hx0:hx1].astype(np.float32)
     # Match overall brightness of upper neck edge smoothly too (prevents subtle white-balance band)
@@ -2906,7 +3074,10 @@ def build_lod_geometry(cfg, stand_hull, fly_hull, wing_masks, wing_bbox, lod_nam
             cap_start_offset=0.0, cap_end_offset=0.0,
         )
         s_head = build_standing_head(src_stand, cfg, uv['stand_head'], L['head_lat'], L['head_lon'], 2, 3)
-        s_body, s_head = join_stand_body_and_head(s_body, s_head, L['stand_slices'], L['stand_rings'], L['head_lat'], L['head_lon'])
+        s_body, s_head = join_stand_body_and_head(
+            s_body, s_head, L['stand_slices'], L['stand_rings'], L['head_lat'], L['head_lon'],
+            stitch_neck=bool(cfg.get('stitch_neck', False)),
+        )
         sb = cfg['stand_beak']
         s_beak = build_beak(sb['root'], sb['tip'], sb['base_w'], sb['base_h'], sb['droop'], L['beak_len'], L['beak_rad'], uv['beak'], 3, **_beak_kwargs(sb))
         s_legs = build_standing_legs(cfg, uv['legs'], 4, 5, detail=lod_name)
@@ -3016,7 +3187,10 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
         half_uv=True, head_boost=0.0, cap_start_offset=0.0, cap_end_offset=0.0,
     )
     s_head_ref = build_standing_head(src_stand, cfg, uv['stand_head'], L_n['head_lat'], L_n['head_lon'], 2, 3)
-    s_body_ref, s_head_ref = join_stand_body_and_head(s_body_ref, s_head_ref, L_n['stand_slices'], L_n['stand_rings'], L_n['head_lat'], L_n['head_lon'])
+    s_body_ref, s_head_ref = join_stand_body_and_head(
+        s_body_ref, s_head_ref, L_n['stand_slices'], L_n['stand_rings'], L_n['head_lat'], L_n['head_lon'],
+        stitch_neck=bool(cfg.get('stitch_neck', False)),
+    )
     use_fhn = 'fly_head_neck' in cfg
     f_body_ref = loft_body_from_hull(
         fly_hull, fly_spine, L_n['fly_slices'], L_n['fly_rings'],
@@ -3047,7 +3221,11 @@ def build_bird(bird_dir, proof_dir=None, stand_hull_path=None, fly_hull_path=Non
 
     bake_body_chart(atlas_rgb, atlas_alpha, s_body_ref, stand_views, uv['stand_body'], S, side_only=True, is_stand_body=True, cfg=cfg)
     bake_body_chart(atlas_rgb, atlas_alpha, s_head_ref, stand_views, uv['stand_head'], S, side_only=True, is_head_chart=True, white_balance=False, cfg=cfg)
-    blend_neck_atlas_seam(atlas_rgb, s_body_ref, s_head_ref, uv['stand_body'], uv['stand_head'], S)
+    blend_neck_atlas_seam(
+        atlas_rgb, s_body_ref, s_head_ref, uv['stand_body'], uv['stand_head'], S,
+        stitch_neck=bool(cfg.get('stitch_neck', False)),
+        n_slices=L_n['stand_slices'], n_rings=L_n['stand_rings'],
+    )
     bake_body_chart(atlas_rgb, atlas_alpha, f_body_ref, fly_views, uv['fly_body'], S, side_only=True, head_y_min=(None if use_fhn else dy_fly + float(cfg.get('fly_head_y_rel', 0.12))), is_fly_body=True, cfg=cfg)
     if f_head_ref is not None and 'fly_head' in uv:
         bake_body_chart(atlas_rgb, atlas_alpha, f_head_ref, fly_views, uv['fly_head'], S, side_only=True, is_head_chart=True, white_balance=False, cfg=cfg, hb_override=cfg.get('fly_head_bake'))

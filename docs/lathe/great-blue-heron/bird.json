@@ -62,6 +62,7 @@
     [0.0, 1.150, 0.115]
   ],
   "stand_head_y_range": [0.990, 1.158],
+  "stitch_neck": true,
   "stand_head_cfg": {
     "beak_clamp_z": 0.180,
     "beak_clamp_y": 1.115,
@@ -70,7 +71,7 @@
     "nape_clamp": [1.095, -0.004],
     "chin_clamp": [0.992, 1.088, 0.080, 0.180]
   },
-  "stand_neck_y": [0.85, 1.00],
+  "stand_neck_y": [0.85, 1.065],
   "head_bake": {
     "beak_mode": "z_front",
     "beak_z_cut": 0.172,

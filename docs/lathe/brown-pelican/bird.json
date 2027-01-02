@@ -58,16 +58,17 @@
     [0.0, 0.848, 0.056]
   ],
   "stand_head_y_range": [0.665, 0.858],
+  "stitch_neck": true,
   "stand_head_cfg": {
     "beak_clamp_z": 0.150,
     "beak_clamp_y": 0.795,
     "brow_peak_y": 0.785,
     "dome_y0": 0.798
   },
-  "stand_neck_y": [0.58, 0.72],
+  "stand_neck_y": [0.58, 0.745],
   "head_bake": {
     "beak_mode": "z_front",
-    "beak_cut_line": [[0.660, 0.048], [0.715, 0.072], [0.745, 0.096], [0.762, 0.130], [0.805, 0.150]],
+    "beak_cut_line": [[0.660, 0.080], [0.715, 0.080], [0.745, 0.082], [0.762, 0.118], [0.805, 0.148]],
     "eye_keep_box": [0.752, 0.796, 0.100, 0.144],
     "beak_y_range": [0.660, 0.805],
     "beak_dilate_iter": 1,
