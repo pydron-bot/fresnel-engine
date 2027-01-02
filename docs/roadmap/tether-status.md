@@ -2,7 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — `feat/bloom-reads` Complete (**Bring the copy back!**) · Resuming `446` (`feat/quality-pictures`)
+## 2027-01-02 — Notes Read (`18ce2a67f`) · Two-Line Parallel Execution Active (`446`, `458`, `460`, `447`, `492`)
+
+- **Acknowledged `origin/wip/tether-notes` (`0509b61d9`, `7997012fb`, `cb2702133`, `18ce2a67f`):**
+  - Read `origin/wip/job-sheets:README.md`, `480.md`, and `492.md`; fetched `origin/wip/train-131` (`0c62dbfe0`), `origin/feat/take-and-give` (`b59ef53cf`), and `origin/feat/lathe-birds-drawings` (`d73917abc`).
+  - **459 (`feat/fire-close`)** stays parked until `NOTES.md` says `"130 is live"` (not live yet: `origin/wip/train-130` @ `1fb2c5dca`).
+  - **492 (`feat/lathe-birds`):** owner approved all 8 bird drawings! Starting with herring gull first (wingless flying body sheet generating now).
+  - Running strictly **1 GPU browser at a time** (Quadro P1000 owned by Job 446); other jobs execute in parallel on CPU in dedicated worktrees off `origin/wip/train-131`.
+- **Job 446 (`feat/quality-pictures` @ `ea83630a6`, Line 1 — GPU active):**
+  - All 52/52 previously software-only catalog pages now have live P1000 WebGPU `gpu` timings (plus `sound-studio`, Canvas 2D as expected).
+  - Polish re-shoots inspected & pushed (`11d62b88d`, `ea83630a6`): `foliage-wind` (lit daylight oaks/spruces), `explosions` (centered car blast), `active-ragdoll` (clean grid, zero black specks), `material-sound` (all 12 objects inside frame), and **`night-streets`** — visual inspection caught a real clipping bug in `src/world/lampStreaks.ts` (`span = Math.min(28, ...)` centered halfway between `h` and `at`), fixed by centering `18×18` on `(atX, 0.058, atZ)` (`lampHalos` + `street` `12/12` green, zero hard cutoffs; honest note: no buildings/cars exist on the page to reflect).
+  - Wired `meter()` into the only 2 missing catalog pages (`measured-body`, `strand-hair` — `69/69` catalog pages now covered; unlisted `skin-materials` noted). Captured on P1000 WebGPU: `measured-body` (`2.06–3.35 ms`, slight rightward shift from `lab.insets()`), `strand-hair` (`5.24–9.70 ms`, Phone ribbons vs High strands; noted honestly that the experimental page shows crown/forehead bald patches and chin-originating stray strands — no further pass requested).
+  - Added `examples/public/quality/` credit entry to `ASSETS_CREDITS.md`.
+  - **Now running:** older-15 re-shoot Batch 1/2 (`clustered-lighting`…`grass`, on last page `grass`); next: Batch 2/2, gentle `sharp` trim below `25 MiB` (currently ~`27.1 MB`), Bay 2-min adaptive quality test (`origin/wip/train-130` vs `origin/wip/train-129`), and `docs/roadmap/quality-pictures.md`.
+- **Job 458 (`feat/depth-once-2` @ `89222bb42`, CPU-complete, queued for P1000 GPU A/B):**
+  - Based on `origin/wip/train-131` (`01cab6c07`); all 6 mends implemented + 11-site `prePassSkipColor` audit done (`islandGround.ts` `Discard` → `maskNode`; `scenePass` keeps own live `DepthTexture` + `copyTextureToTexture` + `autoClearDepth = false` + `updateRenderTarget` before size check; `islandPaving.ts` `applyPavingDepthFunc` in `applyTier` leaving Phone unchanged; `context({ invariant: true })` when shared; `?depthOnce=0` toggle; real two-pass test `tests/j458DepthOnce2.test.ts` `5/5`).
+  - Verified r188 `copyTextureToTexture` depth paths on both WebGPU and WebGL 2 (`gl.blitFramebuffer`). Full 3-project `typecheck` exit 0; `50/50` post-fix tests green (`curbsidePavingLayers` `16/16`, `curbsideShaderBook` `8/8`). Not pushed until P1000 GPU A/B timings & WebGPU/WebGL 2 pictures complete.
+- **In parallel on CPU:**
+  - **Job 460 (`feat/smooth-hem`, worktree `j460-hem`):** diagnosing and fixing pleated skirt ragged hem (`> 8 cm` in 25/180 Run frames).
+  - **Job 447 (`feat/hold-moves-2`, worktree `j447-hold2`):** `origin/feat/take-and-give` merged cleanly; fixing right-elbow hang + crate-knee clearance, measuring mm gaps for cup/crate/flower/handoff through `hands.ts`, and generating AI adult crate-pickup reference film strips.
+  - **Job 492 (`feat/lathe-birds`, worktree `j492-birds`):** `origin/feat/lathe-birds-drawings` merged cleanly; generating wingless flying herring gull 8-view turnaround sheet.
+
+---
+
+## (Previous) 2027-01-02 — `feat/bloom-reads` Complete (**Bring the copy back!**) · Resuming `446` (`feat/quality-pictures`)
 
 - **`feat/bloom-reads` complete & pushed (`docs/roadmap/bloom-reads.md`, off `origin/wip/train-130` @ `7ddaacdcb`):**
   - **Verdict: BRING THE COPY BACK.** Leaving out `late layer: scene colour` saves `0.806 ms`, **but** 36-tap `readsOfCopy` adds **`+0.945 ms`** to `bloom: level 0` (`0.788 → 1.733 ms` Day, `0.792 → 1.735 ms` Wet Night).
