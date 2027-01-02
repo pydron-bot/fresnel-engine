@@ -2,7 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 366 Complete (`feat/one-world-study`) · Starting `386` (`feat/clothes-four`)
+## 2027-01-02 — Job 386 Complete & Closed (`feat/clothes-four`) · Starting `367` (`feat/fire-smoke-2`)
+
+- **Job 386 complete & pushed (`feat/clothes-four`, `docs/roadmap/clothes-four.md`):**
+  - **Budget crushed (`8.4×–20.3×` faster, zero mesh decimation, `8/8` tests passing):** `dress.ts` flat typed-array constraints, O(1) `24×48` radial under-mesh table, single-pass `skinUnderMeshes()`, cached leg capsules, active-only normal updates (`3.64 → 0.29 ms`), `iterations: 2`, and seated hip-to-knee pinning:
+    - `pleats` High: `48.49 →` **`2.39 ms` Sit / `2.87 ms` Walk** (`<= 4 ms` PASS) · Phone: `5.57 →` **`0.65 / 0.77 ms`** (`<= 2 ms` PASS).
+    - `overcoat` High: `16.03 →` **`1.80 ms` Sit / `1.94 ms` Walk** (`<= 4 ms` PASS) · Phone: `1.51 →` **`0.18 / 0.20 ms`** (`<= 2 ms` PASS).
+  - Stool now stands behind her heels from frame 0 (`z = -0.26`); `pleats` `Sat · side` back tail and lampshade flare are gone; `overcoat` `Walk`/`Climb` rear shelf is gone.
+  - **Honest verdict (closing sitting per `NOTES.md:576`):** `pleats` `Sat · front` still shows two small thigh peeks at the outer knees (`p=46`/`33`), `overcoat` `Sat` drapes around the stool seat like a boxy slipcover with slight upper-rear copper lining peeks, and `pleats` `Walk · side` briefly grazes the trailing calf. Recommend keeping the speedups + standing/walking/climbing and closing sitting.
+  - **Proofs:** `docs/proof/j386/j386_{pleats,overcoat}_{high,phone}.jpg` + H.264 `j386_{pleats,overcoat}_sit.mp4` (`371 / 396 KB`, `0` errors).
+- **Next:** **`367` (`feat/fire-smoke-2`) → `377` (`feat/frame-bill`) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 366 Complete (`feat/one-world-study`) · Starting `386` (`feat/clothes-four`)
 
 - **Job 366 complete & pushed (`feat/one-world-study`, `docs/roadmap/one-world-study.md`, `0` Curbside/src edits):**
   - Built standalone `examples/one-world-study/` slicing real `city.json` (`1,405` lots, `7,788` props) and `sterling.json` (`77` lots, `88` props, `8` piers) into `256 × 256 m` cells joined by a `1,536 m` coastal highway (`39` cells total, `3,020 m` driven at **`130 km/h` / `36.1 m/s`** on Quadro P1000, `0` errors across all 5 runs).
