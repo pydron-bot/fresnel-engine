@@ -11,6 +11,7 @@ import { bricksWgsl as listSource } from './shaders/bricks';
 import { poolWgsl as poolSource } from './shaders/pool';
 import { lightingWgsl as lightingSource } from './shaders/lighting';
 import type { BrickBox, FluidSimulation } from './FluidSimulation';
+import { inTurns } from '../../../webgpu/core/inTurns';
 import { LIGHTING_KERNELS, renderPipeline } from './renderKernels';
 import type { LightingDivisor, RenderSettings } from './types';
 
@@ -76,6 +77,7 @@ export class VolumeLighting {
     uniform: GPUBuffer,
     sampler: GPUSampler,
     blackbodyTexture: GPUTexture,
+    atOnce = Infinity,
   ): Promise<VolumeLighting> {
     const cache = new VolumeLighting(device, uniform, sampler, blackbodyTexture);
     const module = device.createShaderModule({
@@ -96,10 +98,11 @@ export class VolumeLighting {
         errors.map((message: any) => `Lighting WGSL ${message.lineNum}: ${message.message}`).join('\n'),
       );
     const names = Object.keys(LIGHTING_KERNELS);
-    const pipelines = await Promise.all(
-      names.map((name) => renderPipeline(device, module, name, LIGHTING_KERNELS[name])),
-    );
-    cache.pipelines = Object.fromEntries(names.map((name, i) => [name, pipelines[i]]));
+    const pipelines: Record<string, GPUComputePipeline> = {};
+    await inTurns(names, atOnce, async (name) => {
+      pipelines[name] = await renderPipeline(device, module, name, LIGHTING_KERNELS[name]);
+    });
+    cache.pipelines = pipelines;
     return cache;
   }
 

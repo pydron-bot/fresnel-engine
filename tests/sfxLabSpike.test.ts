@@ -8,6 +8,7 @@ import {
   SFXLAB_NOISE_SIZE,
   SfxFlipbookLayer,
   SfxVolumetricHero,
+  type SfxFlipbookKind,
   computeFlipbookCellUv,
   computeFlipbookFrame,
   flipbookCellSizeForTier,
@@ -114,6 +115,41 @@ describe('SFX Lab spike (Option A flipbooks & Option B volumetric)', () => {
     expect(layer.activeCount).toBe(0);
     expect(layer.activeDrawCalls).toBe(0);
     layer.dispose();
+  });
+
+  it('hands its atlases to the layer of another level that has them in the same size, and to no other', async () => {
+    const make = (tier: 'phone' | 'high' | 'ultra', kinds?: SfxFlipbookKind[]) => new SfxFlipbookLayer({ sceneDepth: placeholderDepthNode(), tier, kinds });
+    const loads: string[] = [], gone: string[] = [];
+    const ktx2 = { loadAsync: async (url: string) => {
+      loads.push(url);
+      const t = new THREE.Texture();
+      t.addEventListener('dispose', () => gone.push(url));
+      return t;
+    } };
+    const high = make('high');
+    const early = make('ultra');
+    expect(early.takeAtlases(high)).toBe(false); // (Not loaded yet.)
+    await high.loadAtlases('x', 256, { ktx2 });
+    const all = loads.length;
+    expect(all).toBe(SFX_FLIPBOOK_KINDS.length);
+
+    expect(make('phone').takeAtlases(high)).toBe(false);
+    expect(high.loaded).toBe(true);
+    const ultra = make('ultra');
+    expect(ultra.takeAtlases(high)).toBe(true);
+    expect([ultra.loaded, ultra.atlasFormat]).toEqual([true, 'ktx2']);
+    expect([high.loaded, high.atlasFormat]).toEqual([false, 'none']);
+    high.dispose();
+    expect(gone).toEqual([]); // What it gave away isn't disposed with it.
+
+    // One that has fewer kinds than are wanted gives nothing.
+    const few = make('high', ['explosion']);
+    await few.loadAtlases('x', 256, { ktx2 });
+    expect(make('ultra').takeAtlases(few)).toBe(false);
+    expect(few.loaded).toBe(true);
+
+    ultra.dispose();
+    expect(gone).toHaveLength(all);
   });
 
   it('integrates SfxFlipbookLayer and SfxVolumetricHero into EffectsSystem LateLayer', () => {

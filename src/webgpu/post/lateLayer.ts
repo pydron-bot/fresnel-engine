@@ -19,6 +19,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { screenUV, texture, uniform } from 'three/tsl';
+import { compileAhead } from '../core/compileAhead';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -46,6 +47,11 @@ export interface LateLayer {
   forPrewarm(): () => void;
   /** Small draws of its own, once this frame's depth is there and before the layer draws (`prewarm`: draw them all). */
   beforeDraw?(renderer: THREE.Renderer, prewarm: boolean): void;
+  /**
+   * Something that came after `prewarm` is to be compiled before it is first drawn: who to hand the compiling to, or
+   * null. Asked once a frame; the pass then goes through the whole layer without drawing (`core/compileAhead.ts`).
+   */
+  takeCompileAhead?(): ((ready: Promise<void>) => void) | null;
 }
 
 /**
@@ -79,6 +85,8 @@ export class LateLayerPassNode extends THREE.PassNode {
 
   updateBefore(frame: THREE.NodeFrame): boolean | undefined {
     const prewarm = this.isPrewarming();
+    const ahead = prewarm ? null : this.layer.takeCompileAhead?.();
+    if (ahead) ahead(this.compile(frame));
     if (!this.layer.active && !prewarm) {
       this.uOn.value = 0;
       return undefined;
@@ -97,5 +105,17 @@ export class LateLayerPassNode extends THREE.PassNode {
     }
     this.uOn.value = 1;
     return undefined;
+  }
+
+  /** Every pipeline of the layer, made for this very pass. What is there already costs next to nothing. */
+  private compile(frame: THREE.NodeFrame): Promise<void> {
+    const undo = this.layer.forPrewarm();
+    try {
+      return compileAhead(frame.renderer as unknown as THREE.WebGPURenderer, () => super.updateBefore(frame));
+    } catch (error) {
+      return Promise.reject(error);
+    } finally {
+      undo();
+    }
   }
 }

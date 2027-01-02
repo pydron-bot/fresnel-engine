@@ -203,6 +203,7 @@ export class CurbsideFx implements CurbsideFxSink {
   /** The camera's position at the last frame (sizes the muzzle flash near the eye). */
   private readonly eye = new THREE.Vector3(0, 1e4, 0);
   private volume: FireVolume | null = null;
+  private volumeComing: Promise<boolean> | null = null;
   private volumeLight: VolumeFireLight | null = null;
   private disposed = false;
   /** Fires and blasts are volumes now (else the sprites every other tier has): see {@link ease}. */
@@ -233,9 +234,21 @@ export class CurbsideFx implements CurbsideFxSink {
     return this.system.flipbooks!.loadAtlases(baseUrl, undefined, { ktx2 });
   }
 
-  /** Lazily load experimental volumetric fire on `ultra` WebGPU only (zero download on other tiers/backends). */
-  async loadFireVolume(renderer: THREE.WebGPURenderer, lights: VolumeFireLight | null, camera?: THREE.Camera): Promise<boolean> {
-    if (this.tier !== 'ultra' || this.volume || this.disposed) return !!this.volume;
+  /** Another level of quality with pictures of the same size: take them from its layer, which goes. False: load them. */
+  takeAtlases(from: CurbsideFx): boolean {
+    return this.system.flipbooks!.takeAtlases(from.system.flipbooks!);
+  }
+
+  /**
+   * Lazily load experimental volumetric fire on `ultra` WebGPU only (zero download on other tiers/backends).
+   * `inPlay`: nobody waits for it. What it draws with is compiled ahead too, and until then every fire is sprites.
+   */
+  loadFireVolume(renderer: THREE.WebGPURenderer, lights: VolumeFireLight | null, camera?: THREE.Camera, inPlay = false): Promise<boolean> {
+    return this.volumeComing ??= this.makeFireVolume(renderer, lights, camera, inPlay);
+  }
+
+  private async makeFireVolume(renderer: THREE.WebGPURenderer, lights: VolumeFireLight | null, camera: THREE.Camera | undefined, inPlay: boolean): Promise<boolean> {
+    if (this.tier !== 'ultra' || this.disposed) return false;
     const backend = renderer.backend as { isWebGPUBackend?: boolean } | undefined;
     if (!backend?.isWebGPUBackend) return false;
     try {
@@ -256,6 +269,8 @@ export class CurbsideFx implements CurbsideFxSink {
         halfResolution: true,
         timeMode: 'realtime',
         maxSubsteps: 1,
+        // A driver that has never seen its 47 programs takes 10 s over them (Quadro P1000): beside a game, two at a time.
+        compileAtOnce: inPlay ? 2 : undefined,
       });
       if (!vol) return false;
       // Another quality level or another town was picked while it loaded.
@@ -263,9 +278,12 @@ export class CurbsideFx implements CurbsideFxSink {
         vol.dispose();
         return false;
       }
+      if (camera) vol.ensurePrewarmBindings(camera);
+      // (Disposed meanwhile: the layer took the volume with it.)
+      if (inPlay) await this.system.compileAhead();
+      if (this.disposed) return false;
       this.volume = vol;
       this.volumeLight = lights;
-      if (camera) vol.ensurePrewarmBindings(camera);
       return true;
     } catch {
       return false;

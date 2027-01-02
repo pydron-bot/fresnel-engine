@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Daniel Greenheck
  * Licensed under the MIT License (full text in ASSETS_CREDITS.md under "Code attributions").
  */
+import { inTurns } from '../../../webgpu/core/inTurns';
 import { GPUBufferUsage, type GPUBuffer, type GPUTexture, type GPUBindGroup, type GPUComputePipeline, type GPUCommandEncoder, type GPUDevice } from './gpuTypes';
 import { pressureWgsl as source } from './shaders/pressure';
 import { pressureF32Wgsl as sourceF32 } from './shaders/pressureF32';
@@ -92,7 +93,7 @@ export class PressureSolver {
       64, 8, 1,
     ];
   }
-  static async create(device: GPUDevice, uniform: GPUBuffer, velocityCells = 8, useF16 = true): Promise<PressureSolver> {
+  static async create(device: GPUDevice, uniform: GPUBuffer, velocityCells = 8, useF16 = true, atOnce = Infinity): Promise<PressureSolver> {
     const solver = new PressureSolver(device, uniform, velocityCells, useF16);
     const module = device.createShaderModule({
       label: 'Multigrid pressure solver',
@@ -102,21 +103,19 @@ export class PressureSolver {
     const errors = info.messages.filter((m: any) => m.type === 'error');
     if (errors.length)
       throw new Error(errors.map((m: any) => `Pressure WGSL ${m.lineNum}: ${m.message}`).join('\n'));
-    await Promise.all(
-      Object.entries(PRESSURE_KERNELS).map(async ([entryPoint, bindings]) => {
-        const layout = device.createBindGroupLayout({
-          entries: bindings.map(pressureBindingLayout),
-        });
-        solver.pipelines.set(
-          entryPoint,
-          await device.createComputePipelineAsync({
-            label: `Multigrid ${entryPoint}`,
-            layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-            compute: { module, entryPoint },
-          }),
-        );
-      }),
-    );
+    await inTurns(Object.entries(PRESSURE_KERNELS), atOnce, async ([entryPoint, bindings]) => {
+      const layout = device.createBindGroupLayout({
+        entries: bindings.map(pressureBindingLayout),
+      });
+      solver.pipelines.set(
+        entryPoint,
+        await device.createComputePipelineAsync({
+          label: `Multigrid ${entryPoint}`,
+          layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+          compute: { module, entryPoint },
+        }),
+      );
+    });
     return solver;
   }
   /** Call after the colliders changed, before their solid cells are redrawn. */

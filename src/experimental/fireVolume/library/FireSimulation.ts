@@ -189,7 +189,8 @@ export class FireSimulation extends Object3D {
         'Await simulation.initialize(renderer) before updating or triggering effects.',
       );
   }
-  initialize(renderer: WebGPURenderer): Promise<void> {
+  /** `atOnce`: how many of its compute programs are compiled at a time (a few, beside a running game). */
+  initialize(renderer: WebGPURenderer, atOnce = Infinity): Promise<void> {
     this.assertAlive();
     if (this.owner && this.owner !== renderer)
       return Promise.reject(
@@ -197,10 +198,10 @@ export class FireSimulation extends Object3D {
       );
     if (this.initialization) return this.initialization;
     this.owner = renderer;
-    this.initialization = this.initializeResources(renderer);
+    this.initialization = this.initializeResources(renderer, atOnce);
     return this.initialization;
   }
-  private async initializeResources(renderer: WebGPURenderer): Promise<void> {
+  private async initializeResources(renderer: WebGPURenderer, atOnce: number): Promise<void> {
     if (renderer.reversedDepthBuffer || renderer.logarithmicDepthBuffer)
       throw new Error(
         'FireSimulation requires conventional depth; reversed and logarithmic depth are not supported.',
@@ -221,7 +222,7 @@ export class FireSimulation extends Object3D {
         brickSize: this.options.brickSize,
         smokeDivisor: this.options.smokeDivisor,
         scalarMacCormack: this.options.scalarMacCormack,
-      });
+      }, atOnce);
       this.assertAlive();
       fluid.showSolverField(solverField(this.debugField));
       surface = await SceneVolumeRenderer.create(
@@ -231,6 +232,7 @@ export class FireSimulation extends Object3D {
         () => this.options,
         this.debugField,
         this.sceneDepthNode,
+        atOnce,
       );
       this.assertAlive();
       this.fluid = fluid;

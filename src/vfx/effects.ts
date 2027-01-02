@@ -118,6 +118,8 @@ export class EffectsSystem implements LateLayer {
   private extras: LateLayerExtra[] = [];
   private readonly lighting = { sunDir: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: new THREE.Color(1, 0.95, 0.88), ambient: new THREE.Color(0.32, 0.36, 0.42) };
   private time = 0;
+  /** Who waits for the layer to be compiled ahead. */
+  private wanted: (() => void)[] = [];
 
   constructor(o: EffectsSystemOptions = {}) {
     const tier = o.tier ?? 'high';
@@ -153,6 +155,23 @@ export class EffectsSystem implements LateLayer {
   /** Take an extra out again (it is not disposed). */
   removeExtra(extra: LateLayerExtra): void {
     this.extras = this.extras.filter((e) => e !== extra);
+  }
+
+  /**
+   * After an extra was attached in the middle of play: have what it draws with compiled beside the game, in the next
+   * frame the pipeline draws, so that its first appearance doesn't hold the picture. Settles when that is done (or the
+   * layer was disposed). Before `prewarm` it isn't needed.
+   */
+  compileAhead(): Promise<void> {
+    return new Promise((resolve) => this.wanted.push(resolve));
+  }
+
+  /** `LateLayer.takeCompileAhead`. */
+  takeCompileAhead(): ((ready: Promise<void>) => void) | null {
+    if (this.wanted.length === 0) return null;
+    const wanted = this.wanted.splice(0);
+    const tell = (): void => { for (const go of wanted) go(); };
+    return (ready) => void ready.then(tell, tell);
   }
 
   /** Anything to draw this frame (`LateLayer`). */
@@ -235,6 +254,7 @@ export class EffectsSystem implements LateLayer {
     this.particles.dispose();
     this.flipbooks?.dispose();
     for (const e of this.extras) e.dispose();
+    for (const go of this.wanted.splice(0)) go();
   }
 }
 

@@ -2688,6 +2688,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const flashes = new DynamicFlashLights();
   const volFireLight = new VolumeFireLight(flashes);
   const allowVolFire = urlParams.get('volfire') !== '0';
+  const fireWaits = urlParams.get('volfire') === 'wait';
   /**
    * 6.9.0: explosions, fire, smoke, sparks and muzzle flashes on the engine's effects layer (`./curbsideFx.ts`:
    * `EffectsSystem` + the SFX Lab flipbooks), drawn after TAA and motion blur, before bloom and the grade. One per tier
@@ -2717,9 +2718,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         console.warn('[Curbside] KTX2 unavailable, the effects use the WebP atlases:', err);
       }
       await fx.loadAtlases(fxAtlasBase, ktx2);
-      if (allowVolFire && fx.tier === 'ultra') {
-        await fx.loadFireVolume(pipeline.renderer, volFireLight, camera);
-      }
+      // Behind another place (or for a check that asks: `?volfire=wait`) the volumetric fire comes with the rest. Where
+      // somebody looks at a picture that is held, it comes later (`lightFireInPlay`): 10 to 15 s of compiling the first time.
+      if (allowVolFire && (fireWaits || (!!host.rest && firstPrewarm))) await fx.loadFireVolume(pipeline.renderer, volFireLight, camera);
       // The transcoder's workers are for this alone: not kept through play (nor two maps' at once on the way across).
       endMapAssets(pipeline);
       fxAtlasesFor = fx;
@@ -2729,11 +2730,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   // Start downloading/transcoding the effects flipbooks right away on first boot instead of waiting until prewarm.
   if (!host.rest) void loadFxAtlases().catch(() => { /* asked for again before the prewarm */ });
+  /** Ultra's volumetric fire, compiled beside the game. Every fire is sprites until it is there, as on the other levels. */
+  function lightFireInPlay(): void {
+    if (allowVolFire && !halted) void curbsideFx.loadFireVolume(pipeline.renderer, volFireLight, camera, true);
+  }
   /** A new tier, a new effects layer (its budget and atlases); the tier change's prewarm loads and compiles it. */
   function swapFxTier(t: QualityTier): void {
     if (curbsideFx.tier === t) return;
-    curbsideFx.dispose();
+    const before = curbsideFx;
     curbsideFx = new CurbsideFx(t, sky3d.letThrough);
+    if (fxAtlasesFor === before && curbsideFx.takeAtlases(before)) fxAtlasesFor = curbsideFx;
+    before.dispose();
     curbsideFx.flares.strength = flareStrength;
     carDamageDeps.fx = curbsideFx;
     pipeline.setLateLayer(curbsideFx.system);
@@ -7844,6 +7851,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     // The next place was being got ready for the old tier.
     host.road.forget();
+    const from = pipeline.tier, began = performance.now();
     const turn = levelChange.begin(t);
     captureTierHold();
     sound.sync();
@@ -7884,17 +7892,27 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       curbsidePrewarmed = null;
       // A phone's picture has a pacing of its own (`phonePacing.ts`).
       if (host.picture.adapts) pipeline.governor.enabled = !j86NoGov && t !== 'phone';
-      // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
-      // (A town being left, as another was picked on the map meanwhile, only hands the level on to that one.)
-      const applying = halted ? pipeline.setQuality(t, tierLook(t)) : pipeline.setQualityAsync(t, tierLook(t));
+      // (Not `setQualityAsync`: it went through the whole town for the new level's shaders, and the warm-up below, which
+      // finds everything it does and more, went through it again: 3 s of a picture that is held. No frame in between: it
+      // would start that by itself.)
+      if (!halted) loop.stop();
+      pipeline.setQuality(t, tierLook(t));
       levelChange.reached();
-      showTierNotice(false);
-      await applying;
-      if (!levelChange.current(turn)) return;
-      if (!halted) await prewarmCurbside();
-      // What was compiled for it by then was behind the way there, not in play.
-      else if (pipeline.canFork) pipeline.perf.markWarm();
+      if (halted) {
+        // A town being left, as another was picked on the map meanwhile, only hands the level on to that one.
+        // What was compiled for it by then was behind the way there, not in play.
+        if (pipeline.canFork) pipeline.perf.markWarm();
+      } else {
+        // The time the picture is held is no frame of play: it is told in the report by its own name.
+        pipeline.perf.markWarm();
+        showTierNotice(false); // The loader's own words take over.
+        const t0 = performance.now();
+        await prewarmCurbside();
+        tierStepMs.shaders = performance.now() - t0;
+      }
+      tierStepMs.total = performance.now() - began;
+      debugDiag.session?.event('quality', `${from} to ${t}: picture held ${Math.round(tierStepMs.total)} ms (${Object.entries(tierStepMs).filter(([n, ms]) => n !== 'total' && ms >= 20).map(([n, ms]) => `${n} ${Math.round(ms)}`).join(', ')})`);
     } finally {
       if (levelChange.end(turn)) {
         showTierNotice(false);
@@ -12509,6 +12527,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               setTimeout(sweep, 1200);
             }
             loop.start();
+            lightFireInPlay();
           }
         });
       }

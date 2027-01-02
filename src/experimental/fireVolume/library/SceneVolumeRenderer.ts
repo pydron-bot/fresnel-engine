@@ -235,6 +235,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     options: () => ResolvedSimulationOptions,
     field: DebugField,
     sceneDepthNode?: Node | null,
+    atOnce = Infinity,
   ): Promise<SceneVolumeRenderer> {
     const result = new SceneVolumeRenderer(renderer, simulation, options, sceneDepthNode);
     try {
@@ -243,6 +244,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
         result.params,
         result.gpuSampler,
         result.blackbody,
+        atOnce,
       );
       result.slicer = await VolumeSlices.create(simulation.device, result.gpuSampler);
       result.setDebug(field);

@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 
-const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean; voxelSize: number; maxVoxels: number; thinning: number; load: number; resets: number; readonly vacant: boolean }[], wait: null as Promise<void> | null }));
+const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean; voxelSize: number; maxVoxels: number; thinning: number; load: number; resets: number; readonly vacant: boolean }[], wait: null as Promise<void> | null, atOnce: undefined as number | undefined }));
 
 vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
   const { Object3D, Mesh } = await import('three/webgpu');
@@ -37,7 +37,7 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
       this.add(this.mesh);
       solver.made.push(this);
     }
-    async initialize() { await solver.wait; }
+    async initialize(_: unknown, atOnce?: number) { solver.atOnce = atOnce; await solver.wait; }
     addForce() { return { configure() {} }; }
     addExplosion() {
       let radius = 0;
@@ -296,6 +296,39 @@ describe('the volume in Curbside', () => {
     expect(await loading).toBe(false);
     expect(solver.made[0].gone).toBe(true);
     expect(fx.volumeStats()).toBeNull();
+  });
+
+  it('comes beside the game on a level picked in play: every fire is sprites until all of it is compiled', async () => {
+    const fx = new CurbsideFx('ultra');
+    const loading = fx.loadFireVolume(fakeRenderer().renderer, null, camera, true);
+    expect(fx.loadFireVolume(fakeRenderer().renderer, null, camera, true)).toBe(loading); // (Asked for once more: the same one.)
+    // Its programs are there; what it is drawn with isn't yet, until a frame has asked for it and the graphics have it.
+    let ask: ReturnType<typeof fx.system.takeCompileAhead> = null;
+    await vi.waitFor(() => { ask = fx.system.takeCompileAhead(); expect(ask).not.toBeNull(); });
+    expect(solver.atOnce).toBe(2);
+    const burn = () => { frame(fx); fx.carFire(fx, 0, 0, 0, BURNING, false, true, DT); fx.endCarFires(); };
+    for (let i = 0; i < 3; i++) burn();
+    expect(fx.volumeStats()).toBeNull();
+    expect(fx.system.flipbooks!.activeCount).toBeGreaterThan(0);
+    expect(fx.system.takeCompileAhead()).toBeNull(); // (Asked of one frame only.)
+    let compiled!: () => void;
+    ask!(new Promise((r) => { compiled = r; }));
+    await new Promise((r) => setTimeout(r));
+    expect(fx.volumeStats()).toBeNull();
+    compiled();
+    expect(await loading).toBe(true);
+    for (let i = 0; i < 3; i++) burn();
+    expect(fx.volumeStats()!.volumetricFires).toBe(1);
+  });
+
+  it('is let go, and nobody waits on, when the level is changed again before a frame compiled it', async () => {
+    const fx = new CurbsideFx('ultra');
+    const loading = fx.loadFireVolume(fakeRenderer().renderer, null, camera, true);
+    await vi.waitFor(() => expect(solver.made).toHaveLength(1));
+    await new Promise((r) => setTimeout(r));
+    fx.dispose();
+    expect(await loading).toBe(false);
+    expect(solver.made[0].gone).toBe(true);
   });
 
   it.each([30, 45, 60, 90, 144])('lights the street the same in every step at %i frames a second', async (fps) => {

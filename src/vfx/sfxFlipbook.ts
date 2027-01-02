@@ -272,6 +272,8 @@ interface AtlasPool {
   mesh: THREE.InstancedMesh;
   texNode: N;
   texture: THREE.Texture;
+  /** Is `texture` its atlas, and not the placeholder? */
+  loaded: boolean;
   slots: FlipbookSlot[];
   aPos: Float32Array;
   aFrame: Float32Array;
@@ -367,11 +369,33 @@ export class SfxFlipbookLayer {
         const prev = pool.texture;
         pool.texture = tex;
         pool.texNode.value = tex;
+        pool.loaded = true;
         prev.dispose();
       }),
     );
     this.atlasFormat = formats.length === 0 ? 'none' : formats.every((f) => f === 'ktx2') ? 'ktx2' : formats.every((f) => f === 'webp') ? 'webp' : 'mixed';
     this.atlasesLoaded = true;
+  }
+
+  /**
+   * Take over the atlases of a layer that is about to be disposed, instead of loading the same pictures again. False
+   * (and nothing is taken) unless it has all of this layer's, in the same size.
+   */
+  takeAtlases(from: SfxFlipbookLayer): boolean {
+    if (!from.atlasesLoaded || from.cellSize !== this.cellSize) return false;
+    const pairs = [...this.pools].map(([kind, mine]) => ({ mine, theirs: from.pools.get(kind) }));
+    if (!pairs.every(({ theirs }) => theirs?.loaded)) return false;
+    for (const { mine, theirs } of pairs) {
+      mine.texture.dispose();
+      mine.texNode.value = mine.texture = theirs!.texture;
+      mine.loaded = true;
+      theirs!.texNode.value = theirs!.texture = makePlaceholderAtlas();
+      theirs!.loaded = false;
+    }
+    this.atlasFormat = from.atlasFormat;
+    from.atlasFormat = 'none';
+    from.atlasesLoaded = false;
+    return this.atlasesLoaded = true;
   }
 
   /** What the atlases were loaded as (`'none'` before {@link loadAtlases}). */
@@ -668,6 +692,7 @@ export class SfxFlipbookLayer {
       mesh,
       texNode,
       texture: placeholder,
+      loaded: false,
       slots,
       aPos,
       aFrame,

@@ -153,6 +153,12 @@ export interface FireVolumeOptions {
   reach?: number;
   /** Distance (m) from which {@link FireVolume.trigger} answers `-1`: draw that blast with particles (default `60`). */
   blastReach?: number;
+  /**
+   * How many of the volume's compute programs (about 47) are compiled at a time (default: all). A graphics card that
+   * never saw them may take many seconds: give 1 or 2 to have them made beside a running game, and have what it draws
+   * with compiled before its first fire (`EffectsSystem.compileAhead`).
+   */
+  compileAtOnce?: number;
   /** Called once if the underlying WebGPU device is lost and resources are released. */
   onDeviceLost?: (reason: string) => void;
 }
@@ -334,7 +340,7 @@ export class FireVolume {
     if (!FireVolume.isSupported(options.renderer)) return null;
     const vol = new FireVolume(options);
     try {
-      await vol.init();
+      await vol.init(options.compileAtOnce);
       return vol;
     } catch (err) {
       console.warn('[FireVolume] unavailable, the game keeps its particles:', err);
@@ -476,8 +482,8 @@ export class FireVolume {
     this.layer?.addExtra?.(this.extra);
   }
 
-  private async init(): Promise<void> {
-    await this.sim.initialize(this.renderer);
+  private async init(compileAtOnce?: number): Promise<void> {
+    await this.sim.initialize(this.renderer, compileAtOnce);
     if (this.disposed) return;
     this.windForce = this.sim.addForce({ type: 'wind', direction: [1, 0, 0], strength: 0.9 });
     this.turbForce = this.sim.addForce({ type: 'turbulence', strength: 4.4, scale: 3.4 });
