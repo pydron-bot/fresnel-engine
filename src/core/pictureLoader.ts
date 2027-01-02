@@ -6,7 +6,7 @@ export interface PictureLoader {
 }
 
 /** How {@link pictureLoader} loads. */
-export interface PictureLoaderOptions {
+interface PictureLoaderOptions {
   /** Turn the rows over, as a `TextureLoader` does (default true). False for a picture that belongs to a glTF model. */
   flipY?: boolean;
   /**

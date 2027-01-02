@@ -245,5 +245,19 @@ await runChecks({
         await phone.shot(lighter ? 'curbside-title-lighter' : 'curbside-title-recovered');
       }
     },
+    /** In a car that blows up they are thrown out of it, and get up again: a body led by another skeleton than the one it walks with. */
+    async thrown(phone) {
+      const { page } = phone;
+      await resume(phone);
+      const now = () => page.evaluate(() => ({ down: window.curbsideDemo.player.ragdoll, wreck: window.curbsideDemo.carDamage.wrecked }));
+      assert.deepEqual(await now(), { down: false, wreck: false }, 'in a car that runs');
+      await page.evaluate(() => Object.assign(window.curbsideDemo.carDamage, { health: 0, burning: true }));
+      await page.waitForFunction(() => window.curbsideDemo.player.ragdoll);
+      await frames(page, 5);
+      await phone.shot('curbside-thrown');
+      await page.waitForFunction(() => !window.curbsideDemo.player.ragdoll);
+      await frames(page, 5);
+      assert.equal((await now()).wreck, true);
+    },
   },
 });
