@@ -2,7 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 386 Complete & Closed (`feat/clothes-four`) · Starting `367` (`feat/fire-smoke-2`)
+## 2027-01-02 — Job 430 Complete (`feat/lathe-animals-2`) · Resuming `367` (`feat/fire-smoke-2`)
+
+- **Job 430 complete & pushed (`feat/lathe-animals-2` @ `32c8554a0`, `docs/roadmap/lathe-animals-2.md`):**
+  - Saw `f00b21732` (386 was already completed & pushed on `feat/clothes-four` @ `accb4d41e`). Zero models placed into any game; new flipper sheets + `body-noflip.png` staged under `docs/lathe/{dolphin,humpback,shark}/source/` for owner review first.
+  - **Doe eyes:** recessed flat closed-lid plug inside `16 × 17 mm` almond opening (`0.92×`, `r = 23.2 mm`); `eye-left` (`out_vs_lidP86 = +1.40 mm, dX = +0.48 mm, dZ = -0.03 mm`), `eye-right` (`+1.40 mm, -1.77 mm, +0.35 mm`) — all `≤ 2.0 mm`. *Note:* dead-front reads slightly narrower than `buck` due to brow shadow; `3/4` views look clean.
+  - **Elk crown:** deleted floating `elk_crown_cap`; lowered antlers `6.8 cm` (~3 cm inside skull); closed opening with `448` fur-UV tris + `288` `doubleSided` rough burr tris. *Note:* extreme close-up shows slightly soft stretched fur UV patch and small shadow wedge behind left burr.
+  - **Sea flippers & re-carves (no `body-normal.png`, `0` errors on P1000 WebGPU):**
+    - `dolphin` (`91.27%` match, `1.47 MB`, `32,176` tris, `0.4/0.6 ms`), `humpback` (`91.14%` match, `1.46 MB`, `32,176` tris, `0.4/0.6 ms`), `shark` (`81.62%` match, `1.66 MB`, `32,384` tris, `0.4/0.6 ms`). Torso flipper-bone weights redirected smoothly into chest/spine bones (`14,122` / `14,253` verts), shark pelvic fins anchored into belly surface, shark `eye-right` mirrored symmetrically (zero cheek dot).
+    - Belly patches cleaned (`dolphin`: `1.13M` px, `humpback`: `188k` px, `shark`: `642k` px); shark rear tail-stem stripes replaced (`262k` px). *Honest defects:* shark lower caudal lobe crumpled in the `body-noflip` carve (needs a flat tail-lobe sheet if advancing), faint dorsal-edge stripe contrast in shark `Mod 180°`, darker tail-stem wedge on dolphin `Belly (below)`, and thin straight silhouette whisker under rear belly on `dolphin`/`humpback` `Mod 135°/225°`.
+  - **New dock worker rebuilt** from `wip/train-128:examples/public/assets/visitors/dock-worker.glb`: `hand_tone.py` (`hand [177,118,71] → [164,120,95]`, `dLab.b* = -14.76`) + all 3 `bodies.py` variants grounded cleanly.
+  - **Proofs:** `docs/proof/j430/{doe_elk_closeups,dock_worker_rebuilt}.jpg`, `docs/proof/j430/{dolphin,humpback,shark}/*_{eight_vs_drawing,swim_above_belly}.jpg`.
+- **Next:** **`367` (`feat/fire-smoke-2`) → `377` (`feat/frame-bill`) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 386 Complete & Closed (`feat/clothes-four`) · Starting `367` (`feat/fire-smoke-2`)
 
 - **Job 386 complete & pushed (`feat/clothes-four`, `docs/roadmap/clothes-four.md`):**
   - **Budget crushed (`8.4×–20.3×` faster, zero mesh decimation, `8/8` tests passing):** `dress.ts` flat typed-array constraints, O(1) `24×48` radial under-mesh table, single-pass `skinUnderMeshes()`, cached leg capsules, active-only normal updates (`3.64 → 0.29 ms`), `iterations: 2`, and seated hip-to-knee pinning:
