@@ -4,7 +4,9 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 ## Job 450: the last hitches in Curbside (2027-01-02)
 
-**Ready for review: 3b83d20c0**, `feat/last-hitches`, from `origin/wip/train-129` (56257d9f). No shader of Curbside changed: the shader book still fits 100 %.
+**Ready for review: 2f83bbf5f** (not 3b83d20c0: see the next paragraph), `feat/last-hitches`, from `origin/wip/train-129` (56257d9f). No shader of Curbside changed: the shader book still fits 100 %.
+
+**If you have merged 3b83d20c0, take 2f83bbf5f too.** I had put a bad fault into it: the first time the player was thrown down, by their own car blowing up for example, the game stopped for good. The player's animations are now made early, from the model as it is in its file, and I had its body parts counted as bones; the rig that leads the body in a fall has none. My checks didn't see it, for none of them throws the player down. I found it while counting for Job 451: `scripts/reliability-curbside.mjs` and the travel probe had passed. Now `bodySkeleton` leaves body parts out. The new test (both player models) fails without that, and after a blast in the City and in Palmera the game goes on, as it did in the train.
 
 Measured on the Quadro P1000 in Chromium, on a machine that other agents used at the same time. Three runs each, before → after. The iPhone and the RTX 5070 are not here: what I say about them is what I expect.
 
