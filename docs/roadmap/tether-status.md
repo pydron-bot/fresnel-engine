@@ -2,7 +2,44 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — `446`, `447`, `460`, `492` (Gull) Pushed · `481`, `483` (Part 1) CPU-Done · Running `458` GPU A/B
+## 2027-01-02 — `458`, `480`, `481`, `483`, `485`, `492`, `487`, `459` Pushed · Running `482` & `484` CPU
+
+- **Acknowledged `origin/wip/tether-notes` (`425b24931`, `ec0d6ee32`, `4359e0619`), `origin/wip/job-sheets` (`93600c2a2`, incl. `452-review.md`):** `rc.130` is live; `origin/wip/train-131` @ `c2168d6ee` already merged `feat/quality-pictures` & `feat/smooth-hem`. `origin/feat/take-and-give` moved to `e9f355a0a` (first dressing room page, pre-mend — Job 447 final gap re-measurement waits for mended `hands.ts`).
+- **Job 459 (`feat/fire-close` @ `83c812a0e`, COMPLETE & pushed):**
+  - Rebased on `train-131` (`c2168d6ee`). Verified apples-to-apples on P1000 WebGPU (`1280×720`, `vox = 47,616` of `0.22 m`, `0` errors).
+  - **Pass 1 caught two regressions (`f368276b1`):** `?fireDensity=1` revealed stair-stepped missing-neighbor `8×8×8` brick walls inside the union box, and the harsh `foot` cliff + crushed body radiance + `0.82/0.72` rim erosion detached/dimmed `6 m` night flames.
+  - **Pass 3 (`cbced0f5e`):** expanded `fadedSmoke` (30 Hz compute) to 1.4-brick axial + 1-brick diagonal Euclidean SDF fade to exact `0` (`brick.y == 0` open), raised `PLUME_THINNING` (`0.65 → 1.45`), softened `baseSmokeDensity` (`5.2 → 3.4`) & `smokeRate` (`1.45 → 0.85`), removed all 6 per-sample `fireProPage(...)` lookups from `fireProEdgeFade`, replaced the cliffed `fireEmission.ts` ramp with a smooth bright blackbody ramp, and softened `flameRim` (`0.82/0.72 → 0.46/0.38`).
+  - **P1000 timing:** `6 m` `13.478 →` **`13.362 ms`** (**`−0.116 ms`**), `12 m` `13.209 →` **`12.977 ms`** (**`−0.232 ms`**). `CurbsideFx` neutralizes cobalt zenith ambient (`day 2s` RGB `[101.0, 107.2, 113.7]`, `night 2s` `[7.4, 8.3, 11.6]` — zero purple ball).
+  - Honest caveats: soft rounded lobe bulge at `density_night_20m`, 3 faint bands on the un-collided test box in `density_night_12m`, occasional lifted tongue at `day 6m`, and faint downwind handover puffs at `5 s` without a continuous wreck fire. `97/97` tests + 3-project `typecheck` exit 0. Proof: `docs/proof/j459/fire_close_sheet.jpg`, report: `docs/roadmap/fire-close.md`.
+- **Job 492 (`feat/lathe-birds` @ `063a90909`, ALL 4 birds COMPLETE & pushed, `0` errors):**
+  - **Herring Gull v2 (`337c85709`, `178ac3c08`):** `85.1%` stand / `87.0%` fly IoU, `5,551 / 1,807 / 113` tris, `1` mat, `1×512` WebP (`33.4 KB`), `17` joints, `7` clips (`2`-frame `STEP` swap). All 5 review fixes landed; **40 animated gulls on P1000 WebGPU = `0.896 ms` med (`0.888–0.905 ms`)**.
+  - **Rock Pigeon (`a183fc073`):** `89.3%` stand / `86.4%` fly IoU, `5,231 / 1,679 / 113` tris, `Peck` clip, **`0.362 ms`** for 40 animated birds (`0.358–0.368 ms`).
+  - **Brown Pelican (`e963bd79e`, `c257c0217`):** `85.2%` stand / `81.3%` fly IoU, `5,561 / 1,873 / 113` tris, **`0.370 ms`** for 40 animated birds (`0.366–0.374 ms`). Nape grey patch eliminated.
+  - **Great Blue Heron (`e963bd79e`, `c257c0217`):** `81.9%` stand / `75.4%` fly IoU, `5,117 / 1,719 / 113` tris, **`0.359 ms`** for 40 animated birds (`0.356–0.363 ms`). Rear-head horizontal shelf eliminated (minor macro shadow step remains at jaw/neck overlap).
+  - Proof: `docs/proof/j492/gull_v2_webgpu_sheet.jpg`, `docs/proof/j492/birds_p1000_webgpu_sheet.jpg`. No game models replaced.
+- **Job 487 (`feat/lathe-neck` @ `6d9121ced`, COMPLETE & pushed):**
+  - Standalone `scripts/lathe/neck.py` (`make.py` untouched) + `test-neck.py` (`3/3` passed), `+0.0%` triangles on all 5 real animals.
+  - **`doe-with-ears`:** step `23.611 → 0.757 mm`, color diff `8.80 → 2.32%`, normal `p95` `47.21 → 11.71°`, nape pocket `10 → 0`, `turn40` flipped `15/17/0/33 → 0/0/0/0` (`11.0× → 1.76×`). (Muzzle/lip lumps outside the neck band remain untouched, so not replacing the game doe.)
+  - **`buck`:** step `6.529 → 0.782 mm`, color diff `7.97 → 1.00%`, `Head↔Neck2` skip `244 → 0`, `turn40` flipped `13/22/66/28 → 0/0/0/2`.
+  - **`rabbit` & `black-bear`:** fur preserved, color diff `16.17→2.44%` / `20.17→2.07%`; **`raccoon`:** SHA-256 identical pass-through.
+  - P1000 WebGPU sheets: `docs/proof/j487/doe_p1000_sheet.jpg`, `docs/proof/j487/buck_rabbit_p1000_sheet.jpg`.
+- **Job 485 (`feat/small-models-j485` @ `8b2c02937`, COMPLETE & pushed; `approved-models.json` held for SwiftShader CI):**
+  - Fixed normalized `Int16` (`5122`) position bounds rewriting in `scripts/models-table.mjs` (`if (float && r === 'positions' && !preserve)`). Added `--group=first|second` and protected `forest`/`vehicles`/`harbor` (`6` total in `exactPositions`). **7 non-rival models save `223,001 B` gzip (`217.77 KB`, vs `150 KB` goal).**
+  - `measure.mjs --group=second`: **7/7 passed** (`<= 0.1392%`, `<= 0.0578/255`, `<= 0.122 mm`, all 7 faster on phone). Direct P1000 `dist-demo` A/B sweep (`city`, `sterling`, `northpass`, `palmera`, `northridge`, WebGPU & WebGL 2): **28/28 runs clean, `0` errors**, identical geometry/textures. `decide.mjs --group=second` hit P1000-vs-SwiftShader specular/AA diff on City; run on SwiftShader CI to commit `approved-models.json`. Report: `docs/roadmap/small-models-2.md`.
+- **Job 483 (`feat/calm-mirror` @ `fadc24f92`, Parts 1 & 2 COMPLETE & pushed):**
+  - Part 1: opt-in `mirror?: boolean` on `OpenWaterPro` (`1/3`-size `HalfFloatType`, Lengyel oblique clip — zero `clippingPlanes` mutation/recompiles, `stormSea.ts` untouched). P1000 `1920×1080` (`0` errors, `newPipes=0`): Boat calm `+0.374 ms`, Beach calm `+0.555 ms`, Ultra Boat `+0.530 ms`, Rough/Storm/Phone `0` draws. Proof: `docs/proof/j483/calm_mirror_sheet.jpg`.
+  - Part 2: shared `1024×1024` coast bake (`4.12 → 1.44 s`), `OpenWaterPro` ctors `3.87 s → ~80 ms`, sliced biome textures, deferred `warmObjects` (`72/72` tests). P1000 cold loads: **Phone WebGPU `6.61 → 3.87 s` (`−41.5%`)**, **High WebGL 2 `12.76 → 7.33 s` (`−42.6%`)**, **High WebGPU `11.79–16.38 → 11.47 s` (`maxTask ~2.1 s`, noted)**.
+- **Job 481 (`feat/hdr-page` @ `5e8b57b33`, COMPLETE & pushed):**
+  - New `examples/features/hdr/` ("Brighter than white") with `splitX=0.5`, `Off/Soft/Full`, `Day/Night`, `View > 1.0`, `3 questions` drawer, `844×390` banner, SDR/WebGL 2 fallbacks. P1000 verified (`0` errors, `pf=false`): `day_high_force` `lMax=0.988 / rMax=1.824`, `night_phone_force` `rMax=1.428` (`1,878` px `> 1.25`), GPU `Off 4.560 / Soft 4.563 / Full 4.561 ms`.
+- **Job 480 (`feat/pages-in-time` @ `20dcb66f9`, COMPLETE & pushed):**
+  - Found r188 `GPUTimer` (`finish − begin`) inflated multi-pass spans to `20–489 ms` on pages actually taking `0.8–4.0 ms` raw GPU. Fixed `live-light` (`High 8.791 → 4.446 ms`, `Ultra 17.417 → 8.261 ms`, **`2.1×` faster**), `portals` (`3.967 → 2.358 ms`), `many-shadows` (`308→131` / `346→151` draws), `glass` (`2.031 → 1.673 ms`), `weathering` (`3.052 → 2.819 ms`). Report: `docs/roadmap/pages-in-time.md`.
+- **Job 458 (`feat/depth-once-2` @ `a78a4c328`, HONEST STOP & pushed):**
+  - All 6 mends implemented + 11-site `prePassSkipColor` audit (`5/5` real two-pass tests, `0` errors). 3-round interleaved P1000 medians (`1920×1080`): City High **`+1.531 ms`** (`22.384 → 23.915`), City Ultra **`+1.134 ms`**, Sterling High **`+0.418 ms`**, Palmera/Northridge flat (`−0.04` to `−0.15 ms`). Stopped cleanly; do not enable on `train-131`. Report: `docs/roadmap/depth-once-2.md`.
+- **Now active (CPU subagents, parallel):** **Job 482 (`feat/neon-light`)** and **Job 484 (`feat/sun-and-lakes`)**. Next after those: **Job 493** (`feat/lathe-animals-3`), **488**, **486**, **489**, **490**.
+
+---
+
+## (Previous) 2027-01-02 — `446`, `447`, `460`, `492` (Gull) Pushed · `481`, `483` (Part 1) CPU-Done · Running `458` GPU A/B
 
 - **Acknowledged `origin/wip/tether-notes` (`153465b44`, `4f58765e9`):** read `493.md` (elk ears, humpback top width, sea-animal bellies, shark snout, rabbit/raccoon tail ghost & raccoon back arch — after 487). `origin/main` is `1fb2c5dca` (`rc.130`), holding **Job 459** until `NOTES.md` explicitly states `"130 is live"`.
 - **Job 446 (`feat/quality-pictures` @ `2492ab47b`, COMPLETE & pushed):**
