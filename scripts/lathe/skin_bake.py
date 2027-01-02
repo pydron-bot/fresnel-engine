@@ -195,6 +195,8 @@ def bake_glb(src: Path, dst: Path, kind: str, out_size: int = 2048, m_per_uv: fl
     g = json.loads(raw[20:20 + jn].decode("utf-8"))
     base = 28 + jn
     views = [raw[base + v.get("byteOffset", 0):base + v.get("byteOffset", 0) + v["byteLength"]] for v in g["bufferViews"]]
+    # Keep untouched source bytes so shared images are never baked or re-encoded twice.
+    src_views = list(views)
     slots = SLOTS_BY_KIND[kind]
     tiles = [make_tile(sk, 256) for sk in slots]
 
@@ -204,21 +206,61 @@ def bake_glb(src: Path, dst: Path, kind: str, out_size: int = 2048, m_per_uv: fl
         t = g["textures"][ti]
         return t.get("extensions", {}).get("EXT_texture_webp", {}).get("source", t.get("source"))
 
+    def _set_tex_source(ti: int, new_src: int) -> None:
+        t = g["textures"][ti]
+        if "EXT_texture_webp" in t.get("extensions", {}):
+            t["extensions"]["EXT_texture_webp"]["source"] = new_src
+        else:
+            t["source"] = new_src
+
+    def _clone_tex(orig_ti: int, data: bytes, mime: str) -> int:
+        bv_idx = len(views)
+        views.append(data)
+        g["bufferViews"].append({"buffer": 0, "byteOffset": 0, "byteLength": len(data)})
+        img_idx = len(g["images"])
+        g["images"].append({"bufferView": bv_idx, "mimeType": mime})
+        new_tex = json.loads(json.dumps(g["textures"][orig_ti]))
+        ti_new = len(g["textures"])
+        g["textures"].append(new_tex)
+        _set_tex_source(ti_new, img_idx)
+        return ti_new
+
     ys, xs = np.mgrid[0:out_size, 0:out_size].astype(np.float32)
     u = (xs + 0.5) / out_size
     v = (ys + 0.5) / out_size
 
+    baked_n: dict[tuple[int, str], int] = {}
+    baked_o: dict[tuple[int, str], int] = {}
+    owned_n_img: set[int] = set()
+    owned_o_img: set[int] = set()
+
     for mat in g.get("materials", []):
         pbr = mat.get("pbrMetallicRoughness", {})
-        c_src = _tex_source(pbr.get("baseColorTexture", {}).get("index"))
-        n_src = _tex_source(mat.get("normalTexture", {}).get("index"))
-        o_src = _tex_source(pbr.get("metallicRoughnessTexture", {}).get("index"))
-        if n_src is None or c_src is None:
+        c_ti = pbr.get("baseColorTexture", {}).get("index")
+        n_ti = mat.get("normalTexture", {}).get("index")
+        o_ti = pbr.get("metallicRoughnessTexture", {}).get("index")
+        c_src = _tex_source(c_ti)
+        n_src = _tex_source(n_ti)
+        o_src = _tex_source(o_ti)
+        if n_src is None or c_src is None or n_ti is None:
             continue
-        alb = np.asarray(Image.open(io.BytesIO(views[g["images"][c_src]["bufferView"]])).convert("RGB").resize((out_size, out_size), Image.BILINEAR), dtype=np.float32)
-        nrm_u8 = np.asarray(Image.open(io.BytesIO(views[g["images"][n_src]["bufferView"]])).convert("RGB").resize((out_size, out_size), Image.BILINEAR), dtype=np.float32)
-        orm = np.asarray(Image.open(io.BytesIO(views[g["images"][o_src]["bufferView"]])).convert("RGB").resize((out_size, out_size), Image.BILINEAR), dtype=np.float32) if o_src is not None else None
-        w = classify_weights(kind, alb, orm, mat.get("name", ""))
+        mat_name = mat.get("name", "")
+        is_lamp_cls = kind == "robot" and ("lamp" in mat_name.lower() or "lens" in mat_name.lower())
+        w_cls = "lamp" if is_lamp_cls else "std"
+        n_key = (n_src, w_cls)
+        o_key = (o_src, w_cls) if o_src is not None else None
+        need_n = n_key not in baked_n
+        need_o = o_src is not None and o_key not in baked_o
+        if not need_n and not need_o:
+            mat["normalTexture"]["index"] = baked_n[n_key]
+            if o_ti is not None and o_key is not None and o_key in baked_o:
+                pbr["metallicRoughnessTexture"]["index"] = baked_o[o_key]
+            continue
+
+        alb = np.asarray(Image.open(io.BytesIO(src_views[g["images"][c_src]["bufferView"]])).convert("RGB").resize((out_size, out_size), Image.BILINEAR), dtype=np.float32)
+        nrm_u8 = np.asarray(Image.open(io.BytesIO(src_views[g["images"][n_src]["bufferView"]])).convert("RGB").resize((out_size, out_size), Image.BILINEAR), dtype=np.float32)
+        orm = np.asarray(Image.open(io.BytesIO(src_views[g["images"][o_src]["bufferView"]])).convert("RGB").resize((out_size, out_size), Image.BILINEAR), dtype=np.float32) if o_src is not None else None
+        w = classify_weights(kind, alb, orm, mat_name)
 
         dx = np.zeros((out_size, out_size), dtype=np.float32)
         dy = np.zeros((out_size, out_size), dtype=np.float32)
@@ -235,23 +277,37 @@ def bake_glb(src: Path, dst: Path, kind: str, out_size: int = 2048, m_per_uv: fl
             dy += tny[ty, tx] * pr["strength"] * w[..., ci]
             d_r += trd[ty, tx] * pr["rough_delta"] * w[..., ci]
 
-        bn = nrm_u8 / 255.0 * 2.0 - 1.0
-        bn /= np.maximum(np.linalg.norm(bn, axis=-1, keepdims=True), 1e-6)
-        dl = np.sqrt(dx * dx + dy * dy + 1.0)
-        dn = np.stack([dx / dl, dy / dl, 1.0 / dl], axis=-1)
-        out_n = np.clip((rnm_blend(bn, dn) * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(out_n, mode="RGB").save(buf, "WEBP", quality=88, method=6)
-        views[g["images"][n_src]["bufferView"]] = buf.getvalue()
-        g["images"][n_src]["mimeType"] = "image/webp"
+        if need_n:
+            bn = nrm_u8 / 255.0 * 2.0 - 1.0
+            bn /= np.maximum(np.linalg.norm(bn, axis=-1, keepdims=True), 1e-6)
+            dl = np.sqrt(dx * dx + dy * dy + 1.0)
+            dn = np.stack([dx / dl, dy / dl, 1.0 / dl], axis=-1)
+            out_n = np.clip((rnm_blend(bn, dn) * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8)
+            buf = io.BytesIO()
+            Image.fromarray(out_n, mode="RGB").save(buf, "WEBP", quality=88, method=6)
+            if n_src not in owned_n_img:
+                owned_n_img.add(n_src)
+                views[g["images"][n_src]["bufferView"]] = buf.getvalue()
+                g["images"][n_src]["mimeType"] = "image/webp"
+                baked_n[n_key] = n_ti
+            else:
+                baked_n[n_key] = _clone_tex(n_ti, buf.getvalue(), "image/webp")
+        mat["normalTexture"]["index"] = baked_n[n_key]
 
-        if orm is not None and o_src is not None:
-            orm_out = orm.copy()
-            orm_out[..., 1] = np.clip(orm[..., 1] + d_r * 255.0, 10, 255)
-            obuf = io.BytesIO()
-            Image.fromarray(orm_out.astype(np.uint8), mode="RGB").save(obuf, "WEBP", quality=86, method=6)
-            views[g["images"][o_src]["bufferView"]] = obuf.getvalue()
-            g["images"][o_src]["mimeType"] = "image/webp"
+        if orm is not None and o_src is not None and o_ti is not None and o_key is not None:
+            if need_o:
+                orm_out = orm.copy()
+                orm_out[..., 1] = np.clip(orm[..., 1] + d_r * 255.0, 10, 255)
+                obuf = io.BytesIO()
+                Image.fromarray(orm_out.astype(np.uint8), mode="RGB").save(obuf, "WEBP", quality=86, method=6)
+                if o_src not in owned_o_img:
+                    owned_o_img.add(o_src)
+                    views[g["images"][o_src]["bufferView"]] = obuf.getvalue()
+                    g["images"][o_src]["mimeType"] = "image/webp"
+                    baked_o[o_key] = o_ti
+                else:
+                    baked_o[o_key] = _clone_tex(o_ti, obuf.getvalue(), "image/webp")
+            pbr["metallicRoughnessTexture"]["index"] = baked_o[o_key]
 
     blob = bytearray()
     for gv, d in zip(g["bufferViews"], views):

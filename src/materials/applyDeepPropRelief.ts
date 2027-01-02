@@ -15,11 +15,13 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, bitangentView, cameraPosition, clamp, color, dot, float, Fn, If, int, length, Loop, max, min,
-  mix, normalize, normalView, positionViewDirection, positionWorld, smoothstep, tangentView, texture, uniform, uv, vec2, vec3,
+  mix, normalize, normalView, positionViewDirection, positionWorld, smoothstep, tangentView, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { generateSharedTileSheet, SKIN_MATERIAL_PRESETS } from './tileSheet';
 import { deriveHeightFromNormalMap } from './weightMap';
-import { createTileSheetTexture, createWeightMapTexture, estimateObjectMetersPerUv } from './applySkinDetail';
+import {
+  createTileSheetTexture, createWeightMapTexture, detailBitangentSign, estimateObjectMetersPerUv, geomCotangentFrame,
+} from './applySkinDetail';
 import type { SkinMaterialKind, SkinMaterialSlot, TileSheetData, WeightMapData } from './types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,6 +61,7 @@ export interface AppliedDeepPropHandle {
   readonly skippedSkinnedCount: number;
   readonly skippedMaterialCount: number;
   readonly depthUniform: (N & { value: number }) | null;
+  readonly microStrengthUniform: (N & { value: number }) | null;
   dispose(): void;
 }
 
@@ -66,6 +69,10 @@ interface SavedDeepMatState {
   count: number;
   origMat: THREE.Material;
   pomMat: THREE.MeshStandardNodeMaterial;
+  depthUniform: N & { value: number };
+  microStrengthUniform: N & { value: number };
+  ownedTex: THREE.Texture[];
+  optsKey: string;
   meshes: Array<{ mesh: THREE.Mesh; matIndex: number }>;
 }
 
@@ -143,10 +150,9 @@ export function buildPropHeightTexture(
  */
 export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOptions): AppliedDeepPropHandle {
   if (opts.enabled !== true || opts.tier === 'phone') {
-    return { applied: false, skippedSkinnedCount: 0, skippedMaterialCount: 0, depthUniform: null, dispose() {} };
+    return { applied: false, skippedSkinnedCount: 0, skippedMaterialCount: 0, depthUniform: null, microStrengthUniform: null, dispose() {} };
   }
 
-  const ownedTex: THREE.Texture[] = [];
   let arrayTex: THREE.DataArrayTexture | null = null;
   let weightTex: THREE.Texture | null = null;
   let mPerUv = 1;
@@ -154,6 +160,7 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
     const kind = typeof s === 'string' ? s : s.kind;
     const p = SKIN_MATERIAL_PRESETS[kind];
     return {
+      kind,
       tileIndex: p.tileIndex,
       tileMeters: typeof s === 'string' ? p.tileMeters : (s.tileMeters ?? p.tileMeters),
       normalStrength: typeof s === 'string' ? p.normalStrength : (s.normalStrength ?? p.normalStrength),
@@ -161,28 +168,37 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
     };
   }) ?? null;
 
-  if (opts.microDetail) {
-    if (opts.microDetail.tileSheet && (opts.microDetail.tileSheet as THREE.DataArrayTexture).isDataArrayTexture) {
-      arrayTex = opts.microDetail.tileSheet as THREE.DataArrayTexture;
-    } else {
-      const sheet = (opts.microDetail.tileSheet as TileSheetData | undefined) ?? generateSharedTileSheet(256);
-      arrayTex = createTileSheetTexture(sheet);
-      ownedTex.push(arrayTex);
+  const ensureMicroTex = (owner: THREE.Texture[]) => {
+    if (!opts.microDetail) return;
+    if (!arrayTex) {
+      if (opts.microDetail.tileSheet && (opts.microDetail.tileSheet as THREE.DataArrayTexture).isDataArrayTexture) {
+        arrayTex = opts.microDetail.tileSheet as THREE.DataArrayTexture;
+      } else {
+        const sheet = (opts.microDetail.tileSheet as TileSheetData | undefined) ?? generateSharedTileSheet(256);
+        arrayTex = createTileSheetTexture(sheet);
+        owner.push(arrayTex);
+      }
     }
-    if ((opts.microDetail.weightMap as THREE.Texture).isTexture) {
-      weightTex = opts.microDetail.weightMap as THREE.Texture;
-    } else {
-      weightTex = createWeightMapTexture(opts.microDetail.weightMap as WeightMapData);
-      ownedTex.push(weightTex);
+    if (!weightTex) {
+      if ((opts.microDetail.weightMap as THREE.Texture).isTexture) {
+        weightTex = opts.microDetail.weightMap as THREE.Texture;
+      } else {
+        weightTex = createWeightMapTexture(opts.microDetail.weightMap as WeightMapData);
+        owner.push(weightTex);
+      }
     }
     mPerUv = opts.microDetail.metersPerUvUnit ?? estimateObjectMetersPerUv(root);
-  }
+  };
 
-  const uDepth = uniform(opts.depthScale ?? 0.012);
-  const aoStr = float(opts.aoStrength ?? 0.16);
-  const fadeStart = float(opts.fadeStartMeters ?? 2.2);
-  const fadeEnd = float(opts.fadeEndMeters ?? 6.5);
-  const microStr = float(opts.microDetail?.strengthScale ?? 1.0);
+  const aoStrVal = opts.aoStrength ?? 0.16;
+  const fadeStartVal = opts.fadeStartMeters ?? 2.2;
+  const fadeEndVal = opts.fadeEndMeters ?? 6.5;
+  const aoStr = float(aoStrVal);
+  const fadeStart = float(fadeStartVal);
+  const fadeEnd = float(fadeEndVal);
+  const optsKey = `${opts.heightTex.uuid}|${aoStrVal}|${fadeStartVal}|${fadeEndVal}|${microSlots ? microSlots.map((s) => `${s.kind}:${s.tileMeters}`).join(',') : 'none'}`;
+  let handleDepth: (N & { value: number }) | null = null;
+  let handleMicroStr: (N & { value: number }) | null = null;
 
   let skippedSkinnedCount = 0;
   let skippedMaterialCount = 0;
@@ -207,6 +223,11 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
 
       let saved = SAVED_DEEP_MATS.get(m);
       if (saved) {
+        if (saved.optsKey !== optsKey) {
+          console.warn(`[applyDeepPropRelief] Material "${m.name}" is already wrapped with different options; new options are ignored.`);
+        }
+        if (!handleDepth) handleDepth = saved.depthUniform;
+        if (!handleMicroStr) handleMicroStr = saved.microStrengthUniform;
         saved.count += 1;
         saved.meshes.push({ mesh, matIndex: mi });
         if (isArr) {
@@ -228,6 +249,7 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
           entry.count -= 1;
           if (entry.count <= 0) {
             entry.pomMat.dispose();
+            for (const t of entry.ownedTex) t.dispose();
             SAVED_DEEP_MATS.delete(m);
           }
         });
@@ -241,13 +263,26 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
         skippedMaterialCount += 1;
         continue;
       }
+      const origNodeMat = m as THREE.MeshStandardNodeMaterial;
+      if (origNodeMat.colorNode || origNodeMat.emissiveNode) {
+        console.warn(`[applyDeepPropRelief] Skipping material "${m.name}": existing custom colorNode/emissiveNode.`);
+        skippedMaterialCount += 1;
+        continue;
+      }
       const ch = origStd.map.channel ?? 0;
-      const maps = [origStd.map, origStd.normalMap, origStd.roughnessMap, origStd.metalnessMap, origStd.aoMap].filter(Boolean) as THREE.Texture[];
+      const maps = [origStd.map, origStd.normalMap, origStd.roughnessMap, origStd.metalnessMap, origStd.aoMap, origStd.emissiveMap].filter(Boolean) as THREE.Texture[];
       if (maps.some((tx) => (tx.channel ?? 0) !== ch) || (ch > 0 && !mesh.geometry.getAttribute(`uv${ch}`))) {
         console.warn(`[applyDeepPropRelief] Skipping material "${m.name}": mismatched UV channel across textures.`);
         skippedMaterialCount += 1;
         continue;
       }
+
+      const matOwned: THREE.Texture[] = [];
+      ensureMicroTex(matOwned);
+      const uDepth = handleDepth ?? uniform(opts.depthScale ?? 0.012);
+      const microStr = handleMicroStr ?? uniform(opts.microDetail?.strengthScale ?? 1.0);
+      if (!handleDepth) handleDepth = uDepth;
+      if (!handleMicroStr) handleMicroStr = microStr;
 
       // Build a dedicated lit `MeshStandardNodeMaterial` clone so `origMat` is NEVER mutated!
       const pomMat = new THREE.MeshStandardNodeMaterial({
@@ -256,16 +291,38 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
         roughness: origStd.roughness ?? 1.0,
         metalness: origStd.metalness ?? 0.0,
         envMapIntensity: origStd.envMapIntensity ?? 1.0,
+        envMap: origStd.envMap ?? null,
         emissive: origStd.emissive ? origStd.emissive.clone() : new THREE.Color(0, 0, 0),
         emissiveIntensity: origStd.emissiveIntensity ?? 1.0,
+        emissiveMap: origStd.emissiveMap ?? null,
+        lightMap: origStd.lightMap ?? null,
+        lightMapIntensity: origStd.lightMapIntensity ?? 1.0,
+        alphaMap: origStd.alphaMap ?? null,
+        alphaHash: origStd.alphaHash,
+        alphaTest: origStd.alphaTest,
+        vertexColors: origStd.vertexColors,
+        flatShading: origStd.flatShading,
         side: origStd.side,
         transparent: origStd.transparent,
         opacity: origStd.opacity,
-        alphaTest: origStd.alphaTest,
         depthWrite: origStd.depthWrite,
+        depthTest: origStd.depthTest,
+        colorWrite: origStd.colorWrite,
+        blending: origStd.blending,
+        premultipliedAlpha: origStd.premultipliedAlpha,
+        dithering: origStd.dithering,
+        polygonOffset: origStd.polygonOffset,
+        polygonOffsetFactor: origStd.polygonOffsetFactor,
+        polygonOffsetUnits: origStd.polygonOffsetUnits,
         shadowSide: origStd.shadowSide,
         aoMapIntensity: origStd.aoMapIntensity ?? 1.0,
       });
+      pomMat.userData = { ...origStd.userData };
+      if (origNodeMat.normalNode) pomMat.normalNode = origNodeMat.normalNode;
+      if (origNodeMat.roughnessNode) pomMat.roughnessNode = origNodeMat.roughnessNode;
+      if (origNodeMat.metalnessNode) pomMat.metalnessNode = origNodeMat.metalnessNode;
+      if (origNodeMat.aoNode) pomMat.aoNode = origNodeMat.aoNode;
+      if (origNodeMat.opacityNode) pomMat.opacityNode = origNodeMat.opacityNode;
 
       const mapTex = origStd.map;
       const normTex = origStd.normalMap;
@@ -273,21 +330,32 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
       const roughTex = origStd.roughnessMap;
       const metalTex = origStd.metalnessMap;
       const aoTex = origStd.aoMap;
+      const emissiveTex = origStd.emissiveMap;
       const baseColor = origStd.color ? origStd.color.clone() : new THREE.Color(1, 1, 1);
+      const emissiveCol = origStd.emissive ? origStd.emissive.clone() : new THREE.Color(0, 0, 0);
       const baseRough = float(origStd.roughness ?? 1.0);
       const baseMetal = float(origStd.metalness ?? 0.0);
       const baseAoInt = float(origStd.aoMapIntensity ?? 1.0);
       const hTex = opts.heightTex;
 
-      saved = { count: 1, origMat: m, pomMat, meshes: [{ mesh, matIndex: mi }] };
+      saved = {
+        count: 1,
+        origMat: m,
+        pomMat,
+        depthUniform: uDepth,
+        microStrengthUniform: microStr,
+        ownedTex: matOwned,
+        optsKey,
+        meshes: [{ mesh, matIndex: mi }],
+      };
       SAVED_DEEP_MATS.set(m, saved);
 
-      // Reusable POM UV solver matching Three.js's signed cotangent frame + fixed linear refinement.
+      // Single shared POM UV march per fragment: always uses the geometric derivative frame (with
+      // back-face flip and NO normalize() on T/B) so normal, albedo, roughness, metalness, emissive,
+      // and AO never slide by different amounts or emit NaN on constant-U/V triangles.
       const computePomUv = Fn(() => {
         const baseUv = applyUvMatrix(uv(ch), mapTex).toVar();
-        const T = normalize(tangentView).toVar();
-        const B = normalize(bitangentView as N).toVar();
-        const Nv = normalize(normalView).toVar();
+        const { T, B, Nv } = geomCotangentFrame(uv(ch));
         const vView = positionViewDirection.normalize().toVar();
 
         const dist = length(cameraPosition.sub(positionWorld)).toVar();
@@ -322,19 +390,29 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
         });
 
         return pUv;
-      });
+      }).once();
 
-      const baseColNode = color(baseColor);
+      const baseColNode = vec4(color(baseColor), float(1.0));
       pomMat.colorNode = Fn(() => {
         const pUv = computePomUv();
-        return texture(mapTex, pUv).rgb.mul(baseColNode);
+        return texture(mapTex, pUv).mul(baseColNode);
       })();
+
+      if (emissiveTex) {
+        const eColNode = color(emissiveCol).mul(float(origStd.emissiveIntensity ?? 1.0));
+        pomMat.emissiveNode = Fn(() => {
+          const pUv = computePomUv();
+          return texture(emissiveTex, pUv).rgb.mul(eColNode);
+        })();
+      }
 
       pomMat.normalNode = Fn(() => {
         const pUv = computePomUv().toVar();
-        const T = normalize(tangentView).toVar();
-        const B = normalize(bitangentView as N).toVar();
+        const T = tangentView.toVar();
+        const B = (bitangentView as N).toVar();
         const Nv = normalize(normalView).toVar();
+        const gFrame = geomCotangentFrame(uv(ch));
+        const dySign = detailBitangentSign(B, gFrame.B).toVar();
         const baseN = normTex
           ? texture(normTex, pUv).rgb.mul(2.0).sub(1.0).mul(vec3(nScale.x, nScale.y, 1.0)).normalize().toVar()
           : vec3(0.0, 0.0, 1.0).toVar();
@@ -359,7 +437,7 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
               dx.addAssign(samp.r.mul(2.0).sub(1.0).mul(float(sl.normalStrength)).mul(weights[i]));
               dy.addAssign(samp.g.mul(2.0).sub(1.0).mul(float(sl.normalStrength)).mul(weights[i]));
             }
-            const detailN = vec3(dx, dy, float(1.0)).normalize().toVar();
+            const detailN = vec3(dx, dy.mul(dySign), float(1.0)).normalize().toVar();
             const t = vec3(baseN.x, baseN.y, baseN.z.add(1.0)).toVar();
             const u = vec3(detailN.x.negate(), detailN.y.negate(), detailN.z).toVar();
             const rnm = t.mul(dot(t, u).div(max(t.z, float(0.01)))).sub(u).normalize();
@@ -431,6 +509,7 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
         entry.count -= 1;
         if (entry.count <= 0) {
           entry.pomMat.dispose();
+          for (const t of entry.ownedTex) t.dispose();
           SAVED_DEEP_MATS.delete(m);
         }
       });
@@ -441,10 +520,10 @@ export function applyDeepPropRelief(root: THREE.Object3D, opts: DeepPropReliefOp
     applied: restore.length > 0,
     skippedSkinnedCount,
     skippedMaterialCount,
-    depthUniform: uDepth,
+    depthUniform: handleDepth,
+    microStrengthUniform: handleMicroStr,
     dispose() {
       for (const fn of restore) fn();
-      for (const t of ownedTex) t.dispose();
     },
   };
 }

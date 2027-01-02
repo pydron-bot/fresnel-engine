@@ -201,7 +201,7 @@ export function buildTetherHitSparksEffect(): EffectFile {
         rate: 0,
         bursts: [{ time: 0.0, count: [42, 60] }],
         duration: 0.55,
-        loop: true,
+        loop: false,
         prewarm: 0.0,
         shape: { kind: 'sphere', radius: 0.14, shell: false },
         life: [0.22, 0.48],
@@ -229,7 +229,6 @@ export function buildTetherHitSparksEffect(): EffectFile {
         behaviors: [
           { kind: 'gravity', accel: [0, -11.5, 0] },
           { kind: 'drag', amount: 1.1 },
-          { kind: 'bounce_ground', height: 0.02, restitution: 0.38, friction: 0.3 },
         ],
       },
     ],
@@ -255,7 +254,7 @@ export function buildTetherShieldBurstEffect(): EffectFile {
         rate: 0,
         bursts: [{ time: 0.0, count: [2, 3] }],
         duration: 0.42,
-        loop: true,
+        loop: false,
         prewarm: 0.0,
         shape: { kind: 'point' },
         life: [0.24, 0.38],
@@ -283,7 +282,7 @@ export function buildTetherShieldBurstEffect(): EffectFile {
         rate: 0,
         bursts: [{ time: 0.0, count: [14, 22] }],
         duration: 0.45,
-        loop: true,
+        loop: false,
         prewarm: 0.0,
         shape: { kind: 'sphere', radius: 0.55, shell: true },
         life: [0.22, 0.42],
@@ -327,7 +326,9 @@ export class TetherNextEffects {
 
   constructor(scene: THREE.Scene, isWebGpu: boolean, tier: EffectTier) {
     this.group.name = 'tether-next-effects';
-    this.mode = isWebGpu && tier !== 'phone' ? 'gpu' : 'cpu';
+    // Tiny one-shot hit/shield pools (<= 64 particles): run on CPU on every tier so bursts play once cleanly.
+    this.mode = 'cpu';
+    void isWebGpu;
 
     const hitFile = buildTetherHitSparksEffect();
     const shieldFile = buildTetherShieldBurstEffect();

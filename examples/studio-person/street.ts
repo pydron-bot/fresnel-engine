@@ -671,12 +671,13 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
   // so skirt/coat back rests on top and cascades behind/beside instead of pancaking flat.
   const seatedHipY = dims.offsets.hips.y - 0.36;
   const seatTopY = seatedHipY - 0.088;
+  const sx = group.scale.x, sy = group.scale.y, sz = group.scale.z;
   const seatCollider = {
-    y: seatTopY,
-    minX: -0.19,
-    maxX: 0.19,
-    minZ: -0.16,
-    maxZ: 0.20,
+    y: seatTopY * sy,
+    minX: -0.19 * sx,
+    maxX: 0.19 * sx,
+    minZ: -0.16 * sz,
+    maxZ: 0.20 * sz,
     thickness: outfit === 'overcoat' ? 0.012 : 0.010,
   };
   const benchGeo = new T.BoxGeometry(0.38, 0.036, 0.36);
@@ -692,6 +693,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
     benchMesh.add(leg);
   }
   if (outfit === 'pleats' || outfit === 'overcoat') group.add(benchMesh);
+  const clothOptIn = typeof location !== 'undefined' && new URLSearchParams(location.search).get('cloth') === '1';
   const dressed: DressedGarmentHandle | undefined = hangGarment
     ? dressPerson(hangGarment, {
         hangLineY: outfit === 'overcoat' ? 0.92 : 1.04,
@@ -710,7 +712,7 @@ export function street(level: number, portrait: Piece[], id?: Adult, outfit: Out
         gravityScale: 0.85,
         iterations: 4,
       })
-    : jerseyMesh
+    : clothOptIn && jerseyMesh
       ? dressPerson(jerseyMesh, {
           hangLineY: 1.09,
           blendHeight: 0.08,
