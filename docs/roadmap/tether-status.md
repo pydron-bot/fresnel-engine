@@ -2,7 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2027-01-02 — Job 430 Complete (`feat/lathe-animals-2`) · Resuming `367` (`feat/fire-smoke-2`)
+## 2027-01-02 — Job 367 Complete (`feat/fire-smoke-2`) · Starting `377` (`feat/frame-bill`)
+
+- **Job 367 complete & pushed (`feat/fire-smoke-2`, `docs/roadmap/fire-smoke-2.md`, `35/35` unit tests unchanged & passing):**
+  - **Root causes found:** empty Ultra scene (`auto=none`) already takes `28.53 ms` (`39.7` rp/f) at `1080p` on Quadro P1000 (`f32`, no `shader-f16`), so FireVolume's true baseline delta was `+12.1 ms` (incl. `3.77 ms` half-res march with 8-tap `quadratic`). Flicker/static came from frame-varying white-noise `fireProJitter(pixel, time)`. Feature page slider `min: 8` also silently clamped `?distance=2` to `8 m`.
+  - **Fixes:** midpoint sampling (`0.5`, zero flicker / zero halftone dots), `trilinear` 1-tap reconstruction (`8×` fewer 3D lookups), `MOST_SLICED_PIXELS = 1280 × 720` (`31.6 → 14.1 MiB`, `-55%` VRAM), `SMOKE_CUTOFF: 0.05 → 0.036`, `dissipation: 0.11 → 0.035`, `PLUME_THINNING: 1.6 → 0.65`, `POST_BLAST_THINNING: 1.75 → 0.22`, balanced density/brightness, `simHz: 30` (halves solver cost on 60+ fps GPUs), `FIRE_VOLUME_PAGE` `0.22 m / 48k` (`511 m³`), Distance slider `min: 2`.
+  - **Measured deltas vs `auto=none` (`28.53 ms`, `1080p` P1000 `f32`, `0` app errors):**
+    - `burn_20m`: **`+6.71 ms` mean / `+6.90 ms` p50** (`< 8 ms` PASS) · `blast_20m`: **`+6.72 / +6.90 ms`** (`< 8 ms` PASS)
+    - `burn_6m`: **`+8.13 / +8.40 ms`** · `blast_6m` (`t=11 s`, `47,616` vox still full!): **`+8.24 / +8.50 ms`**
+    - `burn_2m` (camera inside flame): **`+11.13 / +11.50 ms`**
+  - **Honest notes:** `brickSize: 16 / velocityDivisor: 4` rejected (banded pancake flames + `3.2 m` cube edges for only `0.1 ms`). On `6 m` bright clouds, a curved `fadedSmoke` brick edge remains slightly visible.
+  - **Proofs:** `docs/proof/j367/{fire_smoke_before_after,fire_smoke_distances}.jpg`.
+- **Next:** **`377` (`feat/frame-bill`) → `378` (`feat/rough-day`) → `379` (`feat/odd-browsers`).**
+
+---
+
+## (Previous) 2027-01-02 — Job 430 Complete (`feat/lathe-animals-2`) · Resuming `367` (`feat/fire-smoke-2`)
 
 - **Job 430 complete & pushed (`feat/lathe-animals-2` @ `32c8554a0`, `docs/roadmap/lathe-animals-2.md`):**
   - Saw `f00b21732` (386 was already completed & pushed on `feat/clothes-four` @ `accb4d41e`). Zero models placed into any game; new flipper sheets + `body-noflip.png` staged under `docs/lathe/{dolphin,humpback,shark}/source/` for owner review first.
