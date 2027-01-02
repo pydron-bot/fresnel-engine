@@ -8,6 +8,7 @@
  */
 import { SedanLamps } from './light/sedanLamps';
 import * as THREE from 'three/webgpu';
+import { showRendererLost } from '../../src/core/rendererRecovery';
 import { loadDone, loadStep } from './loadingBar';
 import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
 import { CONTRACT_VERSION, type DrivableModelId, type NightDriveTelemetry, type QualityTier, type RoadPlace, type Vec3d } from './contract';
@@ -83,6 +84,31 @@ renderer.toneMappingExposure = 1.0; // Pre-exposed in linear cd/m2 shaders via u
 document.body.appendChild(renderer.domElement);
 await loadStep('graphics');
 await renderer.init();
+
+// Guard against lost WebGPU device (including reason "destroyed") / WebGL 2 context loss.
+let graphicsGone = false;
+{
+  let leaving = false;
+  addEventListener('pagehide', () => (leaving = true));
+  addEventListener('pageshow', () => (leaving = false));
+  const stopForLoss = (why: string) => {
+    if (leaving || graphicsGone) return;
+    graphicsGone = true;
+    showRendererLost(document, {
+      title: 'The graphics stopped',
+      text: 'The browser took the graphics back from this page. Load it again to continue driving.',
+      why,
+      actions: [{ label: 'Load again', run: () => location.reload() }],
+    });
+  };
+  const prevLost = renderer.onDeviceLost;
+  renderer.onDeviceLost = (info) => {
+    prevLost.call(renderer, info);
+    stopForLoss(`${info.api} device lost: ${info.message || info.reason || 'no reason given'}`);
+  };
+  const gpuDev = (renderer.backend as unknown as { device?: { lost?: Promise<{ message?: string; reason?: string }> } })?.device;
+  void gpuDev?.lost?.then((info) => stopForLoss(`WebGPU device lost (${info.reason ?? 'unknown'}): ${info.message ?? ''}`));
+}
 
 // Auto lower-res scale on High for P1000-class GPUs (28.9 ms at full 1080p accepted; RTX 5070 stays 100%).
 let resNote = '';
@@ -786,6 +812,7 @@ let frames = 0;
 let lastHud = 0;
 
 function step(now: number): void {
+  if (graphicsGone) return;
   const rawDt = now - lastTime;
   const dt = Math.min(0.05, Math.max(0.001, rawDt * 0.001));
   lastTime = now;

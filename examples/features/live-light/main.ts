@@ -44,12 +44,12 @@ const backendEl = document.getElementById('backend')!;
 const statsEl = document.getElementById('stats')!;
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('backend') === 'webgl' });
-watchGraphics(renderer);
 renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.18;
 await renderer.init();
+watchGraphics(renderer);
 document.body.appendChild(renderer.domElement);
 const isWebGPU = !(renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend;
 backendEl.textContent = isWebGPU ? 'WebGPU' : 'WebGL2';

@@ -16,9 +16,12 @@ export function graphicsStopped(why: string): void {
   });
 }
 
-/** For a page that makes its own `WebGPURenderer`: call it once `init()` is done. Those with `startLoading` have it. */
-export function watchGraphics(renderer: Pick<WebGPURenderer, 'onDeviceLost' | 'backend'>, stopped: (why: string) => void = graphicsStopped): void {
-  let leaving = false, told = false;
+/** For a page that makes its own `WebGPURenderer`: call it once `init()` is done (also attaches safely if called before `init()`). */
+export function watchGraphics(
+  renderer: Pick<WebGPURenderer, 'onDeviceLost' | 'backend'> & { init?: () => Promise<unknown> },
+  stopped: (why: string) => void = graphicsStopped,
+): void {
+  let leaving = false, told = false, attached = false;
   addEventListener('pagehide', () => (leaving = true));
   addEventListener('pageshow', () => (leaving = false));
   const lost = (why: string) => {
@@ -28,10 +31,24 @@ export function watchGraphics(renderer: Pick<WebGPURenderer, 'onDeviceLost' | 'b
   };
   const before = renderer.onDeviceLost;
   renderer.onDeviceLost = (info) => {
-    before.call(renderer, info);
+    before?.call(renderer, info);
     lost(`${info.api} device lost: ${info.message || info.reason || 'no reason given'}`);
   };
-  // three says nothing of a device whose reason is "destroyed", which is what Safari gives when its graphics process ends.
-  const { device } = renderer.backend as unknown as { device?: { lost?: Promise<{ message?: string; reason?: string }> } };
-  void device?.lost?.then((info) => lost(`WebGPU device lost (${info.reason ?? 'unknown'}): ${info.message ?? ''}`));
+  const attachDevice = () => {
+    if (attached) return;
+    // three says nothing of a device whose reason is "destroyed", which is what Safari gives when its graphics process ends.
+    const { device } = (renderer.backend as unknown as { device?: { lost?: Promise<{ message?: string; reason?: string }> } }) ?? {};
+    if (!device?.lost) return;
+    attached = true;
+    void device.lost.then((info) => lost(`WebGPU device lost (${info.reason ?? 'unknown'}): ${info.message ?? ''}`));
+  };
+  attachDevice();
+  if (!attached && typeof renderer.init === 'function') {
+    const origInit = renderer.init.bind(renderer);
+    renderer.init = async () => {
+      const out = await origInit();
+      attachDevice();
+      return out;
+    };
+  }
 }
