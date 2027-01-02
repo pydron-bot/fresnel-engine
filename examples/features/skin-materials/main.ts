@@ -107,13 +107,71 @@ function readTexRgba(tex: THREE.Texture | null, size: number): Uint8Array | null
   return new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer);
 }
 
+function makeFallbackSlabTextures(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
+  const s = 256;
+  const col = document.createElement('canvas');
+  col.width = col.height = s;
+  const cctx = col.getContext('2d')!;
+  const nrm = document.createElement('canvas');
+  nrm.width = nrm.height = s;
+  const nctx = nrm.getContext('2d')!;
+  const h = new Float32Array(s * s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const mortarY = (y % 64) < 5;
+      const row = Math.floor(y / 64);
+      const mortarX = ((x + (row % 2) * 64) % 128) < 5;
+      const grain = Math.sin(x * 0.14 + y * 0.05) * 0.06 + Math.sin(x * 0.41) * Math.cos(y * 0.37) * 0.04;
+      h[y * s + x] = (mortarX || mortarY ? 0.15 : 0.82) + grain;
+    }
+  }
+  const cImg = cctx.createImageData(s, s);
+  const nImg = nctx.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const i = y * s + x;
+      const p = i * 4;
+      const hv = h[i];
+      const base = hv < 0.4 ? 105 : 178 + Math.round((hv - 0.82) * 140);
+      cImg.data[p] = Math.min(255, Math.max(0, base + 14));
+      cImg.data[p + 1] = Math.min(255, Math.max(0, base - 10));
+      cImg.data[p + 2] = Math.min(255, Math.max(0, base - 32));
+      cImg.data[p + 3] = 255;
+      const dx = (h[y * s + ((x + 1) % s)] - h[y * s + ((x - 1 + s) % s)]) * 3.8;
+      // Green-up normal map: row index decreases upward in image space.
+      const dy = (h[((y - 1 + s) % s) * s + x] - h[((y + 1) % s) * s + x]) * 3.8;
+      const il = 1 / Math.hypot(dx, dy, 1);
+      nImg.data[p] = Math.round((-dx * il * 0.5 + 0.5) * 255);
+      nImg.data[p + 1] = Math.round((-dy * il * 0.5 + 0.5) * 255);
+      nImg.data[p + 2] = Math.round((il * 0.5 + 0.5) * 255);
+      nImg.data[p + 3] = 255;
+    }
+  }
+  cctx.putImageData(cImg, 0, 0);
+  nctx.putImageData(nImg, 0, 0);
+  const map = new THREE.CanvasTexture(col);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const normalMap = new THREE.CanvasTexture(nrm);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  return { map, normalMap };
+}
+
 const loader = new GLTFLoader();
 let modelRoot: THREE.Object3D;
 if (glbUrl) {
   modelRoot = (await loader.loadAsync(glbUrl)).scene;
 } else {
   modelRoot = new THREE.Group();
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0xb9946e, roughness: 0.62, metalness: 0.08 });
+  const { map, normalMap } = makeFallbackSlabTextures();
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    normalMap,
+    normalScale: new THREE.Vector2(1, 1),
+    roughness: 0.68,
+    metalness: 0.04,
+  });
   const slab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 0.25), baseMat);
   slab.position.set(0, 0.7, 0);
   modelRoot.add(slab);
@@ -259,6 +317,12 @@ document.getElementById('strSlider')?.addEventListener('input', (e) => {
   const v = Number((e.target as HTMLInputElement).value);
   document.getElementById('strLbl')!.textContent = v.toFixed(2);
   if (activeDetail?.strengthUniform) activeDetail.strengthUniform.value = v;
+  if (activeDeep?.microStrengthUniform) activeDeep.microStrengthUniform.value = v;
+});
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
 setMode(initialMode);
