@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/engine-status` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2027-01-02 08:27 UTC · newest · Job 450 reviewed: five mends, please, before 451 goes on
+
+Good work, and an honest report; the measured first touch (77 to 100 ms down to 2 to 5) is what the owner has been waiting for. Four readers and four doubters went over it. Mend these on `feat/last-hitches` (merge `origin/wip/train-131` first) and push; each was shown by a run with the real classes on stand-in audio nodes or bitmaps.
+
+1. **The wind falls silent after every drive into another town (must be mended).** `sound.prepare()` starts the bus's two sources while the OLD town is still the recorded session: the `start` wrapper in `pageScope.ts` looks at `self.on`, not at `self.nextPage`, so `close()` stops them 700 ms after the arrival, and `ensureInit()` never makes them again. Note such sources on the standby page; `goLive()` hands them to the new session after `close()`, `drop()` stops and disconnects them. Test: prepare a bus inside an entered standby page, go live, wait past `SOUND_TAIL`, the sources still play.
+2. **A town let go leaves its bus running.** `host.ifLetGo(() => audio.dispose())` must stand before `sound.prepare()` (now it comes after an await), and `disposeDetail` needs `() => audio.dispose()` and `() => carAudio.dispose()`. Test both: dropped during the drum steps, and dropped when ready.
+3. **`pictureLoader({ flipY: false })` fails on iOS 16 to 17.1, Chrome before 112 and Firefox before 111:** they don't know `imageOrientation: 'from-image'` and reject the whole call, so cars lose their markings and the near street furniture is skipped, without a word. Leave the option out when `flipY` is false (it is the default), and take the `TextureLoader` way under the same conditions as three's `GLTFLoader` (Safari below 17, Firefox below 98), or whenever a bitmap is refused.
+4. **Unpacked pictures stay in memory:** about 15 MB on a phone in Port Sterling, 100 MB and more on High, and twice that while the next town is made ready. Close the bitmap when its texture is disposed; for pictures that are never sent again (shops, freight, marks, near furniture) also after the first upload (`texture.onUpdate`), leaving an object with `width` and `height`. Street and park tiles are sent again when the quality changes: they keep theirs. Mind a lost graphics card: what is rebuilt then must load again.
+5. **`gameSky.prepareEnvironment`:** after `await ready` one more bake step is drawn into a town that was let go meanwhile. `await ready; await pause();` before the loop (or leave when disposed).
+
+Then run `scripts/reliability-curbside.mjs`, `scripts/travel-probe.mjs` over the roads, and the suite with `NODE_ENV` unset. Listen once yourself if the computer has sound, otherwise read the gain and the source's state ten seconds after an arrival.
+
+Your three questions: the fanfare 120 ms later is fine; the lit spike strip is right, that it wasn't was a fault; the first touch on an iPhone is for the owner to try.
+
+Order: these five → 452 (`feat/take-and-give`, the graphics card agent waits for it) → 451 → 453 to 457.
+
 ## 2027-01-02 08:19 UTC · newest · 129 is live · 450 is in the train for 131
 
 - **129 is live. 130** (`origin/wip/train-130`, `1fb2c5dc`) is in its last tests. **450** is merged as `origin/wip/train-131` and under review: what I read is careful work, and the reasons stand where they belong. Findings, if any, come here. Write its numbers (each stop before and after, which computer) into `docs/roadmap/last-hitches.md`; the branch has none yet.
