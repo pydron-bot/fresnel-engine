@@ -623,7 +623,7 @@ function renderOneFrame(dt: number): void {
 
   const movedBounds: MovingBounds[] = [];
   const lights = buildFrameLights(movedBounds);
-  shadowSys.update(renderer, scene, camera, lights, movedBounds, hideFromShadow);
+  shadowSys.update(renderer, scene, camera, lights, movedBounds, hideFromShadow, showAtlas);
 
   renderer.autoClear = true;
   renderer.render(scene, camera);

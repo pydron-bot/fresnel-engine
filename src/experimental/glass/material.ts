@@ -104,9 +104,14 @@ export function makeOpticalGlassMaterial(
       .add(vec3(0.98, 0.99, 1.0).mul(rimSharp).mul(1.35))
       .add(winGlint);
 
-    // Distance-blurred frosted glass milky scatter
-    const frostNoise = clamp(mx_noise_float(wp.mul(9.5)).mul(0.18).add(0.88), float(0.0), float(1.0));
-    const frostCol = mix(vec3(0.82, 0.88, 0.94), vec3(0.95, 0.97, 1.0), frostNoise);
+    // Distance-blurred frosted glass milky scatter (compile-time skip when preset frost === 0!)
+    const frostCol = p.frost > 0.001
+      ? mix(
+          vec3(0.82, 0.88, 0.94),
+          vec3(0.95, 0.97, 1.0),
+          clamp(mx_noise_float(wp.mul(9.5)).mul(0.18).add(0.88), float(0.0), float(1.0)),
+        )
+      : vec3(0.88, 0.92, 0.97);
 
     // Dark Beer-Lambert silhouette edge darkening (thick glass absorbs light at grazing edges!)
     const edgeDark = mix(float(0.34), float(1.0), smoothstep(0.04, 0.42, ndv));
@@ -129,14 +134,18 @@ export function makeOpticalGlassMaterial(
         behindG.g,
         texture(opts.refractTex, uvB).b,
       );
-      // Simple 5-tap blur for frosted glass so it genuinely diffuses what sits behind it
-      const fBlur = behind.add(
-        texture(opts.refractTex, clamp(uvG.add(vec2(0.011, 0.004)), vec2(0.003), vec2(0.997))).rgb
-          .add(texture(opts.refractTex, clamp(uvG.sub(vec2(0.011, 0.004)), vec2(0.003), vec2(0.997))).rgb)
-          .add(texture(opts.refractTex, clamp(uvG.add(vec2(-0.004, 0.014)), vec2(0.003), vec2(0.997))).rgb)
-          .add(texture(opts.refractTex, clamp(uvG.sub(vec2(-0.004, 0.014)), vec2(0.003), vec2(0.997))).rgb),
-      ).mul(0.2);
-      const refracted = mix(behind, mix(fBlur, frostCol.mul(0.65), float(0.32)), frostAmt);
+      // Simple 5-tap blur ONLY for frosted presets (`p.frost > 0.001`) so clear/amber/crystal/ruby skip 4 extra fetches!
+      const refracted = p.frost > 0.001
+        ? (() => {
+            const fBlur = behind.add(
+              texture(opts.refractTex, clamp(uvG.add(vec2(0.011, 0.004)), vec2(0.003), vec2(0.997))).rgb
+                .add(texture(opts.refractTex, clamp(uvG.sub(vec2(0.011, 0.004)), vec2(0.003), vec2(0.997))).rgb)
+                .add(texture(opts.refractTex, clamp(uvG.add(vec2(-0.004, 0.014)), vec2(0.003), vec2(0.997))).rgb)
+                .add(texture(opts.refractTex, clamp(uvG.sub(vec2(-0.004, 0.014)), vec2(0.003), vec2(0.997))).rgb),
+            ).mul(0.2);
+            return mix(behind, mix(fBlur, frostCol.mul(0.65), float(0.32)), frostAmt);
+          })()
+        : behind;
       const tintBehind = refracted.mul(trans).mul(mix(vec3(1.0), vec3(edgeDark), float(0.75)));
       opticalRgb = tintBehind
         .add(skyGlint.mul(0.88))

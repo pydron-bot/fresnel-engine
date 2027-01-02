@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dot, float, Fn, fract, max, min, mix, normalWorld, positionWorld,
+  abs, cameraPosition, clamp, dot, float, Fn, fract, If, max, min, mix, normalWorld, positionWorld,
   reflect, screenUV, sin, smoothstep, texture, uniform, uv, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import type { EmissiveSurface, LiveLightBounds, LiveLightMode, OccluderBox } from './types';
@@ -149,7 +149,8 @@ export function makeLiveLitMaterial(
         ? vertexColor().rgb.mul(baseRgb)
         : baseRgb;
 
-    // Branch 1: GPU-baked Radiance Cascades (`mode == 1`)
+    // Branch 1: GPU-baked Radiance Cascades (`mode == 1`) — 4 tiny L1-cached fetches kept outside
+    // dynamic control flow for full WGSL textureSample uniformity safety across all WebGPU drivers.
     const isCascades = max(float(0.0), float(1.0).sub(abs(pack.mode.sub(1.0))));
     const u = clamp(wp.x.sub(pack.boundsMin.x).div(pack.boundsSpan.x), 0.01, 0.99);
     const v = clamp(wp.z.sub(pack.boundsMin.y).div(pack.boundsSpan.y), 0.01, 0.99);
@@ -168,54 +169,57 @@ export function makeLiveLitMaterial(
     const cDir = mix(d0, d1, yBlend).normalize().toVar();
     const dirWrap = clamp(dot(wn, cDir).mul(0.58).add(0.42), 0.16, 1.0);
     const cascRes = cIrr.mul(dirWrap).mul(gain);
-
-    // Branch 2: GPU stochastic sampled-emitter RIS (`mode == 2`)
-    const isRestir = max(float(0.0), float(1.0).sub(abs(pack.mode.sub(2.0))));
-    const risAcc = vec3(0.0, 0.0, 0.0).toVar();
-    const pixH = fract(sin(dot(screenUV.mul(vec2(1291.7, 783.1)).add(vec2(pack.frameSeed.mul(13.7), pack.frameSeed.mul(7.3))), vec2(12.9898, 78.233))).mul(43758.5453)).toVar();
-
-    for (let i = 0; i < MAX_GPU_EMITTERS; i++) {
-      const ep = pack.emPos[i];
-      const eh = pack.emHalf[i];
-      const en = pack.emNorm[i];
-      const ec = pack.emCol[i];
-      const j = fract(pixH.add(float(i * 0.371))).sub(0.5).mul(1.35);
-      const sx = ep.x.add(eh.x.mul(j));
-      const sz = ep.z.add(eh.z.mul(j));
-      const dVec = vec3(sx, ep.y, sz).sub(wp);
-      const d2 = max(dot(dVec, dVec), 0.35);
-      const d = d2.sqrt();
-      const lDir = dVec.div(d);
-      const nDotL = clamp(dot(wn, lDir).mul(0.75).add(0.25), 0.0, 1.0);
-      const rawEmit = max(float(0.0), dot(lDir.negate(), en.xyz));
-      const emitCos = mix(float(1.0), rawEmit.mul(rawEmit).mul(0.75).add(rawEmit.mul(0.25)), en.w);
-
-      const vis = float(1.0).toVar();
-      for (let oi = 0; oi < 4; oi++) {
-        const bMin = pack.occMin[oi];
-        const bMax = pack.occMax[oi];
-        const inv = vec3(1.0).div(dVec.add(vec3(1e-6)));
-        const t1 = bMin.sub(wp).mul(inv);
-        const t2 = bMax.sub(wp).mul(inv);
-        const tNear = max(max(min(t1.x, t2.x), min(t1.y, t2.y)), min(t1.z, t2.z));
-        const tFar = min(min(max(t1.x, t2.x), max(t1.y, t2.y)), max(t1.z, t2.z));
-        const hit = max(float(0.0), float(1.0).sub(max(float(0.0), tNear.sub(tFar)).mul(1e4)))
-          .mul(smoothstep(0.03, 0.05, tFar))
-          .mul(smoothstep(0.97, 0.95, tNear))
-          .mul(smoothstep(0.0, 0.02, tFar.sub(tNear)));
-        vis.assign(vis.mul(float(1.0).sub(clamp(hit, 0.0, 1.0))));
-      }
-      const wNoise = float(1.0).add(fract(pixH.add(float(i * 0.619))).sub(0.5).mul(pack.risCandidates));
-      const g = eh.w.mul(ep.w).mul(nDotL).mul(emitCos).mul(vis).div(d2.mul(Math.PI).add(0.42)).mul(wNoise);
-      risAcc.addAssign(ec.mul(g));
-    }
-
     outCol.addAssign(cascRes.mul(isCascades));
-    outCol.addAssign(risAcc.mul(gain).mul(isRestir));
+
+    // Branch 2: GPU stochastic sampled-emitter RIS (`mode == 2`) — pure ALU, guarded by uniform
+    // `pack.mode > 1.5` so `cascades` and `off` skip all 40 ray-AABB tests/px (zero WGSL risk).
+    If(pack.mode.greaterThan(1.5), () => {
+      const risAcc = vec3(0.0, 0.0, 0.0).toVar();
+      const pixH = fract(sin(dot(screenUV.mul(vec2(1291.7, 783.1)).add(vec2(pack.frameSeed.mul(13.7), pack.frameSeed.mul(7.3))), vec2(12.9898, 78.233))).mul(43758.5453)).toVar();
+
+      for (let i = 0; i < MAX_GPU_EMITTERS; i++) {
+        const ep = pack.emPos[i];
+        const eh = pack.emHalf[i];
+        const en = pack.emNorm[i];
+        const ec = pack.emCol[i];
+        const j = fract(pixH.add(float(i * 0.371))).sub(0.5).mul(1.35);
+        const sx = ep.x.add(eh.x.mul(j));
+        const sz = ep.z.add(eh.z.mul(j));
+        const dVec = vec3(sx, ep.y, sz).sub(wp);
+        const d2 = max(dot(dVec, dVec), 0.35);
+        const d = d2.sqrt();
+        const lDir = dVec.div(d);
+        const nDotL = clamp(dot(wn, lDir).mul(0.75).add(0.25), 0.0, 1.0);
+        const rawEmit = max(float(0.0), dot(lDir.negate(), en.xyz));
+        const emitCos = mix(float(1.0), rawEmit.mul(rawEmit).mul(0.75).add(rawEmit.mul(0.25)), en.w);
+
+        const vis = float(1.0).toVar();
+        for (let oi = 0; oi < 4; oi++) {
+          const bMin = pack.occMin[oi];
+          const bMax = pack.occMax[oi];
+          const inv = vec3(1.0).div(dVec.add(vec3(1e-6)));
+          const t1 = bMin.sub(wp).mul(inv);
+          const t2 = bMax.sub(wp).mul(inv);
+          const tNear = max(max(min(t1.x, t2.x), min(t1.y, t2.y)), min(t1.z, t2.z));
+          const tFar = min(min(max(t1.x, t2.x), max(t1.y, t2.y)), max(t1.z, t2.z));
+          const hit = max(float(0.0), float(1.0).sub(max(float(0.0), tNear.sub(tFar)).mul(1e4)))
+            .mul(smoothstep(0.03, 0.05, tFar))
+            .mul(smoothstep(0.97, 0.95, tNear))
+            .mul(smoothstep(0.0, 0.02, tFar.sub(tNear)));
+          vis.assign(vis.mul(float(1.0).sub(clamp(hit, 0.0, 1.0))));
+        }
+        const wNoise = float(1.0).add(fract(pixH.add(float(i * 0.619))).sub(0.5).mul(pack.risCandidates));
+        const g = eh.w.mul(ep.w).mul(nDotL).mul(emitCos).mul(vis).div(d2.mul(Math.PI).add(0.42)).mul(wNoise);
+        risAcc.addAssign(ec.mul(g));
+      }
+
+      outCol.addAssign(risAcc.mul(gain));
+    });
 
     const diffuseGi = alb.mul(outCol);
 
     // Optional wet asphalt mirror puddles catching crisp inverted emissive reflections!
+    // Kept active for both `cascades` (1.35x) and `restir` (1.35x) plus dimmed `off` (0.28x).
     if (wetness > 0.01) {
       const n1 = sin(wp.x.mul(0.55).add(sin(wp.z.mul(0.42)).mul(1.8)));
       const n2 = sin(wp.z.mul(0.68).sub(wp.x.mul(0.37)));
@@ -237,7 +241,7 @@ export function makeLiveLitMaterial(
         const streak = specAlign.pow(18.0).mul(1.65).add(specAlign.pow(4.5).mul(0.28));
         reflCol.addAssign(ec.mul(ep.w).mul(streak).div(d2.mul(0.18).add(0.95)));
       }
-      const modeActive = max(isCascades, isRestir);
+      const modeActive = smoothstep(float(0.0), float(0.5), pack.mode);
       return diffuseGi.add(reflCol.mul(puddleMask).mul(fresnel).mul(mix(float(0.28), float(1.35), modeActive)));
     }
     return diffuseGi;

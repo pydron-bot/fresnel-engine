@@ -43,4 +43,12 @@ describe('src/experimental/glass (Job 157: glass, ice and crystal)', () => {
     expect(hitB).not.toBeNull();
     expect(hitA![0]).not.toBeCloseTo(hitB![0], 2);
   });
+
+  it('skips frosted noise and 5-tap blur at build time for clear/non-frosted presets', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/experimental/glass/material.ts'), 'utf8');
+    expect(GLASS_PRESETS.clear_soda.frost).toBe(0);
+    expect(GLASS_PRESETS.frosted.frost).toBeGreaterThan(0);
+    expect(src).toMatch(/p\.frost\s*>\s*0\.001[\s\S]*mx_noise_float\(wp\.mul\(9\.5\)\)/);
+    expect(src).toMatch(/p\.frost\s*>\s*0\.001[\s\S]*const fBlur/);
+  });
 });

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   isSegmentOccluded, RadianceCascadesField,
   type EmissiveSurface, type LiveLightBounds, type OccluderBox,
@@ -42,5 +44,10 @@ describe('src/experimental/liveLight (Job 146: Radiance Cascades & occlusion)', 
     const lit = field.texData[(8 * 16 + 5) * 4];
     const shd = field.texData[(8 * 16 + 11) * 4];
     expect(lit).toBeGreaterThan(shd * 2.5);
+  });
+
+  it('guards the stochastic RIS ray-AABB loop behind pack.mode > 1.5 so cascades/off skip it', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/experimental/liveLight/material.ts'), 'utf8');
+    expect(src).toMatch(/If\(pack\.mode\.greaterThan\(1\.5\),\s*\(\)\s*=>\s*\{[\s\S]*const risAcc[\s\S]*pack\.occMin\[oi\][\s\S]*outCol\.addAssign\(risAcc\.mul\(gain\)\)/);
   });
 });

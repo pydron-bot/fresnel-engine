@@ -56,6 +56,7 @@ export interface ManyShadowsSystem {
     lights: readonly ShadowedLightDesc[],
     movedBounds: readonly MovingBounds[],
     hide?: readonly THREE.Object3D[],
+    showAtlas?: boolean,
   ): void;
   makeReceiverMaterial(opts: ReceiverMatOptions): THREE.MeshStandardNodeMaterial;
   /** Diagnostic material visualizing the cached atlas tiles + per-tile freshness (green=baked, amber=cached). */
@@ -205,7 +206,7 @@ export function createManyShadowsSystem(initialTier: ManyShadowsTier = 'high'): 
     invalidateAll() {
       atlas.invalidateAll();
     },
-    update(renderer, scene, camera, lights, movedBounds, hide = []) {
+    update(renderer, scene, camera, lights, movedBounds, hide = [], showAtlas = true) {
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
       camera.getWorldPosition(tmpCamPos);
       const { selected, toBake, tilesCached } = atlas.planFrame(lights, [tmpCamPos.x, tmpCamPos.y, tmpCamPos.z], movedBounds);
@@ -268,19 +269,21 @@ export function createManyShadowsSystem(initialTier: ManyShadowsTier = 'high'): 
         }
       }
 
-      // Update diagnostic tile freshness DataTexture (green=baked this frame, amber=cached hit, blue=moving)
-      tileStateData.fill(0);
-      const movingIds = new Set(lights.filter((l) => l.isMoving).map((l) => l.id));
-      const cols = atlas.config.gridCols;
-      for (const sl of atlas.slots) {
-        if (sl.lightId === null) continue;
-        const idx = (sl.tileY * 8 + sl.tileX) * 4;
-        tileStateData[idx + 0] = 255; // occupied
-        tileStateData[idx + 1] = bakedSet.has(sl.tileIdx) ? 255 : 0; // baked this frame
-        tileStateData[idx + 2] = movingIds.has(sl.lightId) ? 255 : 0; // dynamic moving light
-        tileStateData[idx + 3] = 255;
+      // Update diagnostic tile freshness DataTexture only when the atlas overlay is visible!
+      if (showAtlas) {
+        tileStateData.fill(0);
+        const movingIds = new Set(lights.filter((l) => l.isMoving).map((l) => l.id));
+        for (const sl of atlas.slots) {
+          if (sl.lightId === null) continue;
+          const idx = (sl.tileY * 8 + sl.tileX) * 4;
+          tileStateData[idx + 0] = 255; // occupied
+          tileStateData[idx + 1] = bakedSet.has(sl.tileIdx) ? 255 : 0; // baked this frame
+          tileStateData[idx + 2] = movingIds.has(sl.lightId) ? 255 : 0; // dynamic moving light
+          tileStateData[idx + 3] = 255;
+        }
+        tileStateTex.needsUpdate = true;
       }
-      tileStateTex.needsUpdate = true;
+      const cols = atlas.config.gridCols;
 
       // Bind nearest/brightest slots (`MANY_SHADOWS_SHADER_SLOTS` on High, `4` on Phone) to shader uniforms
       const shaderCap = atlas.config.tier === 'phone' ? 4 : MANY_SHADOWS_SHADER_SLOTS;

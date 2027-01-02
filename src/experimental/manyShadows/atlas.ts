@@ -4,7 +4,7 @@
  *
  * Strategy:
  *   - `high`/`ultra`: up to `64` tiles (`8 × 8` × `128 px` = `1024 × 1024` HalfFloat atlas) for 50+ lamps & headlights.
- *   - `phone`: `4` tiles (`2 × 2` × `256 px` = `512 × 512`) holding the **4 highest-priority** lights.
+ *   - `phone`: `4` tiles (`2 × 2` × `128 px` = `256 × 256`) holding the **4 highest-priority** lights.
  *   - Static street lamps stay CACHED (`0` re-bakes/frame!) until a moving car's bounding sphere enters their cone.
  */
 import type { ManyShadowsTier, MovingBounds, ShadowedLightDesc, ShadowTileSlot } from './types';
@@ -20,7 +20,7 @@ export interface AtlasConfig {
 
 export function getAtlasConfig(tier: ManyShadowsTier): AtlasConfig {
   if (tier === 'phone') {
-    return { tier, gridCols: 2, maxSlots: 4, tilePx: 256, atlasPx: 512, maxBakesPerFrame: 1 };
+    return { tier, gridCols: 2, maxSlots: 4, tilePx: 128, atlasPx: 256, maxBakesPerFrame: 1 };
   }
   return { tier, gridCols: 8, maxSlots: 64, tilePx: 128, atlasPx: 1024, maxBakesPerFrame: 2 };
 }
@@ -31,15 +31,47 @@ function makePoseSig(l: ShadowedLightDesc): string {
   return `${q(l.position[0], 50)},${q(l.position[1], 50)},${q(l.position[2], 50)}|${q(l.direction[0], 100)},${q(l.direction[1], 100)},${q(l.direction[2], 100)}|${q(l.range, 10)}|${q(l.angleRad, 100)}`;
 }
 
-/** Fast sphere-sphere test: does a moving vehicle/caster overlap this light's illumination volume? */
-function overlapsMoved(l: ShadowedLightDesc, moved: readonly MovingBounds[]): boolean {
+/** Exact sphere-vs-spot-cone (or range sphere for point/wide lights) overlap test to avoid needless static tile invalidation. */
+export function overlapsMoved(l: ShadowedLightDesc, moved: readonly MovingBounds[]): boolean {
+  const isNarrowSpot = l.kind === 'spot' && l.angleRad > 0 && l.angleRad < Math.PI * 0.49;
+  let ux = 0, uy = -1, uz = 0, sinA = 0, cosA = 1, capR = 0;
+  if (isNarrowSpot) {
+    const dl = Math.hypot(l.direction[0], l.direction[1], l.direction[2]);
+    if (dl > 1e-6) {
+      ux = l.direction[0] / dl;
+      uy = l.direction[1] / dl;
+      uz = l.direction[2] / dl;
+      sinA = Math.sin(l.angleRad);
+      cosA = Math.cos(l.angleRad);
+      capR = l.range * Math.tan(l.angleRad);
+    } else {
+      return false;
+    }
+  }
   for (let i = 0; i < moved.length; i++) {
     const m = moved[i];
     const dx = m.cx - l.position[0];
     const dy = m.cy - l.position[1];
     const dz = m.cz - l.position[2];
+    const d2 = dx * dx + dy * dy + dz * dz;
     const reach = l.range + m.radius;
-    if (dx * dx + dy * dy + dz * dz <= reach * reach) return true;
+    if (d2 > reach * reach) continue;
+    if (!isNarrowSpot) return true;
+    const proj = dx * ux + dy * uy + dz * uz;
+    if (proj < -m.radius || proj > l.range + m.radius) continue;
+    if (proj <= 0) {
+      if (d2 <= m.radius * m.radius) return true;
+      continue;
+    }
+    const perp = Math.sqrt(Math.max(0, d2 - proj * proj));
+    if (proj <= l.range) {
+      // Signed distance outside the cone flank: `perp * cosA - proj * sinA`
+      if (perp * cosA - proj * sinA <= m.radius) return true;
+    } else {
+      const dr = Math.max(0, perp - capR);
+      const da = proj - l.range;
+      if (dr * dr + da * da <= m.radius * m.radius) return true;
+    }
   }
   return false;
 }
