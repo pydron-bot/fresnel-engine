@@ -189,6 +189,22 @@ export async function releaseGpuRenderer(renderer: THREE.WebGPURenderer): Promis
   }
 }
 
+export const NO_FLOAT_RT_MESSAGE =
+  'This browser’s WebGL 2 graphics cannot draw to floating-point textures, so this page cannot render here.';
+
+/**
+ * Returns false only when a live WebGL 2 backend lacks both `EXT_color_buffer_float` and
+ * `EXT_color_buffer_half_float` (without either, HDR/post `HalfFloatType` render targets draw black).
+ */
+export function hasWebGL2FloatRenderTarget(
+  renderer: Pick<THREE.WebGPURenderer, 'backend'>,
+): boolean {
+  if (isWebGpuBackend(renderer as THREE.WebGPURenderer)) return true;
+  const gl = (renderer.backend as unknown as { gl?: { getExtension?: (name: string) => unknown } })?.gl;
+  if (!gl || typeof gl.getExtension !== 'function') return true;
+  return !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+}
+
 /**
  * Create and initialise a `WebGPURenderer`: negotiated limits, WebGL 2 fallback on init failure, device/context
  * loss reporting. Throws (after calling `onFatal`) only when neither backend starts.
@@ -258,6 +274,10 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
     }
   }
   const isWebGPU = isWebGpuBackend(renderer);
+  if (!isWebGPU && !hasWebGL2FloatRenderTarget(renderer)) {
+    onFatal(NO_FLOAT_RT_MESSAGE);
+    throw new Error(NO_FLOAT_RT_MESSAGE);
+  }
   // 6.17.1: uniform buffers' nearby dirty ranges uploaded in one call, not one per gap (`uniformUploads.ts`).
   if (opts.mergeUniformUploads !== false) installUniformUploadMerge(renderer.backend);
   // Vertex and instance buffers: only those that changed (`attributeUploads.ts`).

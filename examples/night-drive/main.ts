@@ -8,6 +8,7 @@
  */
 import { SedanLamps } from './light/sedanLamps';
 import * as THREE from 'three/webgpu';
+import { hasWebGL2FloatRenderTarget, NO_FLOAT_RT_MESSAGE } from '../../src/webgpu/core/renderer';
 import { showRendererLost } from '../../src/core/rendererRecovery';
 import { loadDone, loadStep } from './loadingBar';
 import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
@@ -84,6 +85,15 @@ renderer.toneMappingExposure = 1.0; // Pre-exposed in linear cd/m2 shaders via u
 document.body.appendChild(renderer.domElement);
 await loadStep('graphics');
 await renderer.init();
+if (!hasWebGL2FloatRenderTarget(renderer)) {
+  showRendererLost(document, {
+    title: 'Graphics not supported',
+    text: NO_FLOAT_RT_MESSAGE,
+    why: 'Missing EXT_color_buffer_float / EXT_color_buffer_half_float',
+    actions: [],
+  });
+  throw new Error(NO_FLOAT_RT_MESSAGE);
+}
 
 // Guard against lost WebGPU device (including reason "destroyed") / WebGL 2 context loss.
 let graphicsGone = false;
